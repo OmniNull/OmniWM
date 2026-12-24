@@ -53,6 +53,110 @@ final class NiriTopTabBarLayoutTests: XCTestCase {
         }
     }
 
+    func testClosingOrHidingTheSecondTabDropsTheReserveBeforeResizing() throws {
+        for fits in [false, true] {
+            try checkLastVisibleTab(fitsVisibleContainerCount: fits, removal: .close)
+            try checkLastVisibleTab(fitsVisibleContainerCount: fits, removal: .batch)
+            try checkLastVisibleTab(fitsVisibleContainerCount: fits, removal: .hide)
+        }
+    }
+
+    private enum Removal {
+        case close, batch, hide
+    }
+
+    private func checkLastVisibleTab(fitsVisibleContainerCount: Bool, removal: Removal) throws {
+        let fixture = minimumHeightColumn(count: 2, fitsVisibleContainerCount: fitsVisibleContainerCount)
+        let engine = fixture.engine
+        engine.updateTabIndicator(width: bar, edge: .top, motion: .disabled)
+        XCTAssertEqual(fixture.column.cachedHeight, minimumSpan + bar)
+
+        let second = fixture.windows[1].token
+        var state = ViewportState(selectedNodeId: fixture.windows[0].id)
+        let context = portraitContext(fixture)
+        switch removal {
+        case .close:
+            engine.removeWindow(token: second, in: fixture.workspace)
+        case .batch:
+            let result = engine.removeWindows(
+                [second], context: context, state: &state,
+                selectedNodeId: fixture.windows[0].id, removedNodeIds: []
+            )
+            XCTAssertEqual(result.removedTokens, [second])
+        case .hide:
+            engine.setProjectionExclusions([second], in: fixture.workspace)
+        }
+        let scenario = "\(removal), fit \(fitsVisibleContainerCount)"
+        XCTAssertEqual(try activeFrame(fixture, orientation: .vertical, gap: 0).height, minimumSpan, scenario)
+        XCTAssertEqual(fixture.column.cachedHeight, minimumSpan, scenario)
+        engine.setWindowPrimarySpan(
+            fixture.windows[0], change: .adjustFixed(startSpan - minimumSpan), context: context, state: &state
+        )
+        XCTAssertEqual(fixture.column.cachedHeight, startSpan, scenario)
+        if removal == .hide {
+            engine.setProjectionExclusions([], in: fixture.workspace)
+            XCTAssertEqual(try activeFrame(fixture, orientation: .vertical, gap: 0).height, minimumSpan, scenario)
+            XCTAssertEqual(fixture.column.cachedHeight, minimumSpan + bar, scenario)
+        }
+    }
+
+    func testAddingASecondTabRestoresTheHeightReserve() throws {
+        let fixture = minimumHeightColumn(count: 1, fitsVisibleContainerCount: false)
+        let engine = fixture.engine
+        engine.updateTabIndicator(width: bar, edge: .top, motion: .disabled)
+        XCTAssertEqual(try activeFrame(fixture, orientation: .vertical, gap: 0).height, minimumSpan)
+        XCTAssertEqual(fixture.column.cachedHeight, minimumSpan)
+
+        let second = engine.addWindow(
+            token: WindowToken(pid: 2, windowId: 2), to: fixture.workspace, afterSelection: nil
+        )
+        var state = ViewportState(selectedNodeId: fixture.windows[0].id)
+        XCTAssertTrue(engine.consumeWindow(
+            second, into: fixture.column, enteringFrom: .right, context: portraitContext(fixture), state: &state
+        ))
+        XCTAssertEqual(try activeFrame(fixture, orientation: .vertical, gap: 0).height, minimumSpan)
+        XCTAssertEqual(fixture.column.cachedHeight, minimumSpan + bar)
+    }
+
+    func testHiddenTopBarDoesNotInflateTheHeightUsedByTheNextResize() {
+        for count in [1, 2] {
+            let fixture = minimumHeightColumn(count: count)
+            let engine = fixture.engine
+            let column = fixture.column
+            column.displayMode = .normal
+            engine.setProjectionExclusions(Set(fixture.windows.dropFirst().map(\.token)), in: fixture.workspace)
+            engine.updateTabIndicator(width: bar, edge: .top, motion: .disabled)
+            XCTAssertTrue(engine.setColumnDisplay(
+                .tabbed, for: column, in: fixture.workspace, motion: .disabled, orientation: .vertical
+            ))
+            XCTAssertEqual(column.cachedHeight, minimumSpan)
+
+            var state = ViewportState(selectedNodeId: fixture.windows[0].id)
+            engine.setContainerPrimarySpan(
+                column, change: .adjustFixed(startSpan - minimumSpan), context: portraitContext(fixture), state: &state
+            )
+            XCTAssertEqual(column.cachedHeight, startSpan)
+        }
+    }
+
+    private func minimumHeightColumn(count: Int, fitsVisibleContainerCount: Bool = true) -> Fixture {
+        let fixture = makeTabbedColumn(
+            orientation: .vertical, count: count, fitsVisibleContainerCount: fitsVisibleContainerCount
+        )
+        fixture.column.height = .fixed(minimumSpan)
+        fixture.column.cachedHeight = minimumSpan
+        fixture.windows[0].constraints = WindowSizeConstraints(
+            minSize: CGSize(width: 1, height: minimumSpan), maxSize: .zero, isFixed: false
+        )
+        return fixture
+    }
+
+    private func portraitContext(_ fixture: Fixture) -> NiriInteractionContext {
+        NiriInteractionContext(
+            workspaceId: fixture.workspace, motion: .disabled, workingFrame: screen, gaps: 0, orientation: .vertical
+        )
+    }
+
     func testNiriTopInsetIsPartOfPortraitHeightBounds() throws {
         let fixture = makeTabbedColumn(orientation: .vertical)
         let engine = fixture.engine
@@ -270,9 +374,11 @@ final class NiriTopTabBarLayoutTests: XCTestCase {
     private func makeTabbedColumn(
         orientation: Monitor.Orientation,
         count: Int = 2,
-        workingFrame: CGRect? = nil
+        workingFrame: CGRect? = nil,
+        fitsVisibleContainerCount: Bool = true
     ) -> Fixture {
         let engine = NiriLayoutEngine()
+        engine.policies.fitsVisibleContainerCount = fitsVisibleContainerCount
         engine.renderStyle.tabIndicatorWidth = 10
         engine.singleWindowFit = SingleWindowFit(mode: .containerPrimarySpan)
         let workspace = WorkspaceDescriptor.ID()

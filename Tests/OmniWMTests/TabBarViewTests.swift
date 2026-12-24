@@ -141,6 +141,27 @@ final class TabBarViewTests: XCTestCase {
         XCTAssertNil(TabBarView.iconRect(in: tooNarrow, contentWidth: iconSize, showsTitle: false))
     }
 
+    func testRemovingATabClearsTheOldHoverAndCardUntilThePointerMoves() throws {
+        let title = String(repeating: "A long window title ", count: 4)
+        let tabs = makeTabs(3, title: title)
+        let view = makeView(width: TabBarMetrics.minimumTitledTabWidth * CGFloat(tabs.count), tabs: tabs)
+        let middle = try XCTUnwrap(view.tabRect(for: 1))
+        let point = CGPoint(x: (middle.minX + middle.midX) / 2, y: middle.midY)
+        var reports: [Int?] = []
+        view.onHoverChange = { tab, _ in reports.append(tab?.visualIndex) }
+        view.mouseMoved(with: try mouseEvent(.mouseMoved, at: point))
+        XCTAssertEqual(view.hoveredVisualIndex, 1)
+
+        view.update(tabs: Array(tabs.dropLast()), activeVisualIndex: 0, style: .topBar)
+        XCTAssertEqual(view.visualIndex(at: point), 0)
+        XCTAssertNil(view.hoveredVisualIndex)
+        XCTAssertEqual(reports, [1, nil])
+
+        view.mouseMoved(with: try mouseEvent(.mouseMoved, at: point))
+        XCTAssertEqual(view.hoveredVisualIndex, 0)
+        XCTAssertEqual(reports, [1, nil, 0])
+    }
+
     func testRepeatedUpdateKeepsTheLayoutAndHover() throws {
         let title = String(repeating: "A long window title ", count: 4)
         let tabs = makeTabs(8, title: title)

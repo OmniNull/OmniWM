@@ -65,18 +65,18 @@ final class TabBarView: NSView, TabRailContentView {
         let activeChanged = self.activeVisualIndex != activeVisualIndex
         guard styleChanged || tabsChanged || activeChanged else { return }
         if styleChanged {
-            invalidateHover()
             self.style = style
             refreshAppearance()
         }
         let metadataChanged = !TabRailTabInfo.haveSameAccessibilityMetadata(self.tabs, tabs)
         let countChanged = self.tabs.count != tabs.count
-        if tabsChanged {
+        if metadataChanged {
             titleWidths.removeAll(keepingCapacity: true)
         }
         self.tabs = tabs
         self.activeVisualIndex = activeVisualIndex
         if countChanged || styleChanged {
+            invalidateHover()
             rebuildLayout()
         }
         tabsView.needsDisplay = true
@@ -87,7 +87,7 @@ final class TabBarView: NSView, TabRailContentView {
             refreshAccessibilityFrames()
             updateAccessibilitySelection(postNotification: true)
         }
-        if tabsChanged || activeChanged {
+        if hoveredVisualIndex != nil, tabsChanged || activeChanged {
             reportHover()
         }
     }

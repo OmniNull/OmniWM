@@ -217,6 +217,23 @@ extension NiriLayoutEngine {
         }
     }
 
+    func hasMultipleProjectedWindows(
+        _ column: NiriContainer,
+        in workspaceId: WorkspaceDescriptor.ID,
+        excluding excluded: borrowing Set<WindowToken>
+    ) -> Bool {
+        var found = false
+        let windows = column.windowNodes
+        let members = windows.span
+        for index in members.indices {
+            let token = members[index].token
+            if excluded.contains(token) || isLiveHeldTab(token, in: workspaceId) { continue }
+            if found { return true }
+            found = true
+        }
+        return false
+    }
+
     func updateTabbedColumnVisibility(column: NiriContainer) {
         assertSanctionedMutation()
         let windows = column.windowNodes

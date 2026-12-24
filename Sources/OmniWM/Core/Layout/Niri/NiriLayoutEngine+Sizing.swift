@@ -39,7 +39,18 @@ extension NiriLayoutEngine {
     }
 
     func tabHeightInset(for column: NiriContainer) -> CGFloat {
-        column.isTabbed && renderStyle.tabIndicatorEdge == .top ? renderStyle.tabIndicatorWidth : 0
+        guard renderStyle.tabIndicatorEdge == .top, column.isTabbed, column.windowNodeCount > 1 else { return 0 }
+        if !excludedTokensByWorkspace.isEmpty || liveColumnMove?.heldTabs.isEmpty == false,
+           let root = column.parent as? NiriRoot,
+           !hasMultipleProjectedWindows(
+               column,
+               in: root.workspaceId,
+               excluding: projectionExclusions(in: root.workspaceId)
+           )
+        {
+            return 0
+        }
+        return renderStyle.tabIndicatorWidth
     }
 
     func tabPrimaryInset(for column: NiriContainer, orientation: Monitor.Orientation) -> CGFloat {

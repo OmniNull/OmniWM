@@ -378,12 +378,15 @@ extension TabRailWindow {
             x: panelOrigin.x - barOrigin.x,
             y: panelOrigin.y - barOrigin.y
         )
-        railView.performWithoutAccessibilityGeometryUpdates(pushBarGeometry)
-        return barFrame != previousBarFrame || barClipOrigin != previousClipOrigin
-    }
-
-    private func pushBarGeometry() {
-        (railView as? TabBarView)?.setBarGeometry(barWidth: barFrame.width, clipOrigin: barClipOrigin)
+        let clipChanged = barClipOrigin != previousClipOrigin
+        if clipChanged || barFrame.width != previousBarFrame.width || self.style.edge != style.edge,
+           let bar = railView as? TabBarView
+        {
+            bar.performWithoutAccessibilityGeometryUpdates {
+                bar.setBarGeometry(barWidth: barFrame.width, clipOrigin: barClipOrigin)
+            }
+        }
+        return clipChanged || barFrame != previousBarFrame
     }
 
     private func connect(_ view: any TabRailContentView) {
@@ -424,7 +427,6 @@ extension TabRailWindow {
         connect(view)
         railView = view
         contentView = view
-        pushBarGeometry()
     }
 
     private func updateHoverCard(tab: TabRailTabInfo?, itemRect: CGRect?) {

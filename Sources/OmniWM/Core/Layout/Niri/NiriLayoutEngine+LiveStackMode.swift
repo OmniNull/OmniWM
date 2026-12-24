@@ -403,9 +403,7 @@ extension NiriLayoutEngine {
         guard let placed = strip.first(where: { $0.column === column }),
               let place = liveWindowPlaces(in: [column], context: context)[window.id]
         else { return nil }
-        let topInset = tabHeightInset(for: column)
-        let topBarReserve = topInset > 0
-            && projectedWindows(in: column, workspaceId: context.workspaceId).count > 1 ? topInset : 0
+        let topBarReserve = tabHeightInset(for: column)
         let frame = context.orientation == .horizontal
             ? CGRect(x: placed.minX + place.minX, y: place.minY, width: placed.width - place.minX, height: place.height)
             : CGRect(x: place.minX, y: placed.minX, width: place.width, height: placed.width - topBarReserve)

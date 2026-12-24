@@ -118,10 +118,7 @@ extension NiriLayoutEngine {
             return height
         }
         if let height = window.frame?.height, height > 0 {
-            let tabOffset = projectedWindows(in: column, workspaceId: workspaceId).count > 1
-                ? tabHeightInset(for: column)
-                : 0
-            return height + tabOffset
+            return height + tabHeightInset(for: column)
         }
         return projectedHeightBounds(for: column, workspaceId: workspaceId).min
     }
