@@ -5,9 +5,8 @@ import AppKit
 
 struct CommandPaletteApplicationActions {
     enum Action: Equatable {
-        case open, reveal, copy, copyPath, copyName, copyIdentifier(String)
+        case open, reveal, copy, copyPath, copyName, copyIdentifier
         case running(CommandPaletteRunningAction)
-        case uninstall
 
         var title: String {
             switch self {
@@ -20,7 +19,20 @@ struct CommandPaletteApplicationActions {
             case .running(.hide): "Hide"
             case .running(.quit): "Quit"
             case .running(.restart): "Restart"
-            case .uninstall: "Uninstall App…"
+            }
+        }
+
+        var rowID: String {
+            switch self {
+            case .open: "app-action-Open"
+            case .reveal: "app-action-Show-in-Finder"
+            case .copy: "app-action-Copy"
+            case .copyPath: "app-action-Copy-Path"
+            case .copyName: "app-action-Copy-Name"
+            case .copyIdentifier: "app-action-Copy-Bundle-Identifier"
+            case .running(.hide): "app-action-Hide"
+            case .running(.quit): "app-action-Quit"
+            case .running(.restart): "app-action-Restart"
             }
         }
 
@@ -35,22 +47,19 @@ struct CommandPaletteApplicationActions {
             case .running(.hide): "eye.slash"
             case .running(.quit): "power"
             case .running(.restart): "arrow.clockwise"
-            case .uninstall: "trash"
             }
         }
     }
 
     let item: LauncherApplicationResult
     let selection: CommandPaletteSelectionID?
+    let runningApplication: NSRunningApplication?
     private let actions: [Action]
-    private(set) var filtered: [Action]
+    private(set) var filtered: [Action] = []
+    private(set) var rowIDs: [String] = []
     private(set) var selected = 0
     var query = "" {
-        didSet {
-            let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            filtered = text.isEmpty ? actions : actions.filter { $0.title.localizedStandardContains(text) }
-            selected = 0
-        }
+        didSet { filter() }
     }
 
     @MainActor
@@ -60,37 +69,38 @@ struct CommandPaletteApplicationActions {
     ) {
         self.item = item
         self.selection = selection
-        var actions: [Action] = [.open, .reveal, .copy, .copyPath, .copyName]
-        if let identifier = item.bundleIdentifier, !identifier.isEmpty {
-            actions.append(.copyIdentifier(identifier))
-        }
-        let running = CommandPaletteRunningAction.available(
-            for: item, runtime: Self.runtime(environment, selection: selection)
+        runningApplication = CommandPaletteRunningAction.target(
+            for: item,
+            selection: selection,
+            environment: environment
         )
-        actions.append(contentsOf: running.map(Action.running))
-        if environment.canUninstallApplication(item) { actions.append(.uninstall) }
+        var actions: [Action] = [.open, .reveal, .copy, .copyPath, .copyName]
+        if item.bundleIdentifier?.isEmpty == false { actions.append(.copyIdentifier) }
+        if runningApplication != nil {
+            for action in CommandPaletteRunningAction.allCases {
+                actions.append(.running(action))
+            }
+        }
         self.actions = actions
-        filtered = actions
+        filtered.reserveCapacity(actions.count)
+        rowIDs.reserveCapacity(actions.count)
+        filter()
     }
 
-    @MainActor
-    static func runtime(
-        _ environment: CommandPaletteEnvironment, selection: CommandPaletteSelectionID?
-    ) -> CommandPaletteRunningAction.Runtime {
-        var environment = environment
-        if case let .window(token) = selection {
-            environment.runningApplicationForResult = { _ in token.pid }
+    private mutating func filter() {
+        let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        selected = 0
+        filtered.removeAll(keepingCapacity: true)
+        rowIDs.removeAll(keepingCapacity: true)
+        for action in actions where text.isEmpty || action.title.localizedStandardContains(text) {
+            filtered.append(action)
+            rowIDs.append(action.rowID)
         }
-        return .live(environment)
     }
 
     mutating func move(by step: Int) {
         guard !filtered.isEmpty else { return }
         selected = (selected + step + filtered.count) % filtered.count
-    }
-
-    func rowID(_ action: Action) -> String {
-        "app-action-" + action.title.replacingOccurrences(of: " ", with: "-")
     }
 }
 
@@ -145,25 +155,27 @@ extension CommandPaletteController {
     }
 
     func performApplicationAction(id: String? = nil) {
-        guard let panel = applicationActions, selectedItemID == panel.selection, let item = selectedApplication,
-              item.bundleURL.standardizedFileURL.resolvingSymlinksInPath()
-              == panel.item.bundleURL.standardizedFileURL.resolvingSymlinksInPath(),
-              item.bundleIdentifier == panel.item.bundleIdentifier else { return }
-        let action: CommandPaletteApplicationActions.Action
+        guard let panel = applicationActions, selectedItemID == panel.selection else { return }
+        let index: Int
         if let id {
-            guard let match = panel.filtered.first(where: { panel.rowID($0) == id }) else { return }
-            action = match
+            guard let match = panel.rowIDs.firstIndex(of: id) else { return }
+            index = match
         } else {
-            guard panel.filtered.indices.contains(panel.selected) else { return }
-            action = panel.filtered[panel.selected]
+            index = panel.selected
         }
+        guard panel.filtered.indices.contains(index), let item = selectedApplication,
+              item.bundleIdentifier == panel.item.bundleIdentifier,
+              item.bundleURL == panel.item.bundleURL || item.bundleURL.standardizedFileURL.resolvingSymlinksInPath()
+              == panel.item.bundleURL.standardizedFileURL.resolvingSymlinksInPath() else { return }
+        let action = panel.filtered[index]
         if action == .open || action == .reveal {
             if case .window = panel.selection {
                 dismissForLauncherSelection()
                 if action == .open {
-                    environment.openApplication(item.bundleURL) { [environment] failure in
-                        if let failure { environment.presentCommandFailure(failure) }
-                    }
+                    environment
+                        .openApplication(item.bundleURL) { [report = environment.presentCommandFailure] failure in
+                            if let failure { report(failure) }
+                        }
                 } else {
                     environment.revealInFinder(item.bundleURL)
                 }
@@ -172,53 +184,18 @@ extension CommandPaletteController {
             }
             return
         }
-        if action == .uninstall {
-            uninstallApplication(panel.item)
-            return
-        }
         dismissForLauncherSelection()
         switch action {
         case .copy: environment.copyFiles([item.bundleURL])
         case .copyPath: environment.copyText(item.bundleURL.path)
         case .copyName: environment.copyText(item.displayName)
-        case let .copyIdentifier(identifier): environment.copyText(identifier)
+        case .copyIdentifier:
+            if let identifier = item.bundleIdentifier { environment.copyText(identifier) }
         case let .running(operation):
-            Task { @MainActor [environment] in
-                await operation.perform(
-                    on: item, environment: environment,
-                    runtime: CommandPaletteApplicationActions.runtime(environment, selection: panel.selection)
-                )
-            }
+            guard let app = panel.runningApplication else { return }
+            operation.perform(on: item, app: app, environment: environment)
         case .open,
-             .reveal,
-             .uninstall: break
-        }
-    }
-
-    private func uninstallApplication(_ item: LauncherApplicationResult) {
-        let restoreTarget = focusSession.restoreFocusTarget
-        let restoreApp = restoreTarget.flatMap { environment.runningApplication($0.app.processIdentifier) }
-        let origin = environment.frontmostApplication()
-        dismissForLauncherSelection()
-        let generation = launcherRequestGeneration
-        Task { @MainActor [weak self, environment, focusSession] in
-            do {
-                try await environment.uninstallApplication(item) { app, related, policy in
-                    guard let self, self.launcherRequestGeneration == generation,
-                          let origin, !origin.isTerminated, environment.frontmostApplication() == origin
-                    else { return nil }
-                    if let selection = environment.confirmUninstall(app, related, policy) { return selection }
-                    guard self.launcherRequestGeneration == generation,
-                          let restoreTarget, let restoreApp, !restoreApp.isTerminated,
-                          environment.runningApplication(restoreTarget.app.processIdentifier) == restoreApp,
-                          environment.frontmostApplication()?.processIdentifier == environment.ownProcessIdentifier()
-                    else { return nil }
-                    _ = environment.restoreCommandFocus?(restoreTarget) ?? focusSession.focus(target: restoreTarget)
-                    return nil
-                }
-            } catch {
-                environment.presentCommandFailure(error.localizedDescription)
-            }
+             .reveal: break
         }
     }
 
@@ -235,7 +212,7 @@ extension CommandPaletteController {
             data.emptySymbol = "magnifyingglass"
             return
         }
-        let ids = panel.filtered.map(panel.rowID)
+        let ids = panel.rowIDs
         for index in sliceRows(ids: ids, selectedIndex: panel.selected, limit: limit, into: &data) {
             let action = panel.filtered[index]
             data.rows.append(.init(
@@ -246,10 +223,17 @@ extension CommandPaletteController {
         }
     }
 
-    func addWindowApplicationActionsHint(to row: inout ShellCommandPaletteData.Row) {
-        guard isUnifiedSearch, selectedApplication != nil else { return }
+    func addWindowApplicationActionsHint(for token: WindowToken, to row: inout ShellCommandPaletteData.Row) {
+        guard isUnifiedSearch else { return }
         let shortcut = shortcuts.paletteLabel(for: .applicationActions)
         guard !shortcut.isEmpty else { return }
+        if let hint = windowActionHint, hint.token == token {
+            guard hint.available else { return }
+        } else {
+            let available = selectedApplication != nil
+            windowActionHint = (token, available)
+            guard available else { return }
+        }
         if row.hint == nil {
             row.hint = "Actions"
             row.hintShortcut = shortcut

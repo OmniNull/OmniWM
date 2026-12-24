@@ -18,6 +18,11 @@ extension CommandPaletteController {
         {
             return false
         }
+        if event.isARepeat,
+           action == .applicationActions || (modifiers.isEmpty && event.keyCode == UInt16(kVK_Escape))
+        {
+            return true
+        }
         if applicationActions != nil {
             return handleApplicationActionKey(event, action: action, modifiers: modifiers)
         }
@@ -49,11 +54,13 @@ extension CommandPaletteController {
         _ event: NSEvent, action: PaletteShortcut?, modifiers: NSEvent.ModifierFlags
     ) -> Bool {
         if action == .applicationActions || (modifiers.isEmpty && event.keyCode == UInt16(kVK_Escape)) {
-            if !event.isARepeat { toggleApplicationActions() }
+            toggleApplicationActions()
         } else if action == .nextResult || (modifiers.isEmpty && event.keyCode == UInt16(kVK_DownArrow)) {
+            guard let count = applicationActions?.filtered.count, count > 1 else { return true }
             applicationActions?.move(by: 1)
             selectionScrollRequest &+= 1
         } else if action == .previousResult || (modifiers.isEmpty && event.keyCode == UInt16(kVK_UpArrow)) {
+            guard let count = applicationActions?.filtered.count, count > 1 else { return true }
             applicationActions?.move(by: -1)
             selectionScrollRequest &+= 1
         } else if modifiers.isEmpty,

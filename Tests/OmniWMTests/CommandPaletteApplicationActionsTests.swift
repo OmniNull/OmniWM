@@ -17,19 +17,8 @@ final class CommandPaletteApplicationActionsTests: XCTestCase {
         var revealed: [URL] = []
         var copiedFiles: [[URL]] = []
         var copiedText: [String] = []
-        let uninstallRequested = XCTestExpectation(description: "Uninstall request handled")
-        var scanStarted: XCTestExpectation?
-        var resumeScan: CheckedContinuation<Void, Never>?
-        var uninstallRequests: [URL] = []
-        var prompts: [URL] = []
-        var eligible: URL?
         var windowApplication: LauncherApplicationResult?
-        var cancelUninstall = false
-        var frontmost: NSRunningApplication?
-        var ownPID = NSRunningApplication.current.processIdentifier
-        var originalRunning = true
-        var quitDuringReview = false
-        var restored: [pid_t] = []
+        var windowLookups = 0
     }
 
     private let apps = [
@@ -50,39 +39,14 @@ final class CommandPaletteApplicationActionsTests: XCTestCase {
             }
             environment.stopApplicationSearch = {}
             environment.runningApplicationForResult = { _ in nil }
-            environment.windowApplicationForPID = { _ in recorder.windowApplication }
+            environment.windowApplicationForPID = { _ in
+                recorder.windowLookups += 1
+                return recorder.windowApplication
+            }
             environment.openApplication = { url, _ in recorder.opened.append(url) }
             environment.revealInFinder = { recorder.revealed.append($0) }
             environment.copyFiles = { recorder.copiedFiles.append($0) }
             environment.copyText = { recorder.copiedText.append($0) }
-            environment.canUninstallApplication = { $0.bundleURL == recorder.eligible }
-            environment.frontmostApplication = { recorder.frontmost }
-            environment.ownProcessIdentifier = { recorder.ownPID }
-            environment.runningApplication = { pid in
-                guard recorder.originalRunning,
-                      pid == NSRunningApplication.current.processIdentifier else { return nil }
-                return NSRunningApplication.current
-            }
-            environment.restoreCommandFocus = { target in
-                recorder.restored.append(target.app.processIdentifier)
-                return true
-            }
-            environment.uninstallApplication = { item, confirm in
-                recorder.uninstallRequests.append(item.bundleURL)
-                if let started = recorder.scanStarted {
-                    await withCheckedContinuation { continuation in
-                        recorder.resumeScan = continuation
-                        started.fulfill()
-                    }
-                }
-                _ = confirm(item.bundleURL, [], .unverified)
-                recorder.uninstallRequested.fulfill()
-            }
-            environment.confirmUninstall = { app, _, _ in
-                recorder.prompts.append(app)
-                if recorder.quitDuringReview { recorder.originalRunning = false }
-                return recorder.cancelUninstall ? nil : []
-            }
         }
         fixture.controller.settings.commandPalette.unifiedSearch = unified
         fixture.controller.settings.commandPalette.searchedModes = [.applications]
@@ -152,6 +116,29 @@ final class CommandPaletteApplicationActionsTests: XCTestCase {
         XCTAssertEqual(recorder.copiedText, [apps[0].bundleURL.path])
     }
 
+    func testWindowHintReusesSnapshotButOpeningAndExecutingRecheckTheApp() throws {
+        let recorder = Recorder()
+        let fixture = fixture(recorder, unified: true)
+        defer { fixture.cleanup() }
+        _ = try selectWindow(fixture, recorder: recorder)
+        _ = data(fixture)
+        let initial = recorder.windowLookups
+        _ = data(fixture)
+        XCTAssertEqual(recorder.windowLookups, initial)
+        try shortcut(fixture, .applicationActions)
+        XCTAssertEqual(recorder.windowLookups, initial + 1)
+        let actions = data(fixture).rows
+        XCTAssertFalse(actions.contains { $0.title.contains("Uninstall") })
+        let copy = try XCTUnwrap(actions.first { $0.title == "Copy Path" })
+        try type("bundle", in: fixture)
+        fixture.palette.performApplicationAction(id: copy.id)
+        XCTAssertTrue(recorder.copiedText.isEmpty)
+        XCTAssertEqual(recorder.windowLookups, initial + 1)
+        try key(fixture, kVK_Return, "\r")
+        XCTAssertEqual(recorder.windowLookups, initial + 2)
+        XCTAssertEqual(recorder.copiedText, [try XCTUnwrap(apps[0].bundleIdentifier)])
+    }
+
     func testWindowActionsRejectMismatchedOrChangedApplication() throws {
         let recorder = Recorder()
         let fixture = fixture(recorder, unified: true)
@@ -185,7 +172,7 @@ final class CommandPaletteApplicationActionsTests: XCTestCase {
         var row = try XCTUnwrap(fixture.palette.shellUnifiedRow(.window(token)))
         row.hint = "Summon Right"
         row.hintShortcut = "⇧↩"
-        fixture.palette.addWindowApplicationActionsHint(to: &row)
+        fixture.palette.addWindowApplicationActionsHint(for: token, to: &row)
         XCTAssertEqual(row.hint, "Summon Right")
         XCTAssertEqual(row.hintShortcut, "⇧↩")
         XCTAssertTrue(row.badges.contains { $0.text.contains("Actions") })
@@ -202,91 +189,6 @@ final class CommandPaletteApplicationActionsTests: XCTestCase {
             try key(fixture, kVK_Return, "\r")
             XCTAssertEqual(recorder.opened, reveal ? [] : [apps[0].bundleURL])
             XCTAssertEqual(recorder.revealed, reveal ? [apps[0].bundleURL] : [])
-        }
-    }
-
-    func testUninstallOnlyRequestsReviewForEligibleSelectionInBothModes() async throws {
-        for unified in [false, true] {
-            let recorder = Recorder()
-            recorder.frontmost = NSRunningApplication.current
-            let fixture = fixture(recorder, unified: unified)
-            defer { fixture.cleanup() }
-            _ = try fixture.show(mode: unified ? nil : .applications)
-            try type("Alpha", in: fixture)
-            try publish(recorder, items: apps)
-            try shortcut(fixture, .applicationActions)
-            XCTAssertFalse(data(fixture).rows.contains { $0.title.hasPrefix("Uninstall") })
-            try shortcut(fixture, .applicationActions)
-            recorder.eligible = apps[0].bundleURL
-            try shortcut(fixture, .applicationActions)
-            try type("uninstall", in: fixture)
-            XCTAssertEqual(data(fixture).rows.map(\.title), ["Uninstall App…"])
-            XCTAssertTrue(recorder.uninstallRequests.isEmpty)
-            try key(fixture, kVK_Return, "\r")
-            await fulfillment(of: [recorder.uninstallRequested], timeout: failureBound)
-            XCTAssertEqual(recorder.uninstallRequests, [apps[0].bundleURL])
-            XCTAssertEqual(recorder.prompts, [apps[0].bundleURL])
-            XCTAssertTrue(recorder.opened.isEmpty)
-            XCTAssertFalse(fixture.palette.isVisible)
-        }
-    }
-
-    func testUninstallRechecksFocusAndLauncherSessionAfterScan() async throws {
-        enum Change { case none, focusLost, newSession }
-        for change in [Change.none, .focusLost, .newSession] {
-            let recorder = Recorder()
-            let started = expectation(description: "Scan suspended")
-            recorder.scanStarted = started
-            recorder.frontmost = NSRunningApplication.current
-            recorder.eligible = apps[0].bundleURL
-            recorder.cancelUninstall = true
-            let fixture = fixture(recorder)
-            defer { fixture.cleanup() }
-            let palette = fixture.palette
-            palette.focusSession.begin(wmController: fixture.controller)
-            palette.isUnifiedSearch = true
-            palette.applicationSections = [LauncherSection(id: .results, title: "Apps", items: apps)]
-            palette.selectedItemID = .application(.results, apps[0].id)
-            palette.applicationActions = CommandPaletteApplicationActions(
-                item: apps[0], selection: palette.selectedItemID, environment: palette.environment
-            )
-            palette.updatePaletteQuery("uninstall")
-            palette.performApplicationAction()
-            await fulfillment(of: [started], timeout: failureBound)
-            switch change {
-            case .none: break
-            case .focusLost: recorder.frontmost = nil
-            case .newSession: palette.resetLauncherState(settings: fixture.controller.settings)
-            }
-            try XCTUnwrap(recorder.resumeScan).resume()
-            await fulfillment(of: [recorder.uninstallRequested], timeout: failureBound)
-            XCTAssertEqual(recorder.prompts, change == .none ? [apps[0].bundleURL] : [])
-            XCTAssertEqual(recorder.restored, change == .none ? [recorder.ownPID] : [])
-        }
-    }
-
-    func testUninstallCancellationRestoresOriginalFocusOnlyWhileOmniWMIsFrontmost() async throws {
-        for (cancel, remainsFrontmost, originalRunning) in [
-            (true, true, true), (true, false, true), (true, true, false), (false, true, true)
-        ] {
-            let recorder = Recorder()
-            recorder.eligible = apps[0].bundleURL
-            recorder.cancelUninstall = cancel
-            recorder.frontmost = NSRunningApplication.current
-            let fixture = fixture(recorder)
-            defer { fixture.cleanup() }
-            _ = try fixture.show(mode: .applications)
-            try publish(recorder, items: apps)
-            try shortcut(fixture, .applicationActions)
-            try type("uninstall", in: fixture)
-            if !remainsFrontmost { recorder.ownPID = -1 }
-            recorder.quitDuringReview = !originalRunning
-            try key(fixture, kVK_Return, "\r")
-            await fulfillment(of: [recorder.uninstallRequested], timeout: failureBound)
-            XCTAssertEqual(
-                recorder.restored,
-                cancel && remainsFrontmost && originalRunning ? [NSRunningApplication.current.processIdentifier] : []
-            )
         }
     }
 
@@ -442,6 +344,40 @@ final class CommandPaletteApplicationActionsTests: XCTestCase {
             XCTAssertEqual(fixture.palette.selectedItemID, .application(.results, apps[1].id))
             try key(fixture, kVK_Return, "\r")
             XCTAssertEqual(recorder.opened, [apps[1].bundleURL])
+        }
+    }
+
+    func testHeldShortcutAndEscapeReturnToTheOriginalSearchOnlyOnce() throws {
+        let recorder = Recorder()
+        let fixture = fixture(recorder)
+        defer { fixture.cleanup() }
+        _ = try fixture.show(mode: .applications)
+        try publish(recorder, items: apps)
+        func repeatKey(_ event: NSEvent) throws {
+            let repeated = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: event.modifierFlags, timestamp: 0,
+                windowNumber: 0, context: nil, characters: event.characters ?? "",
+                charactersIgnoringModifiers: event.charactersIgnoringModifiers ?? "",
+                isARepeat: true, keyCode: event.keyCode
+            ))
+            XCTAssertTrue(fixture.palette.handleKeyDown(repeated))
+        }
+        let toggle = try CommandPaletteTestShortcuts.event(.applicationActions)
+        let escape = try XCTUnwrap(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0,
+            context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+            isARepeat: false, keyCode: UInt16(kVK_Escape)
+        ))
+        for close in [toggle, escape] {
+            XCTAssertTrue(fixture.palette.handleKeyDown(toggle))
+            try repeatKey(toggle)
+            XCTAssertNotNil(fixture.palette.applicationActions)
+            try repeatKey(CommandPaletteTestShortcuts.event(.nextResult))
+            XCTAssertEqual(data(fixture).rows.first(where: \.selected)?.title, "Show in Finder")
+            XCTAssertTrue(fixture.palette.handleKeyDown(close))
+            try repeatKey(close)
+            XCTAssertNil(fixture.palette.applicationActions)
+            XCTAssertTrue(fixture.palette.isVisible)
         }
     }
 

@@ -1,119 +1,183 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import Foundation
+import AppKit
 @testable import OmniWM
 import XCTest
 
 @MainActor
 final class CommandPaletteRunningActionTests: XCTestCase {
-    private final class State {
-        var terminated = false
+    private let item = LauncherApplicationResult(
+        bundleURL: URL(fileURLWithPath: "/Applications/Example.app"),
+        bundleIdentifier: "example.app", displayName: "Example"
+    )
+
+    @MainActor
+    private final class Application: PaletteRunningApplication {
+        var onExit: (@MainActor @Sendable () -> Void)?
+        let ownPID: pid_t = 1
+        let ownIdentifier = "example.omniwm"
+        var processIdentifier: pid_t = 42
+        var bundleURL: URL?
+        var bundleIdentifier: String?
+        var activationPolicy: NSApplication.ActivationPolicy = .regular
+        var isTerminated = false
         var terminationAccepted = true
+        var exitsDuringRequest = false
         var terminateCalls = 0
         var hideCalls = 0
-        var opens = 0
+        var opens: [URL] = []
         var failures: [String] = []
-        var onSleep: () -> Void = {}
-    }
 
-    private let url = URL(fileURLWithPath: "/Applications/Example.app")
-
-    private func item(_ url: URL? = nil) -> LauncherApplicationResult {
-        LauncherApplicationResult(bundleURL: url ?? self.url, bundleIdentifier: "example.app", displayName: "Example")
-    }
-
-    private func application(
-        _ state: State,
-        url: URL? = URL(fileURLWithPath: "/Applications/Example.app"),
-        identifier: String? = "example.app",
-        pid: pid_t = 42,
-        regular: Bool = true
-    ) -> CommandPaletteRunningAction.Application {
-        CommandPaletteRunningAction.Application(
-            pid: pid, bundleURL: url, bundleIdentifier: identifier, isRegular: regular,
-            isTerminated: { state.terminated },
-            hide: { state.hideCalls += 1
-                return true
-            },
-            terminate: { state.terminateCalls += 1
-                return state.terminationAccepted
-            }
-        )
-    }
-
-    private func runtime(_ state: State, _ app: CommandPaletteRunningAction.Application)
-        -> CommandPaletteRunningAction.Runtime
-    {
-        CommandPaletteRunningAction.Runtime(
-            application: { _ in app }, ownPID: 1, ownBundleIdentifier: "example.omniwm",
-            sleep: { state.onSleep() }
-        )
-    }
-
-    private func environment(_ state: State) -> CommandPaletteEnvironment {
-        var environment = CommandPaletteEnvironment()
-        environment.openApplication = { _, completion in state.opens += 1
-            completion(nil)
+        init(_ item: LauncherApplicationResult) {
+            bundleURL = item.bundleURL
+            bundleIdentifier = item.bundleIdentifier
         }
-        environment.presentCommandFailure = { state.failures.append($0) }
-        return environment
+
+        func hide() -> Bool {
+            hideCalls += 1
+            return true
+        }
+
+        func terminate() -> Bool {
+            terminateCalls += 1
+            if exitsDuringRequest { exitApplication() }
+            return terminationAccepted
+        }
+
+        func observeTermination(_ onExit: @escaping @MainActor @Sendable () -> Void) -> () -> Void {
+            self.onExit = onExit
+            return { self.onExit = nil }
+        }
+
+        func exitApplication() {
+            isTerminated = true
+            onExit?()
+        }
+
+        var environment: CommandPaletteEnvironment {
+            var environment = CommandPaletteEnvironment()
+            environment.ownProcessIdentifier = { [ownPID] in ownPID }
+            environment.ownBundleIdentifier = { [ownIdentifier] in ownIdentifier }
+            environment.openApplication = { url, completion in
+                self.opens.append(url)
+                completion(nil)
+            }
+            environment.presentCommandFailure = { self.failures.append($0) }
+            return environment
+        }
     }
 
     func testEligibilityRequiresExactSafeRunningApplication() {
-        let state = State()
-        func actions(_ app: CommandPaletteRunningAction.Application) -> [CommandPaletteRunningAction] {
-            CommandPaletteRunningAction.available(for: item(), runtime: runtime(state, app))
+        let app = Application(item)
+        let environment = app.environment
+        func eligible() -> Bool {
+            CommandPaletteRunningAction.eligible(app, for: item, environment: environment)
         }
-        XCTAssertEqual(actions(application(state)), [.hide, .quit, .restart])
-        XCTAssertEqual(actions(application(state, url: URL(fileURLWithPath: "/Other/Example.app"))), [])
-        XCTAssertEqual(actions(application(state, pid: 1)), [])
-        XCTAssertEqual(actions(application(state, identifier: "example.omniwm")), [])
-        XCTAssertEqual(actions(application(state, identifier: "com.apple.finder")), [])
-        XCTAssertEqual(actions(application(state, regular: false)), [])
-        state.terminated = true
-        XCTAssertEqual(actions(application(state)), [])
-        state.terminated = false
-        let systemURL = URL(fileURLWithPath: "/System/Library/CoreServices/Test.app")
-        let system = application(state, url: systemURL)
-        XCTAssertEqual(CommandPaletteRunningAction.available(
-            for: item(systemURL), runtime: runtime(state, system)
-        ), [])
-    }
-
-    func testExecutionRevalidatesAndDoesNotTargetReplacementByIdentifier() async {
-        let state = State()
-        let other = application(state, url: URL(fileURLWithPath: "/Other/Example.app"))
-        await CommandPaletteRunningAction.quit.perform(
-            on: item(), environment: environment(state), runtime: runtime(state, other)
+        XCTAssertTrue(eligible())
+        XCTAssertEqual(CommandPaletteRunningAction.allCases, [.hide, .quit, .restart])
+        app.bundleURL = URL(fileURLWithPath: "/Other/Example.app")
+        XCTAssertFalse(eligible())
+        app.bundleURL = item.bundleURL
+        let pid = app.processIdentifier
+        app.processIdentifier = app.ownPID
+        XCTAssertFalse(eligible())
+        app.processIdentifier = pid
+        app.bundleIdentifier = app.ownIdentifier
+        XCTAssertFalse(eligible())
+        app.bundleIdentifier = "com.apple.finder"
+        XCTAssertFalse(eligible())
+        app.bundleIdentifier = item.bundleIdentifier
+        app.activationPolicy = .accessory
+        XCTAssertFalse(eligible())
+        app.activationPolicy = .regular
+        app.isTerminated = true
+        XCTAssertFalse(eligible())
+        app.isTerminated = false
+        XCTAssertTrue(eligible())
+        let system = LauncherApplicationResult(
+            bundleURL: URL(fileURLWithPath: "/System/Library/CoreServices/Test.app"),
+            bundleIdentifier: item.bundleIdentifier, displayName: item.displayName
         )
-        XCTAssertEqual(state.terminateCalls, 0)
-        XCTAssertEqual(state.failures.count, 1)
+        app.bundleURL = system.bundleURL
+        XCTAssertFalse(CommandPaletteRunningAction.eligible(app, for: system, environment: environment))
     }
 
-    func testRestartOpensOnlyAfterTermination() async {
-        let state = State()
-        let app = application(state)
-        state.onSleep = { state.terminated = true }
-        await CommandPaletteRunningAction.restart.perform(
-            on: item(), environment: environment(state), runtime: runtime(state, app)
-        )
-        XCTAssertEqual(state.terminateCalls, 1)
-        XCTAssertEqual(state.opens, 1)
-        XCTAssertTrue(state.failures.isEmpty)
+    func testExecutionRevalidatesAndDoesNotTargetReplacementByIdentifier() {
+        let app = Application(item)
+        app.bundleURL = URL(fileURLWithPath: "/Other/Example.app")
+        CommandPaletteRunningAction.quit.perform(on: item, app: app, environment: app.environment)
+        XCTAssertEqual(app.terminateCalls, 0)
+        XCTAssertEqual(app.failures.count, 1)
     }
 
-    func testRestartDoesNotOpenWhenQuitIsRejectedOrCancelled() async {
-        let state = State()
-        let app = application(state)
-        let runtime = runtime(state, app)
-        state.terminationAccepted = false
-        await CommandPaletteRunningAction.restart.perform(on: item(), environment: environment(state), runtime: runtime)
-        XCTAssertEqual(state.opens, 0)
-        XCTAssertEqual(state.failures.count, 1)
-        state.terminationAccepted = true
-        await CommandPaletteRunningAction.restart.perform(on: item(), environment: environment(state), runtime: runtime)
-        XCTAssertEqual(state.opens, 0)
-        XCTAssertEqual(state.failures.count, 2)
+    func testHideAndQuitDoNotScheduleARestart() {
+        let app = Application(item)
+        CommandPaletteRunningAction.hide.perform(on: item, app: app, environment: app.environment)
+        XCTAssertEqual(app.hideCalls, 1)
+        XCTAssertEqual(app.terminateCalls, 0)
+        CommandPaletteRunningAction.quit.perform(on: item, app: app, environment: app.environment)
+        XCTAssertEqual(app.terminateCalls, 1)
+        app.exitApplication()
+        XCTAssertTrue(app.opens.isEmpty)
+        XCTAssertTrue(app.failures.isEmpty)
+    }
+
+    func testRestartOpensOnlyAfterTermination() {
+        let app = Application(item)
+        weak let pending = CommandPaletteRunningAction.restart.perform(on: item, app: app, environment: app.environment)
+        XCTAssertEqual(app.terminateCalls, 1)
+        XCTAssertNotNil(pending)
+        XCTAssertNotNil(app.onExit)
+        let other = Application(item)
+        other.exitApplication()
+        XCTAssertTrue(app.opens.isEmpty)
+        app.exitApplication()
+        XCTAssertNil(app.onExit)
+        XCTAssertNil(pending)
+        app.exitApplication()
+        XCTAssertEqual(app.opens, [item.bundleURL])
+        XCTAssertTrue(app.failures.isEmpty)
+    }
+
+    func testRestartHandlesTerminationDuringQuitRequest() {
+        let app = Application(item)
+        app.exitsDuringRequest = true
+        CommandPaletteRunningAction.restart.perform(on: item, app: app, environment: app.environment)
+        XCTAssertEqual(app.opens, [item.bundleURL])
+        XCTAssertTrue(app.failures.isEmpty)
+    }
+
+    func testExitAtDeadlineWinsEvenBeforeTheCallbackRuns() throws {
+        let app = Application(item)
+        let request = try XCTUnwrap(CommandPaletteRunningAction.restart.perform(
+            on: item, app: app, environment: app.environment
+        ))
+        let delayedExit = try XCTUnwrap(app.onExit)
+        app.isTerminated = true
+        request.finish()
+        delayedExit()
+        XCTAssertNil(app.onExit)
+        XCTAssertEqual(app.opens, [item.bundleURL])
+        XCTAssertTrue(app.failures.isEmpty)
+    }
+
+    func testRestartDoesNotOpenWhenQuitIsRejectedOrCancelled() throws {
+        let app = Application(item)
+        app.terminationAccepted = false
+        XCTAssertNil(CommandPaletteRunningAction.restart.perform(on: item, app: app, environment: app.environment))
+        XCTAssertTrue(app.opens.isEmpty)
+        XCTAssertEqual(app.failures.count, 1)
+        app.terminationAccepted = true
+        let request = try XCTUnwrap(CommandPaletteRunningAction.restart.perform(
+            on: item, app: app, environment: app.environment
+        ))
+        let lateCallback = try XCTUnwrap(app.onExit)
+        request.finish()
+        XCTAssertNil(app.onExit)
+        app.exitApplication()
+        lateCallback()
+        XCTAssertTrue(app.opens.isEmpty)
+        XCTAssertEqual(app.failures.count, 2)
     }
 }

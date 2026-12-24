@@ -4,98 +4,135 @@
 import AppKit
 
 @MainActor
-enum CommandPaletteRunningAction: String, CaseIterable {
+protocol PaletteRunningApplication: AnyObject {
+    var processIdentifier: pid_t { get }
+    var bundleURL: URL? { get }
+    var bundleIdentifier: String? { get }
+    var activationPolicy: NSApplication.ActivationPolicy { get }
+    var isTerminated: Bool { get }
+    func hide() -> Bool
+    func terminate() -> Bool
+    func observeTermination(_ onExit: @escaping @MainActor @Sendable () -> Void) -> () -> Void
+}
+
+extension NSRunningApplication: PaletteRunningApplication {
+    func observeTermination(_ onExit: @escaping @MainActor @Sendable () -> Void) -> () -> Void {
+        let observation = observe(\.isTerminated, options: [.new]) { _, change in
+            guard change.newValue == true else { return }
+            Task { @MainActor in onExit() }
+        }
+        return { observation.invalidate() }
+    }
+}
+
+@MainActor
+enum CommandPaletteRunningAction: CaseIterable {
     case hide
     case quit
     case restart
 
-    static func available(for item: LauncherApplicationResult, runtime: Runtime) -> [Self] {
-        eligibleApplication(for: item, runtime: runtime) == nil ? [] : allCases
-    }
-
-    func perform(on item: LauncherApplicationResult, environment: CommandPaletteEnvironment, runtime: Runtime) async {
-        guard let app = Self.eligibleApplication(for: item, runtime: runtime) else {
-            environment.presentCommandFailure("The application is no longer available for this action.")
-            return
+    static func target(
+        for item: LauncherApplicationResult, selection: CommandPaletteSelectionID?,
+        environment: CommandPaletteEnvironment
+    ) -> NSRunningApplication? {
+        let pid: pid_t?
+        if case let .window(token) = selection {
+            pid = token.pid
+        } else {
+            pid = environment.runningApplicationForResult(item)
         }
-        switch self {
-        case .hide:
-            if !app.hide() {
-                environment.presentCommandFailure("Could not hide \(item.displayName).")
-            }
-        case .quit,
-             .restart:
-            guard app.terminate() else {
-                environment.presentCommandFailure("Could not quit \(item.displayName).")
-                return
-            }
-            guard self == .restart else { return }
-            for _ in 0 ..< 120 {
-                if app.isTerminated() { break }
-                do {
-                    try await runtime.sleep()
-                } catch {
-                    return
-                }
-            }
-            guard app.isTerminated() else {
-                environment.presentCommandFailure("\(item.displayName) did not quit, so it was not restarted.")
-                return
-            }
-            environment.openApplication(item.bundleURL) { failure in
-                if let failure { environment.presentCommandFailure(failure) }
-            }
-        }
-    }
-
-    private static func eligibleApplication(for item: LauncherApplicationResult, runtime: Runtime) -> Application? {
-        let target = item.bundleURL.standardizedFileURL.resolvingSymlinksInPath()
-        guard target.isFileURL, let app = runtime.application(item),
-              !app.isTerminated(), app.pid > 0, app.pid != runtime.ownPID, app.isRegular,
-              app.bundleURL?.standardizedFileURL.resolvingSymlinksInPath() == target,
-              !target.path.hasPrefix("/System/Library/"), !target.path.hasPrefix("/usr/")
-        else { return nil }
-        if let identifier = app.bundleIdentifier,
-           identifier == runtime.ownBundleIdentifier || identifier == "com.apple.finder" { return nil }
+        guard let pid, let app = environment.runningApplication(pid),
+              eligible(app, for: item, environment: environment) else { return nil }
         return app
     }
 
-    struct Application {
-        let pid: pid_t
-        let bundleURL: URL?
-        let bundleIdentifier: String?
-        let isRegular: Bool
-        let isTerminated: () -> Bool
-        let hide: () -> Bool
-        let terminate: () -> Bool
+    static func eligible(
+        _ app: some PaletteRunningApplication, for item: LauncherApplicationResult,
+        environment: CommandPaletteEnvironment
+    ) -> Bool {
+        guard !app.isTerminated, app.processIdentifier > 0, app.processIdentifier != environment.ownProcessIdentifier(),
+              app.activationPolicy == .regular, let url = app.bundleURL, url.isFileURL, item.bundleURL.isFileURL
+        else { return false }
+        if let identifier = app.bundleIdentifier,
+           identifier == environment.ownBundleIdentifier() || identifier == "com.apple.finder" { return false }
+        let target = item.bundleURL.standardizedFileURL.resolvingSymlinksInPath()
+        return !target.path.hasPrefix("/System/Library/") && !target.path.hasPrefix("/usr/")
+            && (url == item.bundleURL || url.standardizedFileURL.resolvingSymlinksInPath() == target)
     }
 
-    struct Runtime {
-        let application: (LauncherApplicationResult) -> Application?
-        let ownPID: pid_t
-        let ownBundleIdentifier: String?
-        let sleep: () async throws -> Void
+    @discardableResult
+    func perform(
+        on item: LauncherApplicationResult, app: some PaletteRunningApplication, environment: CommandPaletteEnvironment
+    ) -> Restart? {
+        let failure = environment.presentCommandFailure
+        guard Self.eligible(app, for: item, environment: environment) else {
+            failure("The application is no longer available for this action.")
+            return nil
+        }
+        switch self {
+        case .hide:
+            if !app.hide() { failure("Could not hide \(item.displayName).") }
+        case .quit:
+            if !app.terminate() { failure("Could not quit \(item.displayName).") }
+        case .restart:
+            let restart = Restart(target: app) { [open = environment.openApplication] in
+                guard app.isTerminated else {
+                    failure("\(item.displayName) did not quit, so it was not restarted.")
+                    return
+                }
+                open(item.bundleURL) { if let message = $0 { failure(message) } }
+            }
+            guard app.terminate() else {
+                restart.cancel()
+                failure("Could not quit \(item.displayName).")
+                return nil
+            }
+            restart.waitForExit(alreadyExited: app.isTerminated)
+            return restart
+        }
+        return nil
+    }
 
-        @MainActor
-        static func live(_ environment: CommandPaletteEnvironment) -> Self {
-            Self(
-                application: { item in
-                    guard let pid = environment.runningApplicationForResult(item),
-                          let app = environment.runningApplication(pid) else { return nil }
-                    return Application(
-                        pid: pid,
-                        bundleURL: app.bundleURL,
-                        bundleIdentifier: app.bundleIdentifier,
-                        isRegular: app.activationPolicy == .regular,
-                        isTerminated: { app.isTerminated },
-                        hide: { app.hide() },
-                        terminate: { app.terminate() }
-                    )
-                },
-                ownPID: environment.ownProcessIdentifier(),
-                ownBundleIdentifier: environment.ownBundleIdentifier(),
-                sleep: { try await Task.sleep(for: .milliseconds(250)) }
+    @MainActor
+    final class Restart {
+        private static let timeout: TimeInterval = 30
+        private var stopObserving: (() -> Void)?
+        private var deadline: Timer?
+        private let completion: () -> Void
+
+        init(target: some PaletteRunningApplication, completion: @escaping () -> Void) {
+            self.completion = completion
+            stopObserving = target.observeTermination { [weak self] in self?.finish() }
+        }
+
+        func waitForExit(alreadyExited: Bool) {
+            if alreadyExited {
+                cancel()
+                completion()
+                return
+            }
+            let timer = Timer(
+                timeInterval: Self.timeout,
+                target: self,
+                selector: #selector(finish),
+                userInfo: nil,
+                repeats: false
             )
+            deadline = timer
+            RunLoop.main.add(timer, forMode: .common)
+        }
+
+        @objc func finish() {
+            guard deadline != nil else { return }
+            cancel()
+            completion()
+        }
+
+        func cancel() {
+            stopObserving?()
+            stopObserving = nil
+            deadline?.invalidate()
+            deadline = nil
         }
     }
 }

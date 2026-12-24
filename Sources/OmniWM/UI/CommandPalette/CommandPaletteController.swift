@@ -56,6 +56,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
 
     var windows: [CommandPaletteWindowItem] = [] {
         didSet {
+            windowActionHint = nil
             shellRowCache.removeAll(keepingCapacity: true)
             filterInputDidChange()
         }
@@ -132,6 +133,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     var isPresentingModalPrompt = false
     var clipboardPreviewGeneration = 0
     @ObservationIgnored var shellObservationGeneration = 0
+    @ObservationIgnored var windowActionHint: (token: WindowToken, available: Bool)?
     @ObservationIgnored var shellRowCache: [WindowToken: ShellCommandPaletteData.Row] = [:]
     @ObservationIgnored var shellCommandRowCache: [String: ShellCommandPaletteData.Row] = [:]
     @ObservationIgnored var shellMenuRowCache: [UUID: ShellCommandPaletteData.Row] = [:]
