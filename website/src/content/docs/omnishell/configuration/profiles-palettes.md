@@ -89,7 +89,11 @@ return {
 }
 ```
 
-Everything except `profile` and `weather` belongs to one profile, under `profiles.<name>`, so changing one profile never changes another. A profile folder's own `shell.luau` takes the same keys without the prefix, and your `profiles.<name>` settings win over it. Style options in **Settings > Styles & Widgets** save to the selected style. Use nested tables for groups. Groups merge across layers and a list such as `leading` replaces the entire inherited list. Display-specific choices are saved in `profiles.<name>.monitorBarOverrides`; they override that profile’s general bar settings. Resetting a control restores the profile default without changing another profile.
+In **Settings > Styles & Widgets**, open **Bar** or **Island**, then expand **Calendars** under **All styles**. All calendars start visible. Uncheck a calendar to hide its events from the agenda, selected days and month dots. Hidden events do not count toward the seven-day agenda’s 100-event limit. Reminders are unchanged.
+
+OmniShell saves hidden calendar IDs in the top-level `hiddenCalendars` list in your personal `shell.luau`. Calendars with the same name can be selected separately. If a full account sync changes a calendar’s ID, it appears as a new calendar and you may need to hide it again.
+
+Everything except `profile`, `weather` and `hiddenCalendars` belongs to one profile, under `profiles.<name>`, so changing one profile never changes another. A profile folder's own `shell.luau` takes the same keys without the prefix, and your `profiles.<name>` settings win over it. Style options in **Settings > Styles & Widgets** save to the selected style. Use nested tables for groups. Groups merge across layers and a list such as `leading` replaces the entire inherited list. Display-specific choices are saved in `profiles.<name>.monitorBarOverrides`; they override that profile’s general bar settings. Resetting a control restores the profile default without changing another profile.
 
 The bar lane, widget and drawer keys are described in [Bars, popouts, and drawers](/omnishell/configuration/bars-drawers/). Island roots and component instances are described in [Islands and components](/omnishell/configuration/islands-components/).
 

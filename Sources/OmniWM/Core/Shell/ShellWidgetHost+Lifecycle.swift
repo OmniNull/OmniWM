@@ -378,6 +378,7 @@ extension ShellWidgetHost {
             feed.setWorld(world())
             feed.setVars(vars())
             feed.setWeatherLocation(config.weather)
+            feed.calendar?.setHiddenCalendars(config.hiddenCalendars)
             feed.setPaused(isPaused)
             feed.start()
         }

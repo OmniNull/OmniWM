@@ -61,6 +61,7 @@ struct ShellIslandEditorForm: View {
                 ))
                 .disabled(editor.islandToggleDisabled)
                 .settingsField(.islandEnabled)
+                ShellCalendarPicker(editor: editor)
                 if !editor.islandEnabled, editor.island != nil {
                     SettingsCaption(
                         "Configure your island before turning it on. The Workspace Bar has its own switch."

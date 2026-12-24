@@ -93,7 +93,7 @@ The query shows widget state and errors, plus mistakes in `shell.luau` and theme
 | Native provider | Author declaration plus trust for the executable and command |
 | Built-in Weather and Lyrics | On by default; global switches in **Settings > Network & Permissions**; organization blocks apply |
 | Per-app volume | System Audio Recording, asked the first time an app is turned down |
-| Calendar | Calendar full access, asked from the calendar widget |
+| Calendar | Calendar full access, requested from the calendar widget or the Calendars picker in Settings |
 | Reminders | Reminders full access, requested only by `reminders authorize`; independent of Calendar access |
 | Notification data | Full Disk Access to read Notification Center's database; `notifications settings` opens that privacy pane |
 | Notification replies and dismissal | Accessibility, plus a complete notification snapshot and a uniquely matched native action; see [notification actions](/omnishell/reference/context-data/#notification-snapshots) |

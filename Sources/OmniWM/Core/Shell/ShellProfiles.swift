@@ -153,6 +153,15 @@ enum ShellProfiles {
             .styleThemeName
     }
 
+    static func setCalendar(_ id: String, hidden: Bool, in directory: URL) throws -> Bool {
+        let key = ShellConfig.hiddenCalendarsKey
+        var ids = try ShellConfig.hiddenCalendars(in: personalValues(in: directory)[key])
+        guard ids.contains(id) != hidden else { return false }
+        if hidden { ids.insert(id) } else { ids.remove(id) }
+        let value: SettingsLuauValue? = ids.isEmpty ? nil : .list(ids.sorted().map(SettingsLuauValue.string))
+        return try setNodes([([key], value)], in: directory)
+    }
+
     static func sharedWeather(in shellDirectory: URL) throws -> ShellWeatherLocation? {
         guard let weather = try personalValues(in: shellDirectory)["weather"] else { return nil }
         var config = ShellConfig()

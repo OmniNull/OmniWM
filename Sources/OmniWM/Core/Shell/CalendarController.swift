@@ -20,6 +20,7 @@ final class CalendarController {
     private var remindersVersion = 0
     private var remindersTask: Task<Void, Never>?
     private var remindersActionError: String?
+    private var hiddenCalendars: Set<String> = []
     private var monthOffset = 0
     private var version = 0
     private var observers: [NSObjectProtocol] = []
@@ -133,13 +134,25 @@ final class CalendarController {
         onRemindersChange?(reminders)
     }
 
+    func setHiddenCalendars(_ ids: Set<String>) {
+        guard ids != hiddenCalendars else { return }
+        hiddenCalendars = ids
+        refresh()
+    }
+
+    func calendarChoices() async -> CalendarChoices {
+        await reader.calendarChoices()
+    }
+
+    func requestCalendarAccess() async {
+        await reader.requestAccess()
+        refresh()
+    }
+
     func perform(_ command: ShellCalendarCommand) {
         switch command {
         case .authorize:
-            Task { [reader] in
-                await reader.requestAccess()
-                self.refresh()
-            }
+            Task { await requestCalendarAccess() }
         case .settings:
             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
                 NSWorkspace.shared.open(url)
@@ -168,8 +181,10 @@ final class CalendarController {
         let version = version
         let offset = monthOffset
         let selectedDay = selectedDay
-        Task { [reader] in
-            var reading = await reader.read(monthOffset: offset, now: Date(), selectedDay: selectedDay)
+        Task { [reader, hiddenCalendars] in
+            var reading = await reader.read(
+                monthOffset: offset, now: Date(), selectedDay: selectedDay, hiddenCalendars: hiddenCalendars
+            )
             guard version == self.version, self.listening else { return }
             if reading.calendar.reminders?.error == nil { reading.calendar.reminders?.error = remindersActionError }
             self.links = reading.links
@@ -191,7 +206,7 @@ actor CalendarReader {
     }
 
     private static let agendaDays = 7
-    private static let agendaLimit = 100
+    static let agendaLimit = 100
 
     private let store = EKEventStore()
     private let operations: Operations?
@@ -333,6 +348,20 @@ actor CalendarReader {
         return ShellReminders.bounded(values)
     }
 
+    func calendarChoices() -> CalendarChoices {
+        let access = EKEventStore.authorizationStatus(for: .event)
+        guard access == .fullAccess else { return CalendarChoices(access: access, calendars: []) }
+        let choices = store.calendars(for: .event).map {
+            CalendarChoices.Item(
+                id: $0.calendarIdentifier,
+                title: $0.title,
+                account: $0.source.title,
+                color: $0.cgColor
+            )
+        }
+        return CalendarChoices(access: access, calendars: choices.sorted(by: CalendarChoices.Item.precedes))
+    }
+
     func requestAccess() async {
         do {
             _ = try await store.requestFullAccessToEvents()
@@ -342,7 +371,8 @@ actor CalendarReader {
     }
 
     func read(
-        monthOffset: Int, now: Date, calendar: Calendar = .autoupdatingCurrent, selectedDay: String? = nil
+        monthOffset: Int, now: Date, calendar: Calendar = .autoupdatingCurrent,
+        selectedDay: String? = nil, hiddenCalendars: Set<String> = []
     ) async -> Reading {
         let status = operations?.eventAccess() ?? EKEventStore.authorizationStatus(for: .event)
         let day = selectedDay.flatMap(ShellCalendarDay.init)?.date(in: calendar)
@@ -356,20 +386,41 @@ actor CalendarReader {
         var marked: Set<Int> = []
         var links: [String: URL] = [:]
         if status == .fullAccess {
-            if let operations { marked = Self.markedDays(operations.events(month), in: month, calendar: calendar) }
-            else { marked = markedDays(in: month, calendar: calendar) }
-            if let day, let interval = calendar.dateInterval(of: .day, for: day) {
-                (result.events, links) = eventValues(in: interval, calendar: calendar)
-            } else { (result.events, links) = agenda(from: today, now: now, calendar: calendar) }
+            let selected = day.flatMap { calendar.dateInterval(of: .day, for: $0) }
+            let interval = selected ?? calendar.date(byAdding: .day, value: Self.agendaDays, to: today)
+                .map { DateInterval(start: today, end: $0) }
+            let threshold = selected == nil ? now.timeIntervalSince1970 : -.infinity
+            let limit = selected == nil ? Self.agendaLimit : Int.max
+            if let operations {
+                Self.withVisibleCalendars(operations.calendarIDs(), hiding: hiddenCalendars, id: \.self) { ids in
+                    marked = Self.markedDays(operations.events(month, ids), in: month, calendar: calendar)
+                    if let interval {
+                        result.events = operations.eventValues(in: interval, ids: ids, after: threshold, limit: limit)
+                    }
+                }
+            } else {
+                Self.withVisibleCalendars(
+                    store.calendars(for: .event),
+                    hiding: hiddenCalendars,
+                    id: \.calendarIdentifier
+                ) { calendars in
+                    marked = markedDays(in: month, calendar: calendar, calendars: calendars)
+                    if let interval {
+                        (result.events, links) = eventValues(
+                            in: interval, calendars: calendars, after: threshold, limit: limit
+                        )
+                    }
+                }
+            }
         }
         if let day { result.reminders = await readReminders(on: day, calendar: calendar) }
         result.month = Self.month(month, now: now, marked: marked, calendar: calendar)
         return Reading(calendar: result, links: links)
     }
 
-    private func markedDays(in month: DateInterval, calendar: Calendar) -> Set<Int> {
+    private func markedDays(in month: DateInterval, calendar: Calendar, calendars: [EKCalendar]?) -> Set<Int> {
         var marked: Set<Int> = []
-        for event in events(from: month.start, to: month.end) {
+        for event in events(in: month, calendars: calendars) {
             var day = max(calendar.startOfDay(for: event.startDate), month.start)
             let until = max(min(event.endDate, month.end), day.addingTimeInterval(1))
             while day < until {
@@ -381,30 +432,9 @@ actor CalendarReader {
         return marked
     }
 
-    private func agenda(
-        from today: Date,
-        now: Date,
-        calendar: Calendar
-    ) -> (events: [ShellCalendarEvent], links: [String: URL]) {
-        guard let end = calendar.date(byAdding: .day, value: Self.agendaDays, to: today) else { return ([], [:]) }
-        return eventValues(
-            in: DateInterval(start: today, end: end),
-            calendar: calendar,
-            now: now,
-            limit: Self.agendaLimit
-        )
-    }
-
     private func eventValues(
-        in interval: DateInterval, calendar: Calendar, now: Date? = nil, limit: Int = .max
+        in interval: DateInterval, calendars: [EKCalendar]?, after threshold: TimeInterval, limit: Int
     ) -> (events: [ShellCalendarEvent], links: [String: URL]) {
-        let threshold = now?.timeIntervalSince1970 ?? -.infinity
-        if let operations {
-            return (Array(operations.events(interval).filter {
-                $0.end > interval.start.timeIntervalSince1970 && $0.start < interval.end.timeIntervalSince1970
-                    && $0.end > threshold
-            }.sorted { $0.start < $1.start }.prefix(limit)), [:])
-        }
         let time = DateFormatter()
         time.timeStyle = .short
         time.dateStyle = .none
@@ -414,7 +444,7 @@ actor CalendarReader {
         dayLabel.doesRelativeDateFormatting = true
         var events: [ShellCalendarEvent] = []
         var links: [String: URL] = [:]
-        for event in self.events(from: interval.start, to: interval.end)
+        for event in self.events(in: interval, calendars: calendars)
             .lazy.filter({ $0.endDate.timeIntervalSince1970 > threshold }).prefix(limit)
         {
             let id = "\(event.calendarItemIdentifier)@\(Int(event.startDate.timeIntervalSince1970))"
@@ -435,31 +465,8 @@ actor CalendarReader {
         return (events, links)
     }
 
-    private static func month(
-        _ month: DateInterval,
-        now: Date,
-        marked: Set<Int>,
-        calendar: Calendar
-    ) -> ShellCalendarMonth {
-        let title = DateFormatter()
-        title.setLocalizedDateFormatFromTemplate("MMMM y")
-        let symbols = calendar.veryShortStandaloneWeekdaySymbols
-        let first = calendar.firstWeekday - 1
-        let weekday = calendar.component(.weekday, from: month.start) - 1
-        return ShellCalendarMonth(
-            title: title.string(from: month.start),
-            year: calendar.component(.year, from: month.start),
-            month: calendar.component(.month, from: month.start),
-            days: calendar.range(of: .day, in: .month, for: month.start)?.count ?? 0,
-            offset: (weekday - first + 7) % 7,
-            today: month.contains(now) ? calendar.component(.day, from: now) : 0,
-            weekdays: Array(symbols[first...] + symbols[..<first]),
-            marked: marked.sorted()
-        )
-    }
-
-    private func events(from start: Date, to end: Date) -> [EKEvent] {
-        let predicate = store.predicateForEvents(withStart: start, end: end, calendars: nil)
+    private func events(in interval: DateInterval, calendars: [EKCalendar]?) -> [EKEvent] {
+        let predicate = store.predicateForEvents(withStart: interval.start, end: interval.end, calendars: calendars)
         return store.events(matching: predicate)
             .filter { event in
                 event.status != .canceled

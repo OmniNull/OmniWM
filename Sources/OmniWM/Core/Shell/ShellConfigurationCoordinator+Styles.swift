@@ -16,6 +16,12 @@ extension ShellConfigurationCoordinator {
         }
     }
 
+    func setCalendar(_ id: String, hidden: Bool) async throws {
+        _ = try await editFile(refreshMetadata: false, scansSources: false) {
+            try ShellProfiles.setCalendar(id, hidden: hidden, in: $0)
+        }
+    }
+
     func sharedWeather() async throws -> ShellWeatherLocation? {
         try await persistence().perform { try ShellProfiles.sharedWeather(in: $0) }
     }

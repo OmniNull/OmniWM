@@ -136,6 +136,7 @@ struct ShellDesktopAllStyles: View {
             Toggle("Show Dynamic Island", isOn: Binding(get: { editor.islandEnabled }, set: editor.setIslandEnabled))
                 .disabled(editor.islandToggleDisabled)
                 .settingsField(.islandEnabled)
+            ShellCalendarPicker(editor: editor)
             if !editor.barEnabled {
                 SettingsCaption("Set up your bar now. It appears when you turn it on.")
             }
