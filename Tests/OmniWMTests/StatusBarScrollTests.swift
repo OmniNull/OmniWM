@@ -8,7 +8,7 @@ import XCTest
 @MainActor
 final class StatusBarScrollTests: XCTestCase {
     func testOnlyVerticalWheelEventsOverOurButtonNavigateInPhysicalWheelDirection() throws {
-        let item = NSStatusBar.system.statusItem(withLength: 24)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         defer { NSStatusBar.system.removeStatusItem(item) }
         let button = try XCTUnwrap(item.button)
         let event = StatusWheelEvent()
@@ -16,8 +16,10 @@ final class StatusBarScrollTests: XCTestCase {
         let center = button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)
         event.point = center
 
+        var wheel = StatusItemScroll()
         func offset() -> Int? {
-            StatusBarController.scrollOffset(for: event, over: button)
+            guard let target = StatusItemScroll.target(for: event, over: button) else { return nil }
+            return wheel.offset(for: target.delta, precise: false, on: target.monitor)
         }
 
         XCTAssertEqual(offset(), -1)
@@ -44,10 +46,46 @@ final class StatusBarScrollTests: XCTestCase {
         event.source = nil
         XCTAssertNil(offset())
     }
+
+    func testGesturesAndModifiedEventsSkipTheWindowLookup() throws {
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        defer { NSStatusBar.system.removeStatusItem(item) }
+        let button = try XCTUnwrap(item.button)
+        let event = StatusWheelEvent()
+        event.source = try XCTUnwrap(button.window)
+        let baseline = event.windowReads
+
+        event.gesture = .changed
+        XCTAssertNil(StatusItemScroll.target(for: event, over: button))
+        event.gesture = []
+        event.momentum = .changed
+        XCTAssertNil(StatusItemScroll.target(for: event, over: button))
+        event.momentum = []
+        event.flags = .control
+        XCTAssertNil(StatusItemScroll.target(for: event, over: button))
+        XCTAssertEqual(event.windowReads, baseline)
+    }
+
+    func testPreciseScrollAccumulatesOnlyOnTheSameDisplayAndInTheSameDirection() {
+        let first = Monitor.ID(displayId: 1)
+        let second = Monitor.ID(displayId: 2)
+        let halfStep = niriWheelScrollTickAmount / 2
+        var wheel = StatusItemScroll()
+        XCTAssertNil(wheel.offset(for: halfStep, precise: true, on: first))
+        XCTAssertNil(wheel.offset(for: halfStep, precise: true, on: second))
+        XCTAssertEqual(wheel.offset(for: halfStep, precise: true, on: second), 1)
+        XCTAssertNil(wheel.offset(for: halfStep, precise: true, on: second))
+        XCTAssertNil(wheel.offset(for: -halfStep, precise: true, on: second))
+        XCTAssertEqual(wheel.offset(for: -halfStep, precise: true, on: second), -1)
+        XCTAssertNil(wheel.offset(for: halfStep, precise: true, on: first))
+        XCTAssertEqual(wheel.offset(for: halfStep, precise: false, on: first), 1)
+        XCTAssertNil(wheel.offset(for: halfStep, precise: true, on: first))
+    }
 }
 
 private final class StatusWheelEvent: NSEvent {
     var source: NSWindow?
+    private(set) var windowReads = 0
     var point = CGPoint.zero
     var x: CGFloat = 0
     var y: CGFloat = 1
@@ -57,7 +95,8 @@ private final class StatusWheelEvent: NSEvent {
     var momentum: Phase = []
 
     override var window: NSWindow? {
-        source
+        windowReads += 1
+        return source
     }
 
     override var locationInWindow: CGPoint {

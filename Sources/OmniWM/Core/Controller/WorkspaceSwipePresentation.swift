@@ -370,7 +370,6 @@ extension WorkspaceSwipePresentation {
            focusOwed || flights.values.contains(where: { $0.preparation.monitor.id != monitorId })
         {
             focusOwed = false
-            // A switch that already replaced the source owns its own focus handoff.
             settleOwedFocus(on: flight.preparation.monitor, ifStillShowing: flight.preparation.source.id)
         }
         if ["completed", "placement-failed", "handoff-unconfirmed", "cancelled"].contains(reason) {

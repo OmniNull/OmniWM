@@ -400,7 +400,6 @@ extension WindowRuleReevaluation {
                 affectedWorkspaceIds: affectedWorkspaceIds
             )
         }
-        // Moving a target can notify the session before its focus request is cancelled.
         if cancelledDisplacedFocus {
             controller.layoutRefreshController.workspaceSwipe.retryDeferredFocusIfNeeded()
         }

@@ -157,10 +157,28 @@ extension NiriLayoutHandler {
     }
 }
 
-struct UserActionCounter {
-    fileprivate var total: UInt64 = 0
-    fileprivate var lastGlobal: UInt64 = 0
-    fileprivate var lastScroll: [WorkspaceDescriptor.ID: UInt64] = [:]
+struct UserActionCounter: ~Copyable {
+    private(set) var total: UInt64 = 0
+    private var lastGlobal: UInt64 = 0
+    private var lastScroll: [WorkspaceDescriptor.ID: UInt64] = [:]
+
+    mutating func noteGlobal() {
+        total &+= 1
+        lastGlobal = total
+        if !lastScroll.isEmpty {
+            lastScroll.removeAll(keepingCapacity: true)
+        }
+    }
+
+    mutating func noteScroll(from source: WorkspaceDescriptor.ID, to destination: WorkspaceDescriptor.ID) {
+        total &+= 1
+        lastScroll[source] = total
+        lastScroll[destination] = total
+    }
+
+    func hasUserActed(since count: UInt64, in workspaceId: WorkspaceDescriptor.ID) -> Bool {
+        lastGlobal > count || lastScroll[workspaceId, default: 0] > count
+    }
 }
 
 extension WMController {
@@ -169,20 +187,14 @@ extension WMController {
     }
 
     func noteUserAction() {
-        userActions.total &+= 1
-        userActions.lastGlobal = userActionCount
-        if !userActions.lastScroll.isEmpty {
-            userActions.lastScroll.removeAll(keepingCapacity: true)
-        }
+        userActions.noteGlobal()
     }
 
     func noteStatusItemScroll(from source: WorkspaceDescriptor.ID, to destination: WorkspaceDescriptor.ID) {
-        userActions.total &+= 1
-        userActions.lastScroll[source] = userActionCount
-        userActions.lastScroll[destination] = userActionCount
+        userActions.noteScroll(from: source, to: destination)
     }
 
     func hasUserActed(since count: UInt64, in workspaceId: WorkspaceDescriptor.ID) -> Bool {
-        userActions.lastGlobal > count || userActions.lastScroll[workspaceId, default: 0] > count
+        userActions.hasUserActed(since: count, in: workspaceId)
     }
 }

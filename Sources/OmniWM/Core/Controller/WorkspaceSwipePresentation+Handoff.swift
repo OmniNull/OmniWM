@@ -52,7 +52,6 @@ extension WorkspaceSwipePresentation {
             return
         }
         guard controller.intentLedger.activeManagedRequest == nil else { return }
-        // Changing the interaction monitor can synchronously notify us again.
         deferredFocus = nil
         settleOwedFocus(on: monitor)
     }

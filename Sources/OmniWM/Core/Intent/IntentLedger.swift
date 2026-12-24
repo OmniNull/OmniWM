@@ -306,7 +306,6 @@ extension IntentLedger {
         origin: ManagedFocusOrigin = .keyboardOrProgrammatic,
         isFocusRestoration: Bool = false
     ) -> ManagedFocusRequest {
-        // A repeated request can reuse its pending intent ID.
         focusIssuanceGeneration &+= 1
         if let index = openIndex(where: {
             guard case let .focusWindow(currentToken, currentWorkspaceId, _) = $0.kind else {

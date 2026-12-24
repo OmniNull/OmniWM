@@ -244,7 +244,7 @@ extension WorkspaceNavigationHandler {
         guard controller.workspaceManager.setActiveWorkspace(targetWorkspace.id, on: monitorId) else {
             return false
         }
-        if focusOrigin == .pointerSelection, controller.workspaceManager.entries(in: targetWorkspace.id).isEmpty {
+        if focusOrigin == .pointerSelection, controller.workspaceManager.windowCount(in: targetWorkspace.id) == 0 {
             controller.workspaceManager.clearWorkspaceFocus(in: currentWorkspaceId)
         }
 
