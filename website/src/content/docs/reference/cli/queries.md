@@ -138,7 +138,7 @@ omniwmctl query capabilities
 
 ## External Claims
 
-**Unreleased** · These read-only queries require IPC. Local tools exchange claims through the separate [file protocol](/developers/external-claims/).
+These read-only queries require IPC. Local tools exchange claims through the separate [file protocol](/developers/external-claims/).
 
 ```sh
 omniwmctl query external-claims

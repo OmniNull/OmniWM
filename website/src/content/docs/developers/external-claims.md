@@ -3,7 +3,7 @@ title: External Claims
 description: How a local tool can ask OmniWM to leave displays and windows alone, verify a handoff and return them.
 ---
 
-**Unreleased** · File protocol v1
+File protocol v1
 
 External Claims lets a local tool such as Agent Screen manage a virtual display or a particular window while OmniWM continues managing the rest of your desktop. It is off by default. Enable **Settings → Advanced → External Tools → External Claims** in OmniWM.app, or set `general.externalClaimsEnabled = true` in your [settings](/config/settings-reference/). The setting takes effect live.
 
