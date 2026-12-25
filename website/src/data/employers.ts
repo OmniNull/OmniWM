@@ -21,6 +21,7 @@ export const employers: Employer[] = [
   { name: 'Google', url: 'https://github.com/google', logo: '/credits/employers/google.png', contributor: 'muhammadkh', handle: 'MuhammadKh' },
   { name: 'hxhq', url: 'https://github.com/hxhq', logo: '/credits/employers/hxhq.png', contributor: 'Dauletkhan Assanov', handle: 'ab-dauletkhan' },
   { name: 'inDrive', url: 'https://github.com/inDriver', logo: '/credits/employers/indrive.png', contributor: 'millia ampora', handle: 'dappermint' },
+  { name: 'Infinum', url: 'https://infinum.com', logo: '/credits/employers/infinum.png', contributor: 'Ivan Ramljak', handle: 'piqusy' },
   { name: 'Learninghubz', url: 'https://www.learninghubz.com', logo: '/credits/employers/learninghubz.png', contributor: 'Nuno Lopes', handle: 'nblopes' },
   { name: 'Liip', url: 'https://github.com/liip', logo: '/credits/employers/liip.png', contributor: 'Jonathan Macheret', handle: 'Jonathanm10' },
   { name: 'Luxor Labs', url: 'https://luxor.tech', logo: '/credits/employers/luxor-labs.png', contributor: 'Albert Ilagan', handle: 'albertilagan' },

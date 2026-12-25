@@ -350,6 +350,23 @@ Thank you to these creators for showing OmniWM in action.
       <sub>@dappermint</sub>
     </td>
     <td align="center" valign="top">
+      <a href="https://infinum.com">
+        <img src="https://avatars.githubusercontent.com/u/97652?v=4" width="72" alt="Infinum">
+      </a>
+      <br>
+      <a href="https://infinum.com"><strong>Infinum</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/piqusy" title="Ivan Ramljak">
+        <img src="https://github.com/piqusy.png?size=96" width="72" alt="Ivan Ramljak">
+      </a>
+      <br>
+      <a href="https://github.com/piqusy"><strong>Ivan Ramljak</strong></a>
+      <br>
+      <sub>@piqusy</sub>
+    </td>
+    <td align="center" valign="top">
       <a href="https://www.learninghubz.com">
         <img src="https://cdn.prod.website-files.com/65afad4fd2b69e7d2937bc74/6673526a663f8924dfeb4cae_lh-webclip.png" width="72" alt="Learninghubz">
       </a>
@@ -733,6 +750,9 @@ Thank you to these creators for showing OmniWM in action.
       <a href="https://github.com/pltanton" title="Anton Plotnikov">
         <img src="https://github.com/pltanton.png?size=96" width="72" alt="Anton Plotnikov">
       </a>
+      <a href="https://github.com/peridot-augustus" title="Augustus">
+        <img src="https://github.com/peridot-augustus.png?size=96" width="72" alt="Augustus">
+      </a>
       <a href="https://github.com/axl-devhub" title="Axel Cuevas">
         <img src="https://github.com/axl-devhub.png?size=96" width="72" alt="Axel Cuevas">
       </a>
@@ -760,8 +780,8 @@ Thank you to these creators for showing OmniWM in action.
       <a href="https://github.com/csavur" title="Celal Savur">
         <img src="https://github.com/csavur.png?size=96" width="72" alt="Celal Savur">
       </a>
-      <a href="https://github.com/chanatundev" title="Chanatun Kohsuwan">
-        <img src="https://github.com/chanatundev.png?size=96" width="72" alt="Chanatun Kohsuwan">
+      <a href="https://github.com/chanatunbuilds" title="Chanatun Kohsuwan">
+        <img src="https://github.com/chanatunbuilds.png?size=96" width="72" alt="Chanatun Kohsuwan">
       </a>
       <a href="https://github.com/chen259456754" title="chen259456754">
         <img src="https://github.com/chen259456754.png?size=96" width="72" alt="chen259456754">
@@ -774,6 +794,9 @@ Thank you to these creators for showing OmniWM in action.
       </a>
       <a href="https://github.com/danieltsam" title="Daniel">
         <img src="https://github.com/danieltsam.png?size=96" width="72" alt="Daniel">
+      </a>
+      <a href="https://github.com/datarip" title="Datarip">
+        <img src="https://github.com/datarip.png?size=96" width="72" alt="Datarip">
       </a>
       <a href="https://github.com/ab-dauletkhan" title="Dauletkhan Assanov">
         <img src="https://github.com/ab-dauletkhan.png?size=96" width="72" alt="Dauletkhan Assanov">
@@ -805,6 +828,9 @@ Thank you to these creators for showing OmniWM in action.
       <a href="https://github.com/megafloras" title="Imogen Reveck">
         <img src="https://github.com/megafloras.png?size=96" width="72" alt="Imogen Reveck">
       </a>
+      <a href="https://github.com/piqusy" title="Ivan Ramljak">
+        <img src="https://github.com/piqusy.png?size=96" width="72" alt="Ivan Ramljak">
+      </a>
       <a href="https://github.com/Jamie-505" title="Jamie-505">
         <img src="https://github.com/Jamie-505.png?size=96" width="72" alt="Jamie-505">
       </a>
@@ -825,6 +851,9 @@ Thank you to these creators for showing OmniWM in action.
       </a>
       <a href="https://github.com/joshbtay" title="Josh Taylor">
         <img src="https://github.com/joshbtay.png?size=96" width="72" alt="Josh Taylor">
+      </a>
+      <a href="https://github.com/kvndrsslr" title="Kevin Dreßler">
+        <img src="https://github.com/kvndrsslr.png?size=96" width="72" alt="Kevin Dreßler">
       </a>
       <a href="https://github.com/kieled" title="Kiel Ed">
         <img src="https://github.com/kieled.png?size=96" width="72" alt="Kiel Ed">
@@ -906,6 +935,9 @@ Thank you to these creators for showing OmniWM in action.
       </a>
       <a href="https://github.com/t1dotdev" title="Panuphong Burakitphachai">
         <img src="https://github.com/t1dotdev.png?size=96" width="72" alt="Panuphong Burakitphachai">
+      </a>
+      <a href="https://github.com/leue21" title="Philipp Leuenberger">
+        <img src="https://github.com/leue21.png?size=96" width="72" alt="Philipp Leuenberger">
       </a>
       <a href="https://github.com/QuantumKuba" title="QuantumKuba">
         <img src="https://github.com/QuantumKuba.png?size=96" width="72" alt="QuantumKuba">
