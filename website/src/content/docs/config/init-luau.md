@@ -284,10 +284,10 @@ A callback can replace one tree. A refusal changes nothing, names the reason in 
 
 ```lua
 omniwm.on("window.active", function(ctx)
-    if not ctx.windowId or not ctx.windows then return end
+    if not ctx.id or not ctx.windows then return end
     local current = nil
     for _, window in ctx.windows do
-        if window.id == ctx.windowId then
+        if window.id == ctx.id then
             current = window
         elseif window.fullscreen == "omniwm" then
             omniwm.dispatch("window", "toggle-fullscreen", window.id)

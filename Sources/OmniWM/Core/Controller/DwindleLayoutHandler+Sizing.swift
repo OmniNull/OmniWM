@@ -60,24 +60,17 @@ extension DwindleLayoutHandler {
         controller: WMController,
         focusAfterLayout: Bool = true
     ) {
-        let rememberedFocus: WindowToken? = if focusAfterLayout {
-            token
-        } else if let selected = controller.workspaceManager.selectedManagedToken,
-                  controller.workspaceManager.workspace(for: selected) == workspaceId
-        {
-            selected
-        } else {
-            nil
-        }
         recordLayoutOperation(.fullscreenToggled(token: token), in: workspaceId)
-        _ = controller.workspaceManager.applySessionPatch(
-            .init(
-                workspaceId: workspaceId,
-                viewportState: nil,
-                rememberedFocusToken: rememberedFocus,
-                plannedSeq: controller.workspaceManager.worldSeq
+        if focusAfterLayout {
+            _ = controller.workspaceManager.applySessionPatch(
+                .init(
+                    workspaceId: workspaceId,
+                    viewportState: nil,
+                    rememberedFocusToken: token,
+                    plannedSeq: controller.workspaceManager.worldSeq
+                )
             )
-        )
+        }
         controller.layoutRefreshController.requestLayoutCommandRelayout(
             affectedWorkspaceIds: [workspaceId],
             postLayout: focusAfterLayout ? controller.focusWindowAfterLayout(token, in: workspaceId) : nil
