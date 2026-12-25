@@ -283,6 +283,8 @@ A callback can replace one tree. A refusal changes nothing, names the reason in 
 `window.active` callbacks can use `window.toggle-fullscreen` to toggle OmniWM's managed fullscreen on a specific Dwindle window without changing focus. This makes focus-following fullscreen an OmniFlex policy while keeping it opt-in:
 
 ```lua
+local previousId: string? = nil
+
 omniwm.on("window.active", function(ctx: ConfigWindowEvent)
     if not ctx.id or not ctx.windows or not ctx.workspaces then return end
     local truncated = ctx.truncated
@@ -297,19 +299,24 @@ omniwm.on("window.active", function(ctx: ConfigWindowEvent)
             dwindle[workspace.name] = true
         end
     end
+    local previous = nil
     local current = nil
     for _, window in ctx.windows do
         if dwindle[window.workspace] then
             if window.id == ctx.id then
                 current = window
-            elseif window.fullscreen == "omniwm" then
-                omniwm.dispatch("window", "toggle-fullscreen", window.id)
+            elseif window.id == previousId and window.fullscreen == "omniwm" then
+                previous = window.id
             end
         end
+    end
+    if previous then
+        omniwm.dispatch("window", "toggle-fullscreen", previous)
     end
     if current and current.fullscreen ~= "omniwm" then
         omniwm.dispatch("window", "toggle-fullscreen", current.id)
     end
+    previousId = ctx.id
 end, { reads = { "windows", "workspaces", "details" } })
 ```
 
