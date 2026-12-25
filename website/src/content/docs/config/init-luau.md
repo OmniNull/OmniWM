@@ -284,6 +284,7 @@ A callback can replace one tree. A refusal changes nothing, names the reason in 
 
 ```lua
 local previousId: string? = nil
+local cleanup: { [string]: boolean } = {}
 
 omniwm.on("window.active", function(ctx: ConfigWindowEvent)
     if not ctx.id or not ctx.windows or not ctx.workspaces then return end
@@ -299,19 +300,38 @@ omniwm.on("window.active", function(ctx: ConfigWindowEvent)
             dwindle[workspace.name] = true
         end
     end
-    local previous = nil
+    if previousId == nil then
+        for _, window in ctx.windows do
+            if dwindle[window.workspace] and window.focusRank == 1 and window.fullscreen == "omniwm" then
+                cleanup[window.id] = true
+                break
+            end
+        end
+    end
+    local seen: { [string]: boolean } = {}
     local current = nil
     for _, window in ctx.windows do
+        seen[window.id] = true
+        if cleanup[window.id] then
+            if not dwindle[window.workspace] or window.id == ctx.id or window.fullscreen ~= "omniwm" then
+                cleanup[window.id] = nil
+            else
+                omniwm.dispatch("window", "toggle-fullscreen", window.id)
+            end
+        end
         if dwindle[window.workspace] then
             if window.id == ctx.id then
                 current = window
             elseif window.id == previousId and window.fullscreen == "omniwm" then
-                previous = window.id
+                cleanup[window.id] = true
+                omniwm.dispatch("window", "toggle-fullscreen", window.id)
             end
         end
     end
-    if previous then
-        omniwm.dispatch("window", "toggle-fullscreen", previous)
+    for id in cleanup do
+        if not seen[id] then
+            cleanup[id] = nil
+        end
     end
     if current and current.fullscreen ~= "omniwm" then
         omniwm.dispatch("window", "toggle-fullscreen", current.id)
