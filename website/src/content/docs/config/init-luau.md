@@ -286,9 +286,10 @@ A callback can replace one tree. A refusal changes nothing, names the reason in 
 omniwm.on("window.active", function(ctx)
     if not ctx.id or not ctx.windows or not ctx.workspaces then return end
     local truncated = ctx.truncated
-    local details = truncated and truncated.details
-    if (truncated and (truncated.windows or truncated.workspaces)) or (details and details.workspaces) then
-        return
+    if truncated then
+        if truncated.windows or truncated.workspaces then return end
+        local details = truncated.details
+        if details and details.workspaces then return end
     end
     local dwindle = {}
     for _, workspace in ctx.workspaces do
