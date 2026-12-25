@@ -107,6 +107,61 @@ final class ConfigScriptWindowDispatchTests: XCTestCase {
         XCTAssertEqual(actions, cases.map { Optional($0.2) })
     }
 
+    func testManagedFullscreenWindowActionTargetsOneWindow() async throws {
+        let token = WindowToken(pid: getpid(), windowId: Int(getpid()))
+        let session = ConfigScriptSession.random()
+        let id = ConfigScriptWindowID.string(token, session: session)
+        let source = [
+            "omniwm.command('Toggle managed fullscreen', function()",
+            "    omniwm.dispatch('window', 'toggle-fullscreen', '\(id)')",
+            "end)"
+        ]
+        let evaluation = try await ConfigScriptLoader().evaluate(
+            Data(source.joined(separator: "\n").utf8), hyperMask: 0
+        )
+        let vm = try XCTUnwrap(evaluation.generation)
+        let command = try XCTUnwrap(evaluation.namedCommands.first)
+        let staged = try await vm.invoke(function: command.function, context: ConfigScriptContext()).commands
+        guard case let .window(request) = try XCTUnwrap(staged.first?.operation) else {
+            return XCTFail("Expected a targeted window request")
+        }
+        XCTAssertEqual(request.name, .toggleFullscreen)
+        XCTAssertEqual(request.action, .toggleManagedFullscreen)
+        XCTAssertEqual(request.token, token)
+        XCTAssertEqual(request.session, session)
+    }
+
+    func testManagedFullscreenWindowActionTransfersDwindleFullscreenWithoutChangingFocus() async throws {
+        let controller = InputControllerTestSupport.controller(for: self)
+        let manager = controller.workspaceManager
+        let workspace = try XCTUnwrap(WindowAdmissionTestSupport.workspace(
+            named: "1596", layoutType: .dwindle, controller: controller
+        ))
+        _ = manager.focusWorkspace(named: "1596")
+        controller.enableDwindleLayout()
+        XCTAssertEqual(manager.activeLayoutKind(for: workspace), .dwindle)
+        let first = WindowToken(pid: getpid(), windowId: Int(getpid()))
+        let second = WindowToken(pid: getpid(), windowId: Int(getpid()) + 1)
+        for token in [first, second] {
+            _ = WindowAdmissionTestSupport.track(token, in: workspace, controller: controller)
+        }
+        let engine = try XCTUnwrap(controller.dwindleEngine)
+        manager.withEngineMutationScope(in: workspace) {
+            _ = engine.syncWindows([first, second], in: workspace, focusedToken: first)
+        }
+        _ = manager.setManagedFocus(first, in: workspace)
+
+        XCTAssertEqual(controller.performWindowAction(.toggleManagedFullscreen, on: first), .executed)
+        XCTAssertTrue(engine.isWindowFullscreen(first, in: workspace))
+        XCTAssertEqual(manager.selectedManagedToken, first)
+        XCTAssertEqual(controller.performWindowAction(.toggleManagedFullscreen, on: first), .executed)
+        XCTAssertFalse(engine.isWindowFullscreen(first, in: workspace))
+        XCTAssertEqual(controller.performWindowAction(.toggleManagedFullscreen, on: second), .executed)
+        XCTAssertTrue(engine.isWindowFullscreen(second, in: workspace))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(manager.selectedManagedToken, first)
+    }
+
     func testExplicitTargetSurvivesUnrelatedFocusAndClosedTargetStopsTheBatch() async throws {
         let fixture = try Fixture(test: self)
         let wm = fixture.controller

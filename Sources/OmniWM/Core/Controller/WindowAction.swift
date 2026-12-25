@@ -27,6 +27,7 @@ enum WindowAction: Equatable, Sendable {
     case cycleWindowSecondarySpan(forward: Bool)
     case toggleColumnTabbed
     case toggleFloating
+    case toggleManagedFullscreen
     case setFloatingFrame(FloatingFrameFields)
     case assignToScratchpad(ScratchpadIndex)
 
@@ -117,6 +118,8 @@ extension WMController {
             return performNiriWindowAction(token) { $0.toggleColumnTabbed(target: .window($1)) }
         case .toggleFloating:
             return toggleFloating(token)
+        case .toggleManagedFullscreen:
+            return toggleManagedFullscreen(token)
         case let .setFloatingFrame(fields):
             return setFloatingFrame(token, to: fields)
         case let .assignToScratchpad(index):
@@ -149,6 +152,17 @@ extension WMController {
                 arrivesQuietly: token != focusedManagedTokenForCommand()
             )
         }
+    }
+
+    private func toggleManagedFullscreen(_ token: WindowToken) -> ExternalCommandResult {
+        guard let workspaceId = workspaceManager.workspace(for: token),
+              workspaceManager.activeLayoutKind(for: workspaceId) == .dwindle
+        else { return .ignoredLayoutMismatch }
+        return dwindleLayoutHandler.toggleFullscreen(
+            for: token,
+            in: workspaceId,
+            focusAfterLayout: false
+        ) ? .executed : .noChange
     }
 
     private func assignToScratchpad(_ token: WindowToken, index: ScratchpadIndex) -> ExternalCommandResult {

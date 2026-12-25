@@ -107,6 +107,10 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         overloads.append(
             "{ read dispatch: (kind: \"window\", action: \(frame), id: string, frame: ConfigFloatingFrame) -> () }"
         )
+        let fullscreen = ConfigScriptWindowActionName.toggleFullscreen.rawValue.debugDescription
+        overloads.append(
+            "{ read dispatch: (kind: \"window\", action: \(fullscreen), id: string) -> () }"
+        )
         let gather = ConfigScriptGatherRequest.action.debugDescription
         let reach = union(ConfigScriptGatherRequest.reaches.map(\.word))
         overloads
