@@ -959,6 +959,7 @@ export type ConfigDispatch =
     & { read dispatch: (kind: "window", action: "assign-to-scratchpad", id: string, number: string | number) -> () }
     & { read dispatch: (kind: "window", action: "place-in-own-column", id: string, slot: string | number) -> () }
     & { read dispatch: (kind: "window", action: "set-floating-frame", id: string, frame: ConfigFloatingFrame) -> () }
+    & { read dispatch: (kind: "window", action: "toggle-fullscreen", id: string) -> () }
     & { read dispatch: (kind: "window", action: "gather", ids: {string}, from: ("workspace" | "monitor" | "all")?) -> () }
     & { read dispatch: (kind: "dwindle", action: "replace", tree: ConfigDwindleTree) -> () }
     & { read dispatch: (kind: "mark", action: "set" | "focus" | "summon" | "remove", name: string) -> () }
