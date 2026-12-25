@@ -292,7 +292,7 @@ omniwm.on("window.active", function(ctx: ConfigWindowEvent)
     if truncated then
         if truncated.windows or truncated.workspaces then return end
         local details = truncated.details
-        if details and details.workspaces then return end
+        if details and (details.windows or details.workspaces) then return end
     end
     local dwindle = {}
     for _, workspace in ctx.workspaces do
