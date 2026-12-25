@@ -285,6 +285,11 @@ A callback can replace one tree. A refusal changes nothing, names the reason in 
 ```lua
 omniwm.on("window.active", function(ctx)
     if not ctx.id or not ctx.windows or not ctx.workspaces then return end
+    local details = ctx.truncated and ctx.truncated.details
+    if (ctx.truncated and (ctx.truncated.windows or ctx.truncated.workspaces))
+        or (details and details.workspaces) then
+        return
+    end
     local dwindle = {}
     for _, workspace in ctx.workspaces do
         if workspace.layout == "dwindle" then

@@ -163,8 +163,11 @@ extension DwindleLayoutEngine {
         assertSanctionedMutation()
         guard let state = existingState(for: workspaceId),
               let tile = state.leafByToken[token]?.tile,
-              visibleMember(in: tile, excluding: state.excludedTokens)?.token == token
+              let member = tile.member(for: token)
         else { return false }
+        if visibleMember(in: tile, excluding: state.excludedTokens)?.token != token, !member.isFullscreen {
+            return false
+        }
         let fullscreen = tile.toggleFullscreen(for: token)
         onFullscreenChange?(token, !fullscreen)
         return true
