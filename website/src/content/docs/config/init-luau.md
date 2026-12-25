@@ -284,19 +284,27 @@ A callback can replace one tree. A refusal changes nothing, names the reason in 
 
 ```lua
 omniwm.on("window.active", function(ctx)
-    if not ctx.id or not ctx.windows then return end
+    if not ctx.id or not ctx.windows or not ctx.workspaces then return end
+    local dwindle = {}
+    for _, workspace in ctx.workspaces do
+        if workspace.layout == "dwindle" then
+            dwindle[workspace.name] = true
+        end
+    end
     local current = nil
     for _, window in ctx.windows do
-        if window.id == ctx.id then
-            current = window
-        elseif window.fullscreen == "omniwm" then
-            omniwm.dispatch("window", "toggle-fullscreen", window.id)
+        if dwindle[window.workspace] then
+            if window.id == ctx.id then
+                current = window
+            elseif window.fullscreen == "omniwm" then
+                omniwm.dispatch("window", "toggle-fullscreen", window.id)
+            end
         end
     end
     if current and current.fullscreen ~= "omniwm" then
         omniwm.dispatch("window", "toggle-fullscreen", current.id)
     end
-end, { reads = { "windows" } })
+end, { reads = { "windows", "workspaces", "details" } })
 ```
 
 The action returns a layout-mismatch refusal outside Dwindle and leaves a window that is already in the requested state untouched by this example.
