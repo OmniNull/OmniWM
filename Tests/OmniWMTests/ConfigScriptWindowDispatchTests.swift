@@ -160,6 +160,17 @@ final class ConfigScriptWindowDispatchTests: XCTestCase {
         XCTAssertTrue(engine.isWindowFullscreen(second, in: workspace))
         await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
         XCTAssertEqual(manager.selectedManagedToken, first)
+
+        manager.withEngineMutationScope(in: workspace) {
+            XCTAssertTrue(engine.groupWindow(first, into: second, in: workspace))
+            XCTAssertEqual(engine.activeToken(in: workspace), first)
+        }
+        _ = manager.setManagedFocus(first, in: workspace)
+        XCTAssertTrue(engine.isWindowFullscreen(second, in: workspace))
+        XCTAssertEqual(controller.performWindowAction(.toggleManagedFullscreen, on: second), .executed)
+        XCTAssertFalse(engine.isWindowFullscreen(second, in: workspace))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(manager.selectedManagedToken, first)
     }
 
     func testExplicitTargetSurvivesUnrelatedFocusAndClosedTargetStopsTheBatch() async throws {
