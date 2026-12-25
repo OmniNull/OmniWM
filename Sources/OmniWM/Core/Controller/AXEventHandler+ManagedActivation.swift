@@ -83,6 +83,9 @@ extension AXEventHandler {
         request: ManagedActivationRequest,
         controller: WMController
     ) -> ManagedActivationObservation? {
+        if revealScratchpadForExternalFocus(entry, request: request, controller: controller) {
+            return nil
+        }
         WindowAdmissionTrace.record(
             .init(
                 action: .managedFocusObserved,
@@ -111,6 +114,28 @@ extension AXEventHandler {
             request: request,
             controller: controller
         )
+    }
+
+    private func revealScratchpadForExternalFocus(
+        _ entry: WindowState,
+        request: ManagedActivationRequest,
+        controller: WMController
+    ) -> Bool {
+        guard request.source == .focusedWindowChanged,
+              request.origin == .external,
+              request.activeRequestId == nil,
+              controller.intentLedger.activeManagedRequest == nil,
+              let index = controller.workspaceManager.scratchpadIndex(for: entry.token),
+              controller.workspaceManager.hiddenState(for: entry.token)?.isScratchpad == true
+        else {
+            return false
+        }
+        return controller.revealScratchpadWindow(
+            entry.token,
+            index: index,
+            on: controller.workspaceManager.monitorId(for: entry.workspaceId),
+            focusOrigin: .keyboardOrProgrammatic
+        ) == .executed
     }
 
     private func observeManagedActivation(
