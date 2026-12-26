@@ -30,9 +30,7 @@ final class HostedAppInstanceTests: XCTestCase {
         assertContent(secondText, in: second.session)
         let contentSize = fixture.definition.minimumContentSize
         let frame = first.window.frameRect(forContentRect: CGRect(origin: .zero, size: contentSize))
-        await render(first.session, after: {
-            XCTAssertTrue(fixture.manager.setFrame(frame, for: first.token))
-        })
+        XCTAssertTrue(fixture.manager.setFrame(frame, for: first.token))
         XCTAssertEqual(first.session.surface.size, contentSize)
         assertContent(firstText, in: first.session)
         assertContent(secondText, in: second.session)
@@ -73,6 +71,28 @@ final class HostedAppInstanceTests: XCTestCase {
         window.session.receive(silent)
 
         assertContent(text, in: window.session)
+        fixture.close()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
+    func testTheExampleFillsItsWindowBeforeItsScriptKnowsTheNewSize() async throws {
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        let session = try fixture.open(.shellAppOpen(fixture.definition.id)).session
+        await ready(session)
+        let layout = session.surface.layout
+        let page = try XCTUnwrap(layout.core.elements { _ in true }.first {
+            layout.core.parent(of: $0) == layout.core.rootHandle
+        })
+        let sequence = session.renderedSequence
+        let natural = fixture.definition.contentSize
+        for size in [
+            natural, fixture.definition.minimumContentSize, CGSize(width: natural.width * 2, height: natural.height)
+        ] {
+            session.resize(size)
+            XCTAssertEqual(CGRect(layout.core.absoluteFrame(of: page)), CGRect(origin: .zero, size: size))
+        }
+        XCTAssertEqual(session.renderedSequence, sequence)
         fixture.close()
         await ShellWidgetHost.flushRetiredWork()
     }

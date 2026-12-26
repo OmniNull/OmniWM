@@ -5,6 +5,7 @@ sidebar:
   order: 2
 ---
 
+import ExampleFile from '../../../../components/docs/ExampleFile.astro';
 import LuauDeclaration from '../../../../components/docs/LuauDeclaration.astro';
 
 Every UI element accepts `ElementProps`; containers and specialized constructors add their own fields. Dimensions, offsets, radii, gaps, and padding are in points. Properties are optional unless the constructor’s type requires them. Children are the numeric entries of the property table.
@@ -34,6 +35,12 @@ ui.row{ w = 260, pad = 12, gap = 8,
 <LuauDeclaration name="Align" />
 
 <LuauDeclaration name="Pad" />
+
+### Let the layout find the widths
+
+Give the outer element a width and let everything inside share it. `w = 0, grow = 1` on each child makes equal columns, `stretch` makes cards the same height, and [`wrap`](/omnishell/reference/ui-elements/#text-and-icons) keeps text to the room it has. Nothing has to be calculated in Luau, also when the width changes. This needs a version newer than v0.9.7, which leaves out the padding and shows the text on one line.
+
+<ExampleFile file="widgets/fitted-card/init.luau" />
 
 ## Colors and surfaces
 

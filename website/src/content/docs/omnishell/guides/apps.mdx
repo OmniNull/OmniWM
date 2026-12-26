@@ -50,21 +50,21 @@ Use `kind = "sheet"` for a child that blocks interaction with its main window. U
 
 ## Write the views
 
-`init.luau` exports a view for each name in `views`. Use `ctx.view.w` and `ctx.view.h` so the content follows the window size.
+`init.luau` exports a view for each name in `views`. `grow = 1` on the outer element fills the window and follows it while it is resized, without running your script first. `ctx.view.w` and `ctx.view.h` hold the size for views that change what they show with it.
 
 ```lua
 return {
     views = {
         window = function(ctx)
-            return ui.column{ w = ctx.view.w, h = ctx.view.h, pad = 20, gap = 12, center = false,
-                ui.text{ text = ctx.instance.state.result or "Ready", color = "foreground" },
+            return ui.column{ grow = 1, pad = 20, gap = 12, center = false,
+                ui.text{ text = ctx.instance.state.result or "Ready", wrap = true, color = "foreground" },
                 ui.stack{ key = "delete", w = 120, h = 36, fill = "accent", radius = 8,
                     onClick = function() omniwm.windows.open("confirm") end,
                     ui.text{ text = "Delete", color = "foreground" } },
             }
         end,
         confirm = function(ctx)
-            return ui.column{ w = ctx.view.w, h = ctx.view.h, pad = 16, gap = 12,
+            return ui.column{ grow = 1, pad = 16, gap = 12,
                 ui.text{ text = "Delete this note?", color = "foreground" },
                 ui.stack{ key = "confirm", w = 120, h = 36, fill = "accent", radius = 8,
                     onClick = function(next)
