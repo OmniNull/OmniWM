@@ -233,8 +233,7 @@ extension AXEventHandler {
         case .focusedWindowChanged:
             return true
         case .workspaceDidActivateApplication,
-             .workspaceDidUnhideApplication,
-             .cgsFrontAppChanged:
+             .workspaceDidUnhideApplication:
             return origin == .external || origin == .appTerminationProbe
         }
     }

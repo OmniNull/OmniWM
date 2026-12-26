@@ -90,9 +90,9 @@ final class EventIntake {
         let cgsCreatedEvents: EventCategoryPerformanceSnapshot
         let cgsDestroyedEvents: EventCategoryPerformanceSnapshot
         let cgsFrameChangedEvents: EventCategoryPerformanceSnapshot
-        let cgsTitleChangedEvents: EventCategoryPerformanceSnapshot
         let axLifecycleEvents: EventCategoryPerformanceSnapshot
         let axFocusedWindowChangedEvents: EventCategoryPerformanceSnapshot
+        let axTitleChangedEvents: EventCategoryPerformanceSnapshot
     }
 
     private struct Buffer {

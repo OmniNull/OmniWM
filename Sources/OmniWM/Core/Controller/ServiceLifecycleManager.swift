@@ -8,7 +8,6 @@ enum ActivationEventSource: String, Sendable {
     case focusedWindowChanged
     case workspaceDidActivateApplication
     case workspaceDidUnhideApplication
-    case cgsFrontAppChanged
 
     var isAuthoritative: Bool {
         self == .focusedWindowChanged

@@ -1469,7 +1469,7 @@ final class StatusItemSessionTests: XCTestCase {
             .closed(windowId: window)
         ]
         let frequent: [CGSWindowEvent] = [
-            .frameChanged(windowId: window), .orderChanged(windowId: window), .titleChanged(windowId: window)
+            .frameChanged(windowId: window), .orderChanged(windowId: window)
         ]
         let events = frequent + lifecycle + frequent
         let interpreter = EventInterpreter(controller: controller)

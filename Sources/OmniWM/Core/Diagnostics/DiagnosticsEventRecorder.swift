@@ -72,10 +72,6 @@ final class DiagnosticsEventRecorder: @unchecked Sendable {
             recordVerbose(name: "cgs.orderedIn", windowId: windowId)
         case let .visibilityChanged(windowId, false):
             recordLifecycle(name: "cgs.orderedOut", windowId: windowId)
-        case let .titleChanged(windowId):
-            recordVerbose(name: "cgs.titleChanged", windowId: windowId)
-        case let .frontAppChanged(pid):
-            recordVerbose(name: "cgs.frontAppChanged", pid: pid)
         }
     }
 

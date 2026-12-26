@@ -93,7 +93,7 @@ final class ManagedFocusAdmissionTests: XCTestCase {
         controller.factResolver.factProvider = { _ in nil }
         controller.hasStartedServices = true
 
-        controller.axEventHandler.handleAppActivation(pid: 467_212, source: .cgsFrontAppChanged)
+        controller.axEventHandler.handleAppActivation(pid: 467_212, source: .workspaceDidActivateApplication)
 
         XCTAssertTrue(controller.workspaceManager.nativeFocusOwner.isExternal)
         XCTAssertEqual(controller.workspaceManager.selectedManagedToken, token)
@@ -129,7 +129,7 @@ final class ManagedFocusAdmissionTests: XCTestCase {
         controller.factResolver.factProvider = { _ in nil }
         controller.hasStartedServices = true
 
-        controller.axEventHandler.handleAppActivation(pid: axPID, source: .cgsFrontAppChanged)
+        controller.axEventHandler.handleAppActivation(pid: axPID, source: .workspaceDidActivateApplication)
 
         XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, token)
         XCTAssertEqual(controller.workspaceManager.pendingFocusedToken, token)
@@ -160,13 +160,13 @@ final class ManagedFocusAdmissionTests: XCTestCase {
         )
         controller.factResolver.factProvider = { _ in nil }
         controller.hasStartedServices = true
-        controller.axEventHandler.handleAppActivation(pid: managedPID, source: .cgsFrontAppChanged)
-        controller.axEventHandler.handleAppActivation(pid: externalPID, source: .cgsFrontAppChanged)
+        controller.axEventHandler.handleAppActivation(pid: managedPID, source: .workspaceDidActivateApplication)
+        controller.axEventHandler.handleAppActivation(pid: externalPID, source: .workspaceDidActivateApplication)
 
         controller.axEventHandler.handleActivationFactsResolved(
             ActivationFacts(
                 pid: managedPID,
-                source: .cgsFrontAppChanged,
+                source: .workspaceDidActivateApplication,
                 origin: .external,
                 observationGeneration: 1,
                 requestedAtSeq: 0,
@@ -203,8 +203,8 @@ final class ManagedFocusAdmissionTests: XCTestCase {
         )
         controller.factResolver.factProvider = { _ in nil }
         controller.hasStartedServices = true
-        controller.axEventHandler.handleAppActivation(pid: firstPID, source: .cgsFrontAppChanged)
-        controller.axEventHandler.handleAppActivation(pid: secondPID, source: .cgsFrontAppChanged)
+        controller.axEventHandler.handleAppActivation(pid: firstPID, source: .workspaceDidActivateApplication)
+        controller.axEventHandler.handleAppActivation(pid: secondPID, source: .workspaceDidActivateApplication)
 
         controller.axEventHandler.handleAppActivation(
             pid: firstPID,
@@ -215,7 +215,7 @@ final class ManagedFocusAdmissionTests: XCTestCase {
         controller.axEventHandler.handleActivationFactsResolved(
             ActivationFacts(
                 pid: secondPID,
-                source: .cgsFrontAppChanged,
+                source: .workspaceDidActivateApplication,
                 origin: .external,
                 observationGeneration: 2,
                 requestedAtSeq: 0,

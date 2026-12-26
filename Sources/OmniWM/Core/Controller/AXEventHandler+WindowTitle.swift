@@ -4,14 +4,13 @@
 import Foundation
 
 extension AXEventHandler {
-    func handleWindowTitleChanged(windowId: UInt32, pid: pid_t? = nil) {
+    func handleWindowTitleChanged(windowId: UInt32, pid: pid_t) {
         guard let controller else { return }
         let token: WindowToken
         let windowServerTitle: String?
         let surfaceScope: SessionSurfaceInvalidationScope
-        if let axToken = pid.map({ WindowToken(pid: $0, windowId: Int(windowId)) }),
-           let scope = Self.titleSurfaceScope(for: axToken, controller: controller)
-        {
+        let axToken = WindowToken(pid: pid, windowId: Int(windowId))
+        if let scope = Self.titleSurfaceScope(for: axToken, controller: controller) {
             token = axToken
             windowServerTitle = nil
             surfaceScope = scope

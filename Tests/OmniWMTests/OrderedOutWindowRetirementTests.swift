@@ -117,7 +117,7 @@ final class OrderedOutWindowRetirementTests: XCTestCase {
         controller.axEventHandler.handleActivationFactsResolved(
             ActivationFacts(
                 pid: 913_903,
-                source: .cgsFrontAppChanged,
+                source: .workspaceDidActivateApplication,
                 origin: .external,
                 observationGeneration: 0,
                 requestedAtSeq: UInt64.max,

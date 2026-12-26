@@ -85,7 +85,7 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         XCTAssertFalse(
             fixture.controller.axEventHandler.handleAppActivation(
                 pid: fixture.finderToken.pid,
-                source: .cgsFrontAppChanged
+                source: .workspaceDidActivateApplication
             )
         )
         fixture.controller.axEventHandler.handleAppTerminated(

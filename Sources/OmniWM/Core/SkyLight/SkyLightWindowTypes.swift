@@ -112,11 +112,8 @@ enum CGSEventType: UInt32 {
     case windowOrderChanged = 808
     case windowOrderedIn = 815
     case windowOrderedOut = 816
-    case windowTitleChanged = 1322
     case spaceWindowCreated = 1325
     case spaceWindowDestroyed = 1326
-    case frontmostApplicationChanged = 1508
-    case all = 0xFFFF_FFFF
 }
 
 struct WindowServerInfo: Equatable, Sendable {

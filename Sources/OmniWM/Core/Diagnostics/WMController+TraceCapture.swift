@@ -107,12 +107,12 @@ private struct PerformanceOwnerSnapshots {
                     + " created=\(eventCategoryCounts(intake.cgsCreatedEvents))"
                     + " destroyed=\(eventCategoryCounts(intake.cgsDestroyedEvents))"
                     + " frame=\(eventCategoryCounts(intake.cgsFrameChangedEvents))"
-                    + " title=\(eventCategoryCounts(intake.cgsTitleChangedEvents))"
             )
             lines.append(
                 "intakeAX accepted/coalesced/delivered"
                     + " lifecycle=\(eventCategoryCounts(intake.axLifecycleEvents))"
                     + " focused=\(eventCategoryCounts(intake.axFocusedWindowChangedEvents))"
+                    + " title=\(eventCategoryCounts(intake.axTitleChangedEvents))"
             )
         }
     }

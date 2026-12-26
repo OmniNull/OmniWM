@@ -794,13 +794,12 @@ enum CGSWindowEvent {
     case destroyed(windowId, spaceId)
     case frameChanged(windowId)
     case closed(windowId)
-    case frontAppChanged(pid)
     case orderChanged(windowId)
-    case titleChanged(windowId)
+    case visibilityChanged(windowId, orderedIn)
 }
 ```
 
-Window create/move/front-app events originate here; AX *destroy/miniaturize/focused-window-changed* come from the per-app AX observers.
+Window create and move events originate here. AX *destroy/miniaturize/focused-window/title* changes come from the per-app AX observers, and app switches come from `NSWorkspace`.
 
 `AXEventHandler` is the sole owner of WindowServer movement subscriptions. The private subscription call replaces the complete set, so each update submits one sorted, deduplicated, nonempty array containing every managed entry, including hidden, parked, and native-fullscreen entries, plus exact prepared admissions. An identity revision forces resubmission across create, destroy, retirement, rekey, and prepared-admission transitions even when the WID set is unchanged. OmniWM retains the last successful set after a failure and retries on the next lifecycle transition. It deliberately does not make a count-zero call; when the desired set is empty, exact PID/WID and lifecycle checks reject stale events locally. External children are never added to this subscription set.
 

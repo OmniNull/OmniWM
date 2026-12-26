@@ -10,10 +10,8 @@ enum CGSWindowEvent: Equatable {
     case destroyed(windowId: UInt32, spaceId: UInt64)
     case frameChanged(windowId: UInt32)
     case closed(windowId: UInt32)
-    case frontAppChanged(pid: pid_t)
     case orderChanged(windowId: UInt32)
     case visibilityChanged(windowId: UInt32, orderedIn: Bool)
-    case titleChanged(windowId: UInt32)
 }
 
 @MainActor
@@ -27,9 +25,7 @@ final class CGSEventObserver {
         .windowResized,
         .windowOrderChanged,
         .windowOrderedIn,
-        .windowOrderedOut,
-        .windowTitleChanged,
-        .frontmostApplicationChanged
+        .windowOrderedOut
     ]
 
     private var isRegistered = false
@@ -217,18 +213,6 @@ private func decodeCGSEvent(
         guard cgsEvent != .windowOrderChanged else { return .event(.orderChanged(windowId: windowId)) }
         return .event(.visibilityChanged(windowId: windowId, orderedIn: cgsEvent == .windowOrderedIn))
 
-    case .frontmostApplicationChanged:
-        guard let pid = copyInt32(from: data, length: length, offset: 0) else {
-            return .malformed
-        }
-        return .event(.frontAppChanged(pid: pid))
-
-    case .windowTitleChanged:
-        guard let windowId = copyUInt32(from: data, length: length, offset: 0) else {
-            return .malformed
-        }
-        return .event(.titleChanged(windowId: windowId))
-
     default:
         return .ignored
     }
@@ -264,26 +248,6 @@ private func copyUInt64(
     guard length >= offset + valueSize else { return nil }
 
     var value: UInt64 = 0
-    withUnsafeMutableBytes(of: &value) { destination in
-        let source = UnsafeRawBufferPointer(
-            start: UnsafeRawPointer(data).advanced(by: offset),
-            count: valueSize
-        )
-        destination.copyBytes(from: source)
-    }
-    return value
-}
-
-private func copyInt32(
-    from data: UnsafeMutableRawPointer?,
-    length: Int,
-    offset: Int
-) -> Int32? {
-    guard let data else { return nil }
-    let valueSize = MemoryLayout<Int32>.size
-    guard length >= offset + valueSize else { return nil }
-
-    var value: Int32 = 0
     withUnsafeMutableBytes(of: &value) { destination in
         let source = UnsafeRawBufferPointer(
             start: UnsafeRawPointer(data).advanced(by: offset),

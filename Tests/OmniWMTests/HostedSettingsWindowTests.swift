@@ -279,7 +279,7 @@ final class HostedSettingsWindowTests: XCTestCase {
         }
         controller.axEventHandler.frontmostApplicationPIDProvider = { getpid() }
 
-        controller.axEventHandler.handleAppActivation(pid: getpid(), source: .cgsFrontAppChanged)
+        controller.axEventHandler.handleAppActivation(pid: getpid(), source: .workspaceDidActivateApplication)
 
         XCTAssertEqual(reads, 0)
         XCTAssertEqual(controller.workspaceManager.nativeManagedFocusToken, token)

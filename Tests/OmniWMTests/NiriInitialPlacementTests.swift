@@ -132,7 +132,10 @@ final class NiriInitialPlacementTests: XCTestCase {
             defer { controller.eventIntake.close() }
             controller.factResolver.factProvider = { _ in nil }
             if activation == .duplicate || activation == .superseded {
-                XCTAssertTrue(fixture.handler.handleAppActivation(pid: activatingPID, source: .cgsFrontAppChanged))
+                XCTAssertTrue(fixture.handler.handleAppActivation(
+                    pid: activatingPID,
+                    source: .workspaceDidActivateApplication
+                ))
                 if activation == .superseded {
                     XCTAssertTrue(fixture.handler.handleAppActivation(pid: fixture.window().token.pid))
                 }

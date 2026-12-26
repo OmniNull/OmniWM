@@ -222,7 +222,7 @@ final class EventIntakeReplayTests: XCTestCase {
             intake.enqueue(.cgs(.frameChanged(windowId: 4)))
         }
         for _ in 0 ..< 7 {
-            intake.enqueue(.cgs(.titleChanged(windowId: 5)))
+            intake.enqueue(.axWindow(.titleChanged(pid: 9_001, windowId: 5, callbackGeneration: nil)))
         }
         for _ in 0 ..< 2 {
             intake.enqueue(.axWindow(.focusedWindowChanged(pid: 9_001, callbackGeneration: nil)))
@@ -253,21 +253,21 @@ final class EventIntakeReplayTests: XCTestCase {
 
         let queued = try XCTUnwrap(intake.performanceSnapshot())
         XCTAssertEqual(queued.acceptedEvents, 21)
-        XCTAssertEqual(queued.coalescedEvents, 4)
+        XCTAssertEqual(queued.coalescedEvents, 10)
         XCTAssertEqual(queued.deliveredEvents, 0)
-        XCTAssertEqual(queued.currentQueueDepth, 17)
-        XCTAssertEqual(queued.maximumQueueDepth, 17)
+        XCTAssertEqual(queued.currentQueueDepth, 11)
+        XCTAssertEqual(queued.maximumQueueDepth, 11)
 
         intake.drainNow()
 
         let snapshot = try XCTUnwrap(intake.endPerformanceCapture())
         XCTAssertEqual(snapshot.acceptedEvents, 21)
-        XCTAssertEqual(snapshot.coalescedEvents, 4)
-        XCTAssertEqual(snapshot.deliveredEvents, 17)
+        XCTAssertEqual(snapshot.coalescedEvents, 10)
+        XCTAssertEqual(snapshot.deliveredEvents, 11)
         XCTAssertEqual(snapshot.drainBatches, 1)
         XCTAssertEqual(snapshot.currentQueueDepth, 0)
-        XCTAssertEqual(snapshot.maximumQueueDepth, 17)
-        XCTAssertEqual(snapshot.maximumBatchSize, 17)
+        XCTAssertEqual(snapshot.maximumQueueDepth, 11)
+        XCTAssertEqual(snapshot.maximumBatchSize, 11)
         XCTAssertEqual(
             snapshot.cgsCreatedEvents,
             .init(acceptedEvents: 1, coalescedEvents: 0, deliveredEvents: 1)
@@ -281,16 +281,16 @@ final class EventIntakeReplayTests: XCTestCase {
             .init(acceptedEvents: 5, coalescedEvents: 4, deliveredEvents: 1)
         )
         XCTAssertEqual(
-            snapshot.cgsTitleChangedEvents,
-            .init(acceptedEvents: 7, coalescedEvents: 0, deliveredEvents: 7)
-        )
-        XCTAssertEqual(
             snapshot.axLifecycleEvents,
             .init(acceptedEvents: 4, coalescedEvents: 0, deliveredEvents: 4)
         )
         XCTAssertEqual(
             snapshot.axFocusedWindowChangedEvents,
             .init(acceptedEvents: 2, coalescedEvents: 0, deliveredEvents: 2)
+        )
+        XCTAssertEqual(
+            snapshot.axTitleChangedEvents,
+            .init(acceptedEvents: 7, coalescedEvents: 6, deliveredEvents: 1)
         )
     }
 
@@ -904,7 +904,7 @@ final class EventIntakeReplayTests: XCTestCase {
             )
         )
         let observationStream: [IntakeEvent] = [
-            .cgs(.frontAppChanged(pid: pid)),
+            .application(.activated(pid: pid)),
             .axWindow(.focusedWindowChanged(pid: pid, callbackGeneration: nil))
         ]
 
@@ -931,7 +931,7 @@ final class EventIntakeReplayTests: XCTestCase {
             .axWindow(.focusedWindowChanged(pid: pid, callbackGeneration: nil))
         ]
         let hintStream: [IntakeEvent] = [
-            .cgs(.frontAppChanged(pid: pid))
+            .application(.activated(pid: pid))
         ]
 
         var outcomes: [String] = []

@@ -15,7 +15,7 @@ final class IntentLedgerRetryBudgetTests: XCTestCase {
         let sources: [ActivationEventSource] = [
             .focusedWindowChanged,
             .workspaceDidActivateApplication,
-            .cgsFrontAppChanged,
+            .workspaceDidUnhideApplication,
             .focusedWindowChanged,
             .workspaceDidActivateApplication
         ]
@@ -34,7 +34,7 @@ final class IntentLedgerRetryBudgetTests: XCTestCase {
         XCTAssertNil(
             ledger.recordRetry(
                 requestId: request.requestId,
-                source: .cgsFrontAppChanged,
+                source: .workspaceDidUnhideApplication,
                 retryLimit: 5
             )
         )

@@ -304,7 +304,9 @@ final class WindowServerSubscriptionTests: XCTestCase {
             )
         }
 
-        controller.axEventHandler.handleCGSEvent(.titleChanged(windowId: UInt32(tracked.windowId)))
+        controller.axEventHandler.handleWindowTitleChanged(
+            windowId: UInt32(tracked.windowId), pid: tracked.pid + 1
+        )
 
         XCTAssertEqual(controller.workspaceManager.managedReplacementMetadata(for: tracked)?.title, "Original")
         XCTAssertEqual(controller.workspaceManager.worldSeq, worldSeq)

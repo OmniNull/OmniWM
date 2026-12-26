@@ -231,7 +231,7 @@ final class NiriInitialPlacementFixture {
     func finishViaFocus(_ window: Window) {
         let focusedWindow = FocusedWindowFact(axRef: window.axRef, isFullscreen: false, isSystemModalSurface: false)
         let facts = ActivationFacts(
-            pid: window.token.pid, source: .cgsFrontAppChanged, origin: .external,
+            pid: window.token.pid, source: .workspaceDidActivateApplication, origin: .external,
             observationGeneration: 0, requestedAtSeq: EventIntake.currentSeq(), focusedWindow: focusedWindow
         )
         let attempt = handler.admitFocusedWindowBeforeExternalFocusFallback(
