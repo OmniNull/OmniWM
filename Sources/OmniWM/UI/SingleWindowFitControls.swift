@@ -16,6 +16,7 @@ struct SingleWindowFitControls: View {
     var body: some View {
         marked(modePicker)
         if fit.mode == .custom { marked(sizeEditor) }
+        if fit.mode == .percentage { marked(percentageEditor) }
     }
 
     @ViewBuilder
@@ -30,23 +31,46 @@ struct SingleWindowFitControls: View {
     private var modePicker: some View {
         LabeledContent(label) {
             HStack {
-                Picker(label, selection: Binding(
+                let picker = Picker(label, selection: Binding(
                     get: { fit.mode },
-                    set: { onChange(SingleWindowFit(mode: $0, width: fit.width, height: fit.height)) }
+                    set: { mode in
+                        var updated = fit
+                        updated.mode = mode
+                        onChange(updated)
+                    }
                 )) {
                     ForEach(modes) { mode in
                         Text(mode.localizedDisplayName).tag(mode)
                     }
                 }
-                .pickerStyle(.segmented)
                 .labelsHidden()
                 .accessibilityLabel(label)
+
+                if modes.contains(.percentage) {
+                    picker.pickerStyle(.menu)
+                } else {
+                    picker.pickerStyle(.segmented)
+                }
 
                 if let onReset {
                     OverrideStatus(label: label, isOverridden: isOverridden, onReset: onReset)
                 }
             }
         }
+    }
+
+    private var percentageEditor: some View {
+        SettingsSliderRow(
+            label: "Single Window Percentage",
+            value: Binding(
+                get: { Double(fit.percentage) },
+                set: { onChange(SingleWindowFit(mode: .percentage, percentage: Int($0))) }
+            ),
+            range: Double(SingleWindowFit.percentageRange.lowerBound) ...
+                Double(SingleWindowFit.percentageRange.upperBound),
+            step: 1,
+            valueText: "\(fit.percentage)%"
+        )
     }
 
     private var sizeEditor: some View {
