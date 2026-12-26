@@ -26,11 +26,11 @@ function style.batterySymbol(level: number, charging: boolean?): string
 end
 
 function style.scale(ctx): number
-    return ctx.data.bar.style.height / 40
+    return ctx.select("bar", "style", "height") / 40
 end
 
 function style.bar(ctx, props)
-    local bar = ctx.data.bar.style
+    local bar = ctx.select("bar", "style")
     local scale = style.scale(ctx)
     props.gap = props.gap or 5 * scale
     props.pad = props.pad or 4 * scale

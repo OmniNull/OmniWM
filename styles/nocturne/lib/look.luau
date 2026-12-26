@@ -21,7 +21,7 @@ local function badge(text, size, fill, color, align, dx, dy)
 end
 
 local function statsPanel(ctx, props)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local attached = not style.vertical
     local width = props.w
     props.center = true
@@ -230,13 +230,13 @@ local function framedPanel(ctx, props, width)
     props.pad = props.pad or 12
     props.gap = props.gap or 10
     props.center = false
-    return panel(ctx.data.bar.style, width, ui.column(props))
+    return panel(ctx.select("bar", "style"), width, ui.column(props))
 end
 
 local COMPACT_STATS_TINTS = { cpu = "accent", memory = "blue", gpu = "purple", disk = "orange", down = "green", up = "teal" }
 
 local function capsule(ctx, props)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local size = 32 * style.height / 40
     props.radius = size / 2 - 1
     props.fill = style.backgrounds and "surface" or nil
@@ -253,18 +253,18 @@ local function capsule(ctx, props)
 end
 
 local function squareChip(ctx, child)
-    local size = 32 * ctx.data.bar.style.height / 40
+    local size = 32 * ctx.select("bar", "style", "height") / 40
     return capsule(ctx, { w = size, h = size, hover = "focus/0.14", child })
 end
 
 local function symbolChip(ctx, m)
-    local scale = ctx.data.bar.style.height / 40
+    local scale = ctx.select("bar", "style", "height") / 40
     return squareChip(ctx, ui.symbol{ name = m.symbol, size = 18 * scale, weight = "semibold" })
 end
 
 local function compactStatsMeter(ctx, entry, variant)
-    local vertical = ctx.data.bar.style.vertical
-    local scale = ctx.data.bar.style.height / 40
+    local vertical = ctx.select("bar", "style", "vertical")
+    local scale = ctx.select("bar", "style", "height") / 40
     local tint = entry.hot and "warning" or COMPACT_STATS_TINTS[entry.key]
     local library = require("./stats")
     if variant == "gauge" then
@@ -336,7 +336,7 @@ local function utilityPanel(ctx, m, library, title, width)
 end
 
 local function worldClockBar(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local props = { gap = (style.vertical and 2 or 7) * scale, hover = "focus/0.14" }
     if style.vertical then
@@ -427,7 +427,7 @@ local function mediaButton(name, command, size, active)
 end
 
 local function mediaBar(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size, art = 32 * scale, 24 * scale
     local item = { gap = 6, radius = size / 2 - 1, fill = style.backgrounds and "surface" or nil,
@@ -540,7 +540,7 @@ local function batteryCell(state, scale, inside)
 end
 
 local function batteryChip(ctx, state, details)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local mode = details and state.mode or "beside"
@@ -575,7 +575,7 @@ end
 local RADIO_WIDTH = 320
 
 local function radioChip(ctx, library, state)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local size = 32 * style.height / 40
     return ui.stack{ w = size, h = size, radius = size / 2 - 1,
         fill = style.backgrounds and "surface" or nil,
@@ -589,7 +589,7 @@ local CALENDAR_CARD = CALENDAR_INNER - 20
 local CALENDAR_CELL = math.floor(CALENDAR_CARD / 7)
 
 local function clockBar(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local rows = { gap = 7, radius = size / 2 - 1, fill = style.backgrounds and "surface" or nil,
@@ -631,7 +631,7 @@ local function calendarTag(text, scale)
 end
 
 local function calendarBar(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local event = m.event
@@ -759,7 +759,7 @@ local WEATHER_INNER = WEATHER_WIDTH - 2 - 24
 local WEATHER_CARD = WEATHER_INNER - 20
 
 local function weatherBar(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local item = { gap = 5, radius = size / 2 - 1, fill = style.backgrounds and "surface" or nil,
@@ -1092,7 +1092,7 @@ return require("./skin")({
         return framedPanel(ctx, props)
     end,
     activeWindowBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 40
         local size = 32 * scale
         local props = { w = style.vertical and size or nil, h = size, gap = 7 * scale, pad = 6 * scale,
@@ -1113,8 +1113,8 @@ return require("./skin")({
     weatherBar = weatherBar,
     weatherPanel = weatherPanel,
     statsBar = function(ctx, m)
-        local scale = ctx.data.bar.style.height / 40
-        local vertical = ctx.data.bar.style.vertical
+        local scale = ctx.select("bar", "style", "height") / 40
+        local vertical = ctx.select("bar", "style", "vertical")
         local props = { gap = (vertical and 6 or 9) * scale, hover = "focus/0.14",
             spacer(vertical, (vertical and 3 or 1) * scale) }
         for _, entry in m.meters do
@@ -1125,7 +1125,7 @@ return require("./skin")({
     end,
     statsPanel = compactStatsPanel,
     inputSourceBar = function(ctx, m)
-        local scale = ctx.data.bar.style.height / 40
+        local scale = ctx.select("bar", "style", "height") / 40
         return squareChip(ctx,
             ui.text{ text = m.short, size = 13 * scale, weight = "semibold", maxWidth = 32 * scale - 6 })
     end,
@@ -1134,7 +1134,7 @@ return require("./skin")({
     end,
     launcherBar = symbolChip,
     privacyBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 40
         local props = { gap = 6 * scale, pad = 6 * scale }
         if #m.indicators == 1 then
@@ -1182,7 +1182,7 @@ return require("./skin")({
     widths = { workspaces = 274, ["system-stats"] = 380, ["control-center"] = 316 },
     size = { text = 14, icon = 24, slot = 27 },
     volumeBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 40
         local size = 32 * scale
         local muted = m.muted or m.volume == 0
@@ -1212,7 +1212,7 @@ return require("./skin")({
     mediaBar = mediaBar,
     mediaPanel = mediaPanel,
     omniwmButton = function(ctx, glyph)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 40
         local size = 32 * scale
         glyph.size = 24 * scale
@@ -1220,7 +1220,7 @@ return require("./skin")({
             fill = style.backgrounds and "accent/0.18" or nil, hoverScale = 1.06 }, size
     end,
     systemStatsButton = function(ctx, glyph)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local size = 32 * style.height / 40
         glyph.size, glyph.weight, glyph.color = math.max(11, size * 0.5), "semibold", "foreground"
         return { w = size, h = size, radius = size / 2 - 1,
@@ -1228,7 +1228,7 @@ return require("./skin")({
             borderWidth = 1, hover = "focus/0.14" }
     end,
     systemStatsSection = function(ctx, kind, m, width)
-        if not ctx.data.bar.style.vertical then
+        if not ctx.select("bar", "style", "vertical") then
             width -= 20
         end
         if kind == "header" then

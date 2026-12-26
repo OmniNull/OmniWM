@@ -5821,12 +5821,10 @@ final class ShellStyleLayoutTests: XCTestCase {
                 }
                 let barDeps = try renderAndLayout(widget, view: OMNI_VIEW_BAR, context: context)
                 let barKeys: [ShellDataKey] = name == "dashboard" ? [] : missing
-                    ? [.bar, .settings, .volume, .inputSource, .wifi, .bluetooth, .battery]
-                    : [.bar, .settings, .volume, .muted, .inputSource, .wifi, .bluetooth, .battery, .charging]
-                XCTAssertEqual(
-                    barDeps & ~OMNI_DEPS_BAR_STYLE, barKeys.reduce(0) { $0 | $1.bit },
-                    context + " bar missing=\(missing)"
-                )
+                    ? [.settings, .volume, .inputSource, .wifi, .bluetooth, .battery]
+                    : [.settings, .volume, .muted, .inputSource, .wifi, .bluetooth, .battery, .charging]
+                let barStyle = name == "dashboard" ? 0 : OMNI_DEPS_BAR_STYLE
+                XCTAssertEqual(barDeps, barKeys.reduce(barStyle) { $0 | $1.bit }, context + " bar missing=\(missing)")
                 if name == "status" {
                     XCTAssertTrue(widget.strings().contains("Wi-Fi"), context)
                     XCTAssertEqual(widget.strings().contains("EN"), !missing, context)

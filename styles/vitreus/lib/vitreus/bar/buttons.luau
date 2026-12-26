@@ -78,14 +78,14 @@ local function command(ctx, name: string): string
 end
 
 local function badge(ctx, vertical: boolean?)
-    local style = ctx.data.bar and ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     if not style or style.keyboardMode == "normal" then return nil end
     return { keyboardMode = style.keyboardMode, vertical = vertical }
 end
 
 local function shown(ctx, name: string): boolean
     if name ~= "stats" then return true end
-    local style = ctx.data.bar and ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     return style ~= nil and style.statsButton
 end
 
@@ -143,7 +143,7 @@ local function content(ctx, g, slot, name: string)
     }, bu)
     local help = if name == "stats" then "Show system stats" else nil
     if logo then
-        local locked = ctx.data.bar.style.secureInput
+        local locked = ctx.select("bar", "style", "secureInput")
         icon[1] = ui.symbol({
             name = if locked then "omniwm.lock" else "omniwm", size = 15 * bu, w = 15 * bu, h = 15 * bu,
             color = "#B66545FF",

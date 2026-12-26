@@ -260,7 +260,7 @@ end
 local function geometry(ctx, island)
     local settings = ctx.data.settings or {}
     local k = units.of(island, settings.size)
-    local style = ctx.data.bar and ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local layout = if frame.framed(settings) then settings.layout else "island"
     local names = table.clone(order(settings.pieces))
     if style and not table.find(names, "tray") then

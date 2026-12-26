@@ -13,7 +13,7 @@ local ACTIONS = {
 }
 
 function render(ctx: Context)
-    local scale = ctx.data.bar.style.height / 60
+    local scale = ctx.select("bar", "style", "height") / 60
     local size = (tokens.icon.small + tokens.padding.small * 2) * scale
     return ui.stack{ w = size, h = size, radius = size / 2, hover = "error/0.12", popout = true,
         help = "Shut Down…",

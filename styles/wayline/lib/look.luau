@@ -115,7 +115,7 @@ local function standaloneChip(size, vertical, color, glyph)
 end
 
 local function symbolChip(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local size = 32 * style.height / 40
     return standaloneChip(size, style.vertical, "accent",
         { name = m.symbol, size = size * 0.54, weight = "semibold", color = "accentForeground" })
@@ -162,7 +162,7 @@ end
 local STATS_HUES = { cpu = "blue", memory = "green", gpu = "purple", disk = "yellow", down = "accent", up = "red" }
 
 local function compactStatsMeter(ctx, entry, variant)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local hue = entry.hot and "red" or STATS_HUES[entry.key]
@@ -248,7 +248,7 @@ local function utilityPanel(ctx, m, library, title, symbol, width)
 end
 
 local function worldClockBar(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local props = { gap = 0, radius = math.floor(size * 0.24),
@@ -281,7 +281,7 @@ local function worldClockBar(ctx, m)
 end
 
 local function batteryChip(ctx, state, details)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local radius = math.floor(size * 0.24)
@@ -325,7 +325,7 @@ end
 local RADIO_WIDTH = 360
 
 local function radioChip(ctx, library, state)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local glyphSize = 18 * scale
@@ -521,7 +521,7 @@ local function weatherDaily(days)
 end
 
 local function weatherBar(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local item = { gap = 0, radius = math.floor(size * 0.24), fill = "elevatedSurface", hoverOpacity = 0.9,
@@ -592,7 +592,7 @@ local CALENDAR_INNER = CALENDAR_WIDTH - 32
 local CALENDAR_CARD = CALENDAR_INNER - 20
 
 local function clockBar(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local radius = math.floor(size * 0.24)
@@ -628,7 +628,7 @@ local function clockBar(ctx, m)
 end
 
 local function calendarBar(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local event = m.event
@@ -936,7 +936,7 @@ return require("./skin")({
         return titledPanel(ctx, props, 10)
     end,
     activeWindowBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 40
         local size = 32 * scale
         local props = { w = style.vertical and size or nil, h = size, gap = 6 * scale, pad = 4 * scale,
@@ -959,16 +959,16 @@ return require("./skin")({
     weatherBar = weatherBar,
     weatherPanel = weatherPanel,
     statsBar = function(ctx, m)
-        local props = { gap = 6 * ctx.data.bar.style.height / 40 }
+        local props = { gap = 6 * ctx.select("bar", "style", "height") / 40 }
         for _, entry in m.meters do
             props[#props + 1] = compactStatsMeter(ctx, entry, m.variant)
         end
-        return line(ctx.data.bar.style.vertical, props)
+        return line(ctx.select("bar", "style", "vertical"), props)
     end,
     statsPanel = compactStatsPanel,
     inputSourceBar = function(ctx, m)
-        local size = 32 * ctx.data.bar.style.height / 40
-        return standaloneChip(size, ctx.data.bar.style.vertical, "blue",
+        local size = 32 * ctx.select("bar", "style", "height") / 40
+        return standaloneChip(size, ctx.select("bar", "style", "vertical"), "blue",
             ui.text{ text = m.short, size = size * 0.4, weight = "bold", color = "accentForeground", maxWidth = size - 6 })
     end,
     inputSourcePanel = function(ctx, m)
@@ -976,7 +976,7 @@ return require("./skin")({
     end,
     launcherBar = symbolChip,
     privacyBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 40
         local size = 32 * scale
         local props = { gap = (m.icons and 4 or 6) * scale }
@@ -1028,7 +1028,7 @@ return require("./skin")({
             content })
     end,
     mediaBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 40
         local size = 32 * scale
         local props = { gap = 0, radius = math.floor(size * 0.24),
@@ -1096,7 +1096,7 @@ return require("./skin")({
         return frame(MEDIA_WIDTH, 44, header, ui.column(body))
     end,
     volumeBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 40
         local size = 32 * scale
         local radius = math.floor(size * 0.24)
@@ -1193,13 +1193,13 @@ return require("./skin")({
         return frame(AUDIO_WIDTH, 44, ui.row(header), ui.column(body), true)
     end,
     omniwmButton = function(ctx, glyph, locked)
-        local size = 32 * ctx.data.bar.style.height / 40
+        local size = 32 * ctx.select("bar", "style", "height") / 40
         glyph.size = math.floor(size * 0.6)
         return { w = size, h = size, radius = math.floor(size * 0.24),
             fill = locked and "warning/0.25" or "accent/0.18", hoverOpacity = 0.85 }, size
     end,
     systemStatsButton = function(ctx, glyph)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local size = 32 * style.height / 40
         glyph.size, glyph.weight = math.floor(size * 0.52), "semibold"
         glyph.color = style.textColor ~= nil and "foreground" or "secondaryForeground"
