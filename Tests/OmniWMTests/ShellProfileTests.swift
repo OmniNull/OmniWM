@@ -1323,6 +1323,23 @@ final class ShellProfileTests: XCTestCase {
         XCTAssertNil(ShellConfig.resolve(shellDirectory: root).widget("mine"))
     }
 
+    func testCreatingAWidgetWithTheDefaultStyleMakesItAvailableToEveryStyle() throws {
+        XCTAssertTrue(try ShellProfiles.create("mine", in: root))
+        XCTAssertEqual(
+            ShellConfig.resolve(shellDirectory: root).widget("mine"),
+            root.appendingPathComponent("widgets/mine/init.luau")
+        )
+    }
+
+    func testCreatingAWidgetNeverShadowsOneOfTheSameName() throws {
+        try write("return {}", to: "look/widgets/ring/init.luau")
+        XCTAssertNotNil(ShellConfig.bundledWidget("clock"))
+        for name in ["clock", "ring"] {
+            XCTAssertFalse(try ShellProfiles.create(name, in: root), name)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("widgets").path), name)
+        }
+    }
+
     func testTheHiddenBarWidgetIsNamedInShellLuau() throws {
         try write("return { profiles = { default = { hiddenBarWidget = \"drawer\" } } }\n", to: "shell.luau")
         XCTAssertEqual(ShellConfig.load(shellDirectory: root)?.hiddenBarWidget, "drawer")

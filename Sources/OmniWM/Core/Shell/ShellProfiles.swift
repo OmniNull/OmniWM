@@ -252,6 +252,12 @@ enum ShellProfiles {
             basedOn: document
         )
     }
+}
+
+extension ShellProfiles {
+    private static func isManaged(_ profile: URL) -> Bool {
+        FileManager.default.fileExists(atPath: profile.appendingPathComponent(".manifest.json").path)
+    }
 
     static func eject(_ item: String, config: ShellConfig, shellDirectory: URL) throws -> URL? {
         let profile = shellDirectory.appendingPathComponent(config.profile, isDirectory: true)
@@ -285,8 +291,13 @@ enum ShellProfiles {
         guard let config = ShellConfig.load(shellDirectory: shellDirectory, problems: &problems) else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        let folder = shellDirectory.appendingPathComponent("\(config.profile)/widgets/\(widget)", isDirectory: true)
-        guard !FileManager.default.fileExists(atPath: folder.path) else { return false }
+        guard ShellStyleInstaller.widgetFolder(widget, in: shellDirectory) == nil else { return false }
+        let profile = shellDirectory.appendingPathComponent(config.profile, isDirectory: true)
+        let receipt = profile.appendingPathComponent(ShellStyleInstaller.receiptName)
+        let replaceable = config.profile == ShellDefaults.profile || isManaged(profile)
+            || FileManager.default.fileExists(atPath: receipt.path)
+        let folder = (replaceable ? shellDirectory : profile)
+            .appendingPathComponent("widgets/\(widget)", isDirectory: true)
         try SettingsFileAccess.ensureDirectoryExists(at: folder)
         try SettingsFileAccess.writeAtomically(
             Data(starter(widget).utf8),

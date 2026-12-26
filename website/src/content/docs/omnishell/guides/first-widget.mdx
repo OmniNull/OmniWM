@@ -13,19 +13,15 @@ Before running the commands below, turn on **Settings > Advanced > Enable IPC**;
 
 ## 1. Create the widget
 
-For `<profile>` in the paths below, use the selected style's profile folder, such as `default` or `lake`. Before creating `hello-clock`, check both `~/.config/omniwm/shell/<profile>/widgets/hello-clock/` and `~/.config/omniwm/shell/widgets/hello-clock/`.
-
-If the profile-local folder already exists, reuse it or choose another name; `shell init` leaves it intact. If the top-level folder contains `init.luau`, that override takes precedence over the profile-local copy. Edit the top-level widget and keep `settings.luau` beside it, or choose an unused name and use it for the command and every path below.
-
-For a new widget, run:
+Run:
 
 ```sh
 omniwmctl shell init hello-clock
 ```
 
-The command creates `~/.config/omniwm/shell/<profile>/widgets/hello-clock/init.luau` unless that destination folder already exists.
+The command creates `~/.config/omniwm/shell/widgets/hello-clock/init.luau`. Every style can use the widget there. If it answers `no_change`, a widget with this name already exists: choose another one and use it in every path below.
 
-For the rest of this guide, `<widget-folder>` means the effective widget directory: `~/.config/omniwm/shell/<profile>/widgets/hello-clock` for a profile-local widget, or `~/.config/omniwm/shell/widgets/hello-clock` when reusing a top-level override. Substitute your chosen widget name if it differs from `hello-clock`. Open `<widget-folder>/init.luau` in your editor.
+For the rest of this guide, `<widget-folder>` means `~/.config/omniwm/shell/widgets/hello-clock`. If you selected a profile of your own, it is `~/.config/omniwm/shell/<profile>/widgets/hello-clock`. Open `<widget-folder>/init.luau` in your editor.
 
 OmniShell calls the global `render(ctx)` function to get a UI tree. The starter also includes a `popout(ctx)` function; this clock does not need a popout, so replace the starter with the file in the next step.
 
@@ -66,7 +62,7 @@ Your final folder contains:
 
 You should see a clock symbol, the local time, and the date. Turning the option off removes only the date. The existing bar layout stays in place; you can remove the bundled clock separately if you prefer one time display.
 
-Widgets created by `shell init` are stored in the selected profile; other profiles can inherit widgets from `default/widgets/`. To make a profile-local widget an override for every profile, move its folder into the top-level `shell/widgets/` folder. Placement and option values belong to each profile. See [profiles and palettes](/omnishell/configuration/profiles-palettes/).
+Your widget is available in every style, but its placement and option values belong to each profile, so add it again after you change the style. See [profiles and palettes](/omnishell/configuration/profiles-palettes/).
 
 ## 5. Check edits and diagnostics
 

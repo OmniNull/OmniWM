@@ -185,7 +185,7 @@ final class ShellIPCTests: XCTestCase {
         XCTAssertTrue(try ShellProfiles.create("quota", in: root))
         XCTAssertFalse(try ShellProfiles.create("quota", in: root))
         let source = try String(
-            contentsOf: root.appendingPathComponent("default/widgets/quota/init.luau"),
+            contentsOf: root.appendingPathComponent("widgets/quota/init.luau"),
             encoding: .utf8
         )
         let vm = try XCTUnwrap(ShellVM.make(memoryLimit: 8 << 20))

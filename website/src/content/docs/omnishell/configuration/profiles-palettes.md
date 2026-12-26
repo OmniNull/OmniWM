@@ -21,7 +21,7 @@ A **profile** supplies the widgets, libraries, layout and appearance for a deskt
 
 `default/` holds the bundled widgets and themes, and OmniWM updates it with each release. If you edit a managed file, the next update keeps your copy beside it as `<file>.edited-<date>`. **Settings > Advanced > Shell Development > Edit Widget Source…** or `omniwmctl shell eject <widget>` creates an editable copy before you customize an inherited widget. For an OmniWM-managed profile, the copy goes into top-level `widgets/`; for your own profile, it goes into `<profile>/widgets/`. Top-level user overrides take precedence over the selected profile; widgets in your own profiles are left alone.
 
-`omniwmctl shell init <widget>` creates `<profile>/widgets/<widget>/init.luau` in the selected profile, including `default/` when that profile is selected. It leaves an existing destination folder intact. To make a widget an override for every profile, place its folder in top-level `widgets/`.
+`omniwmctl shell init <widget>` creates `widgets/<widget>/init.luau` at the top level, where every profile can use it and no style update replaces it. With a profile of your own selected, it creates `<profile>/widgets/<widget>/init.luau` instead. It refuses a name that a widget in any profile already has.
 
 Fonts in top-level `fonts/` and in `<profile>/fonts/` are available to that profile's widgets by family name. Put shared fonts in `fonts/` and style-specific fonts in that profile’s `fonts/` folder.
 

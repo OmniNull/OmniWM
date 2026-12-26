@@ -11,13 +11,13 @@ Before using the CLI below, turn on **Settings > Advanced > Enable IPC**; it is 
 
 ## Create or eject a widget
 
-Create a new widget in the selected profile:
+Create a new widget:
 
 ```sh
 omniwmctl shell init hello-clock
 ```
 
-This creates `~/.config/omniwm/shell/<profile>/widgets/hello-clock/init.luau`, where `<profile>` is the selected style's profile folder, such as `default` or `lake`. Names use letters, digits, `-` and `_`. An existing folder at that destination returns `no_change` and is left intact. Follow [Build your first widget](/omnishell/guides/first-widget/) for a complete example.
+This creates `~/.config/omniwm/shell/widgets/hello-clock/init.luau`. Every style can use the widget there, and style updates leave it alone. With a profile of your own selected, it goes into `~/.config/omniwm/shell/<profile>/widgets/hello-clock/` instead. Names use letters, digits, `-` and `_`. A name that a widget in any profile already has returns `no_change`. Follow [Build your first widget](/omnishell/guides/first-widget/) for a complete example.
 
 Before changing an inherited widget, choose **Settings > Advanced > Shell Development > Widget Source > Edit Widget Source…**, or copy it into an editable override:
 
@@ -27,7 +27,7 @@ omniwmctl shell eject clock
 
 For an OmniWM-managed profile, the effective widget is copied into `shell/widgets/clock/`; for your own profile, it is copied into `shell/<profile>/widgets/clock/`. A widget already at the destination returns `no_change`. **Open Shell Folder…** opens the containing folder. Settings does not include a Luau editor.
 
-Top-level `shell/widgets/` overrides apply to every profile. `shell init` writes into the selected profile instead; widgets in `default/widgets/` can also be inherited by other profiles. Use a unique name for a tutorial. The [shell folder and profile rules](/omnishell/configuration/profiles-palettes/#the-shell-folder) describe managed files, backup copies and fallback resolution.
+Widgets in top-level `shell/widgets/` work in every profile and take the place of a profile's widget of the same name. The [shell folder and profile rules](/omnishell/configuration/profiles-palettes/#the-shell-folder) describe managed files, backup copies and fallback resolution.
 
 ## Modules and editor types
 
