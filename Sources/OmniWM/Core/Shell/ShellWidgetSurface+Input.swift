@@ -131,6 +131,7 @@ extension ShellWidgetSurface {
         let target = element(at: point) { $0.menu && $0.target != 0 }
         guard target.slot >= 0 else { return false }
         cancelInput()
+        hideTooltip()
         let content = layout.core.content(of: target)
         let label = layout.core.firstDescendant(of: target) { $0.target == content.target }
         onMenu?(ShellMenuEvent(

@@ -125,6 +125,7 @@ final class ShellEdgeDrawer {
         for section in sections {
             section.surface.blurDeclaredFocus()
             section.surface.cancelInput()
+            section.surface.hideTooltip()
             let timing = section.surface.timing
             let closing = ShellShaderTransition.closing(
                 from: section.surface.transition.progress(at: now),
