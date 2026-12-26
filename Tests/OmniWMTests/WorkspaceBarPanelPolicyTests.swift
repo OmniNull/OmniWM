@@ -38,6 +38,12 @@ final class WorkspaceBarPanelPolicyTests: XCTestCase {
         XCTAssertEqual(island.panel.collectionBehavior, [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary])
     }
 
+    func testTheBarShowsHoverTextWhileAnotherAppIsInFront() {
+        let island = makeIsland(resolved: makeResolved(notchMode: .off, windowLevel: .status))
+        defer { island.panel.close() }
+        XCTAssertTrue(island.panel.allowsToolTipsWhenApplicationIsInactive)
+    }
+
     func testPartialNotificationSubscriptionsRetryOnlyTheMissingEvent() throws {
         let visible = try [visibleBanner()]
         var subscriptions = NativeNotificationBannerSubscriptions()

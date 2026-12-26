@@ -50,6 +50,7 @@ final class WorkspaceBarPanel: ShellFocusPanel {
         panel.isReleasedWhenClosed = false
         panel.isMovable = false
         panel.isMovableByWindowBackground = false
+        panel.allowsToolTipsWhenApplicationIsInactive = true
 
         return panel
     }

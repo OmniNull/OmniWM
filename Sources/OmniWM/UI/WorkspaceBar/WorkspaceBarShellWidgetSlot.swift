@@ -24,13 +24,8 @@ private struct ShellWidgetFailureBadge: View {
 
     var body: some View {
         Button {
-            let source = failure.source
-            NSWorkspace.shared.open(source, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-                guard error != nil else { return }
-                Task { @MainActor in
-                    NSWorkspace.shared.activateFileViewerSelecting([source])
-                }
-            }
+            guard !NSWorkspace.shared.editSource(failure.source) else { return }
+            NSWorkspace.shared.activateFileViewerSelecting([failure.source])
         } label: {
             Image(systemName: "exclamationmark.triangle.fill")
                 .symbolRenderingMode(.multicolor)
