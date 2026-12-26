@@ -96,11 +96,7 @@ extension ShellWidgetPackage {
         if changed & ShellDataKey.network.bit != 0 {
             setValue(instance, .network) { writer in
                 guard let network = next.network else { return writer.null() }
-                writer.map(2)
-                writer.key("down")
-                writer.number(network.down)
-                writer.key("up")
-                writer.number(network.up)
+                network.write(into: &writer)
             }
         }
         if changed & ShellDataKey.hiddenBar.bit != 0 {
@@ -354,17 +350,7 @@ extension ShellWidgetPackage {
         setValue(instance, .workspaces) { writer in
             writer.array(world.workspaces.count)
             for workspace in world.workspaces {
-                writer.map(5)
-                writer.key("id")
-                writer.string(workspace.id)
-                writer.key("name")
-                writer.string(workspace.name)
-                writer.key("focused")
-                writer.bool(workspace.focused)
-                writer.key("visible")
-                writer.bool(workspace.visible)
-                writer.key("windows")
-                writer.number(Double(workspace.windows))
+                workspace.write(into: &writer)
             }
         }
     }

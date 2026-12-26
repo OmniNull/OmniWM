@@ -3,12 +3,26 @@
 
 import AppKit
 
-struct ShellWorkspace: Equatable, Sendable {
+struct ShellWorkspace: Equatable, Sendable, ShellValueWritable {
     let id: String
     let name: String
     let focused: Bool
     let visible: Bool
     let windows: Int
+
+    func write(into writer: inout ShellValueWriter) {
+        writer.map(5)
+        writer.key("id")
+        writer.string(id)
+        writer.key("name")
+        writer.string(name)
+        writer.key("focused")
+        writer.bool(focused)
+        writer.key("visible")
+        writer.bool(visible)
+        writer.key("windows")
+        writer.number(Double(windows))
+    }
 }
 
 struct ShellMenuApp: Equatable, Sendable, ShellValueWritable {

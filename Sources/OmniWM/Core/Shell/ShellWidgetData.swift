@@ -104,9 +104,17 @@ enum ShellVM {
     }
 }
 
-struct ShellNetworkRate: Equatable, Sendable {
+struct ShellNetworkRate: Equatable, Sendable, ShellValueWritable {
     var down = 0.0
     var up = 0.0
+
+    func write(into writer: inout ShellValueWriter) {
+        writer.map(2)
+        writer.key("down")
+        writer.number(down)
+        writer.key("up")
+        writer.number(up)
+    }
 }
 
 struct ShellNetworkHistory: Equatable, Sendable, ShellValueWritable {

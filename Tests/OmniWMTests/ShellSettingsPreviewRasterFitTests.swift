@@ -43,6 +43,44 @@ final class ShellSettingsPreviewRasterFitTests: XCTestCase {
         }
     }
 
+    func testAFittedPictureKeepsLinesThinnerThanItsPixels() async throws {
+        let directory = try fixture()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let scale: CGFloat = 2
+        let reduction = 4
+        let width = 60
+        let height = 20
+        let bitmap = try XCTUnwrap(CGContext(
+            data: nil, width: width * Int(scale), height: height * Int(scale), bitsPerComponent: 8, bytesPerRow: 0,
+            space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast)
+        ))
+        for x in stride(from: 0, to: bitmap.width, by: reduction) {
+            bitmap.fill(CGRect(x: x, y: 0, width: 1, height: bitmap.height))
+        }
+        let picture = NSBitmapImageRep(cgImage: try XCTUnwrap(bitmap.makeImage()))
+        try XCTUnwrap(picture.representation(using: .png, properties: [:]))
+            .write(to: directory.appendingPathComponent("lines.png"))
+        let folder = directory.appendingPathComponent("widgets/lines")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("function render(ctx) return ui.image{ image = 'lines.png', w = \(width), h = \(height) } end".utf8)
+            .write(to: folder.appendingPathComponent("init.luau"))
+        var config = ShellConfig()
+        config.directories = [directory]
+        let trees = try await ShellSettingsPreviewRenderer.shared.render(
+            inputs: [XCTUnwrap(ShellSettingsPreview.input("lines", config: config))], values: [:], settings: [:],
+            expanded: nil
+        )
+        let images = try await ShellSettingsPreviewRaster.render(
+            trees, theme: config.theme, dark: false, scale: scale, limit: nil
+        ) { _ in scale / CGFloat(reduction) }
+        let image = try XCTUnwrap(images.first).image
+        XCTAssertEqual(image.width, bitmap.width / reduction)
+        let bytes = try pixels(image)
+        XCTAssertTrue((0 ..< image.height).allSatisfy { y in
+            (0 ..< image.width).allSatisfy { x in bytes[y * image.bytesPerRow + x * 4 + 3] > 0 }
+        })
+    }
+
     private func assertDrawerFit(config: ShellConfig, heights: [CGFloat], chrome: Bool) async throws {
         var config = config
         config.drawers[0].chrome = chrome

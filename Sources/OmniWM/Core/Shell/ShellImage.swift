@@ -147,6 +147,10 @@ final class ShellImageLibrary {
     private var assets: [ShellAsset: AssetEntry] = [:]
     private let preparation = ShellImagePreparation()
 
+    var isLoading: Bool {
+        assets.values.contains(where: \.loading)
+    }
+
     var files: [URL] {
         Array(Set(entries.keys).union(assets.keys.map(\.url)).union(assets.values.compactMap { $0.revision?.url }))
     }

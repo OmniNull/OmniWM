@@ -145,6 +145,7 @@ final class ShellLayerScene: @unchecked Sendable {
     var dirtyGlass: Set<Int32> = []
     var glassAnimations: [Int32: ShellAnimation] = [:]
     var rasterCompletions: [UUID: (ShellScriptFailure?) -> Void] = [:]
+    var rasterKeptForNextPicture: ShellLayerRaster?
     let glassNativeEnabled: Bool
     let presence = ShellPresenceState()
     let spectrum = ShellSpectrumShapeStore()
@@ -240,6 +241,7 @@ final class ShellLayerScene: @unchecked Sendable {
         _ slot: Int32, _ image: CGImage?, frames: ShellImageFrames?, preset: ShellAnimation?, animated: Bool
     ) {
         replaceContents(slot, image, preset: preset, animated: animated)
+        masks[slot]?.layer.contents = image
         imageFrames[slot] = frames
         updatePlayback(slot, contentsReplaced: true)
     }

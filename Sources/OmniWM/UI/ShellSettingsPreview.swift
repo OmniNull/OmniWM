@@ -5,15 +5,6 @@ import AppKit
 import SwiftUI
 
 enum ShellSettingsPreview {
-    private static var sampleMonitor: Monitor {
-        Monitor(
-            id: .init(displayId: 0), displayId: 0,
-            frame: CGRect(x: 0, y: 0, width: 1440, height: 900),
-            visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 876),
-            hasNotch: false, name: "Sample display"
-        )
-    }
-
     enum Surface: Equatable, Sendable {
         case bar
         case island(expanded: Bool)
@@ -43,7 +34,7 @@ enum ShellSettingsPreview {
     @MainActor
     static func style(settings: WorkspaceBarSettings, config: ShellConfig, monitor: Monitor? = nil) -> ShellBarStyle {
         let isolated = settings.isolated(profileOverride: config.barOverride)
-        let previewMonitor = monitor ?? sampleMonitor
+        let previewMonitor = monitor ?? ShellSettingsPreviewSamples.monitor()
         let resolved = isolated.resolved(for: previewMonitor)
         let height = monitor.map {
             WorkspaceBarGeometry.resolve(monitor: $0, resolved: resolved, isVisible: true).barHeight
@@ -75,7 +66,7 @@ enum ShellSettingsPreview {
 
     @MainActor
     static func islandData(for request: Request, config: ShellIslandConfig) -> ShellIslandData {
-        let monitor = request.display?.monitor ?? sampleMonitor
+        let monitor = request.display?.monitor ?? ShellSettingsPreviewSamples.monitor()
         let resolved = request.display?.resolved
             ?? WorkspaceBarSettings().isolated(profileOverride: request.config.barOverride).resolved(for: monitor)
         let reserved = WorkspaceBarGeometry.resolve(monitor: monitor, resolved: resolved, isVisible: resolved.enabled)

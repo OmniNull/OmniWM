@@ -173,7 +173,8 @@ actor ShellSettingsPreviewRenderer {
         return Tree(
             name: input.name, wire: Array(output[0 ..< nodeBytes]),
             strings: Array(output[nodeBytes...]), stringCount: Int(header.string_count),
-            directories: input.directories, packages: source.assetPackages
+            directories: [input.sourceURL.deletingLastPathComponent()] + input.directories,
+            packages: source.assetPackages
         )
     }
 }

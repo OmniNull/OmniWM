@@ -2,6 +2,8 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import CoreBluetooth
+import EventKit
 import ImageIO
 @testable import OmniWM
 import OmniWMShellCore
@@ -36,6 +38,48 @@ final class ShellSettingsPreviewTests: XCTestCase {
             timestamp.number.map { Date(timeIntervalSince1970: $0) },
             ISO8601DateFormatter().date(from: "2026-10-13T20:42:00Z")
         )
+    }
+
+    func testCalendarAndBluetoothPreviewsAskForNoPermission() async throws {
+        let samples = ShellSettingsPreviewSamples.values(style: .init(), islandSize: nil, dark: false, scale: 1)
+        let undecided = ShellCalendar(access: CalendarReader.name(of: .notDetermined))
+        let denied = ShellCalendar(access: CalendarReader.name(of: .denied))
+        let refused = ShellBluetooth(access: ShellBluetooth.access(.denied))
+        let prompts: [(widget: String, command: String, withoutAccess: (inout ShellValueWriter) -> Void)] = [
+            ("calendar", "calendar authorize", undecided.write),
+            ("calendar", "calendar settings", denied.write),
+            ("bluetooth", "bluetooth authorize", refused.write)
+        ]
+        for prompt in prompts {
+            var writer = ShellValueWriter()
+            prompt.withoutAccess(&writer)
+            let asking = try await strings(
+                ofPopout: prompt.widget, values: samples.merging([prompt.widget: writer.bytes]) { $1 }
+            )
+            XCTAssertTrue(asking.contains(prompt.command), prompt.command)
+            let shown = try await strings(ofPopout: prompt.widget, values: samples)
+            XCTAssertFalse(shown.contains(prompt.command), prompt.command)
+        }
+    }
+
+    func testAppearanceIsWhatAWidgetGetsLive() async throws {
+        for (dark, name) in [(false, NSAppearance.Name.aqua), (true, .darkAqua)] {
+            let live = try ShellAppearance.of(XCTUnwrap(NSAppearance(named: name)))
+            var writer = ShellValueWriter()
+            live.write(into: &writer)
+            let samples = ShellSettingsPreviewSamples.values(style: .init(), islandSize: nil, dark: dark, scale: 1)
+            XCTAssertEqual(samples["appearance"], writer.bytes)
+        }
+    }
+
+    func testAFixedIslandGetsTheUsableAreaBelowTheMenuBar() throws {
+        let size = CGSize(width: 300, height: 40)
+        let samples = ShellSettingsPreviewSamples.values(style: .init(), islandSize: size, dark: false, scale: 2)
+        let island = try XCTUnwrap(ShellServiceValue.decode(XCTUnwrap(samples["island"])).fields)
+        let menuBar = try XCTUnwrap(island["menuBar"]?.number)
+        XCTAssertEqual(island["usableRect"], .object([
+            "x": .number(0), "y": .number(menuBar), "w": .number(size.width), "h": .number(size.height - menuBar)
+        ]))
     }
 
     func testAllInstalledStylesRenderTheirRealBarSourcesWithoutChangingConfiguration() async throws {
@@ -204,7 +248,10 @@ final class ShellSettingsPreviewTests: XCTestCase {
         XCTAssertTrue(text.strings.contains("A quiet afternoon"))
         let sampleIsland = try ShellServiceValue.decode(XCTUnwrap(values["island"]))
         XCTAssertEqual(sampleIsland.fields?["scale"]?.number, 2)
-        XCTAssertEqual(sampleIsland.fields?["navigation"]?.fields?["focused"]?.string, "sample-safari")
+        let navigation = try XCTUnwrap(sampleIsland.fields?["navigation"]?.fields)
+        let focused = try XCTUnwrap(navigation["windows"]?.values?.first?.fields)
+        XCTAssertEqual(focused["title"]?.string, "A quiet afternoon")
+        XCTAssertEqual(navigation["focused"], focused["id"])
         let request = ShellSettingsPreview.Request(
             config: config, surface: .island(expanded: true), style: .init(), scale: 2,
             dark: true, fullWidth: false, sourceGeneration: 0
@@ -293,6 +340,17 @@ final class ShellSettingsPreviewTests: XCTestCase {
         )
         let image = try await ShellSettingsPreview.render(request)
         try inspect(image, name: "settings-bundled-menu-fallbacks")
+    }
+
+    private func strings(ofPopout widget: String, values: [String: [UInt8]]) async throws -> [String] {
+        let input = try XCTUnwrap(ShellSettingsPreview.input(widget, config: ShellConfig()))
+        let trees = try await ShellSettingsPreviewRenderer.shared.render(
+            inputs: [input], values: values, settings: [:], expanded: nil, popout: true
+        )
+        let tree = try XCTUnwrap(trees.first)
+        let text = ShellTextStore()
+        text.ingest(tree.strings, count: tree.stringCount)
+        return text.strings
     }
 
     private func fixture() throws -> URL {

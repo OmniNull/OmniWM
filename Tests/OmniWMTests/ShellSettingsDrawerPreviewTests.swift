@@ -221,7 +221,12 @@ final class ShellSettingsDrawerPreviewTests: XCTestCase {
     }
 
     private func pixels(_ image: CGImage) throws -> Data {
-        try XCTUnwrap(image.dataProvider?.data) as Data
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+            space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast)
+        ))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return try Data(bytes: XCTUnwrap(context.data), count: image.width * image.height * 4)
     }
 
     private func pixelCount(_ color: [UInt8], in image: CGImage) throws -> Int {

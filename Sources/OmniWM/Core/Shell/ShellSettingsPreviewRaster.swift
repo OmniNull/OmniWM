@@ -122,7 +122,7 @@ enum ShellSettingsPreviewRaster {
         let scale = limit.map { ShellSettingsPreviewResolution.scale(size: $0, requested: scale) } ?? scale
         let resources = ShellResources(
             motion: MotionPolicy(animationsEnabled: false),
-            windowIcon: icon,
+            windowIcon: { icon(ShellSettingsPreviewSamples.bundle(ofWindow: $0)) },
             iconOverride: icon
         )
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua) ?? NSApplication.shared.effectiveAppearance
@@ -140,12 +140,17 @@ enum ShellSettingsPreviewRaster {
             guard surface.layout.apply(tree.wire, text: text) else {
                 throw ShellScriptFailure(kind: .runtime, message: "\(tree.name) has no renderable preview.")
             }
+            let scale = ShellSettingsPreviewResolution.scale(size: surface.size, requested: scale)
+            surface.updateDisplayContext(scale: scale)
+            surface.view.appearance = appearance
+            surface.view.setFrameSize(surface.size)
+            await loadPictures(of: surface, text: text)
             var commands = surface.commands(text: text)
-            let programs = surface.shaders.values.map(\.program)
+            let programs = surface.shaders.values.map(\.program) + surface.effects.values.map(\.program)
             await wait(for: programs, in: resources.shaders)
             try Task.checkCancellation()
             try await rasterizeShaders(in: &commands, surface: surface, scale: scale)
-            surface.scene.submit(commands, animated: false)
+            await submit(commands + textInputs(of: surface, scale: scale), to: surface, scale: scale)
             let size = surface.size
             if size.width <= 0 || size.height <= 0 { continue }
             surfaces.append(Surface(name: tree.name, surface: surface, size: size))
@@ -154,23 +159,35 @@ enum ShellSettingsPreviewRaster {
         var images: [Image] = []
         for entry in surfaces {
             try Task.checkCancellation()
+            let image = try await raster(entry.surface.scene, size: entry.size, scale: scale)
             images.append(Image(
                 name: entry.name,
-                image: try await raster(entry.surface.scene, size: entry.size, scale: rasterScale),
+                image: rasterScale < scale ? try reduced(image, size: entry.size, scale: rasterScale) : image,
                 size: entry.size, scale: rasterScale, parts: entry.surface.layout.parts
             ))
         }
         return images
     }
 
-    private static func icon(_ reference: String) -> NSImage? {
-        let path = switch reference {
-        case "com.apple.Safari",
-             "sample-safari": "/Applications/Safari.app"
-        case "com.apple.Notes",
-             "sample-notes": "/System/Applications/Notes.app"
-        case "com.apple.Terminal",
-             "sample-terminal": "/System/Applications/Utilities/Terminal.app"
+    private static func reduced(_ image: CGImage, size: CGSize, scale: CGFloat) throws -> CGImage {
+        let width = ShellSettingsPreviewResolution.width(size: size, scale: scale)
+        let height = ShellSettingsPreviewResolution.height(size: size, scale: scale)
+        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = ShellPictureStore.bitmap(width: width, height: height, space: space)
+        else { throw ShellScriptFailure(kind: .memory, message: "The preview image could not be created.") }
+        context.interpolationQuality = .high
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        guard let reduced = context.makeImage() else {
+            throw ShellScriptFailure(kind: .memory, message: "The preview image could not be rendered.")
+        }
+        return reduced
+    }
+
+    private static func icon(_ bundle: String?) -> NSImage? {
+        let path = switch bundle {
+        case "com.apple.Safari": "/Applications/Safari.app"
+        case "com.apple.Notes": "/System/Applications/Notes.app"
+        case "com.apple.Terminal": "/System/Applications/Utilities/Terminal.app"
         case "com.apple.Music": "/System/Applications/Music.app"
         default: "/System/Library/CoreServices/Finder.app"
         }
@@ -181,15 +198,11 @@ enum ShellSettingsPreviewRaster {
         in commands: inout [ShellLayerCommand], surface: ShellWidgetSurface, scale: CGFloat
     ) async throws {
         for index in commands.indices {
+            if case let .effect(_, input?) = commands[index] { _ = try pipeline(of: input.program) }
             guard case let .shader(slot, program?, input) = commands[index],
                   let binding = surface.shaders[slot]
             else { continue }
-            guard let pipeline = program.pipeline else {
-                throw ShellScriptFailure(
-                    kind: .runtime,
-                    message: program.failure ?? "The preview shader is unavailable."
-                )
-            }
+            let pipeline = try pipeline(of: program)
             let frame = CGRect(surface.layout.core.absoluteFrame(of: binding.handle))
             guard frame.width > 0, frame.height > 0 else {
                 commands[index] = .image(slot: slot, image: nil, animation: nil)
@@ -199,6 +212,78 @@ enum ShellSettingsPreviewRaster {
                 pipeline: pipeline, input: input, size: frame.size, scale: scale
             )
             commands[index] = .image(slot: slot, image: image, animation: nil)
+        }
+    }
+
+    private static func pipeline(of program: ShellShaderProgram) throws -> any MTLRenderPipelineState {
+        guard let pipeline = program.pipeline else {
+            throw ShellScriptFailure(kind: .runtime, message: program.failure ?? "The preview shader is unavailable.")
+        }
+        return pipeline
+    }
+
+    private static func loadPictures(of surface: ShellWidgetSurface, text: ShellTextStore) async {
+        let library = surface.resources.images
+        for handle in surface.layout.core.elements(matching: { $0.text != 0 || $0.textureRef != 0 }) {
+            let content = surface.layout.core.content(of: handle)
+            for source in [content.text, content.textureRef].map(text.string)
+                where source.hasPrefix(ShellAsset.prefix)
+                && ShellImageFrames.extensions.contains((source as NSString).pathExtension.lowercased())
+            {
+                _ = library.image(source, folders: surface.directories, packages: surface.assetFolders)
+            }
+        }
+        guard library.isLoading else { return }
+        await withCheckedContinuation { continuation in
+            library.onLoad = {
+                guard !library.isLoading else { return }
+                library.onLoad = nil
+                continuation.resume()
+            }
+        }
+    }
+
+    static func textInputs(of surface: ShellWidgetSurface, scale: CGFloat) -> [ShellLayerCommand] {
+        surface.textInputs.flatMap { handle, input -> [ShellLayerCommand] in
+            let shown = input.view.bounds
+            guard !input.view.isHidden, let field = input.view.subviews.first,
+                  let space = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = ShellPictureStore.bitmap(
+                      width: ShellSettingsPreviewResolution.width(size: shown.size, scale: scale),
+                      height: ShellSettingsPreviewResolution.height(size: shown.size, scale: scale), space: space
+                  )
+            else { return [] }
+            context.scaleBy(x: scale, y: scale)
+            input.view.displayIgnoringOpacity(shown, in: NSGraphicsContext(cgContext: context, flipped: false))
+            let picture = Int32.max - handle.slot
+            return [
+                .insert(slot: picture, parent: handle.slot, kind: .input, after: -1),
+                .frame(slot: picture, rect: field.convert(shown, from: input.view), animation: nil),
+                .image(slot: picture, image: context.makeImage(), animation: nil)
+            ]
+        }
+    }
+
+    private static func submit(
+        _ commands: [ShellLayerCommand], to surface: ShellWidgetSurface, scale: CGFloat
+    ) async {
+        let scene = surface.scene
+        guard !surface.effects.isEmpty, ShellShaderGPU.queue != nil else {
+            return scene.submit(commands, animated: false)
+        }
+        let (frames, drawn) = AsyncStream.makeStream(of: ShellShaderDrawer.Frame.self)
+        let effects = await withCheckedContinuation { continuation in
+            ShellLayerScene.engineQueue.async {
+                scene.shaders = ShellShaderDrawer(
+                    scale: scale, container: scene.container, queue: ShellLayerScene.engineQueue
+                ) { drawn.yield($0) }
+            }
+            scene.submit(commands, animated: false) {
+                continuation.resume(returning: scene.effects.values.count { !$0.failed })
+            }
+        }
+        for await frame in frames.prefix(effects) {
+            ShellLayerScene.engineQueue.async { scene.shaders?.finish(frame) }
         }
     }
 
@@ -223,35 +308,7 @@ enum ShellSettingsPreviewRaster {
         let scale = ShellSettingsPreviewResolution.scale(size: size, requested: scale)
         let image: CGImage = try await withCheckedThrowingContinuation { continuation in
             ShellLayerScene.engineQueue.async {
-                if !scene.glassBodies.isEmpty {
-                    rasterNative(scene, size: size, scale: scale, continuation: continuation)
-                    return
-                }
-                guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-                      let context = CGContext(
-                          data: nil, width: ShellSettingsPreviewResolution.width(size: size, scale: scale),
-                          height: ShellSettingsPreviewResolution.height(size: size, scale: scale),
-                          bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                          bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast)
-                      )
-                else {
-                    continuation.resume(throwing: ShellScriptFailure(
-                        kind: .memory,
-                        message: "The preview image could not be created."
-                    ))
-                    return
-                }
-                context.translateBy(x: 0, y: CGFloat(context.height))
-                context.scaleBy(x: scale, y: -scale)
-                scene.container.render(in: context)
-                if let image = context.makeImage() {
-                    continuation.resume(returning: image)
-                } else {
-                    continuation.resume(throwing: ShellScriptFailure(
-                        kind: .memory,
-                        message: "The preview image could not be rendered."
-                    ))
-                }
+                rasterNative(scene, size: size, scale: scale, continuation: continuation)
             }
         }
         try Task.checkCancellation()
@@ -277,6 +334,7 @@ enum ShellSettingsPreviewRaster {
         do {
             let root = rasterRoot(layer, size: size, scale: scale)
             let raster = try ShellLayerRaster(root: root, width: width, height: height)
+            scene.rasterKeptForNextPicture = raster
             let marker = try raster.encode()
             let id = UUID()
             scene.rasterCompletions[id] = { failure in
