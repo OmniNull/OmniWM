@@ -238,13 +238,14 @@ extension ShellWidgetSurface {
     }
 
     func animation(for handle: ElementHandle, hover: Bool = false, press: Bool = false) -> ShellAnimation? {
-        if manipulation?.target == handle || followSuppressesAnimation(of: handle) { return nil }
         let content = layout.core.content(of: handle)
         let pressed = press && content.pressMotion != 0
         let hovered = !pressed && hover && content.hoverMotion != 0
         let wire = pressed ? content.pressMotion : hovered ? content.hoverMotion : content.motion
-        let curveWire = pressed ? content.pressMotionCurve : hovered ? 0 : content.motionCurve
         let reference = pressed ? content.pressMotionCurveRef : hovered ? 0 : content.motionCurveRef
+        guard wire != 0 || reference != 0, manipulation?.target != handle,
+              !followSuppressesAnimation(of: handle) else { return nil }
+        let curveWire = pressed ? content.pressMotionCurve : hovered ? 0 : content.motionCurve
         let motion: ShellMotion?
         let curve: ShellCurve?
         switch curveWire == ShellCurve.custom && reference != 0 ? text?.motion(reference) : nil {
