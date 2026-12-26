@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import CoreGraphics
 import Metal
 
 extension ShellShaderDrawer {
@@ -55,5 +56,15 @@ extension ShellShaderDrawer {
 
     static func rate(input: ShellShaderInput, neutral: Bool, sourceRate: Int) -> Int {
         max(neutral ? 0 : input.rate, sourceRate)
+    }
+
+    static func scale(for size: CGSize, backingScale: CGFloat) -> CGFloat {
+        let longest = max(size.width, size.height)
+        guard longest.isFinite, longest * backingScale > CGFloat(maximumPixels) else { return backingScale }
+        return CGFloat(maximumPixels).nextDown / longest
+    }
+
+    static func pixels(of size: CGSize, scale: CGFloat) -> (Int, Int) {
+        (Int((size.width * scale).rounded(.up)), Int((size.height * scale).rounded(.up)))
     }
 }

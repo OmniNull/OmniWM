@@ -148,15 +148,9 @@ final class ShellBarShaderView: NSView {
         scene?.submit([.visibility(next)], animated: false)
     }
 
-    static func scale(for size: CGSize, backingScale: CGFloat) -> CGFloat {
-        let longest = max(size.width, size.height)
-        guard longest.isFinite, longest > 0 else { return backingScale }
-        return min(backingScale, CGFloat(ShellShaderDrawer.maximumPixels).nextDown / longest)
-    }
-
     private func updateGeometry() {
         guard let layer, let program, let input, bounds.width > 0, bounds.height > 0 else { return }
-        let scale = Self.scale(for: bounds.size, backingScale: window?.backingScaleFactor ?? 2)
+        let scale = ShellShaderDrawer.scale(for: bounds.size, backingScale: window?.backingScaleFactor ?? 2)
         if scene == nil || scale != renderScale {
             scene?.submit([.visibility(false), .remove(slot: 0)], animated: false)
             scene?.container.removeFromSuperlayer()
