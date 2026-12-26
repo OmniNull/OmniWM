@@ -51,7 +51,7 @@ extension ShellNotificationsController {
         }
     ) -> (pid_t, pid_t)? {
         guard let notificationPID = runningPID("com.apple.notificationcenterui"),
-              let menuPID = runningPID("com.apple.MenuBarAgent") ?? runningPID("com.apple.controlcenter")
+              let menuPID = runningPID("com.apple.MenuBarAgent")
         else { return nil }
         return (notificationPID, menuPID)
     }

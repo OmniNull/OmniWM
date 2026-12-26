@@ -102,9 +102,6 @@ import XCTest
             let movedGeometry = config.resolvedGeometry(for: target.offsetBy(dx: 0.5, dy: 0.5), scale: 2)
             let panel = try XCTUnwrap(BorderLayerPanel(frame: geometry.surfaceFrame))
             defer { panel.close() }
-            guard panel.usesNativeRim else {
-                throw MissingTestPrerequisite("The gradient/glow compositor check compares against the native rim")
-            }
             panel.orderBack(nil)
 
             for radius: CGFloat in [0, 24] {

@@ -86,20 +86,17 @@ final class ShellNotificationsControllerTests: XCTestCase {
         XCTAssertEqual(controller.current.kept, 0)
     }
 
-    func testClockHostPrefersMenuBarAgentAndFallsBackToControlCenter() {
-        let pids: [String: pid_t] = [
-            "com.apple.notificationcenterui": 1,
-            "com.apple.MenuBarAgent": 2,
-            "com.apple.controlcenter": 3
-        ]
-        func resolve(without missing: String? = nil) -> pid_t? {
-            ShellNotificationsController.nativeProcesses {
-                $0 == missing ? nil : pids[$0]
-            }?.1
-        }
-        XCTAssertEqual(resolve(), 2)
-        XCTAssertEqual(resolve(without: "com.apple.MenuBarAgent"), 3)
-        XCTAssertNil(resolve(without: "com.apple.notificationcenterui"))
+    func testClockHostRequiresMenuBarAgentAndNotificationCenter() throws {
+        let center = "com.apple.notificationcenterui"
+        let agent = "com.apple.MenuBarAgent"
+        let centerPID: pid_t = 1
+        let agentPID: pid_t = 2
+        let pids = [center: centerPID, agent: agentPID]
+        let processes = try XCTUnwrap(ShellNotificationsController.nativeProcesses { pids[$0] })
+        XCTAssertEqual(processes.0, centerPID)
+        XCTAssertEqual(processes.1, agentPID)
+        XCTAssertNil(ShellNotificationsController.nativeProcesses { $0 == agent ? nil : centerPID })
+        XCTAssertNil(ShellNotificationsController.nativeProcesses { $0 == center ? nil : agentPID })
     }
 
     func testCenterCommandIsTheBareWord() {
