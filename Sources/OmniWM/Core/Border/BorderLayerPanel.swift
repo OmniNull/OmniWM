@@ -7,9 +7,6 @@ import QuartzCore
 
 @MainActor
 class BorderLayerPanel: NSPanel {
-    static let nativeRimFollowsWindowCorners =
-        ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27
-
     let borderLayer = CALayer()
     let usesNativeRim: Bool
     private(set) var placedFrame: CGRect?
@@ -35,7 +32,7 @@ class BorderLayerPanel: NSPanel {
         effects.gradientRingMaskLayer
     }
 
-    init?(frame: CGRect, prefersNativeRim: Bool = BorderLayerPanel.nativeRimFollowsWindowCorners) {
+    init?(frame: CGRect, prefersNativeRim: Bool = true) {
         usesNativeRim = prefersNativeRim && omniwm_layer_border_available()
         omniwm_window_manager_begin_coordinator_capture()
         super.init(

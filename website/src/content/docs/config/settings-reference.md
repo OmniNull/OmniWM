@@ -429,7 +429,7 @@ The master switches and the per-item arrays are independent: turning a master of
 
 ## hiddenBar
 
-Menu-bar icon concealment (requires macOS 27+ and Full Disk Access).
+Menu-bar icon concealment requires Full Disk Access. In v0.9.6, it also requires macOS 27 or later.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |

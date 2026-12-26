@@ -2,7 +2,6 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import CoreGraphics
-import Foundation
 
 enum SkyLightWindowOrder: Int32 {
     case below = -1
@@ -35,13 +34,7 @@ struct WindowCornerRadii: Equatable, Sendable {
 
     static let zero = WindowCornerRadii(uniform: 0)
 
-    static let systemDefault: WindowCornerRadii = {
-        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 {
-            WindowCornerRadii(uniform: 16.0)
-        } else {
-            WindowCornerRadii(uniform: 9.0)
-        }
-    }()
+    static let systemDefault = WindowCornerRadii(uniform: 16)
 
     var isAllZero: Bool {
         topLeft == 0 && topRight == 0 && bottomLeft == 0 && bottomRight == 0

@@ -110,18 +110,6 @@ final class GlobalWindowCornerPreferencesTests: XCTestCase {
         XCTAssertEqual(preferences.errorMessage, "This setting is managed by your organization.")
     }
 
-    func testUnsupportedOSRejectsMutationWithoutWriting() {
-        let fixture = Fixture()
-        let preferences = fixture.makePreferences(isSupported: false)
-        fixture.resetEvents()
-
-        preferences.chooseCustom()
-
-        XCTAssertEqual(fixture.writeRecords.count, 0)
-        XCTAssertEqual(fixture.synchronizeCount, 0)
-        XCTAssertEqual(preferences.errorMessage, "App window corner controls require macOS 26.4 or later.")
-    }
-
     func testSquareWritesSentinelToBothKeysAndVerifiesReadback() throws {
         let fixture = Fixture()
         let preferences = fixture.makePreferences()
@@ -451,7 +439,7 @@ private final class Fixture {
         values[key]
     }
 
-    func makePreferences(isSupported: Bool = true) -> GlobalWindowCornerPreferences {
+    func makePreferences() -> GlobalWindowCornerPreferences {
         GlobalWindowCornerPreferences(
             operations: GlobalWindowCornerPreferences.Operations(
                 copyMultiple: { [self] in
@@ -496,8 +484,7 @@ private final class Fixture {
                 isForced: { [self] key in
                     forcedKeys.contains(key)
                 }
-            ),
-            isSupported: isSupported
+            )
         )
     }
 
