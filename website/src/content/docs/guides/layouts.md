@@ -15,6 +15,10 @@ On monitors using horizontal orientation, windows form vertical columns that scr
 
 **Visible Containers** starts at **Off**, so columns and rows keep their own widths or heights. Set it to a number to expand a strip with fewer containers proportionally into the unused space. Their chosen spans return when the configured count is reached. A lone window follows **Single Window Fit**.
 
+**Percentage** (**Unreleased**) gives a lone tiled window its own size. In **Settings > Layouts > Niri**, choose **All Displays** or one display under **Configure**. Set **Single Window** to **Percentage**. The slider starts at 75%. **Full Screen** remains the default.
+
+On a horizontal strip, 75% centers the window at three quarters of the available width and the full available height. On a vertical strip, it uses three quarters of the height and the full width. OmniWM respects the app’s minimum size. A manual resize takes priority while the window stays alone. Open a second tiled window to use normal container sizes. Close it to restore the percentage. See the [configuration example](/config/settings-reference/#niri).
+
 Mouse and command resizing use the usual Niri behavior and keep your chosen size, even if that leaves empty space. Automatic filling resumes when the number of containers changes.
 
 Move, stack and resize Niri windows with the mouse in either orientation. Windows make room live as you drag. See [macOS Fusion](/features/macos-fusion/).
