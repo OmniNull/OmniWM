@@ -209,14 +209,13 @@ class CIWorkflowTests(unittest.TestCase):
                 self.assertEqual(marker.exists(), keep_cache)
                 self.assertTrue(audit.exists())
 
-    def test_unlocked_desktop_builds_for_its_own_runner(self):
+    def test_unlocked_desktop_runs_the_shared_tests_on_macos_27(self):
         group = self.jobs["test-group"]
-        self.assertIn("Restore the test runtime\n        if: matrix.unlocked != true", group)
-        step = group.split("Build the unlocked desktop tests", 1)[1].split("      - ", 1)[0]
-        self.assertIn("if: matrix.unlocked", step)
-        self.assertIn("tar -xf swift-tests.tar Frameworks/GhosttyKit.xcframework", step)
-        self.assertIn("./Scripts/ci-build-tests.sh --triple arm64-apple-macosx26.0", step)
-        self.assertIn("python3 Scripts/ci_test_plan.py verify-unlocked", group)
+        self.assertIn("runs-on: ${{ matrix.unlocked && 'xcode-27' || 'blacksmith-12vcpu-macos-27' }}", group)
+        self.assertIn("- name: Restore the test runtime\n        run: tar -xf swift-tests.tar", group)
+        step = group.split("Require the unlocked desktop cases", 1)[1].split("      - ", 1)[0]
+        self.assertIn("swift test --skip-build", step)
+        self.assertIn("python3 Scripts/ci_test_plan.py verify-unlocked", step)
 
     def test_tests_gate_and_runtime_pipeline_remain(self):
         self.assertIn("    name: Tests\n    needs: [changes, verify, script-arc-audit, test-group]\n    if: ${{ !cancelled() }}",
