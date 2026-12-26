@@ -83,8 +83,9 @@ extension ShellDataFeed {
 
     private func sampleProviders() -> Bool {
         let wantsDisk = demands(.disk) || demands(.system)
-        let readsDisk = wantsDisk && (!diskWanted || diskBytes == nil || tick.isMultiple(of: 30))
+        let readsDisk = wantsDisk && (!diskWanted || diskBytes == nil || tick - diskTick >= Self.diskInterval)
         diskWanted = wantsDisk
+        if readsDisk { diskTick = tick }
         data.disk = diskPercent
         if !wantsNetwork {
             data.network = nil

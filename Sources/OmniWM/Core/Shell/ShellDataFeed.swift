@@ -84,7 +84,9 @@ final class ShellDataFeed {
     var samplingGeneration: UInt32 = 0
     var tickChanged = false
     var onSample: (() -> Void)?
+    static let diskInterval = 30
     var diskWanted = false
+    var diskTick = 0
     lazy var host = SystemStatsSampler.hostInfo()
     var weatherLocation: ShellWeatherLocation?
     var weatherQuery: ShellWeatherLocation?
