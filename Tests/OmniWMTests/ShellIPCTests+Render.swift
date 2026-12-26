@@ -121,17 +121,20 @@ extension ShellIPCTests {
     func testRenderSucceedsAndListsMistakesThatDoNotStopTheDrawing() async throws {
         let fixture = try RenderFixture()
         let (font, note) = ("A font nobody installed", "almost drawn")
+        let (picture, symbol) = ("absent.png", "no.such.symbol")
         try fixture.write("return { misspelt = true }", to: "shell.luau")
         try fixture.write("""
         function render(ctx)
             omniwm.log("\(note)")
-            return ui.text{ text = "Drawn", font = "\(font)" }
+            return ui.row{ ui.text{ text = "Drawn", font = "\(font)", colour = "accent" },
+                ui.symbol{ name = "\(symbol)" }, ui.symbol{ name = "\(symbol)" },
+                ui.image{ image = "\(picture)", w = 10, h = 10 } }
         end
         """, to: "widgets/label/init.luau")
 
         let result = try await fixture.render("label", to: fixture.picture("label"))
 
-        let expected = ["misspelt", note, font]
+        let expected = ["misspelt", "colour", note, font, picture, symbol]
         XCTAssertEqual(result.problems.count, expected.count, result.problems.joined(separator: "\n"))
         for (problem, word) in zip(result.problems, expected) {
             XCTAssertTrue(problem.contains(word), problem)

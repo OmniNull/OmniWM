@@ -67,6 +67,26 @@ omniwmctl shell render hello-clock hello-clock.png
 
 See [Input and motion](/omnishell/reference/input-motion/) for root lifecycle events and [Components and configuration](/omnishell/reference/components-configuration/) for component lifecycle hooks. Editing source replaces its package; keep durable state separate from presentation state.
 
+## When something is wrong
+
+An **error** stops a drawing: the widget keeps its last drawing, or stays empty if it has none. A **mistake** changes nothing on screen. OmniWM ignores what it can't use and tells you once each time the widget loads, up to 16 mistakes per widget. For example, `ui.text{ key = "title", text = "Hi", colour = "accent" }` draws its text in the normal color and reports:
+
+```text
+ui.text "title": "colour" is not a property. Did you mean "color"?
+```
+
+Mistakes are properties that don't exist or do nothing on that element, wrong values, `align`, `dx` and `dy` on a child of a row or column, children that aren't elements, pictures and symbols that can't be found, and calls to `ui.popout()`.
+
+Errors and mistakes show up in the same places:
+
+- On the bar: an orange badge in front of the widget. Hover over it to read the message, click it to open the file. An error comes before mistakes. A widget that `shell.luau` places on the bar but that is in no `widgets/` folder gets a badge in its place.
+- In **Settings > Styles & Widgets**, when you select the widget.
+- In `omniwmctl query shell-widgets`: `error` and the list `problems`. `omniwmctl shell render` prints them too.
+
+A window of an [app](/omnishell/guides/apps/) shows the error that kept it from drawing. Mistakes in an app go to the log below.
+
+Start each file with `--!strict` so your editor points out wrong values, such as `align = "left"`, while you type.
+
 ## Diagnostics
 
 ```sh

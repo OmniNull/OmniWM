@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import QuartzCore
 
 struct ShellPlacedPictures {
@@ -41,11 +42,17 @@ extension ShellLayerScene {
             guard width > 0, height > 0, !entry.isDrawn(for: width, height) else { continue }
             pictures.slots[slot]?.width = width
             pictures.slots[slot]?.height = height
-            setContents(
-                slot, ShellPictureStore.image(entry.picture, width: width, height: height, space: colorSpace),
-                fade: entry.width == 0 ? entry.fade : nil
-            )
+            let image = ShellPictureStore.image(entry.picture, width: width, height: height, space: colorSpace)
+            if image == nil { reportMissing(entry.picture) }
+            setContents(slot, image, fade: entry.width == 0 ? entry.fade : nil)
         }
+    }
+
+    private func reportMissing(_ picture: ShellPicture) {
+        guard let onMissingSymbol, case let .symbol(name, _) = picture.source, !name.isEmpty,
+              NSImage(systemSymbolName: name, accessibilityDescription: nil) == nil
+        else { return }
+        DispatchQueue.main.async { onMissingSymbol(name, picture.drawing) }
     }
 
     private func pixels(_ length: CGFloat) -> Int {

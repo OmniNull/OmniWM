@@ -255,16 +255,6 @@ final class ShellWidgetHost {
             (size, parts) = next
             return true
         }
-
-        func reset(text: ShellTextStore) {
-            nodes = []
-            if let surface {
-                surface.scene.holdCommits()
-                surface.reset(text: text)
-            } else {
-                unmountedLayout?.reset()
-            }
-        }
     }
 
     @MainActor
@@ -287,6 +277,11 @@ final class ShellWidgetHost {
         var failureStage = FailureStage.running
         var fallback: ShellScriptFailure?
         var failures = 0
+        private(set) var hasProblems = false
+        var problems = ShellWidgetProblems() {
+            didSet { hasProblems = problems != ShellWidgetProblems() }
+        }
+
         var failedDeps: UInt64 = 0
         var hasFailedTrees = false
         var failedTrees: [ShellTreeKey: ShellWidgetDelivery.FailedTree] = [:] {
@@ -439,7 +434,7 @@ final class ShellWidgetHost {
     var publishedToggleNames: [String] = []
     var publishedReport: ShellWidgetReport?
     var configProblems: [String] = []
-    var reportedMissing: Set<String> = []
+    var missingWidgets: [String] = []
     var ownWidgets: Set<String> = []
     var headless: (widget: String, key: ShellBarKey)?
     private(set) lazy var tooltip = ShellTooltip()

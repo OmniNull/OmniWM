@@ -142,6 +142,7 @@ final class ShellLakeReferenceMatrixTests: XCTestCase {
                 }
             }
             XCTAssertTrue(done, label)
+            XCTAssertEqual(ShellVM.problems(in: vm), [], label)
             guard done else { throw ShellResourceFailure(label) }
             var length = 0
             let output = try XCTUnwrap(omni_instance_output(instance, OMNI_VIEW_BAR, &length), label)

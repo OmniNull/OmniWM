@@ -132,7 +132,9 @@ extension ShellWidgetSurface {
             assetURL: assetURL(source),
             textureURL: textureURL(content)
         )
-        return .shader(slot: handle.slot, program: program, input: shaderInput(content))
+        let input = shaderInput(content)
+        if content.textureRef != 0, input.image == nil { reportMissingPicture(text.string(content.textureRef)) }
+        return .shader(slot: handle.slot, program: program, input: input)
     }
 
     private func glassCommand(_ handle: ElementHandle, text: ShellTextStore) -> ShellLayerCommand {
@@ -186,6 +188,11 @@ extension ShellWidgetSurface {
         try? ShellAsset(source, packages: assetFolders).url
     }
 
+    func replaceAssets(_ folders: [String: URL]) {
+        assetFolders = folders
+        drawing += 1
+    }
+
     func refreshAssets(at url: URL? = nil) {
         var commands: [ShellLayerCommand] = []
         if let text, !effects.isEmpty { commands += effectCommands(text: text, refresh: true) }
@@ -217,9 +224,12 @@ extension ShellWidgetSurface {
             let nextURL = assetURL(binding.source)
             guard url != nil || nextURL != binding.url else { continue }
             assetImages[slot]?.url = nextURL
-            guard let frames = resources.images.image(binding.source, folders: directories, packages: assetFolders),
-                  frames !== binding.frames
-            else { continue }
+            guard let frames = resources.images.image(binding.source, folders: directories, packages: assetFolders)
+            else {
+                reportMissingPicture(binding.source)
+                continue
+            }
+            guard frames !== binding.frames else { continue }
             assetImages[slot]?.frames = frames
             commands.append(.image(
                 slot: slot,
@@ -398,6 +408,7 @@ extension ShellWidgetSurface {
             forgetResourceImage(handle)
             if string.hasPrefix(ShellAsset.prefix) {
                 let frames = resources.images.image(string, folders: directories, packages: assetFolders)
+                if frames == nil { reportMissingPicture(string) }
                 let displayed = frames ?? assetImages[handle.slot]?.frames
                 assetImages[handle.slot] = AssetImageBinding(
                     handle: handle,
@@ -417,6 +428,7 @@ extension ShellWidgetSurface {
                 return .image(slot: handle.slot, image: bitmap, animation: animation(for: handle))
             }
             let frames = resources.images.image(string, folders: directories)
+            if frames == nil { reportMissingPicture(string) }
             return .image(
                 slot: handle.slot,
                 image: frames?.frames.first,
@@ -426,6 +438,17 @@ extension ShellWidgetSurface {
         default:
             return nil
         }
+    }
+
+    private func reportMissingPicture(_ source: String) {
+        guard onMissingPicture != nil, !source.hasPrefix(MediaController.artworkPrefix),
+              let problem = resources.images.problem(with: source, folders: directories, packages: assetFolders)
+        else { return }
+        DispatchQueue.main.async { [weak self, drawing] in self?.report(problem, from: drawing) }
+    }
+
+    func report(_ problem: String, from source: Int) {
+        if source == drawing { onMissingPicture?(problem) }
     }
 
     private func iconPicture(_ handle: ElementHandle, text: ShellTextStore) -> ShellPicture? {
@@ -454,7 +477,7 @@ extension ShellWidgetSurface {
         case "omniwm.lock":
             return ShellPicture(source: .lockedMark(OmniWMBrandMark.statusTemplateSource, tint: tint))
         default:
-            return ShellPicture(source: .symbol(name: name, style: style), tint: tint)
+            return ShellPicture(source: .symbol(name: name, style: style), tint: tint, drawing: drawing)
         }
     }
 }

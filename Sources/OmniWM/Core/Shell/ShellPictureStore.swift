@@ -14,6 +14,7 @@ struct ShellPicture: Sendable {
 
     let source: Source
     var tint: CGColor?
+    var drawing = 0
 }
 
 enum ShellPictureStore {

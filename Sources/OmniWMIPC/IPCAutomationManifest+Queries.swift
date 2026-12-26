@@ -171,7 +171,7 @@ extension IPCAutomationManifest {
         ),
         IPCQueryDescriptor(
             name: .shellWidgets,
-            summary: "Return the Luau shell's widgets with their state, placement and any error."
+            summary: "Return the Luau shell's widgets with their state, placement, any error and other mistakes."
         )
     ]
 

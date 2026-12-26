@@ -43,6 +43,9 @@ struct ShellDesktopWidgetInspector: View {
                     if let error = status.error {
                         Text(error).font(.caption).foregroundStyle(.red).textSelection(.enabled)
                     }
+                    ForEach(status.problems, id: \.self) { problem in
+                        Text(problem).font(.caption).foregroundStyle(.orange).textSelection(.enabled)
+                    }
                 }
             }
             .padding(.vertical, 2)

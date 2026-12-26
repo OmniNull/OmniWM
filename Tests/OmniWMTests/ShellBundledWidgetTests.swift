@@ -11,7 +11,7 @@ import XCTest
 
 @MainActor
 final class ShellBundledWidgetTests: XCTestCase {
-    private nonisolated static let styleShell = FileManager.default.temporaryDirectory
+    nonisolated static let styleShell = FileManager.default.temporaryDirectory
         .appendingPathComponent("ShellBundledWidgetTests-\(UUID().uuidString)", isDirectory: true)
 
     override class func setUp() {
@@ -315,6 +315,7 @@ final class ShellBundledWidgetTests: XCTestCase {
                 OMNI_OK,
                 "\(name) \(view): \(message(error))"
             )
+            XCTAssertEqual(ShellVM.problems(in: vm), [], "\(name) \(view)")
             if inspect != nil || capture != nil {
                 var size = 0
                 let output = try XCTUnwrap(omni_instance_output(instance, view, &size))

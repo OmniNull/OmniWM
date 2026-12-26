@@ -86,7 +86,7 @@ extension ShellWidgetHost {
     }
 
     func updateBars() {
-        guard !widgets.isEmpty || hasBarComponentPackages else { return }
+        guard !widgets.isEmpty || hasBarComponentPackages || !missingWidgets.isEmpty else { return }
         let next = barData()
         if hasBarComponentPackages, next.isEmpty != bars.isEmpty {
             rescan(reloadConfiguration: false, barSnapshot: next)
@@ -145,11 +145,7 @@ extension ShellWidgetHost {
         let lane = config.barLane(of: state.name) ?? (state.name == config.hiddenBarWidget ? .trailing : nil)
         var placed = lane.map { lane in
             bars.filter { key, _ in
-                switch key.island {
-                case .all: true
-                case .active: state.declaration.spansIslands || lane != .trailing
-                case .secondary: state.declaration.spansIslands || lane == .trailing
-                }
+                Self.shows(lane, on: key.island, spansIslands: state.declaration.spansIslands)
             }
         } ?? [:]
         if state.isBarComponent { return placed }
@@ -231,6 +227,9 @@ extension ShellWidgetHost {
             acknowledge(delivery, for: state)
             return
         }
+        let improved = dropReplacedPictures(of: state, for: delivery)
+        layoutChanged = layoutChanged || improved
+        recovered = recovered || improved
         resetIfStale(state, for: delivery)
         if delivery.failure == nil, settleFailure(of: state) {
             layoutChanged = true
@@ -362,7 +361,7 @@ extension ShellWidgetHost {
     }
 
     func refreshSlots() {
-        var placed: [Monitor.ID: [(rank: (lane: Int, rank: Int), widget: WorkspaceBarShellWidget)]] = [:]
+        var placed: [Monitor.ID: [PlacedWidget]] = [:]
         let priorities = ShellConfig.priorityRanks(config.priority, config.leading, config.center, config.trailing)
         for state in widgets.values {
             let placement = config.lane(of: state.name)
@@ -383,11 +382,12 @@ extension ShellWidgetHost {
                 ))
             }
         }
+        if !missingWidgets.isEmpty { placeMissingWidgets(priorities, in: &placed) }
         placedSlots = placed.mapValues(Self.slotOrder)
     }
 
     private nonisolated static func slotOrder(
-        _ entries: [(rank: (lane: Int, rank: Int), widget: WorkspaceBarShellWidget)]
+        _ entries: [PlacedWidget]
     ) -> [WorkspaceBarShellWidget] {
         entries.indices.sorted {
             entries[$0].rank != entries[$1].rank
@@ -406,10 +406,11 @@ extension ShellWidgetHost {
                 source: trip.source
             )
         }
-        guard let program = instance.surface?.failedShader, let message = program.failure else {
-            return nil
+        if let program = instance.surface?.failedShader, let message = program.failure {
+            return ShellWidgetFailure(message: message, source: program.url ?? state.sourceURL)
         }
-        return ShellWidgetFailure(message: message, source: program.url ?? state.sourceURL)
+        guard state.hasProblems else { return nil }
+        return state.problems.summary.map { ShellWidgetFailure(message: $0, source: state.sourceURL) }
     }
 
     enum FailureStage: Int {

@@ -116,6 +116,7 @@ final class ShellLayerScene: @unchecked Sendable {
     var layers: [Int32: CALayer] = [:]
     var gestureLayers: [Int32: ShellGestureLayer] = [:]
     var onManipulationSettled: (@MainActor @Sendable (Int32, UInt64, UInt64) -> Void)?
+    var onMissingSymbol: (@MainActor @Sendable (String, Int) -> Void)?
     private(set) var children: [Int32: Set<Int32>] = [:]
     var parents: [Int32: Int32] = [:]
     var progress: [Int32: Progress] = [:]

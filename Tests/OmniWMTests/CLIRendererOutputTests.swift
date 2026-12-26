@@ -66,6 +66,7 @@ final class CLIRendererOutputTests: XCTestCase {
                 source: "/s/default/widgets/clock/init.luau",
                 state: "loaded",
                 error: nil,
+                problems: ["ui.box: \"width\" is not a property."],
                 placements: ["trailing", "drawer controls"]
             ),
             IPCShellWidget(
@@ -88,7 +89,9 @@ final class CLIRendererOutputTests: XCTestCase {
 
         let table = try CLIRenderer.responseOutput(.success(id: "1", kind: .query, result: result), format: .table)
         let text = try XCTUnwrap(String(data: table.data, encoding: .utf8)).trimmingCharacters(in: .newlines)
-        XCTAssertTrue(text.hasSuffix("\n\nProblems:\n  shell.luau: unknown key trailling"))
+        XCTAssertTrue(text.hasSuffix(
+            "\n\nProblems:\n  shell.luau: unknown key trailling\n  clock: ui.box: \"width\" is not a property."
+        ))
     }
 
     func testShellRenderPrintsItsSizeAndOneLinePerMistakeOrItsError() throws {

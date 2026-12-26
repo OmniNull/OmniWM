@@ -76,7 +76,8 @@ actor ShellSettingsPreviewRenderer {
             try Task.checkCancellation()
             return try tree(
                 from: instance, input: input, source: source, view: view,
-                problems: startProblems + Self.messages(of: instance) + [Self.text(error)].filter { !$0.isEmpty }
+                problems: startProblems + ShellVM.problems(in: vm) + Self.messages(of: instance)
+                    + [Self.text(error)].filter { !$0.isEmpty }
             )
         }
     }

@@ -32,11 +32,13 @@ extension ShellSettingsPreview {
         }
         let onIsland = island != nil && !popout
         let onBlackBar = request.style.solidBlack && island == nil && !popout
+        var problems = tree.problems
         let images = try await ShellSettingsPreviewRaster.render(
             trees, theme: config.theme, dark: request.dark || onBlackBar, scale: request.scale,
-            limit: onIsland ? islandSize : nil, rootMaterial: onIsland
+            limit: onIsland ? islandSize : nil, rootMaterial: onIsland,
+            onMissingPicture: { if !problems.contains($0) { problems.append($0) } }
         )
-        return (images.first, tree.problems)
+        return (images.first, problems)
     }
 
     private static func missingWidget(_ name: String, in config: ShellConfig) throws -> ShellScriptFailure {

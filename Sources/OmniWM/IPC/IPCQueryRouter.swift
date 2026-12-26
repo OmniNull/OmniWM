@@ -49,7 +49,7 @@ final class IPCQueryRouter {
             widgets: report.widgets.map {
                 IPCShellWidget(
                     name: $0.name, source: $0.source, state: $0.state.rawValue,
-                    error: $0.error, placements: $0.placements
+                    error: $0.error, problems: $0.problems, placements: $0.placements
                 )
             },
             problems: report.problems

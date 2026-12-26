@@ -181,10 +181,19 @@ final class ShellWidgetOutbox: Sendable {
     }
 
     private let state = Mutex(State())
+    private let problems: @MainActor @Sendable (String, Int, [String]) -> Void
     private let drain: @MainActor @Sendable ([String: ShellWidgetDelivery]) -> Void
 
-    init(drain: @escaping @MainActor @Sendable ([String: ShellWidgetDelivery]) -> Void) {
+    init(
+        problems: @escaping @MainActor @Sendable (String, Int, [String]) -> Void = { _, _, _ in },
+        drain: @escaping @MainActor @Sendable ([String: ShellWidgetDelivery]) -> Void
+    ) {
+        self.problems = problems
         self.drain = drain
+    }
+
+    func report(name: String, generation: Int, problems: [String]) {
+        DispatchQueue.main.async { self.problems(name, generation, problems) }
     }
 
     func publish(

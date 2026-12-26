@@ -11,6 +11,7 @@ struct ShellWidgetReport: Equatable {
         let source: String
         let state: State
         let error: String?
+        let problems: [String]
         let placements: [String]
     }
 
@@ -49,10 +50,11 @@ extension ShellWidgetHost {
                     source: state.sourceURL.path,
                     state: status.state,
                     error: status.error,
+                    problems: state.problems.all,
                     placements: placements(of: state)
                 )
             },
-            problems: configProblems
+            problems: configProblems + missingWidgets.map(Self.missingWidget)
         )
     }
 

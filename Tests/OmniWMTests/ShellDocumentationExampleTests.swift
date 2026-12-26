@@ -64,6 +64,7 @@ final class ShellDocumentationExampleTests: XCTestCase {
             XCTAssertEqual(
                 omni_instance_render(instance, view, 100_000_000, &stats, &error, error.count), OMNI_OK, message
             )
+            XCTAssertEqual(ShellVM.problems(in: vm), [])
             var size = 0
             let output = try XCTUnwrap(omni_instance_output(instance, view, &size))
             let bytes = Array(UnsafeBufferPointer(start: output, count: size))

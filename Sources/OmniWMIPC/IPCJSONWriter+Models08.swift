@@ -54,6 +54,8 @@ extension IPCJSONWriter {
         try self.value(value.name)
         self.key("placements", &first)
         try self.value(value.placements)
+        self.key("problems", &first)
+        try self.value(value.problems)
         self.key("source", &first)
         try self.value(value.source)
         self.key("state", &first)

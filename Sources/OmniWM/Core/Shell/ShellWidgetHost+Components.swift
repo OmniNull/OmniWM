@@ -33,10 +33,10 @@ extension ShellWidgetHost {
         state.assetPackages = source.assetPackages
         setDeclarations(source, of: state)
         state.fingerprint = fingerprint
-        for instance in state.instances.values { instance.surface?.assetFolders = source.assetPackages }
-        if popout?.widget == state.name { popout?.surface.assetFolders = source.assetPackages }
+        for instance in state.instances.values { instance.surface?.replaceAssets(source.assetPackages) }
+        if popout?.widget == state.name { popout?.surface.replaceAssets(source.assetPackages) }
         for section in drawer?.sections ?? [] where section.widget == state.name {
-            section.surface.assetFolders = source.assetPackages
+            section.surface.replaceAssets(source.assetPackages)
         }
         state.mailbox?.yield(.components(source))
         if clearFailure(state, through: .components) {

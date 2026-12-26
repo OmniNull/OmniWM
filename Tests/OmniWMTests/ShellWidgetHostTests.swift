@@ -2811,8 +2811,8 @@ final class ShellWidgetClickTests: XCTestCase {
             at: root.appendingPathComponent("shell", isDirectory: true),
             withIntermediateDirectories: true
         )
-        try Data("return { profiles = { default = { trailing = { \"test\" } } } }\n".utf8)
-            .write(to: root.appendingPathComponent("shell/shell.luau"))
+        let configuration = root.appendingPathComponent("shell/shell.luau")
+        try Data("return { profiles = { default = { trailing = {} } } }\n".utf8).write(to: configuration)
         let workspace = ShellBarWorkspace(id: "1", name: "1", focused: true, windows: [])
         let sink = Sink()
         sink.bars = [Harness.bar: ShellBarData(monitor: "Main", workspaces: [workspace, workspace])]
@@ -2846,6 +2846,7 @@ final class ShellWidgetClickTests: XCTestCase {
         try FileManager.default.createDirectory(at: widget, withIntermediateDirectories: true)
         try Data("function render(ctx) return ui.box{ w = 10 * #ctx.data.bar.workspaces, h = 10 } end".utf8)
             .write(to: widget.appendingPathComponent("init.luau"))
+        try Data("return { profiles = { default = { trailing = { \"test\" } } } }\n".utf8).write(to: configuration)
         host.rescan()
         XCTAssertEqual(sink.barRequests, 1)
         var layoutChanges = changes.makeAsyncIterator()

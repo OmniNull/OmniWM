@@ -12,7 +12,7 @@ struct ShellWidgetLibrary: View {
     @State private var query: String
     @State private var adding = false
     @State private var panels = ShellDrawerPanels()
-    @State private var statuses: [String: (state: String, error: String?)] = [:]
+    @State private var statuses: [String: ShellDesktopEditor.WidgetStatus] = [:]
     @State private var menuBarApps: [DiscoveredStatusItem] = []
     @State private var menuBarIcons: [String: NSImage] = [:]
 
@@ -91,6 +91,7 @@ struct ShellWidgetLibrary: View {
                 if editor.scope == .active, let status = statuses[entry.name] {
                     Text(ShellWidgetSettingsModel.title(status.state)).font(.caption).foregroundStyle(.secondary)
                     if let error = status.error { message(error) }
+                    ForEach(status.problems, id: \.self) { message($0) }
                 }
             }
             Spacer(minLength: 4)

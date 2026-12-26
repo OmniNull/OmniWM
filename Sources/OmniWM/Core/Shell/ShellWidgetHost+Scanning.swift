@@ -62,7 +62,11 @@ extension ShellWidgetHost {
             scanning.configuration = nil
             scanning.prepared = scan
             let rescanned = scan.configuration.map { finishReload($0) } ?? false
-            if !rescanned { rescan(reloadConfiguration: false) }
+            if !rescanned {
+                let missing = missingWidgets
+                rescan(reloadConfiguration: false)
+                if missingWidgets != missing { onLayoutChange() }
+            }
             scanning.prepared = nil
         }
         if !Task.isCancelled { scanning.task = nil }

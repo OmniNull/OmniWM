@@ -133,6 +133,13 @@ extension ShellDesktopEditorTests {
             host.stop()
         }
         XCTAssertEqual(editor.status(for: "clock")?.state, "loading")
+        XCTAssertEqual(editor.status(for: "clock")?.problems, [])
+        let mistakes = ["ui.box: \"width\" is not a property."]
+        host.widgets["clock"]?.problems.script = mistakes
+        XCTAssertEqual(editor.status(for: "clock")?.problems, mistakes)
+        XCTAssertNil(editor.status(for: "gone"))
+        host.missingWidgets = ["gone"]
+        XCTAssertEqual(editor.status(for: "gone")?.error, ShellWidgetHost.missingWidget("gone"))
         let file = fixture.shell.appendingPathComponent("default/widgets/clock/settings.luau")
         try Data("return { options =".utf8).write(to: file)
         try await fixture.configuration.refresh()

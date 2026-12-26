@@ -36,7 +36,9 @@ final class ShellWidgetSurface {
     var onVisibleBoundsChange: (@MainActor () -> Void)?
     var onFocusChange: (@MainActor (Bool) -> Void)?
     var onUnhandledEscape: (() -> Void)?
+    var onMissingPicture: (@MainActor (String) -> Void)?
     var sequence = 0
+    var drawing = 0
     var resourceImages: [Int32: ResourceImageBinding] = [:]
     var resourceDragBridge: ShellDragOutBridge? {
         didSet { resourceDragTracker?.cancel()
@@ -216,9 +218,13 @@ final class ShellWidgetSurface {
         let revealed: @MainActor @Sendable (Int32, UInt64) -> Void = { [weak self] slot, token in
             self?.revealSettled(slot, token: token)
         }
+        let missing: @MainActor @Sendable (String, Int) -> Void = { [weak self] name, drawing in
+            self?.report("There is no symbol named \"\(name)\".", from: drawing)
+        }
         ShellLayerScene.engineQueue.async { [scene] in
             scene.onManipulationSettled = settled
             scene.presence.onRevealSettled = revealed
+            scene.onMissingSymbol = missing
         }
         colorSpace = Self.drawable(NSScreen.screens.first?.colorSpace?.cgColorSpace)
         if let colorSpace { scene.colorSpace = colorSpace }
@@ -413,12 +419,6 @@ extension ShellWidgetSurface {
         revealFollowedTarget()
     }
 
-    var animatesShaders: Bool {
-        loops && effects.values.contains { $0.recipe.rate > 0 } || shaders.values.contains { binding in
-            layout.core.contains(binding.handle) && shaderInput(layout.core.content(of: binding.handle)).rate > 0
-        }
-    }
-
     func setTransition(_ next: ShellShaderTransition) {
         guard transition != next else { return }
         transition = next
@@ -444,6 +444,7 @@ extension ShellWidgetSurface {
     }
 
     func reset(text: ShellTextStore) {
+        drawing += 1
         onResourceDropInvalidated?()
         cancelResourceDrop()
         updateResourceDropRegistration(false)

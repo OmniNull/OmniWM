@@ -101,6 +101,14 @@ enum ShellVM {
         return writer.bytes
     }
 
+    static func problems(in vm: OpaquePointer) -> [String] {
+        (0 ..< omni_vm_problem_count(vm)).map { index in
+            var length = 0
+            let text = omni_vm_problem(vm, index, &length)
+            return String(decoding: UnsafeRawBufferPointer(start: text, count: length), as: UTF8.self)
+        }
+    }
+
     private static func setFonts(_ fonts: ShellFontSet, in vm: OpaquePointer) -> omni_status {
         let families = fonts.ids.sorted { $0.value < $1.value }
         var storage: [CChar] = []

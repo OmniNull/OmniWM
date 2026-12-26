@@ -398,8 +398,11 @@ extension CLIRenderer {
             },
             format: format
         )
-        guard format == .table || format == .text, !payload.problems.isEmpty else { return table }
-        return ([table, "", "Problems:"] + payload.problems.map { "  \($0)" }).joined(separator: "\n")
+        let problems = payload.problems + payload.widgets.flatMap { widget in
+            widget.problems.map { "\(widget.name): \($0)" }
+        }
+        guard format == .table || format == .text, !problems.isEmpty else { return table }
+        return ([table, "", "Problems:"] + problems.map { "  \($0)" }).joined(separator: "\n")
     }
 
     private static func formattedShellRender(_ payload: IPCShellRenderResult) -> String {

@@ -97,6 +97,7 @@ final class ShellLakeProfileTests: XCTestCase {
                 decoding: error.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) },
                 as: UTF8.self
             ))
+            XCTAssertEqual(ShellVM.problems(in: vm), [])
             var size = 0
             let output = try XCTUnwrap(omni_instance_output(instance, OMNI_VIEW_BAR, &size))
             let bytes = Array(UnsafeBufferPointer(start: output, count: size))

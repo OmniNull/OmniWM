@@ -99,6 +99,26 @@ final class ShellComponentPackageTests: XCTestCase {
         await package.close()
     }
 
+    func testOnlyAnEditedComponentRequestsAFullReloadWhileAMistakeIsListed() async {
+        let package = ShellWidgetPackage(name: "lake", generation: 1, outbox: ShellWidgetOutbox { _ in })
+        let failure = await package.load(source(width: 10))
+        XCTAssertNil(failure)
+        await package.receive(.bars([bar: ShellBarData()]))
+        let mistaken = source(width: 10, field: "colour='accent'")
+        await package.receive(.components(mistaken))
+        var configured = mistaken
+        configured.components.append(ShellComponentInstance(id: "two", widget: "custom"))
+        await package.receive(.components(configured))
+        await package.receive(.components(source(width: nil)))
+        await package.receive(.components(mistaken))
+        let reconfigured = await package.reloadRequested
+        XCTAssertFalse(reconfigured)
+        await package.receive(.components(source(width: 10)))
+        let corrected = await package.reloadRequested
+        XCTAssertTrue(corrected)
+        await package.close()
+    }
+
     func testProfileChangeReplacesTheRootEvenWithTheSameOverrideSources() async {
         let package = ShellWidgetPackage(name: "lake", generation: 1, outbox: ShellWidgetOutbox { _ in })
         var original = source(width: 10)
@@ -113,14 +133,14 @@ final class ShellComponentPackageTests: XCTestCase {
         await package.close()
     }
 
-    private func source(width: Int?) -> ShellWidgetSource {
+    private func source(width: Int?, field: String = "h=10") -> ShellWidgetSource {
         ShellWidgetSource(
             chunk: "@look/widgets/lake/init.luau",
             main: "function render(ctx) return ui.component{ id = 'one', view = 'compact' } end",
             modules: width.map {
                 [.init(
                     path: "look/widgets/custom/component.luau",
-                    source: "return { views = { compact = function(ctx) return ui.box{w=\($0),h=10} end } }"
+                    source: "return { views = { compact = function(ctx) return ui.box{w=\($0),h=10,\(field)} end } }"
                 )]
             } ?? [],
             moduleLimit: 512,

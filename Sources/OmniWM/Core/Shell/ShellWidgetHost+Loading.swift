@@ -169,11 +169,13 @@ extension ShellWidgetHost {
         state.assetPackages = latest.assetPackages
         setDeclarations(latest, of: state)
         for instance in state.instances.values {
-            instance.surface?.assetFolders = latest.assetPackages
+            instance.surface?.replaceAssets(latest.assetPackages)
         }
-        let cleared = clearFailure(state, through: .loading)
+        let hadProblems = state.problems != ShellWidgetProblems()
+        state.problems = ShellWidgetProblems()
+        let cleared = clearFailure(state, through: .loading) || hadProblems
         if let popout, popout.widget == state.name {
-            popout.surface.assetFolders = latest.assetPackages
+            popout.surface.replaceAssets(latest.assetPackages)
             if !declaration.hasPopout || popout.drawerPlacement != nil { closePopout() }
         }
         if drawer?.sections.contains(where: { $0.widget == state.name }) == true {

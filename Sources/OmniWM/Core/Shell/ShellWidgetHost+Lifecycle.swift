@@ -40,9 +40,12 @@ extension ShellWidgetHost {
                 self?.watchFiles()
             }
         }
-        outbox = ShellWidgetOutbox { [weak self] batch in
-            self?.receive(batch)
-        }
+        outbox = ShellWidgetOutbox(
+            problems: { [weak self] name, generation, problems in
+                self?.receive(problems, from: generation, of: name)
+            },
+            drain: { [weak self] batch in self?.receive(batch) }
+        )
         observation = ShellDirectoryObservation(
             watchLinks: true,
             settlesOwnWrites: { [weak self] in self?.settlesOwnWrites(at: $0) ?? false },
@@ -141,6 +144,7 @@ extension ShellWidgetHost {
         desiredIslands = []
         islandData = [:]
         widgets.removeAll()
+        missingWidgets = []
         linkApprovals = []
         publishHostDemands(0)
         publishStatusItemsDemand()
@@ -217,13 +221,11 @@ extension ShellWidgetHost {
         scanning.prepared = nil
         scanning.revision &+= 1
         ownWidgets = scan.ownWidgets
-        for name in scan.missingWidgets where reportedMissing.insert(name).inserted {
-            Log.shell.error("shell.luau names a widget \(name) that is not in any widgets folder")
-        }
+        adopt(missingWidgets: scan.missingWidgets)
         for name in scan.retriedTrips { trips[name] = nil }
         let packages = scan.packages.mapValues(\.sourceURL)
         hasBarComponentPackages = packages.values.contains { $0.lastPathComponent == ShellComponentCatalog.sourceName }
-        let barSnapshot = packages.isEmpty ? [:] : barSnapshot ?? barData()
+        let barSnapshot = packages.isEmpty && scan.missingWidgets.isEmpty ? [:] : barSnapshot ?? barData()
         let found = if barSnapshot.isEmpty, hasBarComponentPackages {
             packages.filter { $0.value.lastPathComponent != ShellComponentCatalog.sourceName }
         } else {
@@ -237,7 +239,7 @@ extension ShellWidgetHost {
             if package.fingerprint != state.fingerprint {
                 state.fingerprint = package.fingerprint
                 if state.isBarComponent || name == config.island?.root,
-                   state.package != nil, state.loadingPackage == nil
+                   state.package != nil, state.loadingPackage == nil, state.problems.pictures.isEmpty
                 {
                     syncComponents(of: state, from: package)
                 } else {
@@ -389,6 +391,16 @@ extension ShellWidgetHost {
 }
 
 extension ShellWidgetHost.InstanceState {
+    func reset(text: ShellTextStore) {
+        nodes = []
+        if let surface {
+            surface.scene.holdCommits()
+            surface.reset(text: text)
+        } else {
+            unmountedLayout?.reset()
+        }
+    }
+
     func redraw(text: ShellTextStore) {
         guard !nodes.isEmpty, let surface else { return }
         surface.scene.holdCommits()

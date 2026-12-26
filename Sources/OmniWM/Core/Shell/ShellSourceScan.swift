@@ -96,7 +96,7 @@ struct ShellSourceScan: Sendable {
         }
         for name in config.widgetReferences where sources[name] == nil {
             sources[name] = config.resolvedWidget(name)
-            if sources[name] == nil { missingWidgets.append(name) }
+            if sources[name] == nil, !missingWidgets.contains(name) { missingWidgets.append(name) }
         }
         for (name, trip) in request.trips {
             guard sources[name] == trip.source,

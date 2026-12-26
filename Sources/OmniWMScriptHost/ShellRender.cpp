@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <cstdio>
@@ -152,6 +153,14 @@ enum Atom : int16_t {
     AtomWrap,
     AtomMarquee,
     AtomFontSmoothing,
+    AtomBlend,
+    AtomLight,
+    AtomShape,
+    AtomThickness,
+    AtomSpectrum,
+    AtomId,
+    AtomView,
+    AtomProps,
     AtomCount
 };
 
@@ -183,6 +192,120 @@ const Name atomNames[AtomCount] = {
     {"shadowOffset", 12}, {"pulse", 5}, {"backdrop", 8}, {"rim", 3}, {"gradient", 8},
     {"follow", 6}, {"hit", 3}, {"followRadius", 12},
     {"editable", 8}, {"wrap", 4}, {"marquee", 7}, {"fontSmoothing", 13},
+    {"blend", 5}, {"light", 5}, {"shape", 5}, {"thickness", 9}, {"spectrum", 8},
+    {"id", 2}, {"view", 4}, {"props", 5},
+};
+
+struct AtomSet {
+    uint64_t words[AtomCount / 64 + 1]{};
+
+    constexpr AtomSet() = default;
+    constexpr AtomSet(std::initializer_list<int> atoms) {
+        for (int atom : atoms) { insert(atom); }
+    }
+
+    constexpr void insert(int atom) {
+        words[static_cast<unsigned>(atom) / 64] |= 1ull << (static_cast<unsigned>(atom) % 64);
+    }
+
+    constexpr bool contains(int atom) const {
+        return (words[static_cast<unsigned>(atom) / 64] >> (static_cast<unsigned>(atom) % 64) & 1) != 0;
+    }
+
+    bool empty() const {
+        uint64_t any = 0;
+        for (uint64_t word : words) { any |= word; }
+        return any == 0;
+    }
+
+    constexpr AtomSet operator|(const AtomSet &other) const {
+        AtomSet result = *this;
+        for (size_t index = 0; index < std::size(words); index++) { result.words[index] |= other.words[index]; }
+        return result;
+    }
+};
+
+struct ElementType {
+    const char *name;
+    AtomSet fields;
+};
+
+constexpr AtomSet hostFields{AtomKind, AtomAxis, AtomId, AtomView, AtomProps};
+constexpr AtomSet offsetFields{AtomAlign, AtomDx, AtomDy};
+constexpr AtomSet commonFields = hostFields | offsetFields | AtomSet{
+    AtomKey, AtomWidth, AtomHeight, AtomGrow, AtomFill, AtomBorder, AtomBorderWidth, AtomRadius, AtomOpacity,
+    AtomOnClick, AtomHover, AtomAnimate, AtomPopout, AtomTarget, AtomMenu, AtomPreview, AtomDrag, AtomDrop, AtomScale,
+    AtomShadow, AtomShadowRadius, AtomOnRightClick, AtomOnScroll, AtomHoverScale, AtomHoverOpacity, AtomHelp,
+    AtomScroll, AtomMaterial, AtomHoverAnimate, AtomHoverMaterial, AtomBridge, AtomOpen, AtomClose, AtomEnter,
+    AtomAttach, AtomRotate, AtomLoop, AtomTrail, AtomOnHover, AtomOnPress, AtomOnGesture, AtomOnKey,
+    AtomOnOutsidePress, AtomPressScale, AtomPressOpacity, AtomPressFill, AtomPressAnimate, AtomHoverDelay,
+    AtomHoverGrace, AtomGesture, AtomGestureEvents, AtomFocusable, AtomFocusRing, AtomKeys, AtomScrollMomentum,
+    AtomAppear, AtomExit, AtomAccepts, AtomOnDrop, AtomOnDropHover, AtomDragItems, AtomOnDragOut, AtomBlurRadius,
+    AtomSaturation, AtomManipulationCommit, AtomDecorative, AtomEffect, AtomManipulationFollow, AtomReveal, AtomMorph,
+    AtomCursor, AtomShadowOffset, AtomPulse,
+};
+constexpr AtomSet stackFields = commonFields | AtomSet{AtomPadding};
+constexpr AtomSet boxFields = stackFields | AtomSet{AtomGap, AtomCenter};
+constexpr AtomSet textFields{AtomText, AtomStyle, AtomFont, AtomSize, AtomWeight, AtomColor};
+constexpr ElementType elementTypes[] = {
+    {"ui.row", boxFields | AtomSet{AtomMarquee, AtomMaxWidth}},
+    {"ui.column", boxFields},
+    {"ui.stack", stackFields},
+    {"ui.box", boxFields},
+    {"ui.text", commonFields | textFields
+        | AtomSet{AtomReserve, AtomFilled, AtomLines, AtomMaxWidth, AtomFontSmoothing}},
+    {"ui.symbol", commonFields | AtomSet{AtomName, AtomSize, AtomWeight, AtomColor}},
+    {"ui.icon", commonFields | AtomSet{AtomApp, AtomWindow, AtomPid, AtomPlaceholder, AtomSize, AtomWeight, AtomColor}},
+    {"ui.image", commonFields | AtomSet{AtomImage, AtomThumbnail, AtomPlaying, AtomSpeed}},
+    {"ui.progress", commonFields | AtomSet{AtomValue, AtomColor}},
+    {"ui.shader", commonFields
+        | AtomSet{AtomSource, AtomTexture, AtomValues, AtomFps, AtomAudio, AtomMask}},
+    {"ui.slider", commonFields | AtomSet{AtomValue, AtomColor, AtomOnChange}},
+    {"ui.path", commonFields | AtomSet{AtomD, AtomViewBox, AtomEvenOdd, AtomMask}},
+    {"ui.input", commonFields | textFields
+        | AtomSet{AtomPlaceholder, AtomMultiline, AtomEditable, AtomWrap, AtomMaxLength, AtomFocus, AtomOnChange,
+            AtomOnCommit, AtomOnCancel, AtomOnFocus}},
+    {"ui.glass", hostFields | offsetFields | AtomSet{
+        AtomKey, AtomWidth, AtomHeight, AtomGrow, AtomPadding, AtomScale, AtomRotate, AtomOpacity, AtomAnimate,
+        AtomOpen, AtomClose, AtomEnter, AtomAppear, AtomExit, AtomMorph, AtomFill, AtomBlurRadius, AtomSaturation,
+        AtomShadow, AtomShadowRadius, AtomShadowOffset, AtomBlend, AtomBackdrop, AtomRim, AtomGradient, AtomPulse,
+        AtomLight}},
+    {"ui.shape", hostFields | offsetFields | AtomSet{
+        AtomKey, AtomWidth, AtomHeight, AtomRadius, AtomShape, AtomThickness, AtomAnimate, AtomRotate, AtomReveal,
+        AtomFollow, AtomFollowRadius, AtomHit, AtomMorph, AtomSpectrum}},
+};
+
+struct FieldCheck {
+    AtomSet seen;
+    AtomSet wrong;
+    int atom = AtomCount;
+    int partAtom = AtomCount;
+    const char *part = nullptr;
+    uint64_t unknown = 0;
+
+    void read(int next, const char *name) {
+        if (next < 0) { unknown = unknown * 31 + reinterpret_cast<uintptr_t>(name); }
+        atom = next < 0 ? AtomCount : next;
+        seen.insert(atom);
+    }
+
+    void reject(lua_State *L, int index, const char *name = nullptr) {
+        if (!lua_toboolean(L, index)) { return; }
+        wrong.insert(atom);
+        if (name != nullptr) {
+            part = name;
+            partAtom = atom;
+        }
+    }
+
+    AtomSet mistakes(const AtomSet &fields, bool placesOffsets) const {
+        AtomSet result = wrong;
+        for (size_t index = 0; index < std::size(result.words); index++) {
+            uint64_t unused = ~fields.words[index] | (placesOffsets ? 0 : offsetFields.words[index]);
+            result.words[index] |= seen.words[index] & unused;
+        }
+        return result;
+    }
 };
 
 static_assert(sizeof(omni_wire_node) == 448);
@@ -470,17 +593,25 @@ uint32_t unsignedValue(lua_State *L, int index, double maximum) {
     return static_cast<uint32_t>(value >= maximum ? maximum : value);
 }
 
-float floatValue(lua_State *L, int index) {
-    double value = lua_tonumber(L, index);
-    return std::isfinite(value) ? static_cast<float>(std::clamp(value, -maximumExtent, maximumExtent)) : 0;
+double numberValue(lua_State *L, int index, FieldCheck &check) {
+    int valid = 0;
+    double value = lua_tonumberx(L, index, &valid);
+    if (valid != 0 && std::isfinite(value)) {
+        return value;
+    }
+    check.reject(L, index);
+    return 0;
 }
 
-float durationValue(lua_State *L, int index) {
-    double value = lua_tonumber(L, index);
-    return std::isfinite(value) ? static_cast<float>(std::clamp(value, 0.0, maximumDuration)) : 0;
+float floatValue(lua_State *L, int index, FieldCheck &check) {
+    return static_cast<float>(std::clamp(numberValue(L, index, check), -maximumExtent, maximumExtent));
 }
 
-uint8_t enumValue(lua_State *L, int index, const Name *names, size_t count);
+float durationValue(lua_State *L, int index, FieldCheck &check) {
+    return static_cast<float>(std::clamp(numberValue(L, index, check), 0.0, maximumDuration));
+}
+
+uint8_t enumValue(lua_State *L, int index, const Name *names, size_t count, FieldCheck &check);
 
 constexpr size_t motionPresets = sizeof motionNames / sizeof motionNames[0];
 
@@ -492,21 +623,29 @@ uint8_t easeMotion(double seconds) {
     return static_cast<uint8_t>(motionPresets - 1 + std::fmin(hundredths, 255.0 - (motionPresets - 1)));
 }
 
-uint8_t motionValue(lua_State *L, int index) {
+uint8_t motionValue(lua_State *L, int index, FieldCheck &check) {
     if (lua_type(L, index) != LUA_TNUMBER) {
-        return enumValue(L, index, motionNames, motionPresets);
+        return enumValue(L, index, motionNames, motionPresets, check);
     }
-    return easeMotion(lua_tonumber(L, index));
+    return easeMotion(numberValue(L, index, check));
 }
 
-uint8_t enumValue(lua_State *L, int index, const Name *names, size_t count) {
-    if (lua_type(L, index) == LUA_TSTRING) {
+uint8_t enumValue(lua_State *L, int index, const Name *names, size_t count, FieldCheck &check) {
+    int type = lua_type(L, index);
+    if (type == LUA_TSTRING) {
         size_t length = 0;
         const char *s = lua_tolstring(L, index, &length);
         int found = nameIndex(names, count, s, length);
-        return static_cast<uint8_t>(found < 0 ? 0 : found);
+        if (found >= 0) {
+            return static_cast<uint8_t>(found);
+        }
     }
-    return static_cast<uint8_t>(unsignedValue(L, index, static_cast<double>(count - 1)));
+    double value = type == LUA_TNUMBER ? lua_tonumber(L, index) : -1;
+    if (value >= 0 && value < static_cast<double>(count)) {
+        return static_cast<uint8_t>(value);
+    }
+    check.reject(L, index);
+    return value > 0 ? static_cast<uint8_t>(count - 1) : 0;
 }
 
 void reportFont(lua_State *L, omni_instance *instance, const char *name, size_t length) {
@@ -522,9 +661,9 @@ void reportFont(lua_State *L, omni_instance *instance, const char *name, size_t 
     storeMessage(L, instance, OMNI_MESSAGE_LOG, text, std::min(static_cast<size_t>(std::max(written, 0)), sizeof text - 1));
 }
 
-uint8_t fontValue(lua_State *L, int index, omni_instance *instance) {
+uint8_t fontValue(lua_State *L, int index, omni_instance *instance, FieldCheck &check) {
     if (lua_type(L, index) != LUA_TSTRING) {
-        return enumValue(L, index, fontNames, fontCount);
+        return enumValue(L, index, fontNames, fontCount, check);
     }
     size_t length = 0;
     const char *name = lua_tolstring(L, index, &length);
@@ -656,7 +795,7 @@ uint8_t readCurve(lua_State *L, uint32_t &ref, omni_instance *instance) {
     return OMNI_CURVE_CUSTOM;
 }
 
-void readLoop(lua_State *L, omni_wire_node &node, omni_instance *instance) {
+void readLoop(lua_State *L, omni_wire_node &node, omni_instance *instance, FieldCheck &check) {
     if (!lua_istable(L, -1)) {
         luaL_error(L, "loop must be a table such as { rotate = { 0, 360, 20 } }");
     }
@@ -683,6 +822,8 @@ void readLoop(lua_State *L, omni_wire_node &node, omni_instance *instance) {
                     length > 0 ? ";" : "", channel, values[0], values[1], values[2]
                 ));
             }
+        } else {
+            check.reject(L, -1, channel);
         }
         lua_pop(L, 1);
     }
@@ -695,7 +836,7 @@ void readLoop(lua_State *L, omni_wire_node &node, omni_instance *instance) {
     node.loop = length > 0 ? internString(L, buffer, std::min(length, sizeof buffer - 1), instance) : 0;
 }
 
-void readAnimate(lua_State *L, omni_wire_node &node, omni_instance *instance) {
+void readAnimate(lua_State *L, omni_wire_node &node, omni_instance *instance, FieldCheck &check) {
     node.motion_curve = 0;
     node.motion_curve_ref = 0;
     if (readSpring(L, node, instance)) return;
@@ -706,6 +847,7 @@ void readAnimate(lua_State *L, omni_wire_node &node, omni_instance *instance) {
         }
         uint8_t curve = readCurve(L, node.motion_curve_ref, instance);
         if (table) {
+            if (curve == 0) { check.reject(L, -1, "curve"); }
             lua_pop(L, 1);
         }
         if (curve != 0 || table) {
@@ -715,6 +857,8 @@ void readAnimate(lua_State *L, omni_wire_node &node, omni_instance *instance) {
                 lua_rawgetfield(L, -1, "duration");
                 if (lua_type(L, -1) == LUA_TNUMBER) {
                     seconds = lua_tonumber(L, -1);
+                } else {
+                    check.reject(L, -1, "duration");
                 }
                 lua_pop(L, 1);
             }
@@ -722,35 +866,41 @@ void readAnimate(lua_State *L, omni_wire_node &node, omni_instance *instance) {
             return;
         }
     }
-    node.motion = motionValue(L, -1);
+    node.motion = motionValue(L, -1, check);
 }
 
-float enterNumber(lua_State *L, const char *key, float fallback) {
+float enterNumber(lua_State *L, const char *key, float fallback, FieldCheck &check) {
     lua_rawgetfield(L, -1, key);
-    float value = lua_type(L, -1) == LUA_TNUMBER ? floatValue(L, -1) : fallback;
+    float value = fallback;
+    if (lua_type(L, -1) == LUA_TNUMBER) {
+        value = floatValue(L, -1, check);
+    } else {
+        check.reject(L, -1, key);
+    }
     lua_pop(L, 1);
     return value;
 }
 
-uint8_t enterFraction(lua_State *L, const char *key, uint8_t fallback) {
-    float value = enterNumber(L, key, fallback / 255.0f);
+uint8_t enterFraction(lua_State *L, const char *key, uint8_t fallback, FieldCheck &check) {
+    float value = enterNumber(L, key, fallback / 255.0f, check);
     return static_cast<uint8_t>(std::lround(std::clamp(value, 0.0f, 1.0f) * 255));
 }
 
-void readEnter(lua_State *L, omni_wire_node &node, omni_instance *instance) {
+void readEnter(lua_State *L, omni_wire_node &node, omni_instance *instance, FieldCheck &check) {
     if (!lua_istable(L, -1)) {
         luaL_error(L, "enter must be a table such as { opacity = 0, from = 0.5 }");
     }
     countSteps(L, instance, 8);
-    node.enter_opacity = std::clamp(enterNumber(L, "opacity", 1), 0.0f, 1.0f);
-    node.enter_scale = std::fmax(0.0f, enterNumber(L, "scale", 1));
-    node.enter_dx = enterNumber(L, "dx", 0);
-    node.enter_dy = enterNumber(L, "dy", 0);
-    node.enter_stretch = std::fmax(0.0f, enterNumber(L, "stretch", 0));
-    node.enter_from = enterFraction(L, "from", 0);
-    node.enter_to = enterFraction(L, "to", 255);
+    node.enter_opacity = std::clamp(enterNumber(L, "opacity", 1, check), 0.0f, 1.0f);
+    node.enter_scale = std::fmax(0.0f, enterNumber(L, "scale", 1, check));
+    node.enter_dx = enterNumber(L, "dx", 0, check);
+    node.enter_dy = enterNumber(L, "dy", 0, check);
+    node.enter_stretch = std::fmax(0.0f, enterNumber(L, "stretch", 0, check));
+    node.enter_from = enterFraction(L, "from", 0, check);
+    node.enter_to = enterFraction(L, "to", 255, check);
     lua_rawgetfield(L, -1, "curve");
     uint8_t curve = readCurve(L, node.enter_curve_ref, instance);
+    if (curve == 0) { check.reject(L, -1, "curve"); }
     lua_pop(L, 1);
     node.enter_curve = curve == 0 ? defaultCurve : curve;
     lua_rawgetfield(L, -1, "d");
@@ -1336,7 +1486,7 @@ uint32_t readPulse(lua_State *L, omni_instance *instance) {
     return internString(L, recipe.data(), recipe.size(), instance);
 }
 
-uint32_t readPresence(lua_State *L, omni_instance *instance) {
+uint32_t readPresence(lua_State *L, omni_instance *instance, FieldCheck &check) {
     if (!lua_istable(L, -1)) { luaL_error(L, "appear and exit must be tables"); }
     luaL_checkstack(L, 4, "lifecycle motion");
     std::string recipe = "life";
@@ -1360,7 +1510,9 @@ uint32_t readPresence(lua_State *L, omni_instance *instance) {
         recipe += ":inherit";
     } else {
         omni_wire_node animation{};
-        readAnimate(L, animation, instance);
+        FieldCheck motion;
+        readAnimate(L, animation, instance, motion);
+        if (!motion.wrong.empty()) { check.reject(L, -1, "animate"); }
         recipe += ':';
         appendNumber(L, recipe, static_cast<unsigned>(animation.motion));
         recipe += ':';
@@ -1654,86 +1806,119 @@ void readKeys(lua_State *L, omni_wire_node &node, omni_instance *instance) {
     node.keys = joined.empty() ? 0 : internString(L, joined.data(), joined.size(), instance);
 }
 
-void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *instance) {
+double countValue(lua_State *L, FieldCheck &check, double maximum) {
+    int valid = 0;
+    double value = lua_tonumberx(L, -1, &valid);
+    if (valid != 0 && value >= 0) {
+        return std::min(value, maximum);
+    }
+    check.reject(L, -1);
+    return 0;
+}
+
+void colorField(lua_State *L, FieldCheck &check, uint32_t &packed, uint16_t &role) {
+    colorValue(L, packed, role);
+    if (packed == 0 && role == 0 && lua_type(L, -1) != LUA_TSTRING && lua_type(L, -1) != LUA_TNUMBER) {
+        check.reject(L, -1);
+    }
+}
+
+uint32_t textField(lua_State *L, omni_instance *instance, FieldCheck &check) {
+    uint32_t id = internValue(L, -1, instance);
+    if (id == 0) { check.reject(L, -1); }
+    return id;
+}
+
+uint32_t actionField(lua_State *L, omni_instance *instance, FieldCheck &check) {
+    uint32_t action = actionValue(L, instance);
+    if (action == 0) { check.reject(L, -1); }
+    return action;
+}
+
+bool flagValue(lua_State *L, FieldCheck &check) {
+    if (lua_type(L, -1) != LUA_TBOOLEAN) { check.reject(L, -1); }
+    return lua_toboolean(L, -1);
+}
+
+void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *instance, FieldCheck &check) {
     switch (atom) {
     case AtomKind: node.kind = static_cast<uint8_t>(unsignedValue(L, -1, 255)); break;
-    case AtomKey: node.key = keyValue(L, -1, instance); break;
-    case AtomAxis: node.axis = enumValue(L, -1, axisNames, 3); break;
-    case AtomWidth: node.width = floatValue(L, -1); break;
-    case AtomHeight: node.height = floatValue(L, -1); break;
-    case AtomGrow: node.grow = std::fmax(0.0f, floatValue(L, -1)); break;
-    case AtomGap: node.gap = floatValue(L, -1); break;
-    case AtomPadding: node.padding = floatValue(L, -1); break;
-    case AtomCenter: node.center_cross = lua_toboolean(L, -1) ? 1 : 0; break;
-    case AtomFill: colorValue(L, node.fill, node.fill_role); break;
-    case AtomBorder: colorValue(L, node.stroke, node.stroke_role); break;
-    case AtomBorderWidth: node.stroke_width = floatValue(L, -1); break;
-    case AtomRadius: node.corner_radius = floatValue(L, -1); break;
-    case AtomOpacity: node.opacity = floatValue(L, -1); break;
-    case AtomText: node.text = internValue(L, -1, instance); break;
-    case AtomReserve: node.reserve = internValue(L, -1, instance); break;
+    case AtomKey:
+        node.key = keyValue(L, -1, instance);
+        if (node.key == 0) { check.reject(L, -1); }
+        break;
+    case AtomAxis: node.axis = enumValue(L, -1, axisNames, 3, check); break;
+    case AtomWidth: node.width = floatValue(L, -1, check); break;
+    case AtomHeight: node.height = floatValue(L, -1, check); break;
+    case AtomGrow: node.grow = std::fmax(0.0f, floatValue(L, -1, check)); break;
+    case AtomGap: node.gap = floatValue(L, -1, check); break;
+    case AtomPadding: node.padding = floatValue(L, -1, check); break;
+    case AtomCenter: node.center_cross = flagValue(L, check) ? 1 : 0; break;
+    case AtomFill: colorField(L, check, node.fill, node.fill_role); break;
+    case AtomBorder: colorField(L, check, node.stroke, node.stroke_role); break;
+    case AtomBorderWidth: node.stroke_width = floatValue(L, -1, check); break;
+    case AtomRadius: node.corner_radius = floatValue(L, -1, check); break;
+    case AtomOpacity: node.opacity = floatValue(L, -1, check); break;
+    case AtomText: node.text = textField(L, instance, check); break;
+    case AtomReserve: node.reserve = textField(L, instance, check); break;
     case AtomStyle:
-        node.style = static_cast<uint16_t>((node.style & ~OMNI_STYLE_BASE_MASK) | enumValue(L, -1, styleNames, styleCount));
+        node.style = static_cast<uint16_t>((node.style & ~OMNI_STYLE_BASE_MASK) | enumValue(L, -1, styleNames, styleCount, check));
         break;
     case AtomWeight:
         node.style = static_cast<uint16_t>(
-            (node.style & ~OMNI_STYLE_WEIGHT_MASK) | ((enumValue(L, -1, weightNames, 9) + 1) << OMNI_STYLE_WEIGHT_SHIFT)
+            (node.style & ~OMNI_STYLE_WEIGHT_MASK) | ((enumValue(L, -1, weightNames, 9, check) + 1) << OMNI_STYLE_WEIGHT_SHIFT)
         );
         break;
     case AtomFont:
         node.style = static_cast<uint16_t>(
-            (node.style & ~OMNI_STYLE_FONT_MASK) | (fontValue(L, -1, instance) << OMNI_STYLE_FONT_SHIFT)
+            (node.style & ~OMNI_STYLE_FONT_MASK) | (fontValue(L, -1, instance, check) << OMNI_STYLE_FONT_SHIFT)
         );
         break;
     case AtomFilled:
         node.style = static_cast<uint16_t>(
-            lua_toboolean(L, -1) ? node.style | OMNI_STYLE_FILLED : node.style & ~OMNI_STYLE_FILLED
+            flagValue(L, check) ? node.style | OMNI_STYLE_FILLED : node.style & ~OMNI_STYLE_FILLED
         );
         break;
     case AtomRotate: {
-        node.rotate = floatValue(L, -1);
+        node.rotate = floatValue(L, -1, check);
         double quarter = std::fmod(std::fabs(node.rotate), 180.0);
         node.style = static_cast<uint16_t>(
             quarter == 90.0 ? node.style | OMNI_STYLE_QUARTER : node.style & ~OMNI_STYLE_QUARTER
         );
         break;
     }
-    case AtomLoop: readLoop(L, node, instance); break;
+    case AtomLoop: readLoop(L, node, instance, check); break;
     case AtomTrail:
         node.options = static_cast<uint8_t>(
-            lua_toboolean(L, -1) ? node.options | OMNI_NODE_OPTION_TRAIL : node.options & ~OMNI_NODE_OPTION_TRAIL
+            flagValue(L, check) ? node.options | OMNI_NODE_OPTION_TRAIL : node.options & ~OMNI_NODE_OPTION_TRAIL
         );
         break;
-    case AtomSize: {
-        double size = lua_tonumber(L, -1);
-        node.text_size = size > 0 ? static_cast<uint16_t>(std::lround(std::min(size, 655.35) * 100)) : 0;
-        break;
-    }
-    case AtomMaxWidth: node.max_width = std::fmax(0.0f, floatValue(L, -1)); break;
+    case AtomSize: node.text_size = static_cast<uint16_t>(std::lround(countValue(L, check, 655.35) * 100)); break;
+    case AtomMaxWidth: node.max_width = std::fmax(0.0f, floatValue(L, -1, check)); break;
     case AtomWindow:
-        node.icon_ref = internValue(L, -1, instance);
+        node.icon_ref = textField(L, instance, check);
         node.flags = static_cast<uint16_t>((node.flags & ~OMNI_NODE_ICON_MASK) | OMNI_NODE_ICON_WINDOW);
         break;
     case AtomPid:
-        node.icon_ref = internValue(L, -1, instance);
+        node.icon_ref = textField(L, instance, check);
         node.flags = static_cast<uint16_t>((node.flags & ~OMNI_NODE_ICON_MASK) | OMNI_NODE_ICON_PID);
         break;
-    case AtomPlaceholder: node.placeholder = internValue(L, -1, instance); break;
-    case AtomHoverScale: node.hover_scale = std::fmax(0.0f, floatValue(L, -1)); break;
-    case AtomHoverOpacity: node.hover_opacity = std::fmin(1.0f, std::fmax(0.0f, floatValue(L, -1))); break;
-    case AtomHelp: node.help = internValue(L, -1, instance); break;
+    case AtomPlaceholder: node.placeholder = textField(L, instance, check); break;
+    case AtomHoverScale: node.hover_scale = std::fmax(0.0f, floatValue(L, -1, check)); break;
+    case AtomHoverOpacity: node.hover_opacity = std::fmin(1.0f, std::fmax(0.0f, floatValue(L, -1, check))); break;
+    case AtomHelp: node.help = textField(L, instance, check); break;
     case AtomImage: {
         std::string recipe;
         if (resourceImage(L, -1, recipe)) {
             node.resource_image_ref = internString(L, recipe.data(), recipe.size(), instance);
         } else {
-            node.text = internValue(L, -1, instance);
+            node.text = textField(L, instance, check);
         }
         break;
     }
     case AtomTexture:
         if (lua_type(L, -1) != LUA_TSTRING) { luaL_error(L, "texture must be an image path"); }
-        node.texture_ref = internValue(L, -1, instance);
+        node.texture_ref = textField(L, instance, check);
         break;
     case AtomBlurRadius: node.blur_radius = inputNumber(L, -1, "blurRadius", 0, 64); break;
     case AtomSaturation: node.saturation = inputNumber(L, -1, "saturation", 0, 3); break;
@@ -1813,14 +1998,14 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
         if (entries != count) { luaL_error(L, "accepts must be a dense array"); }
         break;
     }
-    case AtomOnChange: node.action = actionValue(L, instance); break;
+    case AtomOnChange: node.action = actionField(L, instance, check); break;
     case AtomMaterial:
         node.flags = static_cast<uint16_t>(
-            (node.flags & ~OMNI_NODE_MATERIAL_MASK) | (enumValue(L, -1, materialNames, materialCount) << OMNI_NODE_MATERIAL_SHIFT)
+            (node.flags & ~OMNI_NODE_MATERIAL_MASK) | (enumValue(L, -1, materialNames, materialCount, check) << OMNI_NODE_MATERIAL_SHIFT)
         );
         break;
     case AtomScroll:
-        if (lua_toboolean(L, -1)) {
+        if (flagValue(L, check)) {
             node.flags |= OMNI_NODE_SCROLL;
         }
         break;
@@ -1829,17 +2014,17 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
         if (lua_toboolean(L, -1)) { node.behavior_flags |= OMNI_NODE_MARQUEE; }
         break;
     case AtomColor:
-        colorValue(L, node.color, node.color_role);
+        colorField(L, check, node.color, node.color_role);
         if (node.color_role == 0 && (node.color & 0xFF) == 0 && lua_isstring(L, -1)) { node.color_role = firstRoleAtZeroOpacity; }
         break;
     case AtomName:
-    case AtomApp: node.text = internValue(L, -1, instance); break;
+    case AtomApp: node.text = textField(L, instance, check); break;
     case AtomValue: {
-        double value = lua_tonumber(L, -1);
-        node.series = std::isfinite(value) ? static_cast<uint32_t>(std::fmax(0, std::fmin(1, value)) * 1000) : 0;
+        double value = numberValue(L, -1, check);
+        node.series = static_cast<uint32_t>(std::fmax(0, std::fmin(1, value)) * 1000);
         break;
     }
-    case AtomOnClick: node.action = actionValue(L, instance); break;
+    case AtomOnClick: node.action = actionField(L, instance, check); break;
     case AtomOnHover:
         node.hover_action = lua_type(L, -1) == LUA_TSTRING ? actionValue(L, instance) : inputAction(L, instance, "onHover");
         break;
@@ -1853,12 +2038,12 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
         break;
     case AtomPressOpacity: node.press_opacity = inputNumber(L, -1, "pressOpacity", 0, 1); break;
     case AtomPressFill:
-        colorValue(L, node.press_fill, node.press_fill_role);
+        colorField(L, check, node.press_fill, node.press_fill_role);
         node.input_flags |= OMNI_INPUT_PRESS_FILL;
         break;
     case AtomPressAnimate: {
         omni_wire_node animation{};
-        readAnimate(L, animation, instance);
+        readAnimate(L, animation, instance, check);
         node.press_motion = animation.motion;
         node.press_motion_curve = animation.motion_curve;
         node.press_motion_curve_ref = animation.motion_curve_ref;
@@ -1891,8 +2076,8 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
         node.input_flags |= OMNI_INPUT_FOCUS_PRESENT;
         if (lua_toboolean(L, -1)) { node.input_flags |= OMNI_INPUT_FOCUS_VALUE; }
         break;
-    case AtomAppear: node.appear = readPresence(L, instance); break;
-    case AtomExit: node.exit = readPresence(L, instance); break;
+    case AtomAppear: node.appear = readPresence(L, instance, check); break;
+    case AtomExit: node.exit = readPresence(L, instance, check); break;
     case AtomHoverDelay: node.hover_delay = inputNumber(L, -1, "hoverDelay", 0, 60); break;
     case AtomHoverGrace: node.hover_grace = inputNumber(L, -1, "hoverGrace", 0, 60); break;
     case AtomGesture: readGesture(L, node, instance); break;
@@ -1914,13 +2099,13 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
         if (inputEnum(L, "scrollMomentum", names, 2) == 1) { node.input_flags |= OMNI_INPUT_MOMENTUM_DELIVER; }
         break;
     }
-    case AtomOnRightClick: node.secondary_action = actionValue(L, instance); break;
-    case AtomOnScroll: node.scroll_action = actionValue(L, instance); break;
-    case AtomHover: colorValue(L, node.hover, node.hover_role); break;
-    case AtomAnimate: readAnimate(L, node, instance); break;
-    case AtomHoverAnimate: node.hover_motion = motionValue(L, -1); break;
-    case AtomHoverMaterial: node.hover_material = enumValue(L, -1, materialNames, materialCount); break;
-    case AtomLines: node.lines = static_cast<uint8_t>(unsignedValue(L, -1, 255.0)); break;
+    case AtomOnRightClick: node.secondary_action = actionField(L, instance, check); break;
+    case AtomOnScroll: node.scroll_action = actionField(L, instance, check); break;
+    case AtomHover: colorField(L, check, node.hover, node.hover_role); break;
+    case AtomAnimate: readAnimate(L, node, instance, check); break;
+    case AtomHoverAnimate: node.hover_motion = motionValue(L, -1, check); break;
+    case AtomHoverMaterial: node.hover_material = enumValue(L, -1, materialNames, materialCount, check); break;
+    case AtomLines: node.lines = static_cast<uint8_t>(countValue(L, check, 255)); break;
     case AtomFontSmoothing:
         if (!lua_isboolean(L, -1)) { luaL_error(L, "fontSmoothing must be a boolean"); }
         node.behavior_flags = lua_toboolean(L, -1)
@@ -1928,95 +2113,95 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
             : node.behavior_flags | OMNI_NODE_BEHAVIOR_NO_FONT_SMOOTHING;
         break;
     case AtomBridge:
-        if (lua_toboolean(L, -1)) {
+        if (flagValue(L, check)) {
             node.options |= OMNI_NODE_OPTION_BRIDGE;
         }
         break;
-    case AtomOpen: node.open_duration = durationValue(L, -1); break;
-    case AtomClose: node.close_duration = durationValue(L, -1); break;
-    case AtomEnter: readEnter(L, node, instance); break;
-    case AtomD: node.text = internValue(L, -1, instance); break;
+    case AtomOpen: node.open_duration = durationValue(L, -1, check); break;
+    case AtomClose: node.close_duration = durationValue(L, -1, check); break;
+    case AtomEnter: readEnter(L, node, instance, check); break;
+    case AtomD: node.text = textField(L, instance, check); break;
     case AtomViewBox:
         if (!lua_istable(L, -1)) {
             luaL_error(L, "viewBox must be a list of 4 numbers: x, y, width, height");
         }
         for (int i = 0; i < 4; i++) {
             lua_rawgeti(L, -1, i + 1);
-            node.view_box[i] = floatValue(L, -1);
+            node.view_box[i] = floatValue(L, -1, check);
             lua_pop(L, 1);
         }
         break;
     case AtomEvenOdd:
-        if (lua_toboolean(L, -1)) {
+        if (flagValue(L, check)) {
             node.options |= OMNI_NODE_OPTION_EVEN_ODD;
         }
         break;
     case AtomAttach:
-        if (lua_toboolean(L, -1)) {
+        if (flagValue(L, check)) {
             node.options |= OMNI_NODE_OPTION_ATTACH;
         }
         break;
     case AtomMask:
-        if (lua_toboolean(L, -1)) {
+        if (flagValue(L, check)) {
             node.options |= OMNI_NODE_OPTION_MASK;
         }
         break;
     case AtomPopout:
-        if (lua_toboolean(L, -1)) {
+        if (flagValue(L, check)) {
             node.flags |= OMNI_NODE_OPENS_POPOUT;
         }
         break;
-    case AtomSource: node.text = internValue(L, -1, instance); break;
+    case AtomSource: node.text = textField(L, instance, check); break;
     case AtomValues:
         if (!lua_istable(L, -1)) {
             luaL_error(L, "values must be a list of up to 4 numbers");
         }
         for (int i = 0; i < 4; i++) {
             lua_rawgeti(L, -1, i + 1);
-            node.params[i] = floatValue(L, -1);
+            node.params[i] = floatValue(L, -1, check);
             lua_pop(L, 1);
         }
         break;
-    case AtomFps: node.rate = unsignedValue(L, -1, 120); break;
+    case AtomFps: node.rate = static_cast<uint32_t>(countValue(L, check, 120)); break;
     case AtomPlaying:
         node.options = static_cast<uint8_t>(
-            lua_toboolean(L, -1) ? node.options & ~OMNI_NODE_OPTION_LOOP_PAUSED : node.options | OMNI_NODE_OPTION_LOOP_PAUSED
+            flagValue(L, check) ? node.options & ~OMNI_NODE_OPTION_LOOP_PAUSED : node.options | OMNI_NODE_OPTION_LOOP_PAUSED
         );
         break;
-    case AtomSpeed: node.speed = std::max(floatValue(L, -1), 0.0f); break;
+    case AtomSpeed: node.speed = std::max(floatValue(L, -1, check), 0.0f); break;
     case AtomAudio:
-        if (lua_toboolean(L, -1)) {
+        if (flagValue(L, check)) {
             node.options |= OMNI_NODE_OPTION_AUDIO;
         }
         break;
-    case AtomTarget: node.target = internValue(L, -1, instance); break;
-    case AtomDx: node.dx = floatValue(L, -1); break;
-    case AtomScale: node.scale = floatValue(L, -1); break;
-    case AtomShadow: colorValue(L, node.shadow, node.shadow_role); break;
-    case AtomShadowRadius: node.shadow_radius = floatValue(L, -1); break;
-    case AtomDy: node.dy = floatValue(L, -1); break;
+    case AtomTarget: node.target = textField(L, instance, check); break;
+    case AtomDx: node.dx = floatValue(L, -1, check); break;
+    case AtomScale: node.scale = floatValue(L, -1, check); break;
+    case AtomShadow: colorField(L, check, node.shadow, node.shadow_role); break;
+    case AtomShadowRadius: node.shadow_radius = floatValue(L, -1, check); break;
+    case AtomDy: node.dy = floatValue(L, -1, check); break;
     case AtomMenu:
-        if (lua_toboolean(L, -1)) {
+        if (flagValue(L, check)) {
             node.flags |= OMNI_NODE_MENU;
         }
         break;
     case AtomPreview:
-        if (lua_toboolean(L, -1)) {
+        if (flagValue(L, check)) {
             node.flags |= OMNI_NODE_PREVIEW;
         }
         break;
     case AtomDrag:
-        if (lua_toboolean(L, -1)) {
+        if (flagValue(L, check)) {
             node.flags |= OMNI_NODE_DRAG;
         }
         break;
     case AtomDrop:
-        if (lua_toboolean(L, -1)) {
+        if (flagValue(L, check)) {
             node.flags |= OMNI_NODE_DROP;
         }
         break;
     case AtomAlign: {
-        uint16_t align = alignValues[enumValue(L, -1, alignNames, 9)];
+        uint16_t align = alignValues[enumValue(L, -1, alignNames, 9, check)];
         node.flags = static_cast<uint16_t>((node.flags & ~OMNI_NODE_ALIGN_MASK) | (align << OMNI_NODE_ALIGN_SHIFT));
         break;
     }
@@ -2033,7 +2218,7 @@ void setEmptyPlaces(omni_wire_node &node, uint32_t count) {
     node.behavior_flags = (node.behavior_flags & ~OMNI_NODE_EMPTY_PLACES_MASK) | count << OMNI_NODE_EMPTY_PLACES_SHIFT;
 }
 
-void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int depth);
+void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int depth, bool placesOffsets);
 bool sameInput(lua_State *L, int left, int right, int depth);
 
 void reportComponentFailure(lua_State *L, ShellPackage &package, int context, int message) {
@@ -2047,10 +2232,10 @@ void reportComponentFailure(lua_State *L, ShellPackage &package, int context, in
     }
 }
 
-void encodeNode(lua_State *L, int index, omni_instance *instance, int depth) {
+void encodeNode(lua_State *L, int index, omni_instance *instance, int depth, bool placesOffsets) {
     ShellPackage &package = instance->vm->package;
     if (!package.hasComponentTrees) {
-        encodeNodeContents(L, index, instance, depth);
+        encodeNodeContents(L, index, instance, depth, placesOffsets);
         return;
     }
     luaL_checkstack(L, 8, "component encode");
@@ -2100,11 +2285,12 @@ void encodeNode(lua_State *L, int index, omni_instance *instance, int depth) {
             if (output.nodes.size() >= maximumNodes) { luaL_error(L, "tree larger than %d nodes", static_cast<int>(maximumNodes)); }
             output.mounts.push_back({output.nodes.size(), id, offer});
             omni_wire_node marker{};
+            FieldCheck check;
             lua_rawgetfield(L, index, "appear");
-            if (!lua_isnil(L, -1)) { marker.appear = readPresence(L, instance); }
+            if (!lua_isnil(L, -1)) { marker.appear = readPresence(L, instance, check); }
             lua_pop(L, 1);
             lua_rawgetfield(L, index, "exit");
-            if (!lua_isnil(L, -1)) { marker.exit = readPresence(L, instance); }
+            if (!lua_isnil(L, -1)) { marker.exit = readPresence(L, instance, check); }
             lua_pop(L, 1);
             marker.subtree_end = static_cast<int32_t>(output.nodes.size() + 1);
             output.nodes.push_back(marker);
@@ -2113,12 +2299,298 @@ void encodeNode(lua_State *L, int index, omni_instance *instance, int depth) {
     }
     if (!lua_istable(L, -1)) {
         lua_pop(L, 1);
-        encodeNodeContents(L, index, instance, depth);
+        encodeNodeContents(L, index, instance, depth, placesOffsets);
         return;
     }
     ComponentEncodeScope scope(instance, lua_gettop(L));
-    encodeNodeContents(L, index, instance, depth);
+    encodeNodeContents(L, index, instance, depth, placesOffsets);
     lua_pop(L, 1);
+}
+
+const ElementType &elementType(const omni_wire_node &node) {
+    size_t index = node.kind == 0 ? node.axis : node.kind + 2u;
+    return elementTypes[index < std::size(elementTypes) ? index : 0];
+}
+
+size_t quotedLength(const char *text, size_t length) {
+    if (length <= OMNI_PROBLEM_QUOTE_LIMIT) { return length; }
+    length = OMNI_PROBLEM_QUOTE_LIMIT;
+    while (length > 0 && (static_cast<unsigned char>(text[length]) & 0xC0) == 0x80) { length--; }
+    return length;
+}
+
+std::string quoted(const char *text, size_t length) {
+    size_t shown = quotedLength(text, length);
+    std::string result = "\"";
+    result.append(text, shown);
+    return result + (shown < length ? "…\"" : "\"");
+}
+
+std::string joined(const std::vector<std::string> &names, const char *last) {
+    std::string result;
+    for (size_t index = 0; index < names.size(); index++) {
+        if (index > 0) { result += index + 1 == names.size() ? last : ", "; }
+        result += names[index];
+    }
+    return result;
+}
+
+std::string elementLabel(lua_State *L, int index, const omni_wire_node &node) {
+    std::string label = elementType(node).name;
+    lua_rawgetfield(L, index, "key");
+    lua_rawgetfield(L, index, "id");
+    if (node.kind == 0 && node.axis == 2 && lua_isstring(L, -1) && lua_rawequal(L, -1, -2)) { label = "ui.component"; }
+    size_t length = 0;
+    const char *key = lua_isstring(L, -2) ? lua_tolstring(L, -2, &length) : nullptr;
+    if (key != nullptr) { label += " " + quoted(key, length); }
+    lua_pop(L, 2);
+    return label + ": ";
+}
+
+size_t nameDistance(const char *name, size_t length, const Name &candidate, size_t limit) {
+    constexpr size_t longest = 32;
+    if (length > longest || candidate.length > length + limit || length > candidate.length + limit) { return limit + 1; }
+    auto same = [&](size_t left, size_t right) {
+        return std::tolower(static_cast<unsigned char>(name[left])) == std::tolower(static_cast<unsigned char>(candidate.text[right]));
+    };
+    std::array<std::array<size_t, longest + 1>, longest + 1> cost{};
+    for (size_t row = 0; row <= length; row++) { cost[row][0] = row; }
+    for (size_t column = 0; column <= candidate.length; column++) { cost[0][column] = column; }
+    for (size_t row = 1; row <= length; row++) {
+        for (size_t column = 1; column <= candidate.length; column++) {
+            size_t best = std::min({cost[row - 1][column] + 1, cost[row][column - 1] + 1,
+                cost[row - 1][column - 1] + (same(row - 1, column - 1) ? 0 : 1)});
+            if (row > 1 && column > 1 && same(row - 1, column - 2) && same(row - 2, column - 1)) {
+                best = std::min(best, cost[row - 2][column - 2] + 1);
+            }
+            cost[row][column] = best;
+        }
+    }
+    return cost[length][candidate.length];
+}
+
+struct Suggestion {
+    const Name *name = nullptr;
+    size_t distance = 0;
+};
+
+template <typename Allowed>
+void suggest(Suggestion &suggestion, const char *text, size_t length, const Name *names, size_t count, Allowed allowed) {
+    size_t limit = std::min(std::max<size_t>(1, length / 3), length == 0 ? 0 : length - 1);
+    for (size_t index = 0; index < count; index++) {
+        size_t distance = allowed(static_cast<int>(index)) ? nameDistance(text, length, names[index], limit) : limit + 1;
+        if (distance <= limit && (suggestion.name == nullptr || distance < suggestion.distance)) {
+            suggestion = {&names[index], distance};
+        }
+    }
+}
+
+std::string suggested(const Suggestion &suggestion) {
+    return " Did you mean " + quoted(suggestion.name->text, suggestion.name->length) + "?";
+}
+
+std::string unknownField(const char *name, size_t length, const omni_wire_node &node) {
+    Suggestion suggestion;
+    const AtomSet &fields = elementType(node).fields;
+    suggest(suggestion, name, length, atomNames, AtomCount, [&](int atom) {
+        return fields.contains(atom) && !hostFields.contains(atom);
+    });
+    return quoted(name, length) + " is not a property." + (suggestion.name == nullptr ? "" : suggested(suggestion));
+}
+
+std::string unusedField(int atom) {
+    if (atom == AtomMaxWidth) {
+        return "\"maxWidth\" does nothing here. It works on ui.text, and on ui.row with marquee = true.";
+    }
+    std::vector<std::string> owners;
+    for (const ElementType &type : elementTypes) {
+        if (type.fields.contains(atom)) { owners.push_back(type.name); }
+    }
+    std::string result = quoted(atomNames[atom].text, atomNames[atom].length) + " does nothing here.";
+    return owners.size() > 6 ? result : result + " It works on " + joined(owners, " and ") + ".";
+}
+
+std::string unusedOffset(int atom) {
+    return quoted(atomNames[atom].text, atomNames[atom].length) + " does nothing in a row or column. It works in ui.stack.";
+}
+
+std::string acceptedValues(int atom, const char *part, const char *text, size_t length) {
+    struct Choices { const Name *names; size_t count; };
+    Choices lists[2]{};
+    const char *otherwise = "Use a number.";
+    bool curve = part != nullptr && std::strcmp(part, "curve") == 0;
+    bool motion = part != nullptr && std::strcmp(part, "animate") == 0;
+    switch (atom) {
+    case AtomAlign: lists[0] = {alignNames, std::size(alignNames)}; break;
+    case AtomStyle: lists[0] = {styleNames, styleCount}; break;
+    case AtomWeight: lists[0] = {weightNames, std::size(weightNames)}; break;
+    case AtomMaterial:
+    case AtomHoverMaterial: lists[0] = {materialNames, materialCount}; break;
+    case AtomHoverAnimate: lists[0] = {motionNames, motionPresets}; break;
+    case AtomAnimate:
+    case AtomPressAnimate: motion = part == nullptr; break;
+    case AtomFill:
+    case AtomBorder:
+    case AtomColor:
+    case AtomHover:
+    case AtomShadow:
+    case AtomPressFill: otherwise = "Use a color."; break;
+    case AtomOnClick:
+    case AtomOnRightClick:
+    case AtomOnScroll:
+    case AtomOnChange: otherwise = "Use a function or a command."; break;
+    case AtomKey:
+    case AtomText:
+    case AtomReserve:
+    case AtomName:
+    case AtomApp:
+    case AtomWindow:
+    case AtomPid:
+    case AtomPlaceholder:
+    case AtomFont:
+    case AtomHelp:
+    case AtomImage:
+    case AtomSource:
+    case AtomTarget:
+    case AtomD: otherwise = "Use text."; break;
+    case AtomLoop: otherwise = "Use { from, to, seconds }."; break;
+    case AtomCenter:
+    case AtomFilled:
+    case AtomTrail:
+    case AtomScroll:
+    case AtomBridge:
+    case AtomEvenOdd:
+    case AtomAttach:
+    case AtomMask:
+    case AtomPopout:
+    case AtomPlaying:
+    case AtomAudio:
+    case AtomMenu:
+    case AtomPreview:
+    case AtomDrag:
+    case AtomDrop: otherwise = "Use true or false."; break;
+    default: break;
+    }
+    if (motion) {
+        lists[0] = {motionNames, motionPresets};
+        otherwise = "Use a motion, a curve or a number of seconds.";
+    }
+    if (motion || curve) { lists[1] = {curveNames, curveCount}; }
+    if (curve) { otherwise = "Use a curve name or a list of numbers."; }
+    Suggestion suggestion;
+    for (const Choices &list : lists) {
+        suggest(suggestion, text, length, list.names, list.count, [](int) { return true; });
+    }
+    if (suggestion.name != nullptr) { return suggested(suggestion); }
+    if (lists[0].names == nullptr || lists[1].names != nullptr) { return std::string(" ") + otherwise; }
+    std::vector<std::string> names;
+    for (size_t index = 0; index < lists[0].count; index++) {
+        names.push_back(quoted(lists[0].names[index].text, lists[0].names[index].length));
+    }
+    return " Use " + joined(names, " or ") + ".";
+}
+
+const char *pushWrongValue(lua_State *L, int index, int atom, const FieldCheck &check) {
+    const char *part = check.partAtom == atom ? check.part : nullptr;
+    lua_rawgetfield(L, index, atomNames[atom].text);
+    if (part != nullptr) {
+        lua_rawgetfield(L, -1, part);
+        lua_remove(L, -2);
+    }
+    return part;
+}
+
+uint64_t wrongValueHash(lua_State *L, int index, int atom, const FieldCheck &check) {
+    const char *part = pushWrongValue(L, index, atom, check);
+    uint64_t hash = static_cast<uint64_t>(lua_type(L, -1));
+    if (lua_type(L, -1) == LUA_TSTRING) {
+        size_t length = 0;
+        const char *text = lua_tolstring(L, -1, &length);
+        size_t shown = quotedLength(text, length);
+        hash = fnv1a(text, shown) * 2 + (shown < length ? 1 : 0);
+    } else if (lua_type(L, -1) == LUA_TNUMBER) {
+        double value = lua_tonumber(L, -1);
+        std::memcpy(&hash, &value, sizeof hash);
+    }
+    lua_pop(L, 1);
+    return part == nullptr ? hash : hash * 31 + fnv1a(part, std::strlen(part));
+}
+
+std::string wrongValue(lua_State *L, int index, int atom, const FieldCheck &check) {
+    const char *part = pushWrongValue(L, index, atom, check);
+    std::string name(atomNames[atom].text, atomNames[atom].length);
+    if (part != nullptr) { name += std::string(".") + part; }
+    std::string result = quoted(name.data(), name.size());
+    size_t length = 0;
+    const char *text = "";
+    switch (lua_type(L, -1)) {
+    case LUA_TSTRING:
+        text = lua_tolstring(L, -1, &length);
+        result += " can't be " + quoted(text, length) + ".";
+        break;
+    case LUA_TBOOLEAN: result += " can't be true."; break;
+    case LUA_TNUMBER:
+        text = lua_tolstring(L, -1, &length);
+        result += " can't be " + std::string(text, length) + ".";
+        break;
+    default: result += " has a wrong value."; break;
+    }
+    result += acceptedValues(atom, part, text, length);
+    lua_pop(L, 1);
+    return result;
+}
+
+uint64_t mistakeKey(const omni_wire_node &node, uint64_t field) {
+    return (node.key * 31 + field) * std::size(elementTypes) + static_cast<uint64_t>(&elementType(node) - elementTypes);
+}
+
+void reportMistakes(lua_State *L, int index, const omni_wire_node &node, const FieldCheck &check,
+                    const AtomSet &mistakes, bool placesOffsets, int places, ScriptProblems &problems) {
+    if (problems.full()) { return; }
+    luaL_checkstack(L, 5, "mistakes");
+    const AtomSet &fields = elementType(node).fields;
+    bool leafWithChildren = places != 0 && node.kind > 1 && node.kind != 11;
+    for (size_t word = 0; word < std::size(mistakes.words); word++) {
+        for (uint64_t bits = mistakes.words[word]; bits != 0; bits &= bits - 1) {
+            int atom = static_cast<int>(word * 64) + __builtin_ctzll(bits);
+            bool misplaced = !fields.contains(atom) || (atom == AtomMaxWidth && !check.wrong.contains(atom));
+            if (atom == AtomCount || (misplaced && leafWithChildren && boxFields.contains(atom))) { continue; }
+            bool ignored = misplaced || (!placesOffsets && offsetFields.contains(atom));
+            uint64_t key = mistakeKey(node, static_cast<uint64_t>(atom) + (ignored ? 0 : wrongValueHash(L, index, atom, check) * AtomCount));
+            if (!problems.isNew(key)) { continue; }
+            problems.add(key, elementLabel(L, index, node) + (misplaced ? unusedField(atom)
+                : ignored ? unusedOffset(atom) : wrongValue(L, index, atom, check)));
+        }
+    }
+    uint64_t names = mistakeKey(node, check.unknown);
+    if (!mistakes.contains(AtomCount) || !problems.isNew(names)) { return; }
+    problems.remember(names);
+    int iterator = 0;
+    while ((iterator = lua_rawiter(L, index, iterator)) >= 0) {
+        int atom = 0;
+        size_t length = 0;
+        const char *name = lua_type(L, -2) == LUA_TSTRING ? lua_tolstring(L, -2, &length) : nullptr;
+        if (name != nullptr) { lua_tostringatom(L, -2, &atom); }
+        if (atom < 0) {
+            uint64_t key = mistakeKey(node, fnv1a(name, length));
+            if (problems.isNew(key)) {
+                problems.add(key, elementLabel(L, index, node) + unknownField(name, length, node));
+            }
+        }
+        lua_pop(L, 2);
+    }
+}
+
+void reportChild(lua_State *L, int index, const omni_wire_node &node, int place, ScriptProblems &problems) {
+    uint64_t key = mistakeKey(node, AtomCount);
+    if (!problems.isNew(key)) { return; }
+    luaL_checkstack(L, 3, "mistakes");
+    std::string message = elementLabel(L, index, node) + "child " + std::to_string(place);
+    size_t length = 0;
+    const char *text = lua_type(L, -1) == LUA_TSTRING ? lua_tolstring(L, -1, &length) : nullptr;
+    message += text == nullptr ? " is not an element." : " is " + quoted(text, length) + ", not an element.";
+    if (text != nullptr && node.kind == 2) { message += " Did you mean text = " + quoted(text, length) + "?"; }
+    problems.add(key, std::move(message));
 }
 
 void readGlassVector(lua_State *L, int index, const char *field, float (&values)[2], double limit,
@@ -2319,7 +2791,7 @@ void readGlassNode(lua_State *L, int index, omni_wire_node &node, omni_instance 
     lua_pop(L, 1);
 }
 
-void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int depth) {
+void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int depth, bool placesOffsets) {
     if (depth > maximumDepth) {
         luaL_error(L, "tree deeper than %d", maximumDepth);
     }
@@ -2345,20 +2817,25 @@ void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int de
     node.thumbnail = 128;
     node.blur_radius = -1;
     node.saturation = 1.8f;
+    FieldCheck check;
     int places = 0;
     int iterator = 0;
     while ((iterator = lua_rawiter(L, index, iterator)) >= 0) {
         countSteps(L, instance, 1);
         if (lua_type(L, -2) == LUA_TSTRING) {
             int atom = -1;
-            lua_tostringatom(L, -2, &atom);
-            readField(L, atom, node, instance);
+            const char *name = lua_tostringatom(L, -2, &atom);
+            check.read(atom, name);
+            readField(L, atom, node, instance, check);
         } else if (lua_type(L, -2) == LUA_TNUMBER) {
             double place = lua_tonumber(L, -2);
             if (place > places && place <= maximumNodes) { places = static_cast<int>(place); }
         }
         lua_pop(L, 2);
     }
+    AtomSet mistakes = check.mistakes(elementType(node).fields, placesOffsets);
+    if (node.max_width > 0 && node.kind == 0 && (node.behavior_flags & OMNI_NODE_MARQUEE) == 0) { mistakes.insert(AtomMaxWidth); }
+    if (!mistakes.empty()) { reportMistakes(L, index, node, check, mistakes, placesOffsets, places, instance->vm->problems); }
     if ((node.behavior_flags & bodyRecipeFields) != 0 && node.kind != 11) { luaL_error(L, "backdrop, rim and gradient require ui.glass"); }
     if ((node.behavior_flags & shapeRecipeFields) != 0 && node.kind != 12) { luaL_error(L, "follow, followRadius and hit require ui.shape"); }
     node.behavior_flags &= ~(bodyRecipeFields | shapeRecipeFields);
@@ -2417,15 +2894,18 @@ void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int de
     }
     size_t self = nodes.size();
     nodes.push_back(node);
+    bool overlays = node.axis == 2 || node.kind == 11;
     uint32_t empty = 0;
     for (int place = 1; place <= places; place++) {
         countSteps(L, instance, 1);
-        if (lua_rawgeti(L, index, place) == LUA_TTABLE) {
+        int type = lua_rawgeti(L, index, place);
+        if (type == LUA_TTABLE) {
             size_t child = nodes.size();
-            encodeNode(L, lua_gettop(L), instance, depth + 1);
+            encodeNode(L, lua_gettop(L), instance, depth + 1, overlays);
             setEmptyPlaces(nodes[child], empty);
             empty = 0;
         } else {
+            if (type != LUA_TNIL && type != LUA_TBOOLEAN) { reportChild(L, index, node, place, instance->vm->problems); }
             empty++;
         }
         lua_pop(L, 1);
@@ -3305,7 +3785,7 @@ omni_status evaluateUnit(omni_instance *instance, RetainedSurface &surface, Rend
         }
     }
     if (status == OMNI_OK) {
-        if (root && unit.failure != OMNI_OK) { surface.forcePublish = true; }
+        if (unit.failure != OMNI_OK) { surface.forcePublish = true; }
         unit.failure = OMNI_OK;
         for (MountInput &input : surface.pendingInputs) {
             if (reachable.find(input.unit) == reachable.end()) { continue; }
@@ -4374,14 +4854,19 @@ int encodeEntry(lua_State *L) {
     }
     lua_settop(L, 1);
     lua_pushnil(L);
-    encodeNode(L, 1, instance, 0);
+    encodeNode(L, 1, instance, 0, true);
     int actions = lua_istable(L, actionsIndex) ? lua_ref(L, actionsIndex) : LUA_NOREF;
     lua_unref(L, view.actionsRef);
     view.actionsRef = actions;
     return 0;
 }
 
-int popoutAction(lua_State *) {
+int popoutAction(lua_State *L) {
+    constexpr const char *message = "ui.popout() does nothing when a script calls it. Write onClick = ui.popout, "
+        "or call omniwm.run(\"shell toggle <widget>\").";
+    auto *vm = static_cast<omni_vm *>(lua_callbacks(L)->userdata);
+    uint64_t key = fnv1a("ui.popout", 9);
+    if (vm->problems.isNew(key)) { vm->problems.add(key, message); }
     return 0;
 }
 
@@ -4708,6 +5193,7 @@ int measureText(lua_State *L) {
     }
     countSteps(L, instance, 1 + (length >> 6));
     omni_wire_node node{};
+    FieldCheck check;
     node.lines = 1;
     if (!lua_isnoneornil(L, 2)) {
         luaL_checktype(L, 2, LUA_TTABLE);
@@ -4718,7 +5204,7 @@ int measureText(lua_State *L) {
         };
         for (const auto &[name, atom] : fields) {
             lua_rawgetfield(L, 2, name);
-            if (!lua_isnil(L, -1)) { readField(L, atom, node, instance); }
+            if (!lua_isnil(L, -1)) { readField(L, atom, node, instance, check); }
             lua_pop(L, 1);
         }
         lua_rawgetfield(L, 2, "quarter");
@@ -5225,6 +5711,32 @@ omni_status omni_instance_set_value(omni_instance *instance, const char *key, co
         lua_settop(P, 0);
         return OMNI_ERR_MEMORY;
     }
+}
+
+size_t omni_vm_problem_count(const omni_vm *vm) noexcept {
+    return vm->problems.messages.size();
+}
+
+const char *omni_vm_problem(const omni_vm *vm, size_t index, size_t *length) noexcept {
+    if (index >= vm->problems.messages.size()) {
+        *length = 0;
+        return nullptr;
+    }
+    const std::string &message = vm->problems.messages[index];
+    *length = message.size();
+    return message.data();
+}
+
+const char *omni_element_type(size_t element) noexcept {
+    return element < std::size(elementTypes) ? elementTypes[element].name : nullptr;
+}
+
+const char *omni_element_property(size_t element, size_t index) noexcept {
+    if (element >= std::size(elementTypes)) { return nullptr; }
+    for (int atom = 0; atom < AtomCount; atom++) {
+        if (elementTypes[element].fields.contains(atom) && index-- == 0) { return atomNames[atom].text; }
+    }
+    return nullptr;
 }
 
 uint32_t omni_vm_string_count(const omni_vm *vm) noexcept {

@@ -211,13 +211,17 @@ public struct IPCShellWidget: Codable, Equatable, Sendable {
     public let source: String
     public let state: String
     public let error: String?
+    public let problems: [String]
     public let placements: [String]
 
-    public init(name: String, source: String, state: String, error: String?, placements: [String]) {
+    public init(
+        name: String, source: String, state: String, error: String?, problems: [String] = [], placements: [String]
+    ) {
         self.name = name
         self.source = source
         self.state = state
         self.error = error
+        self.problems = problems
         self.placements = placements
     }
 }

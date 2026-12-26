@@ -83,6 +83,12 @@ extension ShellWidgetSurface {
         return commands
     }
 
+    var animatesShaders: Bool {
+        loops && effects.values.contains { $0.recipe.rate > 0 } || shaders.values.contains { binding in
+            layout.core.contains(binding.handle) && shaderInput(layout.core.content(of: binding.handle)).rate > 0
+        }
+    }
+
     func effectNeutralCommands() -> [ShellLayerCommand] {
         let owner = declaredFocus && textInputs[focused] != nil ? manipulationOwner(of: focused) : nil
         return effects.map { slot, binding in

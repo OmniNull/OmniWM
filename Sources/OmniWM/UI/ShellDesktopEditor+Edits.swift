@@ -87,12 +87,24 @@ extension ShellDesktopEditor {
         return await addConfiguredSlot(base: "status-item", hint: hint, options: options, to: lane) != nil
     }
 
-    func status(for widget: String) -> (state: String, error: String?)? {
+    struct WidgetStatus {
+        let state: String
+        let error: String?
+        var problems: [String] = []
+    }
+
+    func status(for widget: String) -> WidgetStatus? {
         guard scope == .active, let host = controller.workspaceBarManager.shellHost,
-              host.config.profile == selectedStyle, let entry = host.widgets[widget]
+              host.config.profile == selectedStyle
         else { return nil }
+        guard let entry = host.widgets[widget] else {
+            guard host.missingWidgets.contains(widget) else { return nil }
+            return WidgetStatus(
+                state: ShellWidgetReport.State.failed.rawValue, error: ShellWidgetHost.missingWidget(widget)
+            )
+        }
         let status = entry.runtimeStatus
-        return (status.state.rawValue, status.error)
+        return WidgetStatus(state: status.state.rawValue, error: status.error, problems: entry.problems.all)
     }
 
     func barTarget(_ key: String, table: String = "workspaceBar") -> ShellSettingsWriteQueue.Target {
