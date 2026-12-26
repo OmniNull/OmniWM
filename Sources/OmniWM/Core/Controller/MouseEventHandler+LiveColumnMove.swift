@@ -28,7 +28,8 @@ extension MouseEventHandler {
     }
 
     func runDeferredClickScroll() {
-        guard let token = state.deferredClickScroll else { return }
+        guard let token = state.deferredClickScroll,
+              controller?.shellAppWindowManager.liveResizeStarts[token] == nil else { return }
         state.deferredClickScroll = nil
         guard let controller,
               let engine = controller.niriEngine,
@@ -98,7 +99,7 @@ extension MouseEventHandler {
               let controller,
               controller.isNiriStrip(entry.workspaceId),
               let start = drag.liveStartFrame ?? drag.adoptionStartFrame,
-              let observed = entry.axRef.flatMap(nativeWindowFrameProvider),
+              let observed = fastNativeWindowFrame(for: entry),
               Self.isNativeMove(from: start, to: observed),
               let engine = controller.niriEngine,
               let context = liveColumnContext(for: entry.workspaceId),
@@ -148,7 +149,7 @@ extension MouseEventHandler {
             return
         }
         let start = drag.liveStartFrame ?? drag.adoptionStartFrame
-        let observed = entry.axRef.flatMap(nativeWindowFrameProvider)
+        let observed = fastNativeWindowFrame(for: entry)
         traceLiveDragDecline(
             "check token=\(TraceFormat.token(entry.token)) declined=\(drag.liveDragDeclined) "
                 + "resize=\(drag.dwindleResizeWorkspaceId != nil) "
@@ -217,8 +218,7 @@ extension MouseEventHandler {
             ? engine.liveDraggedColumn(for: move)?.windowNodes.map(\.token) ?? [token]
             : [token]
         let releaseFrame = (
-            releasedFrame
-                ?? controller.workspaceManager.entry(for: token).flatMap { $0.axRef.flatMap(nativeWindowFrameProvider) }
+            releasedFrame ?? controller.workspaceManager.entry(for: token).flatMap(fastNativeWindowFrame)
         ).map { frame in startSize.map { CGRect(origin: frame.origin, size: $0) } ?? frame }
         traceLiveStrip("release-before", in: workspaceId, at: livePointer.location)
         let ended = controller.workspaceManager.withNiriViewportState(for: workspaceId) { viewportState in

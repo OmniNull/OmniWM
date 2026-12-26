@@ -23,21 +23,25 @@ extension MouseEventHandler {
 
     nonisolated static let coveringWindowLayers = 0 ..< Int(CGWindowLevelForKey(.dockWindow))
 
-    nonisolated static func topmostWindowId(at location: CGPoint) -> Int? {
+    nonisolated static func topmostWindowId(at location: CGPoint, isHosted: (Int) -> Bool) -> Int? {
         guard let windows = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
         ) as? [[String: Any]] else { return nil }
         return topmostWindowId(
             in: windows,
             at: ScreenCoordinateSpace.toWindowServer(point: location),
-            ownPid: ProcessInfo.processInfo.processIdentifier
+            ownPid: ProcessInfo.processInfo.processIdentifier,
+            isHosted: isHosted
         )
     }
 
-    nonisolated static func topmostWindowId(in windows: [[String: Any]], at point: CGPoint, ownPid: pid_t) -> Int? {
+    nonisolated static func topmostWindowId(
+        in windows: [[String: Any]], at point: CGPoint, ownPid: pid_t, isHosted: (Int) -> Bool
+    ) -> Int? {
         for window in windows {
             guard let windowId = window[kCGWindowNumber as String] as? Int,
-                  let pid = window[kCGWindowOwnerPID as String] as? pid_t, pid != ownPid,
+                  let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+                  pid != ownPid || isHosted(windowId),
                   let layer = window[kCGWindowLayer as String] as? Int, coveringWindowLayers.contains(layer),
                   (window[kCGWindowAlpha as String] as? Double ?? 1) > 0,
                   let bounds = window[kCGWindowBounds as String] as? [String: Any],

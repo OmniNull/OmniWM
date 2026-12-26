@@ -28,7 +28,7 @@ extension MouseEventHandler {
         finishPendingLiveStackDrop()
         let viewport = controller.workspaceManager.niriViewportState(for: entry.workspaceId)
         guard let startFrame = engine.liveWindowFrame(of: window, in: column, context: context, state: viewport)
-            ?? entry.axRef.flatMap(nativeWindowFrameProvider)
+            ?? fastNativeWindowFrame(for: entry)
         else { return }
 
         let layoutStart = controller.niriLayoutHandler

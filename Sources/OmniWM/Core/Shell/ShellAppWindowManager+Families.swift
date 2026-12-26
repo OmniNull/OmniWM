@@ -40,6 +40,7 @@ extension ShellAppWindowManager {
         for entry in manager.entries(in: workspace) {
             guard let role = entry.target.hostedMetadata?.role, let parent = role.parent,
                   let parentWindow = windows[parent], parentWindow.isVisible, !parentWindow.isMiniaturized,
+                  !controller.axManager.isNativeTitleBarDragActive(for: parent),
                   manager.hiddenState(for: parent) == nil, let window = windows[entry.token] else { continue }
             switch role {
             case .main:

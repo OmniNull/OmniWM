@@ -10,6 +10,11 @@ extension WindowToken {
     }
 }
 
+struct LiveResizeStart: Equatable {
+    let frame: CGRect
+    let followsMouse: Bool
+}
+
 @MainActor
 final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     nonisolated static let exampleID = "example"
@@ -17,7 +22,7 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     unowned let controller: WMController
     var windows: [WindowToken: NSWindow] = [:]
     var runtimes: [UUID: ShellAppRuntime] = [:]
-    var liveResizeStarts: [WindowToken: CGRect] = [:]
+    var liveResizeStarts: [WindowToken: LiveResizeStart] = [:]
     var applyingFrames: Set<WindowToken> = []
     var closeGuards: [WindowToken: () -> Bool] = [:]
     var pendingSettingsWindow: PendingSettingsWindow?
@@ -89,7 +94,13 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     func setFrame(_ frame: CGRect, for token: WindowToken, components: AXFrameComponents = .all) -> Bool {
         guard windows[token] != nil else { return false }
         if controller.workspaceManager.entry(for: token)?.target.hostedMetadata?.role.parent != nil { return true }
+        if isMovedByMacOS(token) { return true }
         return applyFrame(frame, to: token, components: components)
+    }
+
+    private func isMovedByMacOS(_ token: WindowToken) -> Bool {
+        liveResizeStarts[token] != nil
+            || controller.axManager.excludeFrameWriteForNativeTitleBarDrag(pid: token.pid, windowId: token.windowId)
     }
 
     @discardableResult

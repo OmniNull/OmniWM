@@ -394,6 +394,8 @@ extension AXEventHandler {
             return
         }
 
+        guard entry.axRef != nil else { return }
+
         if shouldSuppressFrameChangedRelayout(
             for: entry,
             observedFrame: focusedObservedFrame

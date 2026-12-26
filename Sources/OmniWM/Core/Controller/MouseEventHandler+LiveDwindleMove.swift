@@ -26,7 +26,7 @@ extension MouseEventHandler {
               let monitor = controller.workspaceManager.monitor(for: entry.workspaceId),
               controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == entry.workspaceId,
               let start = drag.liveStartFrame,
-              let observed = entry.axRef.flatMap(nativeWindowFrameProvider),
+              let observed = fastNativeWindowFrame(for: entry),
               Self.isNativeMove(from: start, to: observed),
               let press = state.leftPressLocation
         else { return false }

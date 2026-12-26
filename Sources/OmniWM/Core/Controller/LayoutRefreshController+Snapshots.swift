@@ -164,10 +164,7 @@ extension LayoutRefreshController {
 extension LayoutRefreshController {
     func destinationConstraints(for token: WindowToken, on monitor: Monitor) -> WindowSizeConstraints {
         guard let controller, let entry = controller.workspaceManager.entry(for: token) else { return .unconstrained }
-        var constraints = controller.workspaceManager.cachedConstraints(
-            for: token,
-            maxAge: .greatestFiniteMagnitude
-        ) ?? .unconstrained
+        var constraints = reportedConstraints(of: entry, controller: controller)
         _ = mergeObservedAndRuleConstraints(&constraints, entry: entry, controller: controller)
         return Self.overflowCappedConstraints(
             constraints,
@@ -183,12 +180,7 @@ extension LayoutRefreshController {
         includesObservedMinimumWidth: Bool = true
     ) -> WindowSizeConstraints {
         guard let controller, let entry = controller.workspaceManager.entry(for: token) else { return .unconstrained }
-        var constraints = if let metadata = entry.target.hostedMetadata {
-            WindowSizeConstraints(minSize: metadata.minimumSize, maxSize: .zero, isFixed: false)
-        } else {
-            controller.workspaceManager.cachedConstraints(for: token, maxAge: .greatestFiniteMagnitude)
-                ?? .unconstrained
-        }
+        var constraints = reportedConstraints(of: entry, controller: controller)
         _ = mergeObservedAndRuleConstraints(
             &constraints, entry: entry, controller: controller,
             includesObservedMinimumWidth: includesObservedMinimumWidth
@@ -199,6 +191,16 @@ extension LayoutRefreshController {
             workArea: bounds.workArea,
             cappedAxes: bounds.cappedAxes
         )
+    }
+
+    private func reportedConstraints(
+        of entry: borrowing WindowState, controller: WMController
+    ) -> WindowSizeConstraints {
+        if let metadata = entry.target.hostedMetadata {
+            return WindowSizeConstraints(minSize: metadata.minimumSize, maxSize: .zero, isFixed: false)
+        }
+        return controller.workspaceManager.cachedConstraints(for: entry.token, maxAge: .greatestFiniteMagnitude)
+            ?? .unconstrained
     }
 
     private func mergeObservedAndRuleConstraints(
