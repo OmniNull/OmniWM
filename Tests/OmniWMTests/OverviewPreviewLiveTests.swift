@@ -5,7 +5,6 @@ import AppKit
 import IOSurface
 @testable import OmniWM
 import QuartzCore
-import ScreenCaptureKit
 import Synchronization
 import XCTest
 
@@ -33,178 +32,296 @@ import XCTest
             }
         }
 
-        func testNativeStreamCropsNonSquareWindowAndPreservesRetainedFrame() async throws {
+        @MainActor
+        private final class LiveFrames {
+            private let output: OverviewPreviewStream
+            private let control: OverviewNativePreviewStream
+            private let ready: AsyncStream<Void>
+
+            init(of window: NSWindow, pixels: Int) {
+                let (ready, continuation) = AsyncStream.makeStream(of: Void.self)
+                self.ready = ready
+                output = OverviewPreviewStream(
+                    onReady: { continuation.yield() }, onFailure: { continuation.finish() }
+                )
+                control = OverviewNativePreviewStream(
+                    token: WindowToken(pid: getpid(), windowId: window.windowNumber),
+                    pixelWidth: pixels, pixelHeight: pixels, output: output
+                )
+            }
+
+            func start() async throws {
+                try await control.start()
+            }
+
+            func stop() {
+                output.invalidate()
+                control.stop()
+            }
+
+            func next(where matches: @MainActor (OverviewPreviewFrame) -> Bool) async -> OverviewPreviewFrame? {
+                for await _ in ready {
+                    if let frame = output.take(), matches(frame) { return frame }
+                }
+                return nil
+            }
+        }
+
+        private static let pixels = 200
+
+        private func makePanel(_ size: CGSize) throws -> (panel: NSPanel, quadrants: Quadrants) {
             guard CGPreflightScreenCaptureAccess() else {
                 throw MissingTestPrerequisite("Screen Recording permission is required")
             }
             _ = NSApplication.shared
             let screen = try XCTUnwrap(NSScreen.main)
             let panel = NSPanel(
-                contentRect: CGRect(x: screen.frame.midX - 160, y: screen.frame.midY - 80, width: 320, height: 160),
+                contentRect: CGRect(
+                    x: screen.frame.midX - size.width / 2, y: screen.frame.midY - size.height / 2,
+                    width: size.width, height: size.height
+                ),
                 styleMask: [.borderless, .nonactivatingPanel],
                 backing: .buffered,
                 defer: false
             )
             panel.isReleasedWhenClosed = false
             panel.ignoresMouseEvents = true
-            let quadrants = Quadrants(frame: CGRect(x: 0, y: 0, width: 320, height: 160))
+            let quadrants = Quadrants(frame: CGRect(origin: .zero, size: size))
             panel.contentView = quadrants
             panel.orderBack(nil)
+            redraw(panel, quadrants)
+            return (panel, quadrants)
+        }
+
+        private func redraw(_ panel: NSPanel, _ quadrants: Quadrants) {
+            quadrants.needsDisplay = true
             panel.displayIfNeeded()
             CATransaction.flush()
-            defer { panel.close() }
+        }
 
-            let content = try await SCShareableContent.currentProcess
-            let window = try XCTUnwrap(content.windows.first { Int($0.windowID) == panel.windowNumber })
-            let firstReady = expectation(description: "first complete native preview")
-            let signal = Mutex(firstReady)
-            let output = OverviewPreviewStream(onReady: {
-                signal.withLock { $0.fulfill() }
-            }, onFailure: {})
-            let handle = WindowHandle(id: WindowToken(pid: getpid(), windowId: panel.windowNumber))
-            let control = try OverviewNativePreviewStream(
-                window: window,
-                request: OverviewPreviewRequest(handle: handle, pixelWidth: 200, pixelHeight: 200),
-                output: output
-            )
-            defer {
-                output.invalidate()
-                control.stop()
+        private func nextFrame(
+            from frames: LiveFrames, where matches: @escaping @MainActor (OverviewPreviewFrame) -> Bool = { _ in true }
+        ) async throws -> OverviewPreviewFrame {
+            let searched = expectation(description: "search for a matching native preview ended")
+            let search = Task {
+                let frame = await frames.next(where: matches)
+                searched.fulfill()
+                return frame
             }
-            try await control.start()
-            await fulfillment(of: [firstReady], timeout: failureBound)
-            let first = try XCTUnwrap(output.take())
-            XCTAssertEqual(first.contentsRect.width, 1, accuracy: 1 / CGFloat(first.surface.width))
-            XCTAssertEqual(first.contentsRect.height, 0.5, accuracy: 1 / CGFloat(first.surface.height))
-            XCTAssertEqual(try dominantColor(first, x: 0.25, y: 0.25), .red)
-            XCTAssertEqual(try dominantColor(first, x: 0.75, y: 0.25), .green)
-            XCTAssertEqual(try dominantColor(first, x: 0.25, y: 0.75), .blue)
-            XCTAssertEqual(try dominantColor(first, x: 0.75, y: 0.75), .yellow)
+            await fulfillment(of: [searched], timeout: failureBound)
+            search.cancel()
+            let frame = await search.value
+            return try XCTUnwrap(frame)
+        }
 
-            for update in 1 ... 5 {
-                let nextReady = expectation(description: "updated native preview \(update)")
-                signal.withLock { $0 = nextReady }
-                panel.setContentSize(CGSize(width: 160, height: 320))
+        private func firstFrame(
+            of window: NSWindow, where matches: @escaping @MainActor (OverviewPreviewFrame) -> Bool = { _ in true }
+        ) async throws -> OverviewPreviewFrame {
+            let frames = LiveFrames(of: window, pixels: Self.pixels)
+            defer { frames.stop() }
+            try await frames.start()
+            return try await nextFrame(from: frames, where: matches)
+        }
+
+        private func quadrantColors(_ frame: OverviewPreviewFrame) -> [SampleColor] {
+            [(0.25, 0.25), (0.75, 0.25), (0.25, 0.75), (0.75, 0.75)].map { dominantColor(frame, x: $0, y: $1) }
+        }
+
+        private func showsQuadrants(_ frame: OverviewPreviewFrame, swapped: Bool) -> Bool {
+            quadrantColors(frame) == (swapped ? [.blue, .yellow, .red, .green] : [.red, .green, .blue, .yellow])
+        }
+
+        private func assertQuadrants(_ frame: OverviewPreviewFrame, swapped: Bool = false, line: UInt = #line) {
+            XCTAssertTrue(showsQuadrants(frame, swapped: swapped), "\(quadrantColors(frame))", line: line)
+        }
+
+        private func assertShape(_ frame: OverviewPreviewFrame, of size: CGSize, line: UInt = #line) {
+            let longest = max(size.width, size.height)
+            let pixel = 1 / CGFloat(Self.pixels)
+            XCTAssertEqual(frame.contentsRect.origin, .zero, line: line)
+            XCTAssertEqual(frame.contentsRect.width, size.width / longest, accuracy: pixel, line: line)
+            XCTAssertEqual(frame.contentsRect.height, size.height / longest, accuracy: pixel, line: line)
+        }
+
+        func testNativeStreamFollowsItsWindowsShapeAndPreservesRetainedFrame() async throws {
+            let wide = CGSize(width: 320, height: 160)
+            let tall = CGSize(width: wide.height, height: wide.width)
+            let (panel, quadrants) = try makePanel(wide)
+            defer { panel.close() }
+            let frames = LiveFrames(of: panel, pixels: Self.pixels)
+            defer { frames.stop() }
+            try await frames.start()
+            let first = try await nextFrame(from: frames)
+            assertShape(first, of: wide)
+            assertQuadrants(first)
+
+            panel.setContentSize(tall)
+            for _ in 1 ... 5 {
                 quadrants.swapped.toggle()
-                quadrants.needsDisplay = true
-                panel.displayIfNeeded()
-                CATransaction.flush()
-                await fulfillment(of: [nextReady], timeout: failureBound)
-                let latest = try XCTUnwrap(output.take())
-                XCTAssertEqual(try dominantColor(latest, x: 0.25, y: 0.25), quadrants.swapped ? .blue : .red)
-                XCTAssertEqual(try dominantColor(first, x: 0.25, y: 0.25), .red)
-                XCTAssertEqual(try dominantColor(first, x: 0.75, y: 0.25), .green)
-                XCTAssertEqual(try dominantColor(first, x: 0.25, y: 0.75), .blue)
-                XCTAssertEqual(try dominantColor(first, x: 0.75, y: 0.75), .yellow)
+                redraw(panel, quadrants)
+                let swapped = quadrants.swapped
+                let latest = try await nextFrame(from: frames) { [self] in
+                    $0.contentsRect.height == 1 && showsQuadrants($0, swapped: swapped)
+                }
+                assertShape(latest, of: tall)
+                assertQuadrants(latest, swapped: swapped)
+                assertQuadrants(first)
             }
             XCTAssertFalse(panel.isKeyWindow)
         }
 
-        func testRetainedDiscoveryServesReopensWithoutAnotherLookup() async throws {
-            guard CGPreflightScreenCaptureAccess() else {
-                throw MissingTestPrerequisite("Screen Recording permission is required")
-            }
-            _ = NSApplication.shared
-            let screen = try XCTUnwrap(NSScreen.main)
-            let panel = NSPanel(
-                contentRect: CGRect(x: screen.frame.midX - 100, y: screen.frame.midY - 100, width: 200, height: 200),
-                styleMask: [.borderless, .nonactivatingPanel],
-                backing: .buffered,
-                defer: false
-            )
-            panel.isReleasedWhenClosed = false
-            panel.ignoresMouseEvents = true
-            panel.backgroundColor = .systemRed
-            panel.orderBack(nil)
-            panel.displayIfNeeded()
-            CATransaction.flush()
+        private nonisolated static let createStream = Mutex<SkyLightSurfaceFunctions.CreateWindowStreamFunc?>(nil)
+        private nonisolated static let onStatus = Mutex<(@Sendable (Int32) -> Void)?>(nil)
+
+        func testHiddenWindowReportsItselfAndResumesOnTheSameStream() async throws {
+            let (panel, quadrants) = try makePanel(CGSize(width: 320, height: 320))
             defer { panel.close() }
-
-            let trace = OverviewFrameTrace.shared
-            trace.beginCapture()
-            defer {
-                trace.endCapture()
-                trace.releaseStorage()
+            let sky = SkyLight.shared
+            let (statuses, report) = AsyncStream.makeStream(of: Int32.self)
+            let (ready, signal) = AsyncStream.makeStream(of: Void.self)
+            let output = OverviewPreviewStream(onReady: { signal.yield() }, onFailure: { signal.finish() })
+            Self.createStream.withLock { $0 = sky.surfaces.createWindowStream }
+            Self.onStatus.withLock { $0 = { report.yield($0) } }
+            defer { Self.onStatus.withLock { $0 = nil } }
+            var functions = try XCTUnwrap(sky.windowStreamFunctions)
+            functions.create = { windowId, options, properties, queue, handler in
+                let create = OverviewPreviewLiveTests.createStream.withLock { $0 }
+                return create?(windowId, options, properties, queue) { status, time, surface, update in
+                    OverviewPreviewLiveTests.onStatus.withLock { $0 }?(status)
+                    handler(status, time, surface, update)
+                }
             }
-            let capture = OverviewThumbnailCapture(
-                coordinator: PreviewCaptureCoordinator(
-                    ownedWindowRegistry: OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
-                )
+            let stream = SkyLightWindowStream(
+                token: WindowToken(pid: getpid(), windowId: panel.windowNumber),
+                pixelSize: CGSize(width: Self.pixels, height: Self.pixels), framesPerSecond: 5,
+                functions: functions,
+                connection: try XCTUnwrap(sky.captureConnection()),
+                onFrame: { surface, size in
+                    if let frame = OverviewPreviewFrame(surface: surface, windowSize: size) { output.offer(frame) }
+                },
+                onStop: { output.sourceStopped() }
             )
-            let handle = WindowHandle(id: WindowToken(pid: getpid(), windowId: panel.windowNumber))
-            let request = OverviewPreviewRequest(handle: handle, pixelWidth: 200, pixelHeight: 200)
+            try await stream.start()
+            let hidden = expectation(description: "the stream reports that nothing is shown")
+            let watch = Task {
+                for await status in statuses where status != CGDisplayStreamFrameStatus.frameComplete.rawValue
+                    && status != CGDisplayStreamFrameStatus.frameIdle.rawValue
+                {
+                    XCTAssertNotEqual(status, CGDisplayStreamFrameStatus.stopped.rawValue)
+                    hidden.fulfill()
+                    return
+                }
+            }
+            let shown = expectation(description: "the window is shown first")
+            let firstPicture = Task {
+                for await _ in ready where output.take() != nil { break }
+                shown.fulfill()
+            }
+            await fulfillment(of: [shown], timeout: failureBound)
+            firstPicture.cancel()
+            panel.orderOut(nil)
+            CATransaction.flush()
+            await fulfillment(of: [hidden], timeout: failureBound)
+            watch.cancel()
 
+            quadrants.swapped = true
+            panel.orderBack(nil)
+            redraw(panel, quadrants)
+            let resumed = expectation(description: "the same stream shows the window again")
+            let search = Task {
+                for await _ in ready {
+                    if let frame = output.take(), showsQuadrants(frame, swapped: true) {
+                        resumed.fulfill()
+                        return
+                    }
+                }
+            }
+            await fulfillment(of: [resumed], timeout: failureBound)
+            search.cancel()
+            output.invalidate()
+            await stream.stop()
+        }
+
+        func testWindowNumberOfAnotherProcessIsRefused() async throws {
+            let (panel, _) = try makePanel(CGSize(width: 320, height: 320))
+            defer { panel.close() }
+            let stream = try XCTUnwrap(SkyLight.shared.windowStream(
+                for: WindowToken(pid: getpid() + 1, windowId: panel.windowNumber),
+                pixelSize: CGSize(width: Self.pixels, height: Self.pixels), framesPerSecond: 5,
+                onFrame: { _, _ in }, onStop: {}
+            ))
+            do {
+                try await stream.start()
+                XCTFail("The window belongs to this process, not to the one the token names")
+            } catch {
+                XCTAssertEqual(error as? SkyLightWindowStream.StartFailure, .windowUnavailable)
+            }
+        }
+
+        func testCaptureOpensReopensAndSkipsExcludedWindows() async throws {
+            let (panel, _) = try makePanel(CGSize(width: 320, height: 320))
+            defer { panel.close() }
+            let (excluded, _) = try makePanel(CGSize(width: 320, height: 320))
+            defer { excluded.close() }
+            let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
+            registry.register(excluded, surfaceId: "excluded", policy: SurfacePolicy(
+                kind: .utility, hitTestPolicy: .passthrough, capturePolicy: .excluded,
+                suppressesManagedFocusRecovery: false
+            ))
+            defer { registry.unregister(excluded) }
+            let capture = OverviewThumbnailCapture(
+                coordinator: PreviewCaptureCoordinator(ownedWindowRegistry: registry)
+            )
+            defer { capture.clear() }
+            let shown = WindowHandle(id: WindowToken(pid: getpid(), windowId: panel.windowNumber))
+            let hidden = WindowHandle(id: WindowToken(pid: getpid(), windowId: excluded.windowNumber))
+            let requests = [hidden, shown].map {
+                OverviewPreviewRequest(handle: $0, pixelWidth: Self.pixels, pixelHeight: Self.pixels)
+            }
             for round in 1 ... 2 {
-                let frame = expectation(description: "frame after open \(round)")
-                frame.assertForOverFulfill = false
-                capture.onPreview = { _, preview in if preview != nil { frame.fulfill() } }
-                capture.reconcile(represented: [handle], visible: [request])
-                await fulfillment(of: [frame], timeout: failureBound)
+                let arrived = expectation(description: "a live picture after open \(round)")
+                arrived.assertForOverFulfill = false
+                let settled = expectation(description: "no picture is still expected after open \(round)")
+                settled.assertForOverFulfill = false
+                capture.onPreview = { handle, frame in
+                    XCTAssertTrue(handle === shown)
+                    if frame != nil { arrived.fulfill() }
+                }
+                capture.onReadinessChange = { [weak capture] in
+                    if capture?.hasPendingFirstFrames == false { settled.fulfill() }
+                }
+                capture.reconcile(represented: [shown, hidden], visible: requests)
+                await fulfillment(of: [arrived, settled], timeout: failureBound)
+                assertQuadrants(try XCTUnwrap(capture.preview(for: shown)))
+                XCTAssertNil(capture.preview(for: hidden))
                 capture.clear()
-                let discoveries = trace.dump().split(separator: "\n").filter { $0.hasPrefix("event=previewDiscovery ") }
-                XCTAssertEqual(discoveries.count, 1, "Reopening must reuse the retained window table")
             }
         }
 
         func testReopenedPreviewAfterWindowDoublesInWidth() async throws {
-            _ = NSApplication.shared
-            let panel = NSPanel(
-                contentRect: CGRect(x: 100, y: 100, width: 320, height: 320),
-                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
-            )
-            panel.isReleasedWhenClosed = false
-            panel.ignoresMouseEvents = true
-            let quadrants = Quadrants(frame: CGRect(x: 0, y: 0, width: 320, height: 320))
-            panel.contentView = quadrants
-            panel.orderBack(nil)
-            panel.displayIfNeeded()
-            CATransaction.flush()
+            let square = CGSize(width: 320, height: 320)
+            let doubled = CGSize(width: square.width * 2, height: square.height)
+            let (panel, quadrants) = try makePanel(square)
             defer { panel.close() }
-
-            let content = try await SCShareableContent.currentProcess
-            let originalWindow = try XCTUnwrap(content.windows.first { Int($0.windowID) == panel.windowNumber })
             let handle = WindowHandle(id: WindowToken(pid: getpid(), windowId: panel.windowNumber))
-            let request = OverviewPreviewRequest(handle: handle, pixelWidth: 200, pixelHeight: 200)
 
-            func captureFirstFrame(_ window: SCWindow) async throws -> OverviewPreviewFrame {
-                let ready = expectation(description: "first complete frame after opening capture")
-                ready.assertForOverFulfill = false
-                let output = OverviewPreviewStream(onReady: { ready.fulfill() }, onFailure: {})
-                let stream = try OverviewNativePreviewStream(window: window, request: request, output: output)
-                defer {
-                    output.invalidate()
-                    stream.stop()
+            let watching = LiveFrames(of: panel, pixels: Self.pixels)
+            defer { watching.stop() }
+            try await watching.start()
+            let original = try await nextFrame(from: watching)
+            assertShape(original, of: square)
+            var reopened: [OverviewPreviewFrame] = []
+            for size in [doubled, square] {
+                panel.setContentSize(size)
+                redraw(panel, quadrants)
+                _ = try await nextFrame(from: watching) { [self] in
+                    ($0.contentsRect.height == 1) == (size == square) && showsQuadrants($0, swapped: false)
                 }
-                try await stream.start()
-                await fulfillment(of: [ready], timeout: failureBound)
-                return try XCTUnwrap(output.take())
+                let first = try await firstFrame(of: panel)
+                assertShape(first, of: size)
+                assertQuadrants(first)
+                reopened.append(first)
             }
-
-            let original = try await captureFirstFrame(originalWindow)
-            XCTAssertEqual(original.contentsRect.height, 1, accuracy: 1 / CGFloat(original.surface.height))
-            panel.setContentSize(CGSize(width: 640, height: 320))
-            quadrants.needsDisplay = true
-            panel.displayIfNeeded()
-            CATransaction.flush()
-
-            let reused = try await captureFirstFrame(originalWindow)
-            let refreshed = try await SCShareableContent.currentProcess
-            let freshWindow = try XCTUnwrap(refreshed.windows.first { Int($0.windowID) == panel.windowNumber })
-            let fresh = try await captureFirstFrame(freshWindow)
-            for frame in [reused, fresh] {
-                XCTAssertEqual(frame.contentsRect.width, 1, accuracy: 1 / CGFloat(frame.surface.width))
-                XCTAssertEqual(frame.contentsRect.height, 0.5, accuracy: 1 / CGFloat(frame.surface.height))
-                XCTAssertEqual(try dominantColor(frame, x: 0.25, y: 0.25), .red)
-                XCTAssertEqual(try dominantColor(frame, x: 0.75, y: 0.25), .green)
-                XCTAssertEqual(try dominantColor(frame, x: 0.25, y: 0.75), .blue)
-                XCTAssertEqual(try dominantColor(frame, x: 0.75, y: 0.75), .yellow)
-            }
-            panel.setContentSize(CGSize(width: 320, height: 320))
-            quadrants.needsDisplay = true
-            panel.displayIfNeeded()
-            CATransaction.flush()
-            let narrowed = try await captureFirstFrame(originalWindow)
-            XCTAssertEqual(narrowed.contentsRect, CGRect(x: 0, y: 0, width: 1, height: 1))
 
             let item = WindowSwitcherItem(
                 handle: handle, title: "Resize", appName: "Test", icon: nil,
@@ -223,17 +340,11 @@ import XCTest
             tilePanel.contentView = tile
             tilePanel.orderBack(nil)
             defer { tilePanel.close() }
-            for frame in [original, reused, fresh, narrowed] {
+            for frame in [original] + reopened {
                 tile.updatePreview(frame)
                 tilePanel.displayIfNeeded()
                 CATransaction.flush()
-                let tileContent = try await SCShareableContent.currentProcess
-                let tileWindow = try XCTUnwrap(tileContent.windows.first { Int($0.windowID) == tilePanel.windowNumber })
-                let rendered = try await captureFirstFrame(tileWindow)
-                XCTAssertEqual(try dominantColor(rendered, x: 0.25, y: 0.25), .red)
-                XCTAssertEqual(try dominantColor(rendered, x: 0.75, y: 0.25), .green)
-                XCTAssertEqual(try dominantColor(rendered, x: 0.25, y: 0.75), .blue)
-                XCTAssertEqual(try dominantColor(rendered, x: 0.75, y: 0.75), .yellow)
+                _ = try await firstFrame(of: tilePanel) { [self] in showsQuadrants($0, swapped: false) }
             }
         }
 
@@ -241,7 +352,7 @@ import XCTest
             case red, green, blue, yellow, unknown
         }
 
-        private func dominantColor(_ frame: OverviewPreviewFrame, x: CGFloat, y: CGFloat) throws -> SampleColor {
+        private func dominantColor(_ frame: OverviewPreviewFrame, x: CGFloat, y: CGFloat) -> SampleColor {
             let surface = frame.surface
             XCTAssertEqual(surface.lock(options: .readOnly, seed: nil), 0)
             defer { _ = surface.unlock(options: .readOnly, seed: nil) }

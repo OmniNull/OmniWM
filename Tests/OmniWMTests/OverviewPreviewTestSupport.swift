@@ -3,6 +3,7 @@
 
 import CoreVideo
 import Foundation
+import IOSurface
 @testable import OmniWM
 import XCTest
 
@@ -172,26 +173,26 @@ final class OverviewPreviewTestDriver {
     }
 }
 
+func makeOverviewPreviewSurface(width: Int = 80, height: Int = 60) throws -> IOSurface {
+    try XCTUnwrap(IOSurface(properties: [
+        .width: width,
+        .height: height,
+        .bytesPerElement: MemoryLayout<UInt32>.size,
+        .pixelFormat: kCVPixelFormatType_32BGRA
+    ]))
+}
+
 func makeOverviewPreviewFrame(
     width: Int = 80,
     height: Int = 60,
-    contentRect: CGRect? = nil,
-    scaleFactor: CGFloat = 1
+    contentRect: CGRect? = nil
 ) throws -> OverviewPreviewFrame {
-    var pixelBuffer: CVPixelBuffer?
-    let attributes: [String: Any] = [kCVPixelBufferIOSurfacePropertiesKey as String: [:]]
-    let result = CVPixelBufferCreate(
-        kCFAllocatorDefault,
-        width,
-        height,
-        kCVPixelFormatType_32BGRA,
-        attributes as CFDictionary,
-        &pixelBuffer
-    )
-    XCTAssertEqual(result, kCVReturnSuccess)
-    return try XCTUnwrap(OverviewPreviewFrame(
-        pixelBuffer: XCTUnwrap(pixelBuffer),
-        contentRect: contentRect,
-        scaleFactor: scaleFactor
+    let surface = try makeOverviewPreviewSurface(width: width, height: height)
+    guard let contentRect else { return OverviewPreviewFrame(surface: surface) }
+    return OverviewPreviewFrame(surface: surface, contentsRect: CGRect(
+        x: contentRect.minX / CGFloat(width),
+        y: contentRect.minY / CGFloat(height),
+        width: contentRect.width / CGFloat(width),
+        height: contentRect.height / CGFloat(height)
     ))
 }

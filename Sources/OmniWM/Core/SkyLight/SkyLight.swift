@@ -33,6 +33,7 @@ final class SkyLight {
 
     private var deferredWindowInfoConnection: WindowInfoConnection?
     private var immediateWindowInfoConnection: WindowInfoConnection?
+    private var deferredCaptureConnection: WindowInfoConnection?
 
     private let capabilitySymbols: [String]
     let screencaptureSelectionExclusionKey = "IgnoreForScreencaptureWindowSelection" as CFString
@@ -76,6 +77,13 @@ final class SkyLight {
         return immediateWindowInfoConnection
     }
 
+    func captureConnection() -> WindowInfoConnection? {
+        if deferredCaptureConnection == nil {
+            deferredCaptureConnection = makeWindowInfoConnection()
+        }
+        return deferredCaptureConnection
+    }
+
     private func makeWindowInfoConnection() -> WindowInfoConnection? {
         guard let newConnection = connections.newConnection,
               let releaseConnection = connections.releaseConnection else { return nil }
@@ -93,6 +101,7 @@ final class SkyLight {
     func stopWindowInfoQueries() {
         deferredWindowInfoConnection = nil
         immediateWindowInfoConnection = nil
+        deferredCaptureConnection = nil
     }
 
     final class WindowInfoConnection: Sendable {

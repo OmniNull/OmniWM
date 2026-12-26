@@ -17,16 +17,16 @@ final class NiriPictureStreamCutoffTests: XCTestCase {
         let surface = try XCTUnwrap(driver.surfaces.first)
         XCTAssertEqual(surface.geometry?.visibleFrame.height, short)
         XCTAssertTrue(surface.content?.image === still)
-        XCTAssertTrue(driver.preparations.isEmpty)
+        XCTAssertTrue(driver.connections.isEmpty)
         surface.activate?()
         XCTAssertEqual(driver.activations, [driver.token])
         presenter.reconcile(driver.plan(settled: false, visibleHeight: threshold))
-        XCTAssertTrue(driver.preparations.isEmpty)
+        XCTAssertTrue(driver.connections.isEmpty)
         presenter.reconcile(driver.plan(visibleHeight: threshold))
         _ = try await driver.running(presenter)
-        let preparations = driver.preparations.count
+        let connections = driver.connections.count
         presenter.reconcile(driver.plan(visibleHeight: threshold + 1 / driver.scale))
-        XCTAssertEqual(driver.preparations.count, preparations)
+        XCTAssertEqual(driver.connections.count, connections)
     }
 
     func testMovingAcrossCutoffKeepsStreamAndSettlingBelowStopsWithoutBlanking() async throws {
@@ -42,12 +42,12 @@ final class NiriPictureStreamCutoffTests: XCTestCase {
         let preview = try makeOverviewPreviewFrame()
         session.output?.offer(preview)
         presenter.deliverStreamFrame(session, picture: picture)
-        let preparations = driver.preparations.count
+        let connections = driver.connections.count
         presenter.reconcile(driver.plan(settled: false, visibleHeight: short))
         presenter.reconcile(driver.plan(settled: false, visibleHeight: threshold))
         presenter.reconcile(driver.plan(settled: false, visibleHeight: short))
         XCTAssertEqual(control.stops, 0)
-        XCTAssertEqual(driver.preparations.count, preparations)
+        XCTAssertEqual(driver.connections.count, connections)
         XCTAssertTrue(picture.stream === session)
         presenter.reconcile(driver.plan(visibleHeight: short))
         XCTAssertEqual(control.stops, 1)
@@ -57,7 +57,7 @@ final class NiriPictureStreamCutoffTests: XCTestCase {
         presenter.deliverStreamFrame(session, picture: picture)
         XCTAssertTrue(driver.surfaces.first?.content?.preview === preview)
         presenter.reconcile(driver.plan(visibleHeight: threshold))
-        XCTAssertEqual(driver.preparations.count, preparations + 1)
+        XCTAssertEqual(driver.connections.count, connections + 1)
         _ = try await driver.running(presenter)
     }
 }

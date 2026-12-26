@@ -333,10 +333,11 @@ import XCTest
                     }
                 }
             }
-            return try XCTUnwrap(OverviewPreviewFrame(
-                pixelBuffer: pixelBuffer,
-                contentRect: CGRect(x: 40, y: 20, width: 320, height: 200)
-            ))
+            let surface = try XCTUnwrap(CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue())
+            return OverviewPreviewFrame(
+                surface: surface,
+                contentsRect: CGRect(x: 40.0 / 400, y: 20.0 / 240, width: 320.0 / 400, height: 200.0 / 240)
+            )
         }
 
         private enum Color {

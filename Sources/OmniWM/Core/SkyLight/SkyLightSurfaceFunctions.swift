@@ -3,6 +3,7 @@
 
 import CoreGraphics
 import Foundation
+import IOSurface
 
 struct SkyLightSurfaceFunctions {
     typealias NewWindowFunc = @convention(c) (
@@ -35,9 +36,19 @@ struct SkyLightSurfaceFunctions {
     typealias CaptureWindowListFunc = @convention(c) (
         Int32, UnsafeMutablePointer<UInt32>, UInt32, UInt32
     ) -> Unmanaged<CFArray>?
+    typealias WindowStreamHandler = @Sendable @convention(block) (Int32, UInt64, IOSurface?, CFTypeRef?) -> Void
+    typealias CreateWindowStreamFunc = @Sendable @convention(c) (
+        UInt32, UInt32, CFDictionary, DispatchQueue, @escaping WindowStreamHandler
+    ) -> Unmanaged<CFTypeRef>?
+    typealias ControlWindowStreamFunc = @Sendable @convention(c) (CFTypeRef) -> Int32
+    typealias GetStreamUpdateRectsFunc = @Sendable @convention(c) (
+        CFTypeRef, Int32, UnsafeMutablePointer<Int>
+    ) -> UnsafePointer<CGRect>?
     typealias SetWindowListBrightnessFunc = @convention(c) (
         Int32, UnsafePointer<UInt32>, UnsafePointer<Float>, Int
     ) -> CGError
+
+    static let fullBackingCaptureOptions: UInt32 = (1 << 11) | (1 << 15)
 
     let newWindow: NewWindowFunc
     let releaseWindow: ReleaseWindowFunc
@@ -54,6 +65,10 @@ struct SkyLightSurfaceFunctions {
     let transactionSetWindowShape: TransactionSetWindowShapeFunc?
     let setWindowLayerContext: SetWindowLayerContextFunc?
     let captureWindowList: CaptureWindowListFunc?
+    let createWindowStream: CreateWindowStreamFunc?
+    let startWindowStream: ControlWindowStreamFunc?
+    let stopWindowStream: ControlWindowStreamFunc?
+    let getStreamUpdateRects: GetStreamUpdateRectsFunc?
     let setWindowListBrightness: SetWindowListBrightnessFunc?
 
     init(resolver: inout SkyLightSymbolResolver) {
@@ -87,6 +102,16 @@ struct SkyLightSurfaceFunctions {
             as: SetWindowLayerContextFunc.self
         )
         captureWindowList = resolver.resolveOptional("SLSHWCaptureWindowList", as: CaptureWindowListFunc.self)
+        createWindowStream = resolver.resolveOptional(
+            "SLSHWCaptureStreamCreateWithWindow",
+            as: CreateWindowStreamFunc.self
+        )
+        startWindowStream = resolver.resolveOptional("SLDisplayStreamStart", as: ControlWindowStreamFunc.self)
+        stopWindowStream = resolver.resolveOptional("SLDisplayStreamStop", as: ControlWindowStreamFunc.self)
+        getStreamUpdateRects = resolver.resolveOptional(
+            "SLDisplayStreamUpdateGetRects",
+            as: GetStreamUpdateRectsFunc.self
+        )
         setWindowListBrightness = resolver.resolveOptional(
             "SLSSetWindowListBrightness",
             as: SetWindowListBrightnessFunc.self

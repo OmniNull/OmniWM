@@ -3,7 +3,6 @@
 
 import AppKit
 import CoreGraphics
-import CoreVideo
 import Foundation
 @testable import OmniWM
 import QuartzCore
@@ -458,18 +457,7 @@ final class OverviewRendererTests: XCTestCase {
         defer { panel.close() }
         let fixture = makeAnimationFixture()
         view.updateLayout(layout, state: .opening, searchQuery: "", selectedWindowHandle: nil)
-        var pixelBuffer: CVPixelBuffer?
-        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
-        XCTAssertEqual(CVPixelBufferCreate(
-            kCFAllocatorDefault,
-            160,
-            120,
-            kCVPixelFormatType_32BGRA,
-            attributes,
-            &pixelBuffer
-        ), kCVReturnSuccess)
-        let buffer = try XCTUnwrap(pixelBuffer)
-        let frame = try XCTUnwrap(OverviewPreviewFrame(pixelBuffer: buffer))
+        let frame = try makeOverviewPreviewFrame(width: 160, height: 120)
         view.updatePreview(frame, for: item.handle)
         let card = try XCTUnwrap(view.layerRenderer.windowLayers[item.handle])
 

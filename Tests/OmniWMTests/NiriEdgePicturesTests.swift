@@ -209,7 +209,7 @@ final class NiriEdgePicturesTests: XCTestCase {
             capture: { _, finish in finish(still)
                 return nil
             },
-            prepareStream: { _, _, _ in
+            makeStream: { _, _ in
                 XCTFail("A horizontal shared-edge preview should use its still image")
                 return nil
             },

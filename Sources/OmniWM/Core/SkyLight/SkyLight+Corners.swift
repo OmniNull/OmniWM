@@ -28,7 +28,8 @@ extension SkyLight {
             windowIteratorGetBounds = queries.windowIteratorGetBounds,
             windowIteratorGetResolvedCornerRadii = queries.windowIteratorGetResolvedCornerRadii,
             windowIteratorGetCornerRadii = queries.windowIteratorGetCornerRadii,
-            captureWindowList = surfaces.captureWindowList
+            captureWindowList = surfaces.captureWindowList,
+            canCapture = ScreenCapturePermissionMonitor.shared.isGranted
         ] cid in
             let windowNumbers = [NSNumber(value: wid)] as CFArray
             guard let query = windowQueryWindows(cid, windowNumbers, 0)?.takeRetainedValue(),
@@ -46,7 +47,7 @@ extension SkyLight {
                 return sample
             }
             guard observedSize.hasFinitePositiveDimensions(),
-                  let captureWindowList, CGPreflightScreenCaptureAccess()
+                  let captureWindowList, canCapture
             else { return nil }
             var windowId = wid
             guard let images = captureWindowList(cid, &windowId, 1, (1 << 11) | (1 << 8) | (1 << 19))?

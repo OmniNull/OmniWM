@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import CoreMedia
-import CoreVideo
-import Foundation
-import ScreenCaptureKit
+import CoreGraphics
 import Synchronization
 
-final class OverviewPreviewStream: NSObject, SCStreamOutput, SCStreamDelegate, Sendable {
+final class OverviewPreviewStream: Sendable {
     private struct State {
         var active = true
         var scheduled = false
@@ -44,38 +41,20 @@ final class OverviewPreviewStream: NSObject, SCStreamOutput, SCStreamDelegate, S
     }
 
     func invalidate() {
+        _ = deactivate()
+    }
+
+    func sourceStopped() {
+        if deactivate() { onFailure() }
+    }
+
+    private func deactivate() -> Bool {
         state.withLock { value in
+            let wasActive = value.active
             value.active = false
             value.pending = nil
+            return wasActive
         }
-    }
-
-    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
-        guard type == .screen, sampleBuffer.isValid,
-              let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false)
-              as? [[SCStreamFrameInfo: Any]],
-              let metadata = attachments.first,
-              let status = metadata[.status] as? Int, status == SCFrameStatus.complete.rawValue,
-              let pixelBuffer = sampleBuffer.imageBuffer
-        else { return }
-        let contentRect: CGRect?
-        if let dictionary = metadata[.contentRect] as? [String: Any] {
-            contentRect = CGRect(dictionaryRepresentation: dictionary as CFDictionary)
-        } else {
-            contentRect = metadata[.contentRect] as? CGRect
-        }
-        let scaleFactor = (metadata[.scaleFactor] as? NSNumber)?.doubleValue ?? 1
-        guard let frame = OverviewPreviewFrame(
-            pixelBuffer: pixelBuffer,
-            contentRect: contentRect,
-            scaleFactor: scaleFactor
-        ) else { return }
-        offer(frame)
-    }
-
-    func stream(_ stream: SCStream, didStopWithError error: any Error) {
-        invalidate()
-        onFailure()
     }
 }
 
@@ -87,52 +66,34 @@ protocol OverviewPreviewStreamControl: AnyObject {
 
 @MainActor
 final class OverviewNativePreviewStream: OverviewPreviewStreamControl {
-    private let stream: SCStream
+    private static let framesPerSecond = 5.0
 
-    convenience init(window: SCWindow, request: OverviewPreviewRequest, output: OverviewPreviewStream) throws {
-        try self.init(window: window, pixelWidth: request.pixelWidth, pixelHeight: request.pixelHeight, output: output)
+    private var stream: SkyLightWindowStream?
+
+    init(token: WindowToken, pixelWidth: Int, pixelHeight: Int, output: OverviewPreviewStream) {
+        stream = SkyLight.shared.windowStream(
+            for: token,
+            pixelSize: CGSize(width: pixelWidth, height: pixelHeight),
+            framesPerSecond: Self.framesPerSecond,
+            onFrame: { surface, windowSize in
+                if let frame = OverviewPreviewFrame(surface: surface, windowSize: windowSize) { output.offer(frame) }
+            },
+            onStop: { output.sourceStopped() }
+        )
     }
 
-    init(window: SCWindow, pixelWidth: Int, pixelHeight: Int, output: OverviewPreviewStream) throws {
-        let config = SCStreamConfiguration()
-        config.width = pixelWidth
-        config.height = pixelHeight
-        config.pixelFormat = kCVPixelFormatType_32BGRA
-        config.captureDynamicRange = .SDR
-        config.minimumFrameInterval = CMTime(value: 1, timescale: 5)
-        config.queueDepth = 3
-        config.showsCursor = false
-        config.capturesAudio = false
-        config.captureMicrophone = false
-        config.scalesToFit = true
-        config.preservesAspectRatio = true
-        config.ignoreShadowsSingleWindow = true
-        stream = SCStream(
-            filter: SCContentFilter(desktopIndependentWindow: window),
-            configuration: config,
-            delegate: output
-        )
-        try stream.addStreamOutput(
-            output,
-            type: .screen,
-            sampleHandlerQueue: DispatchQueue(label: "app.omniwm.overview.preview")
-        )
+    isolated deinit {
+        stop()
     }
 
     func start() async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
-            stream.startCapture { error in
-                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
-            }
-        }
+        guard let stream else { throw SkyLightWindowStream.StartFailure.refused }
+        try await stream.start()
     }
 
     func stop() {
-        stream.stopCapture { [self] error in
-            withExtendedLifetime(self) {}
-            if let error, (error as? SCStreamError)?.code != .attemptToStopStreamState {
-                FallbackFiringRecorder.shared.note(.capture, "overviewStreamStopException")
-            }
-        }
+        guard let stream else { return }
+        self.stream = nil
+        Task { await stream.stop() }
     }
 }

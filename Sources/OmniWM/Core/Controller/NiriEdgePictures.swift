@@ -134,7 +134,7 @@ final class NiriEdgePictures {
 
     let capture: Capture
     let scheduleStillRetry: ScheduleStillRetry
-    let prepareStream: NiriPictureStreamSession.Prepare?
+    let makeStream: NiriPictureStreamSession.MakeStream?
     let isOverviewOpen: @MainActor () -> Bool
     let makeSurface: @MainActor () -> any NiriEdgePictureSurface
     private let activate: @MainActor (WindowToken, WorkspaceDescriptor.ID) -> Void
@@ -154,7 +154,7 @@ final class NiriEdgePictures {
     init(
         capture: @escaping Capture = NiriEdgePictures.captureWindow,
         scheduleStillRetry: @escaping ScheduleStillRetry = NiriEdgePictures.delayStillRetry,
-        prepareStream: NiriPictureStreamSession.Prepare? = nil,
+        makeStream: NiriPictureStreamSession.MakeStream? = nil,
         makeSurface: @escaping @MainActor () -> any NiriEdgePictureSurface = { NiriEdgePictureWindow() },
         orderingWindowId: @escaping @MainActor () -> Int? = { nil },
         displayFrames: @escaping @MainActor () -> [CGRect] = { [] },
@@ -168,7 +168,7 @@ final class NiriEdgePictures {
         self.isOverviewOpen = isOverviewOpen
         self.capture = capture
         self.scheduleStillRetry = scheduleStillRetry
-        self.prepareStream = prepareStream
+        self.makeStream = makeStream
         self.makeSurface = makeSurface
         self.activate = activate
     }
@@ -431,7 +431,7 @@ extension NiriEdgePictures {
 extension WMController {
     func makeEdgePictures() -> NiriEdgePictures {
         let pictures = NiriEdgePictures(
-            prepareStream: NiriPictureStreamSession.prepareNative,
+            makeStream: NiriPictureStreamSession.makeNative,
             orderingWindowId: { [weak self] in self?.workspaceManager.nativeManagedFocusToken?.windowId },
             displayFrames: { [weak self] in self?.workspaceManager.monitors.map(\.frame) ?? [] },
             isCaptureEligible: { [weak self] token in

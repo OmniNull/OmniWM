@@ -57,9 +57,11 @@ final class NiriPictureStreamTestDriver {
     final class Control: OverviewPreviewStreamControl {
         let started = XCTestExpectation(description: "Stream start invoked")
         var continuation: CheckedContinuation<Void, any Error>?
+        private(set) var starts = 0
         var stops = 0
 
         func start() async throws {
+            starts += 1
             try await withCheckedThrowingContinuation { continuation in
                 self.continuation = continuation
                 started.fulfill()
@@ -77,10 +79,9 @@ final class NiriPictureStreamTestDriver {
         }
     }
 
-    struct Preparation {
+    struct Connection {
         let request: NiriPictureStreamSession.Request
         let output: OverviewPreviewStream
-        let complete: @MainActor (NiriPictureStreamSession.Build?) -> Void
     }
 
     let token = WindowToken(pid: 100, windowId: 200)
@@ -90,7 +91,8 @@ final class NiriPictureStreamTestDriver {
     let failureDeadline: TimeInterval = 5
     var eligible = true
     var overviewOpen = false
-    var preparations: [Preparation] = []
+    var refusesStreams = false
+    var connections: [Connection] = []
     var captures: [@MainActor (CGImage?) -> Void] = []
     var controls: [Control] = []
     var surfaces: [Surface] = []
@@ -101,9 +103,12 @@ final class NiriPictureStreamTestDriver {
             capture: { [self] _, completion in captures.append(completion)
                 return nil
             },
-            prepareStream: { [self] request, output, complete in
-                preparations.append(Preparation(request: request, output: output, complete: complete))
-                return nil
+            makeStream: { [self] request, output in
+                connections.append(Connection(request: request, output: output))
+                guard !refusesStreams else { return nil }
+                let control = Control()
+                controls.append(control)
+                return control
             },
             makeSurface: { [self] in let surface = Surface()
                 surfaces.append(surface)
@@ -148,17 +153,8 @@ final class NiriPictureStreamTestDriver {
         return image
     }
 
-    func prepared(_ index: Int? = nil) throws -> Control {
-        let control = Control()
-        let preparation = try XCTUnwrap(index.map { preparations[$0] } ?? preparations.last)
-        preparation.complete { [self] in controls.append(control)
-            return control
-        }
-        return control
-    }
-
     func running(_ presenter: NiriEdgePictures) async throws -> Control {
-        let control = try prepared()
+        let control = try XCTUnwrap(controls.last)
         await started(control)
         let task = presenter.pictures[token]?.stream?.startTask
         control.finish()

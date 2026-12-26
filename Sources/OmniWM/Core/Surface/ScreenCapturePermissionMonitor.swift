@@ -15,7 +15,7 @@ final class ScreenCapturePermissionMonitor {
     private var changeObservers: [UUID: @MainActor (Bool) -> Void] = [:]
 
     init(
-        preflight: @escaping @MainActor () -> Bool = { CGPreflightScreenCaptureAccess() },
+        preflight: @escaping @MainActor () -> Bool = { PrivacyAccess.allowsScreenCapture },
         notificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter
     ) {
         self.preflight = preflight
@@ -65,7 +65,9 @@ final class ScreenCapturePermissionMonitor {
     }
 
     func noteCaptureFailure(_ error: any Error) {
-        guard (error as? SCStreamError)?.code == .userDeclined else { return }
+        guard error as? SkyLightWindowStream.StartFailure == .denied
+            || (error as? SCStreamError)?.code == .userDeclined
+        else { return }
         updateGranted(false)
     }
 }

@@ -62,11 +62,18 @@ final class ScreenCapturePermissionMonitorTests: XCTestCase {
 
         monitor.noteCaptureFailure(SCStreamError(.failedToStart))
         monitor.noteCaptureFailure(CancellationError())
+        monitor.noteCaptureFailure(SkyLightWindowStream.StartFailure.windowUnavailable)
+        monitor.noteCaptureFailure(SkyLightWindowStream.StartFailure.refused)
         XCTAssertTrue(monitor.isGranted)
-
-        monitor.noteCaptureFailure(SCStreamError(.userDeclined))
-        XCTAssertFalse(monitor.isGranted)
         XCTAssertEqual(preflight.calls, 1)
+
+        let denials: [any Error] = [SCStreamError(.userDeclined), SkyLightWindowStream.StartFailure.denied]
+        for (index, denial) in denials.enumerated() {
+            monitor.noteCaptureFailure(denial)
+            XCTAssertFalse(monitor.isGranted)
+            XCTAssertEqual(preflight.calls, index + 1)
+            XCTAssertTrue(monitor.refresh())
+        }
     }
 
     func testObserversReceiveChangesFromRefreshAndDenialOnly() {

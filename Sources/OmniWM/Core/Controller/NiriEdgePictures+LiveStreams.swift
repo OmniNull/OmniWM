@@ -7,7 +7,7 @@ extension NiriEdgePictures {
     static let minimumLivePictureHeight: CGFloat = 5
 
     func reconcileLiveStreams() {
-        guard let prepareStream else { return }
+        guard let makeStream else { return }
         let suspended = isOverviewOpen() || isUnderMemoryPressure
         for (token, picture) in pictures where picture.orientation == .vertical {
             guard !suspended, isCaptureEligible(token) else {
@@ -28,7 +28,7 @@ extension NiriEdgePictures {
                 picture.stream?.stop()
                 let session = NiriPictureStreamSession(request: request)
                 picture.stream = session
-                prepareLiveStream(session, picture: picture, prepare: prepareStream)
+                connectLiveStream(session, picture: picture, makeStream: makeStream)
             }
             guard let session = picture.stream else { continue }
             scheduleStreamStart(session, picture: picture)
@@ -36,10 +36,10 @@ extension NiriEdgePictures {
         }
     }
 
-    private func prepareLiveStream(
+    private func connectLiveStream(
         _ session: NiriPictureStreamSession,
         picture: Picture,
-        prepare: NiriPictureStreamSession.Prepare
+        makeStream: NiriPictureStreamSession.MakeStream
     ) {
         let output = OverviewPreviewStream(
             onReady: { [weak self, weak session, weak picture] in
@@ -56,23 +56,19 @@ extension NiriEdgePictures {
             }
         )
         session.output = output
-        session.preparation = prepare(session.request, output) { [weak self, weak session, weak picture] build in
-            guard let self, let session, let picture, isCurrentStream(session, picture: picture) else { return }
-            session.preparation = nil
-            guard let build else { session.stop(failed: true)
-                return
-            }
-            session.phase = .ready(build)
-            scheduleStreamStart(session, picture: picture)
+        guard let control = makeStream(session.request, output) else {
+            session.stop(failed: true)
+            return
         }
+        session.control = control
     }
 
     private func scheduleStreamStart(_ session: NiriPictureStreamSession, picture: Picture) {
-        guard session.startTask == nil, case let .ready(build) = session.phase,
+        guard session.startTask == nil, session.phase == .ready, let control = session.control,
               canPresentStream(session, picture: picture) else { return }
         session.startTask = Task { @MainActor [weak self, weak picture, weak session] in
             guard let session, let picture else { return }
-            guard !Task.isCancelled, case .ready = session.phase,
+            guard !Task.isCancelled, session.phase == .ready,
                   self?.canPresentStream(session, picture: picture) == true
             else {
                 session.startTask = nil
@@ -80,11 +76,8 @@ extension NiriEdgePictures {
             }
             do {
                 session.phase = .starting
-                let control = try build()
-                session.control = control
                 try await control.start()
-                guard self?.isCurrentStream(session, picture: picture) == true,
-                      case .starting = session.phase
+                guard self?.isCurrentStream(session, picture: picture) == true, session.phase == .starting
                 else { control.stop()
                     return
                 }
@@ -93,8 +86,8 @@ extension NiriEdgePictures {
                 self?.deliverStreamFrame(session, picture: picture)
             } catch {
                 ScreenCapturePermissionMonitor.shared.noteCaptureFailure(error)
-                guard self?.isCurrentStream(session, picture: picture) == true,
-                      case .starting = session.phase else { return }
+                guard self?.isCurrentStream(session, picture: picture) == true, session.phase == .starting
+                else { return }
                 session.stop(failed: true)
             }
         }
@@ -102,7 +95,6 @@ extension NiriEdgePictures {
 
     func streamFailed(_ session: NiriPictureStreamSession, picture: Picture) {
         guard isCurrentStream(session, picture: picture) else { return }
-        ScreenCapturePermissionMonitor.shared.refresh()
         session.stop(failed: true)
     }
 

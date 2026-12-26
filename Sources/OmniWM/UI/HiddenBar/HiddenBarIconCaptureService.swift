@@ -14,7 +14,7 @@ enum HiddenBarIconCaptureService {
 
     static func captureVisible(
         _ items: [ResolvedMenuBarItem],
-        allowed: () -> Bool = { CGPreflightScreenCaptureAccess() },
+        allowed: () -> Bool = { PrivacyAccess.allowsScreenCapture },
         content: () async -> SCShareableContent? = {
             try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         }

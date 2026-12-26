@@ -2,36 +2,31 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import CoreGraphics
-import CoreVideo
 import IOSurface
 
-final class OverviewPreviewFrame: @unchecked Sendable {
-    private let pixelBuffer: CVPixelBuffer
+final class OverviewPreviewFrame: Sendable {
     let surface: IOSurface
-    let pixelSize: CGSize
     let contentsRect: CGRect
 
-    init?(pixelBuffer: CVPixelBuffer, contentRect: CGRect? = nil, scaleFactor: CGFloat = 1) {
-        guard let surface = CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue() else { return nil }
-        let width = CGFloat(CVPixelBufferGetWidth(pixelBuffer))
-        let height = CGFloat(CVPixelBufferGetHeight(pixelBuffer))
-        guard width > 0, height > 0, scaleFactor.isFinite, scaleFactor > 0 else { return nil }
-        pixelSize = CGSize(width: width, height: height)
-        if let contentRect {
-            let normalized = CGRect(
-                x: contentRect.minX * scaleFactor / width,
-                y: contentRect.minY * scaleFactor / height,
-                width: contentRect.width * scaleFactor / width,
-                height: contentRect.height * scaleFactor / height
-            ).intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
-            guard !normalized.isNull, !normalized.isEmpty else { return nil }
-            contentsRect = normalized
-        } else {
-            contentsRect = CGRect(x: 0, y: 0, width: 1, height: 1)
-        }
+    var pixelSize: CGSize {
+        CGSize(width: surface.width, height: surface.height)
+    }
+
+    init(surface: IOSurface, contentsRect: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1)) {
         self.surface = surface
-        self.pixelBuffer = pixelBuffer
-        self.surface.incrementUseCount()
+        self.contentsRect = contentsRect
+        surface.incrementUseCount()
+    }
+
+    convenience init?(surface: IOSurface, windowSize: CGSize) {
+        guard windowSize.hasFinitePositiveDimensions(), surface.width > 0, surface.height > 0 else { return nil }
+        let widthScale = CGFloat(surface.width) / windowSize.width
+        let heightScale = CGFloat(surface.height) / windowSize.height
+        let scale = min(widthScale, heightScale)
+        self.init(
+            surface: surface,
+            contentsRect: CGRect(x: 0, y: 0, width: scale / widthScale, height: scale / heightScale)
+        )
     }
 
     deinit {

@@ -101,7 +101,7 @@ enum SystemAPIProbes {
     }
 
     static func captureProbe() async -> PrivateAPISelfTest {
-        guard CGPreflightScreenCaptureAccess() else {
+        guard PrivacyAccess.allowsScreenCapture else {
             return PrivateAPISelfTest("SCShareableContent", .inconclusive, "Screen Recording not granted")
         }
         do {
