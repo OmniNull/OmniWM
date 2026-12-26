@@ -11,13 +11,17 @@ extension ShellWidgetHost {
 
     func syncComponents(of state: WidgetState) {
         guard state.package != nil, !configurationCoordinator.packageAdmissionHeld else { return }
+        guard state.lastFailure == nil || state.failureStage != .loading else {
+            load(state)
+            return
+        }
         do {
             let source = try widgetSource(of: state)
             applyComponentSource(source, fingerprint: fingerprint(of: state.sourceURL), to: state)
-        } catch let failure as ShellScriptFailure {
-            report(state, failure)
         } catch {
-            report(state, ShellScriptFailure(kind: .compile, message: error.localizedDescription))
+            let failure = error as? ShellScriptFailure
+                ?? ShellScriptFailure(kind: .compile, message: error.localizedDescription)
+            report(state, failure, during: .components)
         }
     }
 
@@ -33,6 +37,11 @@ extension ShellWidgetHost {
             section.surface.assetFolders = source.assetPackages
         }
         state.mailbox?.yield(.components(source))
+        if clearFailure(state, through: .components) {
+            refreshSlots()
+            onLayoutChange()
+            publishToggleNames()
+        }
     }
 
     func refreshAssets(at url: URL) {

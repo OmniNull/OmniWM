@@ -20,7 +20,11 @@ extension ShellWidgetHost {
             Self.close(state.loadingPackage)
             state.loadingPackage = nil
             state.loadingGeneration = state.generation
-            report(state, error as? ShellScriptFailure ?? .init(kind: .compile, message: error.localizedDescription))
+            report(
+                state,
+                error as? ShellScriptFailure ?? .init(kind: .compile, message: error.localizedDescription),
+                during: .loading
+            )
             return
         }
         setDeclarations(source, of: state)
@@ -154,7 +158,7 @@ extension ShellWidgetHost {
             if state.package == nil, hasFallback(state) {
                 trip(state, failure)
             } else {
-                report(state, failure)
+                report(state, failure, during: .loading)
             }
             return
         }
@@ -163,7 +167,11 @@ extension ShellWidgetHost {
             latest = state.name == config.island?.root ? try widgetSource(of: state) : source
         } catch {
             Self.close(package)
-            report(state, ShellScriptFailure(kind: .compile, message: error.localizedDescription))
+            report(
+                state,
+                ShellScriptFailure(kind: .compile, message: error.localizedDescription),
+                during: .loading
+            )
             return
         }
         installPackage(package, source: source, latest: latest, declaration: declaration, for: state)
@@ -183,7 +191,7 @@ extension ShellWidgetHost {
         for instance in state.instances.values {
             instance.surface?.assetFolders = latest.assetPackages
         }
-        let cleared = clearFailure(state)
+        let cleared = clearFailure(state, through: .loading)
         if popout?.widget == state.name {
             closePopout()
         }

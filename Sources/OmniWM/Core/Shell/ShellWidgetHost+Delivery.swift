@@ -430,7 +430,13 @@ extension ShellWidgetHost {
         return ShellWidgetFailure(message: message, source: program.url ?? state.sourceURL)
     }
 
-    func report(_ state: WidgetState, _ failure: ShellScriptFailure) {
+    enum FailureStage: Int {
+        case running, components, loading
+    }
+
+    func report(_ state: WidgetState, _ failure: ShellScriptFailure, during stage: FailureStage = .running) {
+        guard state.lastFailure == nil || stage.rawValue >= state.failureStage.rawValue else { return }
+        state.failureStage = stage
         guard state.lastFailure != failure else { return }
         state.lastFailure = failure
         Log.shell.error("Widget \(state.name): \(failure.message)")
@@ -439,8 +445,8 @@ extension ShellWidgetHost {
         publishToggleNames()
     }
 
-    func clearFailure(_ state: WidgetState) -> Bool {
-        guard state.lastFailure != nil else { return false }
+    func clearFailure(_ state: WidgetState, through stage: FailureStage = .running) -> Bool {
+        guard state.lastFailure != nil, state.failureStage.rawValue <= stage.rawValue else { return false }
         state.lastFailure = nil
         return true
     }

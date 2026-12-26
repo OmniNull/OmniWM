@@ -283,6 +283,7 @@ final class ShellWidgetHost {
         var text = ShellTextStore()
         var instances: [ShellBarKey: InstanceState] = [:]
         var lastFailure: ShellScriptFailure?
+        var failureStage = FailureStage.running
         var fallback: ShellScriptFailure?
         var failures = 0
         var failedDeps: UInt64 = 0

@@ -2748,6 +2748,58 @@ final class ShellWidgetClickTests: XCTestCase {
         }
     }
 
+    func testABrokenSaveStaysReportedWhileTheOldVersionKeepsDrawing() async throws {
+        executionTimeAllowance = failureBound
+        let source = """
+        function render(ctx)
+            local width = tonumber(ctx.data.vars.w) or 10
+            if width > 20 then error("too wide") end
+            return ui.box{ w = width, h = 10 }
+        end
+        """
+        let harness = try harness(source)
+        defer { harness.close() }
+        var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+        while harness.slot?.size.width != 10 {
+            try await layoutChanges.change()
+        }
+        let file = harness.root.appendingPathComponent("shell/widgets/test/init.luau")
+        try Data("function render(ctx) return ui.box{ w = 10, h = 10 }".utf8).write(to: file)
+        harness.host.rescan()
+        while harness.slot?.failure == nil {
+            try await layoutChanges.change()
+        }
+        let broken = try XCTUnwrap(harness.slot?.failure)
+
+        harness.sink.vars = ["w": "12"]
+        harness.host.updateVars()
+        while harness.slot?.size.width != 12 {
+            try await layoutChanges.change()
+        }
+        XCTAssertEqual(harness.slot?.failure, broken)
+
+        let state = try XCTUnwrap(harness.host.widgets["test"])
+        harness.host.report(state, ShellScriptFailure(kind: .runtime, message: "too wide"))
+        XCTAssertEqual(harness.slot?.failure, broken)
+
+        try Data(source.utf8).write(to: file)
+        harness.host.rescan()
+        while harness.slot?.failure != nil {
+            try await layoutChanges.change()
+        }
+        harness.sink.vars = ["w": "21"]
+        harness.host.updateVars()
+        while harness.slot?.failure == nil {
+            try await layoutChanges.change()
+        }
+        XCTAssertNotEqual(harness.slot?.failure, broken)
+        harness.sink.vars = ["w": "14"]
+        harness.host.updateVars()
+        while harness.slot?.failure != nil || harness.slot?.size.width != 14 {
+            try await layoutChanges.change()
+        }
+    }
+
     func testRepeatedRenderFailuresStopTheWidget() async throws {
         executionTimeAllowance = failureBound
         let harness = try harness("function render(ctx) error(\"tick \" .. ctx.data.seconds) end")
