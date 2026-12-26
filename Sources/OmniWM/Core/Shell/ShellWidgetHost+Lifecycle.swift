@@ -307,6 +307,9 @@ extension ShellWidgetHost {
             }
         }
         popout?.surface.refreshShaders(includingAssets: includingAssets)
+        for section in drawer?.sections ?? [] {
+            section.surface.refreshShaders(includingAssets: includingAssets)
+        }
         let previous = placedSlots
         refreshSlots()
         if placedSlots != previous {

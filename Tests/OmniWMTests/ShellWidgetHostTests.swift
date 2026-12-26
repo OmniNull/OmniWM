@@ -5978,6 +5978,39 @@ extension ShellWidgetClickTests {
         XCTAssertFalse(drawer.panel.isVisible)
     }
 
+    func testAShaderInAnOpenDrawerAppearsOnceItIsCompiled() async throws {
+        executionTimeAllowance = failureBound
+        guard NSScreen.screens.contains(where: { $0.displayId == CGMainDisplayID() }) else {
+            throw MissingTestPrerequisite("drawers need the main display")
+        }
+        let main = Monitor.ID(displayId: CGMainDisplayID())
+        let harness = try harness("""
+        function render(ctx) return ui.box{ w = 10, h = 10 } end
+        function popout(ctx) return ui.shader{ w = 8, h = 8, source = "still.metal" } end
+        """, bars: [ShellBarKey(monitor: main): ShellBarData()], files: [
+            "widgets/test/still.metal": "float4 shade(float2 uv, constant OmniShader& shader) { return float4(1); }",
+            "shell.luau": """
+            return { profiles = { default = {
+                leading = {}, center = {}, trailing = { "test" }, drawer = { controls = { widgets = { "test" } } },
+            } } }
+            """
+        ])
+        defer { harness.close() }
+        var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+        while harness.host.slots(for: main).isEmpty {
+            try await layoutChanges.change()
+        }
+
+        XCTAssertTrue(harness.host.toggle("controls", on: main))
+        let surface = try XCTUnwrap(harness.host.drawer?.sections.first?.surface)
+        surface.setVisible(true)
+        await waitForApply(to: [surface]) { !surface.shaders.isEmpty }
+        let slot = surface.layout.core.rootHandle.slot
+        await waitForFrames(in: surface.scene) {
+            ShellLayerScene.engineQueue.sync { surface.scene.layers[slot]?.contents != nil }
+        }
+    }
+
     func testHiddenBarStyleDrawerPopoutsKeepTheirSurfaceUntilTheirOwnCloseEnds() async throws {
         executionTimeAllowance = failureBound
         guard let screen = NSScreen.screens.first(where: { $0.displayId == CGMainDisplayID() }) else {
