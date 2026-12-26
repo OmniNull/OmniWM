@@ -68,7 +68,7 @@ extension ShellWidgetSurface {
             )
             let input = ShellShaderInput(
                 values: recipe.values,
-                rate: motionPolicy.animationsEnabled ? min(recipe.rate, 60) : 0,
+                rate: loops ? min(recipe.rate, 60) : 0,
                 colors: palette.shaderColors
             )
             commands.append(.effect(
@@ -86,9 +86,7 @@ extension ShellWidgetSurface {
     func effectNeutralCommands() -> [ShellLayerCommand] {
         let owner = declaredFocus && textInputs[focused] != nil ? manipulationOwner(of: focused) : nil
         return effects.map { slot, binding in
-            let neutral = !motionPolicy
-                .animationsEnabled || (owner != nil && manipulationOwner(of: binding.handle) == owner)
-            return .effectNeutral(slot: slot, neutral)
+            .effectNeutral(slot: slot, owner != nil && manipulationOwner(of: binding.handle) == owner)
         }
     }
 }

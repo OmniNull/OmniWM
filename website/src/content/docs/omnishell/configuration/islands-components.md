@@ -215,7 +215,7 @@ The release handler may render `event.rect` or any other rectangle, such as the 
 
 Set `decorative = true` on liquid connectors, frames and preview geometry. Decorative subtrees cannot contain input or handlers and do not register pointer regions. Transparent canvas holes remain available to other applications while an already captured drag continues across them.
 
-A stack's `effect = { source = "wave.metal", values = { 2 }, fps = 30, bleed = 8 }` processes its owned text, images, paths, masks and nested shader output with the existing Metal texture shader contract. Keep live material on an ancestor outside the effect stack. Nested group effects and backdrop materials within an effect are rejected. Native editing stays undistorted; Reduce Motion disables nonlinear effects. Effects follow the widget's geometric interaction bounds, rather than providing an inverse hit map for arbitrary shader code.
+A stack's `effect = { source = "wave.metal", values = { 2 }, fps = 30, bleed = 8 }` processes its owned text, images, paths, masks and nested shader output with the existing Metal texture shader contract. Keep live material on an ancestor outside the effect stack. Nested group effects and backdrop materials within an effect are rejected. Native editing stays undistorted. With animations off, Reduce Motion or Low Power Mode, an effect draws once, with `time` at 0, and again only when its stack or `values` change. Effects follow the widget's geometric interaction bounds, rather than providing an inverse hit map for arbitrary shader code.
 
 ### Shared glass shapes
 

@@ -256,8 +256,8 @@ extension ShellWidgetSurface {
         return path
     }
 
-    private var loops: Bool {
-        motionPolicy.animationsEnabled && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    var loops: Bool {
+        motionPolicy.animationsEnabled && !Self.savesPower
     }
 
     func shaderInput(_ content: Content) -> ShellShaderInput {

@@ -14,6 +14,11 @@ final class ShellWidgetSurface {
         reducesTransparencyOverride ?? NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
     }
 
+    static var savesPowerOverride: Bool?
+    static var savesPower: Bool {
+        savesPowerOverride ?? ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+
     let sourceID = ShellInvocation.next()
     let view: ShellSurfaceView
     var scale: CGFloat
@@ -409,7 +414,7 @@ extension ShellWidgetSurface {
     }
 
     var animatesShaders: Bool {
-        effects.values.contains { $0.recipe.rate > 0 } || shaders.values.contains { binding in
+        loops && effects.values.contains { $0.recipe.rate > 0 } || shaders.values.contains { binding in
             layout.core.contains(binding.handle) && shaderInput(layout.core.content(of: binding.handle)).rate > 0
         }
     }

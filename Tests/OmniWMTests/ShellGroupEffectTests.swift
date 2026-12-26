@@ -198,6 +198,74 @@ final class ShellGroupEffectTests: XCTestCase {
         frames.continuation.finish()
     }
 
+    func testEffectsHoldOnePictureWhileMotionIsOffOrPowerIsSaved() async throws {
+        let rate = 30
+        let name = "still.metal"
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try Data("""
+        float4 shade(float2 uv, constant OmniShader& shader) {
+            return shader.time > 0 ? float4(1, 0, 0, 1) : float4(0, shader.values.x, 1, 1);
+        }
+        """.utf8).write(to: directory.appendingPathComponent(name))
+        let motion = MotionPolicy()
+        let resources = ShellResources(motion: motion)
+        let program = resources.shaders.program(source: name, directories: [directory])
+        await waitForShaders(in: resources.shaders) { !program.isCompiling }
+        _ = try XCTUnwrap(program.pipeline, program.failure ?? name)
+        ShellWidgetSurface.savesPowerOverride = false
+        defer { ShellWidgetSurface.savesPowerOverride = nil }
+        let fixture = ShellBackingScaleFixture(scale: 1, resources: resources, directories: [directory])
+        var root = ShellBackingScaleFixture.node(.group, size: CGSize(width: 8, height: 6))
+        root.subtree_end = 1
+        root.effect_ref = 1
+        fixture.apply([root], strings: [0, 1].map { "effect:\(rate):0:\($0):0:0:0:\(name)" })
+        let surface = fixture.surface
+        let scene = surface.scene
+        let slot = surface.layout.core.rootHandle.slot
+        let output = try ShellLayerScene.engineQueue.sync { try XCTUnwrap(scene.effects[slot]?.output) }
+        func assertShows(_ color: UInt32, at expected: Int, line: UInt = #line) async {
+            let (changes, changed) = boundedChanges()
+            let observation = ShellLayerScene.engineQueue.sync {
+                output.observe(\.contents) { _, _ in changed.yield() }
+            }
+            defer { ShellLayerScene.engineQueue.sync { observation.invalidate() } }
+            await changes.wait(line: line) {
+                ShellLayerScene.engineQueue.sync {
+                    guard let shown = output.contents as? IOSurface else { return false }
+                    shown.lock(options: .readOnly, seed: nil)
+                    defer { shown.unlock(options: .readOnly, seed: nil) }
+                    return shown.baseAddress.load(as: UInt32.self) == color
+                }
+            }
+            XCTAssertEqual(ShellLayerScene.engineQueue.sync { scene.shaders?.timerRate }, expected, line: line)
+            XCTAssertEqual(surface.animatesShaders, expected > 0, line: line)
+        }
+        let moving: UInt32 = 0xFFFF_0000
+        let still: UInt32 = 0xFF00_00FF
+        let changed: UInt32 = 0xFF00_FFFF
+        await assertShows(moving, at: rate)
+        for hold in [
+            { motion.animationsEnabled = !$0 },
+            { ShellWidgetSurface.savesPowerOverride = $0 }
+        ] as [(Bool) -> Void] {
+            hold(true)
+            surface.refreshShaders()
+            await assertShows(still, at: 0)
+            root.effect_ref = 2
+            fixture.apply([root], strings: [])
+            await assertShows(changed, at: 0)
+            root.effect_ref = 1
+            fixture.apply([root], strings: [])
+            await assertShows(still, at: 0)
+            hold(false)
+            surface.refreshShaders()
+            await assertShows(moving, at: rate)
+        }
+        await ShellBackingScaleFixture.submit([.remove(slot: slot)], to: scene)
+    }
+
     func testBudgetAndAxisRejectionLeaveTheOriginalContentVisible() throws {
         let program = try program()
         let container = CALayer()
