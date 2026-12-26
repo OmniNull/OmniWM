@@ -202,11 +202,13 @@ final class ShellAppRuntime {
         guard !closed, delivery.generation == Self.generation else { return }
         if let effects = delivery.effects, !deliverEffects(effects) { return }
         failure = delivery.failure
-        if delivery.epoch != epoch {
-            epoch = delivery.epoch
-            text = ShellTextStore()
+        if !delivery.trees.isEmpty {
+            if delivery.epoch != epoch {
+                epoch = delivery.epoch
+                text = ShellTextStore()
+            }
+            text.ingest(delivery.strings, count: delivery.stringCount)
         }
-        text.ingest(delivery.strings, count: delivery.stringCount)
         for (key, tree) in delivery.trees {
             guard key.view == .window, case let .window(rootID) = key.instance,
                   let slot = slots[rootID] else { continue }

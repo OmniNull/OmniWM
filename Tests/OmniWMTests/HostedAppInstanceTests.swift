@@ -59,6 +59,24 @@ final class HostedAppInstanceTests: XCTestCase {
         await ShellWidgetHost.flushRetiredWork()
     }
 
+    func testADeliveryWithoutADrawingKeepsTheWindowsText() async throws {
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        let window = try fixture.open(.shellAppOpen(fixture.definition.id))
+        await ready(window.session)
+        let text = "Still readable after a click that draws nothing"
+        try await apply(text, to: window.session)
+        assertContent(text, in: window.session)
+
+        var silent = ShellWidgetDelivery(generation: ShellAppRuntime.generation)
+        silent.epoch += 1
+        window.session.receive(silent)
+
+        assertContent(text, in: window.session)
+        fixture.close()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
     func testOpenSelectsMatchingMRUIncludingMinimizedFloatingWindowOnAnotherWorkspace() async throws {
         let fixture = try Fixture()
         defer { fixture.close() }
