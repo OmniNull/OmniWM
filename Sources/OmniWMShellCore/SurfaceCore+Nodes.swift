@@ -10,6 +10,7 @@ extension SurfaceCore {
         let slot = Int32(generation.count)
         generation.append(0)
         kind.append(.group)
+        emptyPlaces.append(0)
         parent.append(-1)
         firstChild.append(-1)
         lastChild.append(-1)
@@ -50,6 +51,7 @@ extension SurfaceCore {
         let slot = allocateSlot()
         let slotIndex = Int(slot)
         kind[slotIndex] = node.kind
+        emptyPlaces[slotIndex] = node.emptyPlaces
         key[slotIndex] = node.key
         layout[slotIndex] = node.layout
         paint[slotIndex] = node.paint
@@ -138,6 +140,7 @@ extension SurfaceCore {
 
     mutating func update(slot: Int32, node: TreeNode, patches: inout PatchBuffer) {
         let slotIndex = Int(slot)
+        emptyPlaces[slotIndex] = node.emptyPlaces
         if layout[slotIndex] != node.layout {
             layout[slotIndex] = node.layout
             markMeasureDirty(slot)

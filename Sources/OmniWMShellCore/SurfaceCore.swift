@@ -31,6 +31,7 @@ let unkeyedMarker: UInt64 = 1 << 63
 public struct SurfaceCore: ~Copyable {
     var generation: Slab<UInt32>
     var kind: Slab<ElementKind>
+    var emptyPlaces: Slab<UInt16>
     var parent: Slab<Int32>
     var firstChild: Slab<Int32>
     var lastChild: Slab<Int32>
@@ -64,6 +65,7 @@ public struct SurfaceCore: ~Copyable {
     public init(capacity: Int) {
         generation = Slab(capacity: capacity)
         kind = Slab(capacity: capacity)
+        emptyPlaces = Slab(capacity: capacity)
         parent = Slab(capacity: capacity)
         firstChild = Slab(capacity: capacity)
         lastChild = Slab(capacity: capacity)

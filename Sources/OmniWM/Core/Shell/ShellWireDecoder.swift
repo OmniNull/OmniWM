@@ -65,6 +65,9 @@ enum ShellWireDecoder {
             kind: kind,
             subtreeEnd: wire.subtree_end,
             key: wire.key,
+            emptyPlaces: UInt16(
+                truncatingIfNeeded: (wire.behavior_flags & OMNI_NODE_EMPTY_PLACES_MASK) >> OMNI_NODE_EMPTY_PLACES_SHIFT
+            ),
             layout: layoutStyle(wire, kind: kind),
             paint: paint(wire),
             content: content(wire, kind: kind)

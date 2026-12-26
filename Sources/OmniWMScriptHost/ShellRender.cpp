@@ -2020,6 +2020,15 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
     }
 }
 
+uint32_t emptyPlaces(const omni_wire_node &node) {
+    return (node.behavior_flags & OMNI_NODE_EMPTY_PLACES_MASK) >> OMNI_NODE_EMPTY_PLACES_SHIFT;
+}
+
+void setEmptyPlaces(omni_wire_node &node, uint32_t count) {
+    static_assert(maximumNodes <= OMNI_NODE_EMPTY_PLACES_MASK >> OMNI_NODE_EMPTY_PLACES_SHIFT);
+    node.behavior_flags = (node.behavior_flags & ~OMNI_NODE_EMPTY_PLACES_MASK) | count << OMNI_NODE_EMPTY_PLACES_SHIFT;
+}
+
 void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int depth);
 bool sameInput(lua_State *L, int left, int right, int depth);
 
@@ -2332,6 +2341,7 @@ void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int de
     node.thumbnail = 128;
     node.blur_radius = -1;
     node.saturation = 1.8f;
+    int places = 0;
     int iterator = 0;
     while ((iterator = lua_rawiter(L, index, iterator)) >= 0) {
         countSteps(L, instance, 1);
@@ -2339,6 +2349,9 @@ void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int de
             int atom = -1;
             lua_tostringatom(L, -2, &atom);
             readField(L, atom, node, instance);
+        } else if (lua_type(L, -2) == LUA_TNUMBER) {
+            double place = lua_tonumber(L, -2);
+            if (place > places && place <= maximumNodes) { places = static_cast<int>(place); }
         }
         lua_pop(L, 2);
     }
@@ -2371,7 +2384,7 @@ void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int de
     if (node.kind == 10) {
         if (node.key == 0) { luaL_error(L, "ui.input requires a stable key"); }
         if ((node.options & OMNI_NODE_OPTION_MASK) != 0) { luaL_error(L, "ui.input cannot be a mask"); }
-        if (lua_objlen(L, index) != 0) { luaL_error(L, "ui.input does not accept children"); }
+        if (places != 0) { luaL_error(L, "ui.input does not accept children"); }
         lua_rawgetfield(L, index, "onChange");
         if (!lua_isnil(L, -1) && !lua_isfunction(L, -1)) { luaL_error(L, "onChange must be a function"); }
         lua_pop(L, 1);
@@ -2400,11 +2413,16 @@ void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int de
     }
     size_t self = nodes.size();
     nodes.push_back(node);
-    int count = lua_objlen(L, index);
-    for (int i = 1; i <= count; i++) {
+    uint32_t empty = 0;
+    for (int place = 1; place <= places; place++) {
         countSteps(L, instance, 1);
-        if (lua_rawgeti(L, index, i) == LUA_TTABLE) {
+        if (lua_rawgeti(L, index, place) == LUA_TTABLE) {
+            size_t child = nodes.size();
             encodeNode(L, lua_gettop(L), instance, depth + 1);
+            setEmptyPlaces(nodes[child], empty);
+            empty = 0;
+        } else {
+            empty++;
         }
         lua_pop(L, 1);
     }
@@ -3838,6 +3856,7 @@ bool assembleNodes(RetainedSurface &surface, const ViewOutput &cache, size_t sta
     if (start == end) { return true; }
     if (depth > maximumDepth) { return false; }
     deps |= cache.deps;
+    uint32_t empty = 0;
     for (size_t index = start; index < end;) {
         auto mount = std::lower_bound(cache.mounts.begin(), cache.mounts.end(), index,
                                      [](const UnitMount &value, size_t offset) { return value.offset < offset; });
@@ -3845,11 +3864,18 @@ bool assembleNodes(RetainedSurface &surface, const ViewOutput &cache, size_t sta
             auto found = surface.units.find(mount->unit);
             if (found == surface.units.end()) { return false; }
             RenderUnit &unit = *found->second;
-            if (!unit.live) { index++; continue; }
+            empty += emptyPlaces(cache.nodes[index]);
+            if (!unit.live) { empty++; index++; continue; }
             unit.visited = surface.pass;
             size_t first = output.nodes.size();
             if (!assembleNodes(surface, unit.cache, 0, unit.cache.nodes.size(), depth, output, deps,
                                strings, ancestors, failure, decorative, effected)) { return false; }
+            if (first < output.nodes.size()) {
+                setEmptyPlaces(output.nodes[first], empty);
+                empty = 0;
+            } else {
+                empty++;
+            }
             if (first < output.nodes.size() && (output.nodes[first].options & OMNI_NODE_OPTION_MASK) == 0) {
                 if (output.nodes[first].appear == 0) { output.nodes[first].appear = cache.nodes[index].appear; }
                 if (output.nodes[first].exit == 0) { output.nodes[first].exit = cache.nodes[index].exit; }
@@ -3864,6 +3890,8 @@ bool assembleNodes(RetainedSurface &surface, const ViewOutput &cache, size_t sta
         failure = validatePresentation(node, strings, ancestors, depth, decorative, effected);
         if (failure != nullptr) { return false; }
         size_t target = output.nodes.size();
+        setEmptyPlaces(node, empty + emptyPlaces(node));
+        empty = 0;
         output.nodes.push_back(node);
         ancestors[depth] = node.key;
         if (!assembleNodes(surface, cache, index + 1, next, depth + 1, output, deps,

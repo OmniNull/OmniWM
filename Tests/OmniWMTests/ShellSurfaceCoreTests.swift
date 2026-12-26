@@ -55,6 +55,46 @@ final class ShellSurfaceCoreTests: XCTestCase {
         XCTAssertEqual(core.liveCount, 4)
     }
 
+    func testSiblingsOfAnOptionalChildKeepTheirElements() {
+        let shown: [UInt8?] = [0, 0, 0]
+        for hidden in shown.indices {
+            var core = SurfaceCore(capacity: 16)
+            var patches = PatchBuffer(capacity: 64)
+            func row(hiding index: Int?) -> [TreeNode] {
+                var nodes = [TreeNode(kind: .group, subtreeEnd: 0)]
+                var empty: UInt16 = 0
+                for place in shown.indices {
+                    guard place != index else {
+                        empty += 1
+                        continue
+                    }
+                    nodes.append(TreeNode(
+                        kind: .box, subtreeEnd: Int32(nodes.count + 1), emptyPlaces: empty,
+                        content: Content(target: UInt32(place + 1))
+                    ))
+                    empty = 0
+                }
+                nodes[0].subtreeEnd = Int32(nodes.count)
+                return nodes
+            }
+            func elements() -> [UInt32: ElementHandle] {
+                Dictionary(
+                    uniqueKeysWithValues: core.elements { $0.target != 0 }
+                        .map { (core.content(of: $0).target, $0) }
+                )
+            }
+            apply(row(hiding: nil), to: &core, patches: &patches)
+            var before = elements()
+            before[UInt32(hidden + 1)] = nil
+            apply(row(hiding: hidden), to: &core, patches: &patches)
+            XCTAssertEqual(elements(), before, "hiding \(hidden)")
+            XCTAssertEqual(counts(patches).removes, 1)
+            apply(row(hiding: nil), to: &core, patches: &patches)
+            XCTAssertEqual(elements().filter { $0.key != UInt32(hidden + 1) }, before, "showing \(hidden)")
+            XCTAssertEqual(counts(patches).inserts, 1)
+        }
+    }
+
     func testRemovedChildIsRemoved() {
         var core = SurfaceCore(capacity: 16)
         var patches = PatchBuffer(capacity: 64)

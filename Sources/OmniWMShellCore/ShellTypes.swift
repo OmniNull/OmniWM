@@ -383,6 +383,7 @@ public struct Content: Equatable, Sendable, BitwiseCopyable {
 
 public struct TreeNode: Sendable, BitwiseCopyable {
     public var kind: ElementKind
+    public var emptyPlaces: UInt16
     public var subtreeEnd: Int32
     public var key: UInt64
     public var layout: LayoutStyle
@@ -393,11 +394,13 @@ public struct TreeNode: Sendable, BitwiseCopyable {
         kind: ElementKind,
         subtreeEnd: Int32,
         key: UInt64 = 0,
+        emptyPlaces: UInt16 = 0,
         layout: LayoutStyle = LayoutStyle(),
         paint: Paint = .none,
         content: Content = Content()
     ) {
         self.kind = kind
+        self.emptyPlaces = emptyPlaces
         self.subtreeEnd = subtreeEnd
         self.key = key
         self.layout = layout
