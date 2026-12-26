@@ -14,8 +14,8 @@ struct ReleaseArchive: Equatable {
     let sha256: String
 
     init?(name: String, url: URL, digest: String?, tag: String) {
-        let baseName = GitHubRelease.isCanaryTag(tag) ? "OmniWM-canary-\(tag)" : "OmniWM-\(tag)"
-        guard name == "\(baseName)-macos.zip" || name == "\(baseName).zip",
+        let expectedName = GitHubRelease.isCanaryTag(tag) ? "OmniWM-canary-\(tag)-macos.zip" : "OmniWM-\(tag)-macos.zip"
+        guard name == expectedName,
               url.absoluteString == Self.downloadPrefix + "\(tag)/\(name)",
               let digest, digest.hasPrefix("sha256:")
         else { return nil }

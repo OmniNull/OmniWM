@@ -8,8 +8,6 @@ import re
 import subprocess
 import sys
 
-from omniwm_release import ReleaseError, app_zip_minimum_macos, public_app_asset_name
-
 
 def api(path):
     return json.loads(subprocess.check_output(["gh", "api", path], text=True))
@@ -60,16 +58,12 @@ def review_summary(root, version, source_commit, notes, artifact_id, run_url):
         f"Release notes SHA-256: `{hashlib.sha256(notes.encode()).hexdigest()}`",
         "",
     ]
-    for name, filename in (("app", f"OmniWM-v{version}.zip"), ("ghostty", f"GhosttyKit.xcframework-v{version}.zip")):
-        path = root / filename
-        with path.open("rb") as stream:
+    for name, filename in (("app", f"OmniWM-v{version}-macos.zip"), ("ghostty", f"GhosttyKit.xcframework-v{version}.zip")):
+        with (root / filename).open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         if digest != manifest["assets"][name]["sha256"]:
             raise ValueError(f"Prepared {name} asset hash mismatch")
         lines.append(f"{filename}: `{digest}`")
-        if name == "app":
-            minimum = app_zip_minimum_macos(path)
-            lines.append(f"GitHub app asset: `{public_app_asset_name(path, minimum)}` (macOS {minimum} or later, same SHA-256)")
     lines.extend(["", "### Final release notes", "", notes, ""])
     return "\n".join(lines)
 
@@ -91,5 +85,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, KeyError, ReleaseError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"release review: {error}") from error

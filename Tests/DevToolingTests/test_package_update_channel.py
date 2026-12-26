@@ -47,7 +47,9 @@ class PackageUpdateChannelTests(unittest.TestCase):
         for name in ("LICENSE.txt", "lua_LICENSE.txt"):
             (luau / name).touch()
         with (self.root / "Info.plist").open("wb") as handle:
-            plistlib.dump({"CFBundleShortVersionString": "0.7.6", "CFBundleVersion": "88"}, handle)
+            plistlib.dump({
+                "CFBundleShortVersionString": "0.7.6", "CFBundleVersion": "88", "LSMinimumSystemVersion": "27.0",
+            }, handle)
         self.environment = {**os.environ, "PATH": f"{tools}:{os.environ['PATH']}", "OMNIWM_TEST_ROOT": str(self.root)}
         for key in ("OMNIWM_CANARY_TAG", "OMNIWM_APP_NAME", "OMNIWM_BUNDLE_ID"):
             self.environment.pop(key, None)
@@ -69,6 +71,16 @@ class PackageUpdateChannelTests(unittest.TestCase):
     def packaged_info(self):
         with (self.root / "dist/OmniWM.app/Contents/Info.plist").open("rb") as handle:
             return plistlib.load(handle)
+
+    def test_packaging_stops_before_signing_without_a_minimum_macos(self):
+        with (self.root / "Info.plist").open("rb") as handle:
+            info = plistlib.load(handle)
+        del info["LSMinimumSystemVersion"]
+        (self.root / "Info.plist").write_bytes(plistlib.dumps(info))
+        result = self.package(CANARY_TAG)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must declare LSMinimumSystemVersion", result.stderr)
+        self.assertFalse((self.root / "signed-tags").exists())
 
     def test_canary_identity_is_embedded_before_signing_without_changing_stable_version(self):
         result = self.package(CANARY_TAG)

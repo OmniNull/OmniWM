@@ -72,8 +72,8 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
                 "digest": "sha256:" + String(repeating: "b", count: 64)
             ],
             [
-                "name": "OmniWM-v0.7.7.zip",
-                "browser_download_url": download + "OmniWM-v0.7.7.zip",
+                "name": "OmniWM-v0.7.7-macos.zip",
+                "browser_download_url": download + "OmniWM-v0.7.7-macos.zip",
                 "digest": "sha256:" + String(repeating: "A", count: 64)
             ]
         ]
@@ -81,7 +81,7 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
 
         let release = try await service.fetchLatestRelease(forCanary: false)
 
-        XCTAssertEqual(release?.archive?.url.absoluteString, download + "OmniWM-v0.7.7.zip")
+        XCTAssertEqual(release?.archive?.url.absoluteString, download + "OmniWM-v0.7.7-macos.zip")
         XCTAssertEqual(release?.archive?.sha256, String(repeating: "a", count: 64))
     }
 

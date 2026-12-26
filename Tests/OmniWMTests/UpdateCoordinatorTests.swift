@@ -23,7 +23,7 @@ private func makeRelease(_ tag: String, published: Double, draft: Bool = false) 
 }
 
 private func canaryArchive() -> ReleaseArchive? {
-    let url = URL(string: ReleaseArchive.downloadPrefix + "\(nextCanaryTag)/OmniWM-canary-\(nextCanaryTag).zip")!
+    let url = URL(string: ReleaseArchive.downloadPrefix + "\(nextCanaryTag)/OmniWM-canary-\(nextCanaryTag)-macos.zip")!
     return ReleaseArchive(
         name: url.lastPathComponent, url: url, digest: "sha256:" + String(repeating: "a", count: 64), tag: nextCanaryTag
     )

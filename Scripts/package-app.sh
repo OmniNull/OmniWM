@@ -71,6 +71,10 @@ cp "$BUILD_DIR/libOmniWMNowPlaying.dylib" "$APP_DIR/Contents/Frameworks/libOmniW
 
 if command -v plutil >/dev/null 2>&1; then
   plutil -lint "$APP_DIR/Contents/Info.plist" >/dev/null
+  if ! plutil -extract LSMinimumSystemVersion raw -expect string -o - "$APP_DIR/Contents/Info.plist" >/dev/null; then
+    echo "package-app: Info.plist must declare LSMinimumSystemVersion" >&2
+    exit 1
+  fi
 fi
 
 if [ "$SIGN_AND_NOTARIZE" = "true" ]; then

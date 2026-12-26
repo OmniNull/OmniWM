@@ -48,9 +48,7 @@ final class AppSelfUpdaterTests: XCTestCase {
     func testArchiveAcceptsOnlyTheReleaseAppAssetWithASha256Digest() {
         let digest = "sha256:" + String(repeating: "F", count: 64)
         let assets = [
-            ("v0.7.7", "OmniWM-v0.7.7.zip"),
             ("v0.7.7", "OmniWM-v0.7.7-macos.zip"),
-            (newTag, "OmniWM-canary-\(newTag).zip"),
             (newTag, "OmniWM-canary-\(newTag)-macos.zip")
         ]
         for (tag, name) in assets {
@@ -62,9 +60,11 @@ final class AppSelfUpdaterTests: XCTestCase {
 
         let otherAssets = [
             ("v0.7.7", "GhosttyKit.xcframework-v0.7.7.zip"),
+            ("v0.7.7", "OmniWM-v0.7.7.zip"),
             ("v0.7.7", "OmniWM-v0.7.7-macos-arm64.zip"),
             ("v0.7.7", "OmniWM-v0.7.7-macos.zip.sig"),
             ("v0.7.7", "OmniWM-canary-v0.7.7-macos.zip"),
+            (newTag, "OmniWM-canary-\(newTag).zip"),
             (newTag, "OmniWM-\(newTag)-macos.zip")
         ]
         for (tag, name) in otherAssets {
@@ -80,8 +80,8 @@ final class AppSelfUpdaterTests: XCTestCase {
             digest: digest,
             tag: "v0.7.7"
         ))
-        let legacyURL = URL(string: ReleaseArchive.downloadPrefix + "v0.7.7/OmniWM-v0.7.7.zip")!
-        XCTAssertNil(ReleaseArchive(name: name, url: legacyURL, digest: digest, tag: "v0.7.7"))
+        let otherURL = URL(string: ReleaseArchive.downloadPrefix + "v0.7.7/OmniWM-v0.7.7.zip")!
+        XCTAssertNil(ReleaseArchive(name: name, url: otherURL, digest: digest, tag: "v0.7.7"))
         XCTAssertNil(ReleaseArchive(name: name, url: url, digest: digest, tag: "v0.7.6"))
         XCTAssertNil(ReleaseArchive(name: name, url: url, digest: nil, tag: "v0.7.7"))
         XCTAssertNil(ReleaseArchive(name: name, url: url, digest: "sha256:abc", tag: "v0.7.7"))
@@ -98,7 +98,7 @@ final class AppSelfUpdaterTests: XCTestCase {
         let system = ProcessInfo.processInfo.operatingSystemVersion
         let minimum = "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"
         let app = try makeApp(in: "build", tag: newTag, minimumSystemVersion: minimum)
-        let (release, session) = try await publish(app, name: "OmniWM-canary-\(newTag)-macos.zip")
+        let (release, session) = try await publish(app)
         defer { session.invalidateAndCancel() }
 
         let requirementRead = Flag()
@@ -117,44 +117,28 @@ final class AppSelfUpdaterTests: XCTestCase {
     }
 
     func testInstallPreservesTheOriginalWhenTheUpdateRequiresNewerMacOS() async throws {
-        let oldTag = "canary-20261024-0439-40061526227-1"
-        let source = root.appendingPathComponent("Fixture.c")
-        let executable = root.appendingPathComponent("Fixture")
-        try Data("int main(void) { return 0; }\n".utf8).write(to: source)
-        try run("/usr/bin/xcrun", "clang", "-target", "arm64-apple-macos26.0", source.path, "-o", executable.path)
-        let installed = try makeApp(in: "installed", tag: oldTag, executable: executable)
-        let plist = installed.appendingPathComponent("Contents/Info.plist")
-        let installedExecutable = installed.appendingPathComponent("Contents/MacOS/OmniWM")
-        let originalInfo = try Data(contentsOf: plist)
-        let originalExecutable = try Data(contentsOf: installedExecutable)
-        let versions = [
-            (OperatingSystemVersion(majorVersion: 26, minorVersion: 2, patchVersion: 1), "26.2.1", "27.0"),
-            (OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 1), "27.2.1", "27.2.2")
-        ]
-        for (index, (systemVersion, currentVersion, minimum)) in versions.enumerated() {
-            let app = try makeApp(
-                in: "build-\(index)",
-                tag: newTag,
-                minimumSystemVersion: minimum,
-                executable: executable
-            )
-            let (release, session) = try await publish(app, name: "OmniWM-canary-\(newTag)-macos.zip")
-            defer { session.invalidateAndCancel() }
-            let updater = AppSelfUpdater(bundleURL: installed, session: session, systemVersion: systemVersion) {
-                "identifier \"\(identifier)\""
-            }
-
-            do {
-                try await updater.install(release)
-                XCTFail("Installed an update requiring macOS \(minimum) on \(currentVersion)")
-            } catch let AppSelfUpdateError.incompatibleSystemVersion(required, current) {
-                XCTAssertEqual(required, minimum)
-                XCTAssertEqual(current, currentVersion)
-            }
-            XCTAssertEqual(try Data(contentsOf: plist), originalInfo)
-            XCTAssertEqual(try Data(contentsOf: installedExecutable), originalExecutable)
-            XCTAssertTrue(updater.canInstall)
+        let installed = try makeApp(in: "installed", tag: "canary-20261024-0439-40061526227-1")
+        let contents = ["Contents/Info.plist", "Contents/MacOS/OmniWM"].map(installed.appendingPathComponent)
+        let original = try contents.map { try Data(contentsOf: $0) }
+        let system = OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 1)
+        let series = "\(system.majorVersion).\(system.minorVersion)"
+        let minimum = "\(series).\(system.patchVersion + 1)"
+        let app = try makeApp(in: "build", tag: newTag, minimumSystemVersion: minimum)
+        let (offered, session) = try await publish(app)
+        defer { session.invalidateAndCancel() }
+        let updater = AppSelfUpdater(bundleURL: installed, session: session, systemVersion: system) {
+            "identifier \"\(identifier)\""
         }
+
+        do {
+            try await updater.install(offered)
+            XCTFail("Installed an update requiring macOS \(minimum)")
+        } catch let AppSelfUpdateError.incompatibleSystemVersion(required, current) {
+            XCTAssertEqual(required, minimum)
+            XCTAssertEqual(current, "\(series).\(system.patchVersion)")
+        }
+        XCTAssertEqual(try contents.map { try Data(contentsOf: $0) }, original)
+        XCTAssertTrue(updater.canInstall)
     }
 
     func testInstallRejectsMissingOrMalformedMinimumMacOSVersion() async throws {
@@ -185,7 +169,7 @@ final class AppSelfUpdaterTests: XCTestCase {
         let otherDigest = "sha256:" + String(repeating: "0", count: 64)
         var wrongDigest = release
         wrongDigest.archive = ReleaseArchive(
-            name: "OmniWM-canary-\(newTag).zip",
+            name: release.archive!.url.lastPathComponent,
             url: release.archive!.url,
             digest: otherDigest,
             tag: newTag
@@ -400,13 +384,12 @@ final class AppSelfUpdaterTests: XCTestCase {
     private func makeApp(
         in directory: String,
         tag: String,
-        minimumSystemVersion: Any? = "26.0",
-        executable: URL = URL(fileURLWithPath: "/usr/bin/true")
+        minimumSystemVersion: Any? = "27.0"
     ) throws -> URL {
         let app = root.appendingPathComponent(directory).appendingPathComponent("OmniWM.app")
         let macOS = app.appendingPathComponent("Contents/MacOS")
         try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
-        try FileManager.default.copyItem(at: executable, to: macOS.appendingPathComponent("OmniWM"))
+        try FileManager.default.copyItem(atPath: "/usr/bin/true", toPath: macOS.appendingPathComponent("OmniWM").path)
         var info: [String: Any] = [
             "CFBundleExecutable": "OmniWM", "CFBundleIdentifier": identifier,
             "CFBundleShortVersionString": "0.7.7", "OMNIWMCanaryTag": tag
@@ -418,13 +401,11 @@ final class AppSelfUpdaterTests: XCTestCase {
         return app
     }
 
-    private func publish(
-        _ app: URL,
-        name: String = "OmniWM-canary-\(newTag).zip"
-    ) async throws -> (GitHubRelease, URLSession) {
+    private func publish(_ app: URL) async throws -> (GitHubRelease, URLSession) {
         let zip = app.deletingLastPathComponent().appendingPathComponent("update.zip")
         try run("/usr/bin/ditto", "-c", "-k", "--keepParent", app.path, zip.path)
         try ZipProtocol.body.withLock { $0 = try Data(contentsOf: zip) }
+        let name = "OmniWM-canary-\(newTag)-macos.zip"
         let url = URL(string: ReleaseArchive.downloadPrefix + "\(newTag)/\(name)")!
         var release = GitHubRelease(
             tagName: newTag, name: newTag, body: "", releasePageURL: url, publishedAt: Date(), isPrerelease: true

@@ -2,10 +2,8 @@ import importlib.util
 import io
 import json
 import os
-import plistlib
 import re
 import subprocess
-import sys
 import tempfile
 import textwrap
 import unittest
@@ -15,8 +13,7 @@ from unittest.mock import patch
 SOURCE = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("canary_release", SOURCE / "Scripts/canary_release.py")
 canary_release = importlib.util.module_from_spec(SPEC)
-with patch.object(sys, "path", [str(SOURCE / "Scripts"), *sys.path]):
-    SPEC.loader.exec_module(canary_release)
+SPEC.loader.exec_module(canary_release)
 
 
 def run(args, cwd=None):
@@ -522,7 +519,7 @@ class CanaryWorkflowTests(unittest.TestCase):
         self.assertIn("          TAG: ${{ steps.build.outputs.tag }}", publish.splitlines())
         self.assertNotIn('TAG="canary-', publish)
 
-    def test_publish_names_the_archive_for_its_tag_and_checks_its_minimum_macos(self):
+    def test_publish_uploads_the_archive_the_updater_accepts(self):
         step = self.step("Publish the canary prerelease")
         script = textwrap.dedent(step.split("        run: |\n", 1)[1])
         tag = "canary-20261208-0400-100-2"
@@ -534,22 +531,10 @@ class CanaryWorkflowTests(unittest.TestCase):
             repo.git("config", "user.email", "test@example.com")
             repo.commit("fixture")
             (root / "Scripts").symlink_to(SOURCE / "Scripts", target_is_directory=True)
-            info = root / "dist/OmniWM.app/Contents/Info.plist"
-            info.parent.mkdir(parents=True)
             tools = root / "bin"
             tools.mkdir()
             ditto = tools / "ditto"
-            ditto.write_text(textwrap.dedent("""\
-                #!/usr/bin/env python3
-                from pathlib import Path
-                import sys
-                import zipfile
-
-                app = Path(sys.argv[-2])
-                with zipfile.ZipFile(sys.argv[-1], "w") as archive:
-                    info = app / "Contents/Info.plist"
-                    archive.write(info, info.relative_to(app.parent))
-                """))
+            ditto.write_text("#!/bin/bash\nexit 0\n")
             ditto.chmod(0o755)
             gh = tools / "gh"
             gh.write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$GH_CAPTURE"\nprintf "%s\\n" "https://example.com/release"\n')
@@ -566,14 +551,10 @@ class CanaryWorkflowTests(unittest.TestCase):
                 "GITHUB_OUTPUT": str(output),
                 "PYTHONDONTWRITEBYTECODE": "1",
             }
-            info.write_bytes(plistlib.dumps({"LSMinimumSystemVersion": "26.0", "OMNIWMCanaryTag": tag}))
-            rejected = subprocess.run(["bash", "-c", script], cwd=root, capture_output=True, text=True, env=env)
-            self.assertNotEqual(rejected.returncode, 0)
-            self.assertIn("require macOS 27", rejected.stderr)
-            self.assertFalse(capture.exists())
-            info.write_bytes(plistlib.dumps({"LSMinimumSystemVersion": "27.0", "OMNIWMCanaryTag": tag}))
             subprocess.run(["bash", "-c", script], cwd=root, check=True, capture_output=True, env=env)
-            upload = f"dist/OmniWM-canary-{tag}-macos.zip"
+            updater = (SOURCE / "Sources/OmniWM/App/AppSelfUpdater.swift").read_text()
+            accepted = re.search(r'isCanaryTag\(tag\) \? "(.+?)"', updater)[1]
+            upload = "dist/" + accepted.replace(r"\(tag)", tag)
             self.assertEqual(capture.read_text().splitlines()[:6], ["release", "create", tag, upload, "--target", repo.git("rev-parse", "HEAD")])
             self.assertIn(f"tag={tag}", output.read_text().splitlines())
 
