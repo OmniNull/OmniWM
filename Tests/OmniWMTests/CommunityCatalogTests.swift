@@ -93,6 +93,36 @@ final class CommunityCatalogTests: XCTestCase {
         XCTAssertEqual(catalog.status(of: .catalog(package)), .installed)
     }
 
+    func testAPlainWidgetListsWhatItCanDoWithoutDeclaringIt() async throws {
+        let context = try await context()
+        let everything = CatalogCapabilities(files: true, clipboard: true)
+        let component = try publishWidget(firstVersion, in: context)
+        XCTAssertEqual(component.capabilityLines, CatalogPackage.capabilityLines(kind: .widget, capabilities: .init()))
+
+        let script = CatalogPayloadFile(path: "init.luau", data: Data("function render() return nil end".utf8))
+        let files = widgetFiles(version: firstVersion) + [script]
+        let plain = try publish(kind: .widget, name: widget, version: firstVersion, files: files, in: context)
+        XCTAssertEqual(plain.capabilities, CatalogCapabilities())
+        XCTAssertEqual(
+            plain.capabilityLines,
+            CatalogPackage.capabilityLines(kind: .widget, capabilities: everything)
+        )
+        XCTAssertNotEqual(plain.capabilityLines, component.capabilityLines)
+
+        let catalog = try await load([plain], in: context)
+        await catalog.installConfirmed(.catalog(plain))
+        let receipt = try XCTUnwrap(ShellStyleInstaller.receipt(in: widgetFolder(context)))
+        XCTAssertEqual(CommunityCatalog.addedCapabilities(plain, since: receipt), [])
+    }
+
+    func testAPlainWidgetIsRecognizedHoweverItsFileNameIsSpelled() {
+        for path in ["init.luau", "Init.luau", "INIT.LUAU"] {
+            XCTAssertTrue(CatalogPackage.isPlainWidget(.widget, paths: ["component.luau", path]), path)
+            XCTAssertFalse(CatalogPackage.isPlainWidget(.app, paths: [path]), path)
+        }
+        XCTAssertFalse(CatalogPackage.isPlainWidget(.widget, paths: ["component.luau", "lib/init.luau"]))
+    }
+
     func testPaletteStatusUsesItsSidecarForInstallUpdateAndRemoval() async throws {
         let context = try await context()
         let name = "catalog-test-colors"

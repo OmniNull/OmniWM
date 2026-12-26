@@ -17,11 +17,21 @@ extension ShellStyleInstaller.Catalog {
 }
 
 extension CatalogPackage {
-    var capabilityLines: [String] {
-        Self.capabilityLines(kind: kind, capabilities: capabilities)
+    var isPlainWidget: Bool {
+        Self.isPlainWidget(kind, paths: files.lazy.map(\.path))
     }
 
-    static func capabilityLines(kind: CatalogKind, capabilities: CatalogCapabilities) -> [String] {
+    static func isPlainWidget(_ kind: CatalogKind, paths: some Sequence<String>) -> Bool {
+        kind == .widget && paths.contains { CatalogVerification.pathKey($0) == "init.luau" }
+    }
+
+    var capabilityLines: [String] {
+        Self.capabilityLines(kind: kind, capabilities: capabilities, isPlainWidget: isPlainWidget)
+    }
+
+    static func capabilityLines(
+        kind: CatalogKind, capabilities: CatalogCapabilities, isPlainWidget: Bool = false
+    ) -> [String] {
         var lines: [String] = switch kind {
         case .style: [
                 "Window and workspace actions",
@@ -38,11 +48,11 @@ extension CatalogPackage {
             ]
         }
         let component = kind == .widget || kind == .app
-        if component, capabilities.files {
+        if component, isPlainWidget || capabilities.files {
             lines.append("Files you pick or drop")
             if kind == .widget { lines.append("Opens links") }
         }
-        if component, capabilities.clipboard { lines.append("Clipboard") }
+        if component, isPlainWidget || capabilities.clipboard { lines.append("Clipboard") }
         for host in capabilities.network {
             lines.append("Network: \(host), after you allow it")
         }
