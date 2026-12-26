@@ -243,9 +243,9 @@ final class SurfaceScene {
     func isCaptureEligible(windowNumber: Int) -> Bool {
         guard windowNumber > 0 else { return false }
         guard let ids = surfaceIDsByWindowNumber[windowNumber], !ids.isEmpty else { return true }
-        return !ids.compactMap({ nodesByID[$0] }).contains {
-            ($0.windowObjectIdentifier == nil || $0.window != nil)
-                && $0.policy.capturePolicy == .excluded
+        return !ids.contains { id in
+            guard let node = nodesByID[id], node.policy.capturePolicy == .excluded else { return false }
+            return node.windowObjectIdentifier == nil || node.window != nil
         }
     }
 

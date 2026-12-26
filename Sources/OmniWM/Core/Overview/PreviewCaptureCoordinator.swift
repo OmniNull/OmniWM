@@ -258,16 +258,19 @@ extension PreviewCaptureCoordinator {
         prioritizingPresentation: Bool
     ) -> Bool {
         let bytes = frame.surface.allocationSize
-        if let accounting, bytes <= accounting.budget - accounting.usedUpperBound {
-            self.accounting?.usedUpperBound += bytes
-            return true
-        }
+        if chargeWithinEstimate(bytes) { return true }
         return makeRoom(
             reserving: 0,
             pinning: [frame.surface.surfaceID: bytes],
             replacing: (capture, handle),
             prioritizingPresentation: prioritizingPresentation
         )
+    }
+
+    private func chargeWithinEstimate(_ bytes: Int) -> Bool {
+        guard let accounting, bytes <= accounting.budget - accounting.usedUpperBound else { return false }
+        self.accounting?.usedUpperBound += bytes
+        return true
     }
 
     private func resizeReservation(from previous: Int, to bytes: Int, prioritizingPresentation: Bool) -> Bool {
@@ -277,7 +280,8 @@ extension PreviewCaptureCoordinator {
             return true
         }
         let additional = bytes - previous
-        guard makeRoom(reserving: additional, prioritizingPresentation: prioritizingPresentation) else { return false }
+        guard chargeWithinEstimate(additional)
+            || makeRoom(reserving: additional, prioritizingPresentation: prioritizingPresentation) else { return false }
         reservedBytes += additional
         return true
     }

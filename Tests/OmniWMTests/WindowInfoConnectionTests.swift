@@ -51,6 +51,33 @@ final class WindowInfoConnectionTests: XCTestCase {
         XCTAssertEqual(probe.recorded, ["create", "read 42", "read 42", "release 42"])
     }
 
+    func testAHeldPictureLeavesWindowQueriesRunning() async throws {
+        let pictures = SkyLight.WindowInfoConnection(
+            mainConnectionId: 1, queue: DispatchQueue(label: name), create: { (.success, 42) }, release: { _ in }
+        )
+        let gate = DispatchSemaphore(value: 0)
+        let held = expectation(description: "picture held")
+        let picture = Task {
+            try await pictures.perform { cid in
+                held.fulfill()
+                gate.wait()
+                return cid
+            }
+        }
+        await fulfillment(of: [held], timeout: failureBound)
+        let answered = expectation(description: "window query answered")
+        let query = Task {
+            defer { answered.fulfill() }
+            return try await SkyLight.performWindowInfoQuery { [UInt32: WindowServerInfo]() }
+        }
+        await fulfillment(of: [answered], timeout: failureBound)
+        gate.signal()
+        let windows = try await query.value
+        XCTAssertEqual(windows?.isEmpty, true)
+        let connectionId = try await picture.value
+        XCTAssertEqual(connectionId, 42)
+    }
+
     func testFailedOrInvalidCreationCannotReadOrReleaseMainConnection() async throws {
         for (error, cid): (CGError, Int32) in [(.failure, 42), (.success, 0), (.success, 1)] {
             let probe = WindowInfoConnectionProbe()

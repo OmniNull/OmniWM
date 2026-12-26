@@ -108,12 +108,11 @@ final class OverviewThumbnailCapture {
     }
 
     func reconcile(
-        represented: Set<WindowHandle>,
-        visible: [OverviewPreviewRequest],
+        represented: Set<WindowHandle>, visible: [OverviewPreviewRequest],
         prioritizing selectedHandle: WindowHandle? = nil,
         retainingUnrepresentedPreviews: Bool = false,
         firstFrameOnly: Bool = false,
-        firstFrameHandles: Set<WindowHandle> = []
+        firstFrameHandles: Set<WindowHandle> = [], requiresFreshFrames: Bool = false
     ) {
         isPresenting = true
         stopsAfterFirstFrame = firstFrameOnly
@@ -130,7 +129,9 @@ final class OverviewThumbnailCapture {
             represented: represented, visible: visible, selectedHandle: selectedHandle, sourceOrder: &sourceOrder
         )
         if usesStrictCoverage { discardInsufficientPreviews(for: requests.values) }
-        adoptSharedPreviews(for: &requests) { firstFrameOnly || firstFrameHandles.contains($0) }
+        if !requiresFreshFrames {
+            adoptSharedPreviews(for: &requests) { firstFrameOnly || firstFrameHandles.contains($0) }
+        }
         retireStaleSources(for: requests, firstFrameOnly: firstFrameOnly, firstFrameHandles: firstFrameHandles)
         guard !requests.isEmpty, hasCaptureAccess() else {
             for source in sources.values { retire(source) }

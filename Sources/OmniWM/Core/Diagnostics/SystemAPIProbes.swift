@@ -5,7 +5,6 @@ import AppKit
 import ApplicationServices
 import Carbon
 import IOKit.pwr_mgt
-import ScreenCaptureKit
 
 @MainActor
 enum SystemAPIProbes {
@@ -98,22 +97,6 @@ enum SystemAPIProbes {
             tests.append(PrivateAPISelfTest("MTDeviceCreateList", .inconclusive, "binding unavailable"))
         }
         return tests
-    }
-
-    static func captureProbe() async -> PrivateAPISelfTest {
-        guard PrivacyAccess.allowsScreenCapture else {
-            return PrivateAPISelfTest("SCShareableContent", .inconclusive, "Screen Recording not granted")
-        }
-        do {
-            let content = try await SCShareableContent.current
-            return PrivateAPISelfTest(
-                "SCShareableContent",
-                .works,
-                "windows=\(content.windows.count) displays=\(content.displays.count)"
-            )
-        } catch {
-            return PrivateAPISelfTest("SCShareableContent", .failed, "error=\(error.localizedDescription)")
-        }
     }
 
     static func monitorProbes() -> [PrivateAPISelfTest] {

@@ -17,7 +17,8 @@ extension WorkspaceSwipePresentation {
                   source: preparation.source.items,
                   destination: destination.items,
                   monitor: preparation.monitor,
-                  workingFrame: preparation.frame
+                  workingFrame: preparation.frame,
+                  destinationWorkspace: destination.id
               )
         else {
             return fallBackWithoutAnimation(from: predecessor)

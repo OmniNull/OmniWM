@@ -36,6 +36,9 @@ struct SkyLightSurfaceFunctions {
     typealias CaptureWindowListFunc = @convention(c) (
         Int32, UnsafeMutablePointer<UInt32>, UInt32, UInt32
     ) -> Unmanaged<CFArray>?
+    typealias CaptureWindowListInRectFunc = @Sendable @convention(c) (
+        Int32, UnsafeMutablePointer<UInt32>, UInt32, UInt32, CGRect
+    ) -> Unmanaged<CFArray>?
     typealias WindowStreamHandler = @Sendable @convention(block) (Int32, UInt64, IOSurface?, CFTypeRef?) -> Void
     typealias CreateWindowStreamFunc = @Sendable @convention(c) (
         UInt32, UInt32, CFDictionary, DispatchQueue, @escaping WindowStreamHandler
@@ -65,6 +68,7 @@ struct SkyLightSurfaceFunctions {
     let transactionSetWindowShape: TransactionSetWindowShapeFunc?
     let setWindowLayerContext: SetWindowLayerContextFunc?
     let captureWindowList: CaptureWindowListFunc?
+    let captureWindowListInRect: CaptureWindowListInRectFunc?
     let createWindowStream: CreateWindowStreamFunc?
     let startWindowStream: ControlWindowStreamFunc?
     let stopWindowStream: ControlWindowStreamFunc?
@@ -102,6 +106,9 @@ struct SkyLightSurfaceFunctions {
             as: SetWindowLayerContextFunc.self
         )
         captureWindowList = resolver.resolveOptional("SLSHWCaptureWindowList", as: CaptureWindowListFunc.self)
+        captureWindowListInRect = resolver.resolveOptional(
+            "SLSHWCaptureWindowListInRect", as: CaptureWindowListInRectFunc.self
+        )
         createWindowStream = resolver.resolveOptional(
             "SLSHWCaptureStreamCreateWithWindow",
             as: CreateWindowStreamFunc.self

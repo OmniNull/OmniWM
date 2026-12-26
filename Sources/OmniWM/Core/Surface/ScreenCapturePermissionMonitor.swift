@@ -2,7 +2,6 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import ScreenCaptureKit
 
 @MainActor
 final class ScreenCapturePermissionMonitor {
@@ -65,9 +64,6 @@ final class ScreenCapturePermissionMonitor {
     }
 
     func noteCaptureFailure(_ error: any Error) {
-        guard error as? SkyLightWindowStream.StartFailure == .denied
-            || (error as? SCStreamError)?.code == .userDeclined
-        else { return }
-        updateGranted(false)
+        if error as? SkyLightWindowStream.StartFailure == .denied { updateGranted(false) }
     }
 }

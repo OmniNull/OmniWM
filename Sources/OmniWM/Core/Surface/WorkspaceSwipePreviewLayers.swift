@@ -11,10 +11,10 @@ extension WorkspaceSwipePreview {
         let layer = CALayer()
         let request: OverviewPreviewRequest
         let isSource: Bool
-        private(set) var preview: OverviewPreviewFrame
+        private(set) var preview: OverviewPreviewFrame?
 
         init(
-            preview: OverviewPreviewFrame, request: OverviewPreviewRequest, isSource: Bool, frame: CGRect,
+            preview: OverviewPreviewFrame?, request: OverviewPreviewRequest, isSource: Bool, frame: CGRect,
             scale: CGFloat
         ) {
             self.preview = preview
@@ -23,45 +23,35 @@ extension WorkspaceSwipePreview {
             layer.frame = frame
             layer.contentsScale = scale
             layer.contentsGravity = .resize
-            layer.contents = preview.surface
-            layer.contentsRect = preview.contentsRect
+            if let preview {
+                layer.contents = preview.surface
+                layer.contentsRect = preview.contentsRect
+            }
         }
 
         func update(_ preview: OverviewPreviewFrame, presentation: PreviewCaptureCoordinator.Presentation) {
-            let retirement = RetiredFrames(self.preview, presentation: presentation)
+            if let previous = self.preview {
+                let retirement = RetiredFrame(previous, presentation: presentation)
+                CATransaction.setCompletionBlock { withExtendedLifetime(retirement) {} }
+            }
             self.preview = preview
-            CATransaction.setCompletionBlock { withExtendedLifetime(retirement) {} }
             layer.contents = preview.surface
             layer.contentsRect = preview.contentsRect
         }
     }
 
-    private enum RetiredFrameStorage {
-        case one(OverviewPreviewFrame)
-        case many([OverviewPreviewFrame])
-    }
-
     @MainActor
-    final class RetiredFrames {
-        private let frames: RetiredFrameStorage
+    private final class RetiredFrame {
+        private let frame: OverviewPreviewFrame
         private let presentation: PreviewCaptureCoordinator.Presentation
 
         init(_ frame: OverviewPreviewFrame, presentation: PreviewCaptureCoordinator.Presentation) {
-            frames = .one(frame)
-            self.presentation = presentation
-        }
-
-        init(_ frames: [OverviewPreviewFrame], presentation: PreviewCaptureCoordinator.Presentation) {
-            self.frames = .many(frames)
+            self.frame = frame
             self.presentation = presentation
         }
 
         isolated deinit {
-            switch frames {
-            case let .one(frame): presentation.release(frame)
-            case let .many(frames):
-                for frame in frames { presentation.release(frame) }
-            }
+            presentation.release(frame)
         }
     }
 
@@ -114,9 +104,8 @@ extension WorkspaceSwipePreview {
         layer.addSublayer(makeWallpaperLayer(layout.wallpaper, monitorFrame: layout.monitorFrame, frame: frame))
         Self.forEachBackToFrontIndex(in: items, ranks: layout.ranks) { index in
             let item = items[index]
-            guard let preview = frames[item.handle] else { return }
             let content = Content(
-                preview: preview, request: item.captureRequest(backingScale: scale), isSource: source,
+                preview: frames[item.handle], request: item.captureRequest(backingScale: scale), isSource: source,
                 frame: item.frame.offsetBy(dx: -frame.minX, dy: -frame.minY), scale: scale
             )
             contents[item.handle, default: []].append(content)
@@ -145,38 +134,114 @@ extension WorkspaceSwipePreview {
 
 @MainActor
 final class WorkspaceSwipePreviewPanel: NSPanel {
-    private var waitingForSourceFrames: Set<ObjectIdentifier>
-
-    func showIfReady() {
-        if waitingForSourceFrames.isEmpty { orderFrontRegardless() }
+    struct Previous: Sendable {
+        let snapshot: WorkspaceSwipePreview.SourceSnapshot?
+        let presentation: PreviewCaptureCoordinator.Presentation?
     }
 
-    func showAfterRefreshing(_ handle: WindowHandle) -> Bool {
-        guard !waitingForSourceFrames.isEmpty, waitingForSourceFrames.remove(ObjectIdentifier(handle)) != nil,
-              waitingForSourceFrames.isEmpty
-        else { return false }
+    struct Replacement {
+        let previous: Previous
+        let source: CALayer
+        let destination: CALayer
+        var remaining: Int
+    }
+
+    private(set) var replacement: Replacement?
+    private(set) var sourceLayer: CALayer?
+    private var destinationLayer: CALayer?
+    let root = CALayer()
+
+    func install(_ source: CALayer, _ destination: CALayer, returning: Previous? = nil, count: Int = 0) {
+        if let returning {
+            replacement = Replacement(previous: returning, source: source, destination: destination, remaining: count)
+            swap(&sourceLayer, &destinationLayer)
+            sourceLayer?.isHidden = false
+            return
+        }
+        guard let wallpaper = root.sublayers?.first else { return }
+        root.sublayers = [wallpaper, source, destination]
+        sourceLayer = source
+        destinationLayer = destination
+    }
+
+    func update(sourceOffset: CGVector, destinationOffset: CGVector) {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        sourceLayer?.setAffineTransform(CGAffineTransform(translationX: sourceOffset.dx, y: sourceOffset.dy))
+        destinationLayer?.setAffineTransform(CGAffineTransform(
+            translationX: destinationOffset.dx,
+            y: destinationOffset.dy
+        ))
+        destinationLayer?.isHidden = false
+        CATransaction.commit()
+    }
+
+    func receivedReturnFrame() {
+        guard replacement != nil else { return }
+        replacement?.remaining -= 1
+        guard replacement?.remaining == 0, let replacement, let sourceLayer, let destinationLayer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        self.replacement = nil
+        CATransaction.setCompletionBlock { [previous = replacement.previous] in withExtendedLifetime(previous) {} }
+        replacement.source.setAffineTransform(sourceLayer.affineTransform())
+        replacement.destination.setAffineTransform(destinationLayer.affineTransform())
+        replacement.destination.isHidden = false
+        install(replacement.source, replacement.destination)
+        CATransaction.commit()
+    }
+
+    private var sourceRemaining: Int
+    private var destinationRemaining: Int
+
+    func showIfReady() {
+        guard sourceRemaining == 0, destinationRemaining == 0 else { return }
         orderFrontRegardless()
-        return true
+    }
+
+    func receivedFrame(source: Bool) {
+        if source {
+            guard sourceRemaining > 0 else { return }
+            sourceRemaining -= 1
+        } else {
+            guard destinationRemaining > 0 else { return }
+            destinationRemaining -= 1
+        }
+        showIfReady()
     }
 
     func showWithSourceSnapshot() {
-        guard !waitingForSourceFrames.isEmpty else { return }
-        cancelPendingReveal()
-        orderFrontRegardless()
+        guard sourceRemaining > 0 else { return }
+        sourceRemaining = 0
+        showIfReady()
+    }
+
+    func stopWaitingForDestination() {
+        guard destinationRemaining > 0 else { return }
+        destinationRemaining = 0
+        showIfReady()
     }
 
     func cancelPendingReveal() {
-        waitingForSourceFrames.removeAll()
+        sourceRemaining = 0
+        destinationRemaining = 0
     }
 
-    init(frame: CGRect, waitingFor source: [WorkspaceSwipePreview.Item]) {
-        waitingForSourceFrames = Set(source.map { ObjectIdentifier($0.handle) })
+    init(frame: CGRect, waitingForSource: Int, waitingForDestination: Int) {
+        sourceRemaining = waitingForSource
+        destinationRemaining = waitingForDestination
         super.init(
             contentRect: frame,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
+        root.frame = CGRect(origin: .zero, size: frame.size)
+        root.masksToBounds = true
+        let view = NSView(frame: root.frame)
+        view.wantsLayer = true
+        view.layer = root
+        contentView = view
         isFloatingPanel = true
         isOpaque = false
         backgroundColor = .clear

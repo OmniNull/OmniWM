@@ -109,14 +109,22 @@ final class WorkspaceSwipePresentation {
             trace("fallback-geometry")
             return
         }
+        prepareCapture(
+            previewSurface(controller, for: monitorId), from: preparation,
+            toward: (preparation.previous?.items ?? []) + (preparation.next?.items ?? [])
+        )
+    }
+
+    private func prepareCapture(
+        _ surface: WorkspaceSwipePreview, from preparation: Preparation,
+        toward destination: [WorkspaceSwipePreview.Item]
+    ) {
         self.preparation = preparation
-        let surface = previewSurface(controller, for: monitorId)
         surface.captureSource(
             monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
         )
         surface.warm(
-            source: preparation.source.items,
-            destination: (preparation.previous?.items ?? []) + (preparation.next?.items ?? []),
+            source: preparation.source.items, destination: destination,
             monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
         )
     }
@@ -147,12 +155,8 @@ final class WorkspaceSwipePresentation {
         {
             return handled
         }
-        if self.preparation == nil {
-            self.preparation = preparation
-            preview.warm(
-                source: preparation.source.items, destination: destination.items,
-                monitor: preparation.monitor, workingFrame: preparation.frame, sourceWorkspace: preparation.source.id
-            )
+        if self.preparation == nil, predecessor == nil {
+            prepareCapture(preview, from: preparation, toward: destination.items)
         }
         let flight = Flight(
             preparation: preparation,

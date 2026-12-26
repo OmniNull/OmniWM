@@ -8,7 +8,7 @@ extension SkyLight {
     func windowPictureDeferred(for token: WindowToken) async throws -> CGImage? {
         try Task.checkCancellation()
         guard let wid = UInt32(exactly: token.windowId), wid != 0,
-              let connection = windowInfoConnection(),
+              let connection = pictureConnection(),
               let captureWindowList = surfaces.captureWindowList
         else { return nil }
         return try await connection.perform { [identity = SkyLightWindowIdentity(queries)] cid in

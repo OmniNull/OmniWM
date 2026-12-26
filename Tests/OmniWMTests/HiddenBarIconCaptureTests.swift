@@ -30,19 +30,39 @@ final class HiddenBarIconCaptureTests: XCTestCase {
         )
     }
 
-    func testACaptureCancelledBeforeItStartsMakesNoScreenCaptureKitRequest() async {
-        let items = [ResolvedMenuBarItem(
-            key: MenuBarItemKey(bundleID: "com.example.app", ordinal: 0), pid: 1, bounds: itemBounds
-        )]
+    private func item(_ ordinal: Int, bounds: CGRect) -> ResolvedMenuBarItem {
+        ResolvedMenuBarItem(key: MenuBarItemKey(bundleID: "com.example.app", ordinal: ordinal), pid: 1, bounds: bounds)
+    }
+
+    private func menuBarPicture(painting items: [CGRect], scale: CGFloat) throws -> CGImage {
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: Int(hostFrame.width * scale), height: Int(hostFrame.height * scale),
+            bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        for item in items {
+            context.fill(CGRect(
+                x: (item.minX - hostFrame.minX) * scale, y: (hostFrame.maxY - item.maxY) * scale,
+                width: item.width * scale, height: item.height * scale
+            ))
+        }
+        return try XCTUnwrap(context.makeImage())
+    }
+
+    func testACaptureCancelledBeforeItStartsTakesNoPicture() async {
         for cancelledWhileStarting in [false, true] {
             let calls = Calls()
-            let icons = await Task {
+            let icons = await Task { [items = [item(0, bounds: itemBounds)], hostFrame] in
                 if !cancelledWhileStarting { withUnsafeCurrentTask { $0?.cancel() } }
                 return await HiddenBarIconCaptureService.captureVisible(items, allowed: {
                     calls.allowed.add(1, ordering: .relaxed)
                     if cancelledWhileStarting { withUnsafeCurrentTask { $0?.cancel() } }
                     return true
-                }, content: {
+                }, host: { _ in
+                    calls.requests.add(1, ordering: .relaxed)
+                    return MenuBarHost(token: WindowToken(pid: 2, windowId: 3), frame: hostFrame)
+                }, picture: { _ in
                     calls.requests.add(1, ordering: .relaxed)
                     return nil
                 })
@@ -52,6 +72,43 @@ final class HiddenBarIconCaptureTests: XCTestCase {
             XCTAssertEqual(calls.allowed.load(ordering: .relaxed), cancelledWhileStarting ? 1 : 0, label)
             XCTAssertEqual(calls.requests.load(ordering: .relaxed), 0, label)
         }
+    }
+
+    func testOnePictureOfTheHostYieldsEveryPaintedIconAtThePicturesScale() async throws {
+        let shown = [itemBounds, itemBounds.offsetBy(dx: itemBounds.width, dy: 0)]
+        let empty = itemBounds.offsetBy(dx: -itemBounds.width, dy: 0)
+        let items = (shown + [empty]).enumerated().map { item($0.offset, bounds: $0.element) }
+        let host = MenuBarHost(token: WindowToken(pid: 2, windowId: 3), frame: hostFrame)
+        for scale in [CGFloat(1), 2] {
+            let calls = Calls()
+            let picture = try menuBarPicture(painting: shown, scale: scale)
+            let icons = await HiddenBarIconCaptureService.captureVisible(items, allowed: { true }, host: { bounds in
+                XCTAssertEqual(bounds, items.reduce(CGRect.null) { $0.union($1.bounds) })
+                return host
+            }, picture: { token in
+                calls.requests.add(1, ordering: .relaxed)
+                return token == host.token ? picture : nil
+            })
+            XCTAssertEqual(calls.requests.load(ordering: .relaxed), 1)
+            XCTAssertEqual(Set(icons.keys), Set(items.prefix(shown.count).map(\.key)))
+            for icon in icons.values {
+                XCTAssertEqual(icon.scale, scale)
+                XCTAssertEqual(icon.image.width, Int(itemBounds.width * scale))
+                XCTAssertEqual(icon.image.height, Int(itemBounds.height * scale))
+            }
+        }
+    }
+
+    func testMissingHostTakesNoPicture() async {
+        let calls = Calls()
+        let icons = await HiddenBarIconCaptureService.captureVisible(
+            [item(0, bounds: itemBounds)], allowed: { true }, host: { _ in nil }, picture: { _ in
+                calls.requests.add(1, ordering: .relaxed)
+                return nil
+            }
+        )
+        XCTAssertTrue(icons.isEmpty)
+        XCTAssertEqual(calls.requests.load(ordering: .relaxed), 0)
     }
 
     func testAcceptsHostOnDisplayAbovePrimary() {
@@ -128,6 +185,23 @@ final class HiddenBarIconCaptureTests: XCTestCase {
         let bytes = try XCTUnwrap(original.image.dataProvider?.data)
         XCTAssertEqual(CFDataGetLength(bytes), original.image.width * original.image.height * 4)
     }
+
+    #if OMNIWM_LIVE_CHECKS
+        func testLivePictureOfTheMenuBarCoversItAtTheDisplaysScale() async throws {
+            let display = CGDisplayBounds(CGMainDisplayID())
+            let mode = try XCTUnwrap(CGDisplayCopyDisplayMode(CGMainDisplayID()))
+            let scale = CGFloat(mode.pixelWidth) / CGFloat(mode.width)
+            let corner = CGRect(origin: display.origin, size: CGSize(width: 1, height: 1))
+            guard PrivacyAccess.allowsScreenCapture,
+                  let host = HiddenBarIconCaptureService.menuBarHost(containing: corner)
+            else { throw MissingTestPrerequisite("Screen Recording access and a menu bar on the main display") }
+            let captured = await HiddenBarIconCaptureService.windowPicture(of: host.token)
+            let picture = try XCTUnwrap(captured)
+            XCTAssertEqual(host.frame.width, display.width)
+            XCTAssertEqual(CGFloat(picture.width), host.frame.width * scale)
+            XCTAssertEqual(CGFloat(picture.height), host.frame.height * scale)
+        }
+    #endif
 
     private func capturedIcon(iconRed: CGFloat, neighborGreen: CGFloat) throws -> CapturedIcon {
         let context = try XCTUnwrap(CGContext(

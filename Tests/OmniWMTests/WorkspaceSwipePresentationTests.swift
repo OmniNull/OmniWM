@@ -406,6 +406,141 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertFalse(swipe.hasPresentation)
     }
 
+    private typealias SnapshotGate = WorkspaceSwipeSourceSnapshotTests.SnapshotGate
+
+    private func swipeWaitingForDestination(_ gate: SnapshotGate) async throws -> PreviewFixture {
+        let driver = OverviewPreviewTestDriver()
+        let capture = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
+        let preview = try WorkspaceSwipePreview(
+            ownedWindowRegistry: OwnedWindowRegistry(), previewCapture: capture,
+            backdrop: makeBackdrop(), hasCaptureAccess: { true },
+            captureDisplay: { _, frame in await gate.capture(frame) }
+        )
+        let (controller, swipe, monitor, _) = try fixture(previewSurface: preview)
+        addTeardownBlock { @MainActor in
+            swipe.cancelAll(reason: "test")
+            preview.stop()
+            gate.finish()
+            driver.finish()
+        }
+        let destination = try XCTUnwrap(swipe.makePreparation(monitorId: monitor.id)?.next)
+        _ = WindowAdmissionTestSupport.track(Self.previewToken, in: destination.id, controller: controller)
+        let handle = try XCTUnwrap(controller.workspaceManager.handle(for: Self.previewToken))
+        let item = WorkspaceSwipePreview.Item(handle: handle, frame: Self.sourceFrame)
+        preview.warm(source: [], destination: [item], monitor: monitor)
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publishWorkspaceSwipeTestFrame(through: XCTUnwrap(driver.streams.first), into: capture)
+        try await driver.waitForStops(1)
+
+        let now = swipe.mediaTimeProvider()
+        XCTAssertFalse(swipe.prepare(monitorId: monitor.id, timestamp: now))
+        let preparation = try XCTUnwrap(swipe.preparation)
+        swipe.preparation = .init(
+            monitor: monitor, frame: preparation.frame, source: preparation.source, previous: preparation.previous,
+            next: .init(id: destination.id, items: [item])
+        )
+        let initial = try XCTUnwrap(preview.sourceSnapshotTask)
+        try await gate.deliver(makeWallpaperImage(), finishing: initial)
+        let recognized = Double(TrackpadGestureIntent.recognitionThreshold)
+        XCTAssertTrue(swipe.begin(axis: .vertical, cumulative: recognized, timestamp: now))
+        try await driver.waitForStarts(2)
+        driver.completeAllStarts()
+        XCTAssertFalse(preview.isVisible)
+        return PreviewFixture(
+            controller: controller, driver: driver, capture: capture, preview: preview, swipe: swipe,
+            monitor: monitor, sourceItem: item
+        )
+    }
+
+    func testCommitStopsRefreshAndRejectsLatePicturesAndReveal() async throws {
+        let gate = SnapshotGate()
+        let fixture = try await swipeWaitingForDestination(gate)
+        let preview = fixture.preview
+        let swipe = fixture.swipe
+        let flight = try XCTUnwrap(swipe.flight)
+        let now = swipe.mediaTimeProvider()
+        let full = Double(TrackpadGestureIntent.recognitionThreshold) + WorkspaceSwipeMotion.travelUnits
+        XCTAssertTrue(swipe.update(cumulative: full, timestamp: now))
+        XCTAssertTrue(swipe.release(timestamp: now, allowFlick: true))
+        XCTAssertEqual(flight.motion.target, 1)
+        XCTAssertFalse(preview.isVisible)
+        preview.refreshSource(monitor: fixture.monitor)
+        let throughRelease = try XCTUnwrap(preview.sourceSnapshotTask)
+        let shown = try makeWallpaperImage()
+        try await gate.deliver(shown, finishing: throughRelease)
+        XCTAssertTrue(preview.presentedSourceSnapshot as AnyObject? === shown)
+        XCTAssertFalse(preview.isVisible)
+        preview.refreshSource(monitor: fixture.monitor)
+        let late = try XCTUnwrap(preview.sourceSnapshotTask)
+        try await gate.waitForCapture()
+
+        swipe.commit(flight)
+        XCTAssertEqual(flight.phase, .waitingForPlacement)
+        XCTAssertTrue(late.isCancelled)
+        XCTAssertNil(preview.sourceSnapshotTask)
+        try await gate.deliver(makeWallpaperImage(), finishing: late)
+        XCTAssertTrue(preview.presentedSourceSnapshot as AnyObject? === shown)
+        preview.refreshSource(monitor: fixture.monitor)
+        XCTAssertNil(preview.sourceSnapshotTask)
+        guard late.isCancelled else { return }
+        try await publishWorkspaceSwipeTestFrame(
+            through: XCTUnwrap(fixture.driver.streams.last), into: fixture.capture
+        )
+        XCTAssertFalse(preview.isVisible)
+    }
+
+    func testRefreshContinuesThroughReleaseAndCatchOfCancellingSettle() async throws {
+        let gate = SnapshotGate()
+        let fixture = try await swipeWaitingForDestination(gate)
+        let swipe = fixture.swipe
+        let preview = fixture.preview
+        let now = swipe.mediaTimeProvider()
+        let moved = Double(TrackpadGestureIntent.recognitionThreshold) + WorkspaceSwipeMotion.travelUnits / 4
+        XCTAssertTrue(swipe.update(cumulative: moved, timestamp: now))
+        XCTAssertTrue(swipe.release(timestamp: now, allowFlick: false))
+        XCTAssertEqual(swipe.flight?.motion.target, 0)
+        let flight = try XCTUnwrap(swipe.flight)
+        func checkRefresh() async throws {
+            preview.refreshSource(monitor: fixture.monitor)
+            let refresh = try XCTUnwrap(preview.sourceSnapshotTask)
+            let picture = try makeWallpaperImage()
+            try await gate.deliver(picture, finishing: refresh)
+            XCTAssertTrue(preview.presentedSourceSnapshot as AnyObject? === picture)
+            XCTAssertFalse(preview.isVisible)
+        }
+        try await checkRefresh()
+        XCTAssertTrue(swipe.prepare(monitorId: fixture.monitor.id, timestamp: now))
+        XCTAssertTrue(swipe.flight === flight)
+        XCTAssertNil(flight.motion.target)
+        try await checkRefresh()
+    }
+
+    func testContactDuringLandingRequestsItsOwnSnapshotWhenRecognizedAfterHandoff() throws {
+        let fixture = try previewFixture()
+        let swipe = fixture.swipe
+        let monitor = fixture.monitor
+        let now = swipe.mediaTimeProvider()
+        let preparation = try XCTUnwrap(swipe.makePreparation(monitorId: monitor.id))
+        let destination = try XCTUnwrap(preparation.next)
+        let recognized = Double(TrackpadGestureIntent.recognitionThreshold)
+        let flight = WorkspaceSwipePresentation.Flight(
+            preparation: preparation, destination: destination, axis: .vertical,
+            cumulative: recognized, isNext: true, timestamp: now, recognitionMovement: nil
+        )
+        swipe.install(flight, after: nil)
+        swipe.commit(flight)
+        XCTAssertEqual(flight.phase, .waitingForPlacement)
+        XCTAssertFalse(swipe.prepare(monitorId: monitor.id, timestamp: now))
+        XCTAssertNil(fixture.preview.sourceSnapshotTask)
+        swipe.finishHandoff(flight, confirmed: true)
+        XCTAssertFalse(swipe.hasPresentation)
+        XCTAssertNil(fixture.preview.sourceSnapshotTask)
+        XCTAssertFalse(swipe.begin(axis: .vertical, cumulative: -recognized, timestamp: now))
+        XCTAssertEqual(swipe.preparation?.source.id, destination.id)
+        XCTAssertNotNil(fixture.preview.sourceSnapshotTask)
+    }
+
     func testTouchCatchesCancellingSettleAtCurrentProgress() throws {
         var mediaTime = 1.3
         let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { mediaTime })
@@ -2064,7 +2199,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         fixture.swipe.stopPreparing()
     }
 
-    func testRecognitionStreamsOnlyTheSourceAndDestination() async throws {
+    func testRecognitionStartsLiveSourceStreamOnlyAfterDisplayCaptureFails() async throws {
         let fixture = try previewFixture()
         try await cachePreviewThroughContact(fixture)
         XCTAssertFalse(fixture.swipe.prepare(monitorId: fixture.monitor.id, timestamp: 2))
@@ -2073,6 +2208,9 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         fixture.swipe.begin(axis: .vertical, cumulative: 20, timestamp: 2.01)
 
         XCTAssertTrue(fixture.swipe.hasPresentation)
+        let combined = try XCTUnwrap(fixture.preview.sourceSnapshotTask)
+        XCTAssertFalse(fixture.capture.hasPendingFirstFrames)
+        await combined.value
         _ = try XCTUnwrap(
             fixture.capture.hasPendingFirstFrames ? fixture.capture : nil,
             "Recognition must start continuous capture for the swipe"

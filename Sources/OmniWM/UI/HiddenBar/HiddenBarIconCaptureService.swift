@@ -1,26 +1,31 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import CoreGraphics
-import ScreenCaptureKit
 
 struct CapturedIcon: Sendable {
     let image: CGImage
     let scale: CGFloat
 }
 
+struct MenuBarHost: Equatable, Sendable {
+    let token: WindowToken
+    let frame: CGRect
+}
+
 enum HiddenBarIconCaptureService {
     static let captureDeadline: Duration = .milliseconds(500)
+    private static let menuBarLevel = Int(CGWindowLevelForKey(.mainMenuWindow))
 
     static func captureVisible(
         _ items: [ResolvedMenuBarItem],
         allowed: () -> Bool = { PrivacyAccess.allowsScreenCapture },
-        content: () async -> SCShareableContent? = {
-            try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-        }
+        host: (_ itemBounds: CGRect) -> MenuBarHost? = menuBarHost,
+        picture: (WindowToken) async -> CGImage? = windowPicture
     ) async -> [MenuBarItemKey: CapturedIcon] {
         guard !Task.isCancelled, !items.isEmpty, allowed() else { return [:] }
-        guard let icons = await captureMenuBarBand(items, content: content) else {
+        guard let icons = await captureMenuBarBand(items, host: host, picture: picture) else {
             if !Task.isCancelled { FallbackFiringRecorder.shared.note(.capture, "hiddenBarVisibleCaptureFailed") }
             return [:]
         }
@@ -64,49 +69,19 @@ enum HiddenBarIconCaptureService {
 
     private static func captureMenuBarBand(
         _ items: [ResolvedMenuBarItem],
-        content request: () async -> SCShareableContent?
+        host: (CGRect) -> MenuBarHost?,
+        picture: (WindowToken) async -> CGImage?
     ) async -> [MenuBarItemKey: CapturedIcon]? {
         let bounds = items.map(\.bounds)
         let union = bounds.reduce(CGRect.null) { $0.union($1) }
-        guard !union.isNull, union.width > 0, union.height > 0 else { return nil }
-
-        guard !Task.isCancelled, let content = await request(), !Task.isCancelled else { return nil }
-
-        let display = content.displays
-            .map { ($0, $0.frame.intersection(union)) }
-            .filter { !$0.1.isNull }
-            .max { $0.1.width * $0.1.height < $1.1.width * $1.1.height }?
-            .0
-        guard let display else { return nil }
-
-        let window = content.windows.lazy.filter {
-            isMenuBarHostingWindow(
-                bundleIdentifier: $0.owningApplication?.bundleIdentifier,
-                layer: $0.windowLayer,
-                frame: $0.frame,
-                displayFrame: display.frame,
-                itemBounds: union
-            )
-        }.max { $0.windowID < $1.windowID }
-        guard let window else { return nil }
-
-        let filter = SCContentFilter(desktopIndependentWindow: window)
-        let scale = CGFloat(filter.pointPixelScale)
-
-        let configuration = SCStreamConfiguration()
-        configuration.showsCursor = false
-        configuration.capturesAudio = false
-        configuration.ignoreShadowsSingleWindow = true
-        configuration.width = Int((window.frame.width * scale).rounded())
-        configuration.height = Int((window.frame.height * scale).rounded())
-
-        guard let composite = try? await SCScreenshotManager.captureImage(
-            contentFilter: filter,
-            configuration: configuration
-        ), !Task.isCancelled else { return nil }
+        guard !union.isNull, union.width > 0, union.height > 0,
+              !Task.isCancelled, let host = host(union),
+              !Task.isCancelled, let composite = await picture(host.token), !Task.isCancelled
+        else { return nil }
+        let scale = CGFloat(composite.width) / host.frame.width
 
         var result: [MenuBarItemKey: CapturedIcon] = [:]
-        let rects = cropRects(bounds: bounds, union: window.frame, scale: scale)
+        let rects = cropRects(bounds: bounds, union: host.frame, scale: scale)
         let imageBounds = CGRect(x: 0, y: 0, width: composite.width, height: composite.height)
         for (item, rect) in zip(items, rects) {
             let rect = rect.intersection(imageBounds)
@@ -135,21 +110,56 @@ enum HiddenBarIconCaptureService {
         return context.makeImage()
     }
 
+    static func windowPicture(of token: WindowToken) async -> CGImage? {
+        try? await SkyLight.shared.windowPictureDeferred(for: token)
+    }
+
+    static func menuBarHost(containing itemBounds: CGRect) -> MenuBarHost? {
+        guard let displayFrame = displayFrame(showing: itemBounds),
+              let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as NSArray?
+        else { return nil }
+        var host: MenuBarHost?
+        for case let window as NSDictionary in windows {
+            guard let layer = window[kCGWindowLayer] as? Int, layer == menuBarLevel,
+                  let windowId = window[kCGWindowNumber] as? Int, windowId > host?.token.windowId ?? 0,
+                  let pid = window[kCGWindowOwnerPID] as? pid_t,
+                  let bounds = window[kCGWindowBounds] as? NSDictionary,
+                  let frame = CGRect(dictionaryRepresentation: bounds),
+                  isMenuBarHostingWindow(
+                      bundleIdentifier: NSRunningApplication(processIdentifier: pid)?.bundleIdentifier,
+                      layer: layer, frame: frame, displayFrame: displayFrame, itemBounds: itemBounds
+                  )
+            else { continue }
+            host = MenuBarHost(token: WindowToken(pid: pid, windowId: windowId), frame: frame)
+        }
+        return host
+    }
+
+    private static func displayFrame(showing itemBounds: CGRect) -> CGRect? {
+        func shownArea(_ display: CGRect) -> CGFloat {
+            let shown = display.intersection(itemBounds)
+            return shown.width * shown.height
+        }
+        return StatusItemSession.activeDisplays()
+            .filter { $0.intersects(itemBounds) }
+            .max { shownArea($0) < shownArea($1) }
+    }
+
     static func isMenuBarHostingWindow(
-        bundleIdentifier: String?,
+        bundleIdentifier: @autoclosure () -> String?,
         layer: Int,
         frame: CGRect,
         displayFrame: CGRect,
         itemBounds: CGRect
     ) -> Bool {
-        bundleIdentifier == "com.apple.MenuBarAgent"
-            && layer == Int(CGWindowLevelForKey(.mainMenuWindow))
+        layer == menuBarLevel
             && frame.minX == displayFrame.minX
             && frame.minY == displayFrame.minY
             && frame.width == displayFrame.width
             && frame.height > 0
             && frame.height <= 40
             && frame.contains(itemBounds)
+            && bundleIdentifier() == "com.apple.MenuBarAgent"
     }
 
     static func cropRects(bounds: [CGRect], union: CGRect, scale: CGFloat) -> [CGRect] {
