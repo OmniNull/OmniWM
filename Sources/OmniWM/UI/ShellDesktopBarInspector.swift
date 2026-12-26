@@ -260,6 +260,7 @@ struct ShellDesktopBarInspector: View {
             Toggle("Hide in Native Fullscreen", isOn: binding(
                 "hideInNativeFullscreen", value: style?.hideInNativeFullscreen ?? bar.hideInNativeFullscreen
             ))
+            .id("hideInNativeFullscreen")
             .help("Hide the bar on a monitor while it shows a native fullscreen window")
             Toggle("System Stats Button", isOn: Binding(
                 get: {

@@ -24,6 +24,36 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         presentation.subtitle
     }
 
+    var sidebarSection: Self {
+        switch self {
+        case .appTheming: .appearance
+        case .windowSwitcher: .overview
+        case .launcher,
+             .quakeTerminal: .commandPalette
+        default: self
+        }
+    }
+
+    var sidebarTitle: String {
+        switch sidebarSection {
+        case .overview: "Overview & Switcher"
+        case .commandPalette: "Tools"
+        default: sidebarSection.displayName
+        }
+    }
+
+    var sidebarIcon: String {
+        switch sidebarSection {
+        case .overview: "rectangle.stack"
+        case .commandPalette: "terminal"
+        default: sidebarSection.icon
+        }
+    }
+
+    var usesSidebarTabs: Bool {
+        sidebarSection == .overview || sidebarSection == .commandPalette
+    }
+
     private struct Presentation {
         let title: String
         let icon: String
@@ -156,30 +186,29 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 }
 
 enum SettingsSectionGroup: String, CaseIterable, Identifiable {
-    case app, desktop, windows, input, tools, support
+    case app, windows, input, desktop, utilities
+
     var id: String {
         rawValue
     }
 
-    var displayName: String {
+    var displayName: String? {
         switch self {
-        case .app: "App"
-        case .desktop: "Desktop"
+        case .app: nil
         case .windows: "Windows"
-        case .input: "Input"
-        case .tools: "Tools"
-        case .support: "Support"
+        case .input: "Interaction"
+        case .desktop: "Desktop"
+        case .utilities: "Utilities"
         }
     }
 
     var sections: [SettingsSection] {
         switch self {
-        case .app: [.general, .appearance, .appTheming]
-        case .desktop: [.styles, .menuBar, .network]
-        case .windows: [.workspaces, .layouts, .monitors, .appRules, .overview, .windowSwitcher]
-        case .input: [.hotkeys, .mouseTrackpad]
-        case .tools: [.commandPalette, .launcher, .quakeTerminal]
-        case .support: [.diagnostics, .advanced]
+        case .app: [.general, .appearance]
+        case .windows: [.workspaces, .layouts, .monitors, .appRules]
+        case .input: [.hotkeys, .mouseTrackpad, .overview]
+        case .desktop: [.styles, .menuBar]
+        case .utilities: [.commandPalette, .network, .diagnostics, .advanced]
         }
     }
 }
