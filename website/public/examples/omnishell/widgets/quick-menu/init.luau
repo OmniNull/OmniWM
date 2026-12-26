@@ -1,8 +1,9 @@
+--!strict
 local function item(key, symbol, label, action)
     return ui.row{ key = key, w = 260, pad = 10, gap = 10, radius = 8,
         hover = "accent/0.15", onClick = action,
         ui.symbol{ name = symbol, size = 14, color = "accent" },
-        ui.text{ text = label, grow = 1, align = "leading" } }
+        ui.text{ text = label, grow = 1 } }
 end
 
 function render(ctx)

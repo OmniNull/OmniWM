@@ -39,14 +39,14 @@ return {
                     size = 13, color = "secondaryForeground" },
                 entry,
                 ui.text{ key = "result", text = ctx.state.dialogError or ctx.instance.state.result or "Resize the window, then type and press Apply.",
-                    w = width, wrap = true, size = 15, color = "foreground" },
+                    w = width, size = 15, color = "foreground" },
             }
         end,
         preferences = function(ctx)
             return ui.column{ w = ctx.view.w, h = ctx.view.h, pad = 16, gap = 12, fill = "background",
                 ui.text{ text = "Preferences", size = 20, color = "foreground" },
                 ui.text{ text = "Edit the heading while the main window stays usable.",
-                    w = ctx.view.w - 32, wrap = true, color = "secondaryForeground" },
+                    w = ctx.view.w - 32, color = "secondaryForeground" },
                 ui.input{ key = "heading", w = ctx.view.w - 32, h = 36,
                     text = ctx.instance.state.heading or "OmniShell Example", color = "foreground",
                     onChange = function(next, event) next.instance.state.heading = event.text or "" end },
@@ -58,7 +58,7 @@ return {
         confirm = function(ctx)
             return ui.column{ w = ctx.view.w, h = ctx.view.h, pad = 16, gap = 12, fill = "background",
                 ui.text{ text = "Delete the result?", size = 20, color = "foreground" },
-                ui.text{ text = "Your draft stays in the main window.", wrap = true, color = "secondaryForeground" },
+                ui.text{ text = "Your draft stays in the main window.", color = "secondaryForeground" },
                 ui.input{ key = "note", w = ctx.view.w - 32, h = 28,
                     text = ctx.state.note or "", placeholder = "Optional note", color = "foreground",
                     onChange = function(next, event) next.state.note = event.text or "" end },

@@ -72,7 +72,7 @@ end
 
 local function motionPreview(ctx)
     local name = ctx.state.motion or "pop"
-    local stage = { w = 360, h = 158, radius = 16, fill = "foreground/0.04", center = true }
+    local stage = { w = 360, h = 158, radius = 16, fill = "foreground/0.04" }
     if name == "indicator" then
         stage[#stage + 1] = ui.box{ w = 280, h = 8, radius = 4, fill = "foreground/0.08" }
         stage[#stage + 1] = ui.box(effects.motion(name, {
@@ -81,7 +81,7 @@ local function motionPreview(ctx)
         }))
     elseif not ctx.state.hidden then
         stage[#stage + 1] = ui.stack(effects.motion(name, {
-            key = "motion-" .. name, w = 300, h = 122, radius = 16, fill = "surface", center = true,
+            key = "motion-" .. name, w = 300, h = 122, radius = 16, fill = "surface",
             shadow = "#00000025", shadowRadius = 8, sample(),
         }))
     end
@@ -101,7 +101,7 @@ local function lightPreview(ctx)
     local name = ctx.state.light or "aurora"
     return ui.column{ gap = 10,
         choices(ctx, "light", lights, "aurora"),
-        ui.stack{ w = 360, h = 180, radius = 16, material = "regular", fill = "surface/0.45", center = true,
+        ui.stack{ w = 360, h = 180, radius = 16, material = "regular", fill = "surface/0.45",
             effects.shader(name, if ctx.state.paused then { fps = 0 } else nil), sample() },
         button(if ctx.state.paused then "Animate" else "Freeze",
             ctx.state.paused == true, function(next) next.state.paused = not next.state.paused end, 360),
@@ -121,8 +121,8 @@ local function maskPreview(ctx)
             fps = if ctx.state.replaying then 30 else 0 }) else nil
     return ui.column{ gap = 10,
         choices(ctx, "mask", masks, "circle"),
-        ui.stack{ w = 360, h = 180, radius = 16, fill = "foreground/0.04", center = true,
-            ui.stack{ w = 360, h = 180, radius = 16, material = "regular", fill = "accent/0.1", center = true,
+        ui.stack{ w = 360, h = 180, radius = 16, fill = "foreground/0.04",
+            ui.stack{ w = 360, h = 180, radius = 16, material = "regular", fill = "accent/0.1",
                 effects.mask(name, { values = values, fps = if ctx.state.replaying then 30 else 0 }), sample() },
             overlay },
         progressControl(ctx), playback(ctx),
@@ -135,10 +135,10 @@ local function blurPreview(ctx)
     local saturation = ctx.state.saturation or 1.8
     local tint = ctx.state.tint or 0.12
     return ui.column{ gap = 10,
-        ui.stack{ w = 360, h = 180, radius = 16, center = true,
+        ui.stack{ w = 360, h = 180, radius = 16,
             ui.image{ image = texture, w = 360, h = 180, radius = 16 },
             ui.stack{ w = 300, h = 138, radius = 16, material = "regular", blurRadius = radius,
-                saturation = saturation, fill = string.format("surface/%.3f", tint), center = true, sample() } },
+                saturation = saturation, fill = string.format("surface/%.3f", tint), sample() } },
         control("Blur radius", radius / 64, string.format("%.0f pt", radius),
             function(next, value) next.state.blurRadius = value * 64 end),
         control("Saturation", saturation / 3, string.format("%.2f", saturation),

@@ -78,12 +78,14 @@ end
 
 function style.button(name: string, action, props)
     props = props or {}
+    local color = props.color
+    props.color = nil
     props.w = props.w or 28
     props.h = props.h or 28
     props.radius = props.radius or 2
     props.hover = style.hover
     props.onClick = action
-    props[#props + 1] = ui.symbol{ name = name, size = 14, weight = "medium", color = props.color or "foreground" }
+    props[#props + 1] = ui.symbol{ name = name, size = 14, weight = "medium", color = color or "foreground" }
     return ui.stack(props)
 end
 

@@ -73,7 +73,7 @@ local function taskRow(ctx, p, task)
     local c = kit.canvas(288 * cu, 36 * cu, cu, p.rs)
     local hot = ctx.state.playerTaskHot == task.id
     local closing = ctx.state.playerCloseHot == task.id
-    return ui.stack({ key = "player-task-" .. task.id, w = c.w, h = c.h, align = "topLeading", radius = 12 * cu,
+    return ui.stack({ key = "player-task-" .. task.id, w = c.w, h = c.h, radius = 12 * cu,
         fill = palette.alpha("ink", if task.active then 0.11 else 0.05),
         hover = palette.alpha("ink", if task.active then 0.19 else 0.13), cursor = "pointer",
         onHover = hover("playerTaskHot", task.id),

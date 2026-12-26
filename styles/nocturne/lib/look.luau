@@ -247,6 +247,7 @@ local function capsule(ctx, props)
         props.h = size
     end
     if props.w == props.h then
+        props.gap = nil
         return ui.stack(props)
     end
     return line(style.vertical, props)
@@ -438,7 +439,7 @@ local function mediaBar(ctx, m)
             border = "surface", borderWidth = 1,
             ui.symbol{ name = m.symbol, size = 5, weight = "black", color = "accentForeground" } } }
     if style.vertical then
-        item.w, item.h, item[1] = size, size, disc
+        item.w, item.h, item.gap, item[1] = size, size, nil, disc
         return ui.stack(item)
     end
     item.h = size
@@ -651,7 +652,7 @@ local function calendarBar(ctx, m)
     end
     props.h = size
     if not event then
-        props.w, props[1] = size, glyph
+        props.w, props.gap, props[1] = size, nil, glyph
         return ui.stack(props)
     end
     props[1], props[2] = ui.box{ w = 2, h = 1 }, glyph
@@ -1017,7 +1018,7 @@ local function paletteChip(_, item, kind)
         borderWidth = if kind == "chip" and not selected then 1 else nil }
     local color = if selected then "accentForeground" else "secondaryForeground"
     if item.symbol ~= "" then
-        props.w, props.h, props.radius = 24, 24, 12
+        props.w, props.h, props.gap, props.radius = 24, 24, nil, 12
         props[1] = ui.symbol{ name = item.symbol, size = 12, weight = "medium", color = color }
         return ui.stack(props)
     end

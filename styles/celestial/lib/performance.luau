@@ -181,7 +181,7 @@ local function tankContents(ctx: Context, accent: string, text: string, detail: 
         surface.icon("battery_full", { size = tokens.icon.large, color = accent }),
         ui.text{ text = "Battery", font = "Google Sans Flex", size = tokens.body.medium, color = text },
         ui.box{ grow = 1, w = 1 },
-        ui.text{ align = "trailing", text = status, font = "Google Sans Flex", size = tokens.body.small, color = detail },
+        ui.text{ text = status, font = "Google Sans Flex", size = tokens.body.small, color = detail },
         ui.row{ w = inner, gap = tokens.spacing.extraSmall,
             ui.box{ grow = 1, h = 1 },
             surface.icon("bolt", { size = tokens.icon.large, color = accent, filled = true,
