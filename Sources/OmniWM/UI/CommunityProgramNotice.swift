@@ -8,7 +8,7 @@ struct CommunityProgramNotice: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Label("Contains a program", systemImage: "terminal").font(.callout).foregroundStyle(.orange)
+            Label("Contains a program", systemImage: "apple.terminal").font(.callout).foregroundStyle(.orange)
             ForEach(programs, id: \.self) { Text("• \($0)").foregroundStyle(.secondary) }
             ForEach(ShellPackagePrograms.warnings, id: \.self) { Text($0).foregroundStyle(.secondary) }
         }
@@ -21,7 +21,7 @@ struct CommunityProgramLabel: View {
     var body: some View {
         if let programs {
             if !programs.isEmpty {
-                Label("Contains a program", systemImage: "terminal").font(.caption).foregroundStyle(.orange)
+                Label("Contains a program", systemImage: "apple.terminal").font(.caption).foregroundStyle(.orange)
             }
         } else {
             Label("Programs not checked", systemImage: "questionmark.circle")

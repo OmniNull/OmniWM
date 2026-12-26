@@ -325,7 +325,9 @@ enum ShellAudio {
         case let .app(bundle, command):
             appVolumes?.perform(command, on: bundle)
         case .permission:
-            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") {
+            if let url = URL(
+                string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AudioCapture"
+            ) {
                 NSWorkspace.shared.open(url)
             }
         case let .change(percent):

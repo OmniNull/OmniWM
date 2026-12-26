@@ -14,6 +14,18 @@ final class StatusBarLayoutTests: XCTestCase {
         (.dwindle, "rectangle.split.2x2")
     ]
 
+    func testAHiddenIconIsRepairedUnderEitherKeyMacOSReads() throws {
+        let suite = "StatusBarLayoutTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        for property in ["VisibleCC", "Visible"] {
+            let key = "NSStatusItem \(property) \(StatusItemPersistence.OwnedItem.main.autosaveName)"
+            defaults.set(false, forKey: key)
+            XCTAssertTrue(StatusItemPersistence.clearInvalidOwnedVisibilityPreferences(defaults: defaults), key)
+            XCTAssertNil(defaults.object(forKey: key), key)
+        }
+    }
+
     func testDisabledLayoutPreservesTheExistingImageAndTitle() {
         let icon = OmniWMBrandMark.statusItemImage(pointSize: StatusBarController.statusIconPointSize)
         XCTAssertTrue(StatusBarController.statusButtonImage(icon: icon, layout: nil) === icon)

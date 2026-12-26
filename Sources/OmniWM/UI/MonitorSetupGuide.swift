@@ -22,7 +22,7 @@ struct MonitorSetupGuide: View {
 
         var icon: String {
             switch self {
-            case .macOSArrangement: "macwindow.on.rectangle"
+            case .macOSArrangement: "interface.window.on.rectangle"
             case .physicalArrangement: "display.2"
             case .workspaceHomes: "rectangle.3.group"
             case .mouseWarp: "computermouse"

@@ -129,7 +129,7 @@ struct ShellPermissionPromptView: View {
     private var symbol: String {
         switch request {
         case .network: "network"
-        case .program: "terminal"
+        case .program: "apple.terminal"
         case .link: "link"
         }
     }

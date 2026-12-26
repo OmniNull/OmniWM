@@ -11,7 +11,7 @@ final class MonitorSetupGuideTests: XCTestCase {
     func testDisplaysSettingsLinkMatchesExistingDeepLink() {
         XCTAssertEqual(
             MonitorSetupSystemSettings.displaysURLString,
-            "x-apple.systempreferences:com.apple.preference.displays"
+            "x-apple.systempreferences:com.apple.Displays-Settings.extension"
         )
     }
 

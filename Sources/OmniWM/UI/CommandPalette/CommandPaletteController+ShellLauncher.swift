@@ -315,7 +315,7 @@ extension CommandPaletteController {
                 subtitle: item.modifiedAt.map {
                     "Modified \($0.formatted(date: .abbreviated, time: .omitted))"
                 } ?? item.kind ?? "",
-                symbol: item.isDirectory ? "folder.fill" : "doc.fill"
+                symbol: item.isDirectory ? "folder.fill" : "document.fill"
             )
         }
         if layout.showsPaths { row.subtitle = item.id }
@@ -350,7 +350,7 @@ extension CommandPaletteController {
                 kind: .executable,
                 title: executable.name,
                 subtitle: executable.path,
-                symbol: "terminal"
+                symbol: "apple.terminal"
             )
             row.badges = [Self.shellCLIBadge]
             return row

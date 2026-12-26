@@ -15,14 +15,14 @@ local function expanded(ctx)
             onCancel = function(next) next.state.draft = nil; next.state.reset = not next.state.reset end },
         ui.row{ gap = 12,
             view.button("square.and.arrow.down", function(next) note.save(next.instance, next.state.draft or next.instance.state.text or ""); next.state.draft = nil end),
-            view.button("doc.on.doc", function() note.copy(instance, text) end),
+            view.button("document.on.document", function() note.copy(instance, text) end),
             ui.text{ text = if problem then tostring(problem) else if ctx.state.draft then "Unsaved changes" else if omniwm.store.status.state == "pending" then "Saving…" else "Saved", size = 11, maxWidth = 300, color = view.secondary } } }
 end
 
 return {
     init = note.init,
     views = {
-        compact = function(ctx) return view.compact(ctx, "note.text", "Note") end,
+        compact = function(ctx) return view.compact(ctx, "text.pad.header", "Note") end,
         expanded = expanded,
     },
 }

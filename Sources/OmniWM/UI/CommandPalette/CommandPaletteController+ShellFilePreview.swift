@@ -30,7 +30,7 @@ extension CommandPaletteController {
             id: shellRowKey(.file(section, item.id)), state: "file", text: nil, image: nil
         )
         preview.title = item.displayName
-        preview.symbol = item.isDirectory ? "folder.fill" : "doc.fill"
+        preview.symbol = item.isDirectory ? "folder.fill" : "document.fill"
         preview.details = previous?.item.id == item.id ? previous?.data.details ?? [] : Self.fileDetails(item)
         if let image, let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
             shellImageSequence &+= 1

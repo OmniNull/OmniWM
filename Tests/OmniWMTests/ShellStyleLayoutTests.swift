@@ -3909,7 +3909,7 @@ final class ShellStyleLayoutTests: XCTestCase {
             }
             let apple = try XCTUnwrap(
                 elements
-                    .first { widget.text.string(widget.surface.layout.core.content(of: $0).text) == "applelogo" }
+                    .first { widget.text.string(widget.surface.layout.core.content(of: $0).text) == "apple.logo" }
             )
             let header = widget.surface.layout.core.parent(of: widget.surface.layout.core.parent(of: apple))
             let headerFrame = CGRect(widget.surface.layout.core.absoluteFrame(of: header))

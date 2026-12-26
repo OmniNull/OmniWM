@@ -49,7 +49,7 @@ enum WelcomeFeature: CaseIterable, Identifiable {
         switch self {
         case .barMenus: "menubar.rectangle"
         case .commandPalette: "magnifyingglass"
-        case .quakeTerminal: "terminal"
+        case .quakeTerminal: "apple.terminal"
         case .widgetPermissions: "network.badge.shield.half.filled"
         }
     }

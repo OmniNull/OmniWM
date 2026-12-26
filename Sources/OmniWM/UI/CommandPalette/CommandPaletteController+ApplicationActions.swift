@@ -43,7 +43,7 @@ struct CommandPaletteApplicationActions {
             case .copy,
                  .copyPath,
                  .copyName,
-                 .copyIdentifier: "doc.on.doc"
+                 .copyIdentifier: "document.on.document"
             case .running(.hide): "eye.slash"
             case .running(.quit): "power"
             case .running(.restart): "arrow.clockwise"

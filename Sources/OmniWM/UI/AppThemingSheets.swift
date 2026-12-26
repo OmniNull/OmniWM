@@ -52,7 +52,7 @@ struct AppThemingDiffView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Image(systemName: "doc.text")
+                Image(systemName: "text.document")
                 Text(verbatim: change.display).font(.callout.monospaced()).textSelection(.enabled)
                 if change.before == nil {
                     Text("New file").font(.caption).foregroundStyle(.secondary)

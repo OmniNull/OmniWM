@@ -67,7 +67,7 @@ struct RuleApplicationSection: View {
                 } label: {
                     Label(
                         "Use current size: \(Int(windowSize.width)) × \(Int(windowSize.height)) px",
-                        systemImage: "arrow.down.doc"
+                        systemImage: "arrow.down.document"
                     )
                 }
                 .buttonStyle(.bordered)

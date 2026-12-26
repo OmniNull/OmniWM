@@ -61,7 +61,7 @@ struct TabBarDrawingStyle {
             style.separatorFill = isDark || increaseContrast
                 ? TabRailMetrics.trackBorderColor
                 : NSColor.labelColor.withAlphaComponent(0.24)
-            style.fallbackIcon = NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil)?
+            style.fallbackIcon = NSImage(systemSymbolName: "interface.window", accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(paletteColors: [.labelColor]))
         }
         return style

@@ -5,7 +5,7 @@ import AppKit
 import SwiftUI
 
 enum MonitorSetupSystemSettings {
-    static let displaysURLString = "x-apple.systempreferences:com.apple.preference.displays"
+    static let displaysURLString = "x-apple.systempreferences:com.apple.Displays-Settings.extension"
 
     @MainActor
     static func openDisplays() {
@@ -145,7 +145,7 @@ struct MonitorSetupPhysicalArrangementStep: View {
 
             HStack(spacing: 12) {
                 MonitorSetupMapLabel(
-                    icon: "macwindow",
+                    icon: "interface.window",
                     title: "macOS",
                     detail: "Technical staircase"
                 )

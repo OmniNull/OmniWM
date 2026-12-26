@@ -121,11 +121,11 @@ extension ClipboardContentKind {
     var paletteSymbol: String {
         switch self {
         case .text: "text.alignleft"
-        case .richText: "doc.richtext"
+        case .richText: "richtext.page"
         case .html: "chevron.left.forwardslash.chevron.right"
         case .image: "photo"
-        case .fileURL: "doc"
-        case .other: "doc.questionmark"
+        case .fileURL: "document"
+        case .other: "questionmark.text.page"
         }
     }
 }

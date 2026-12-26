@@ -7,11 +7,11 @@ local audio = {}
 local PRECISE_POINTS_PER_STEP = 12
 local TRANSPORT = {
     builtin = "laptopcomputer", usb = "cable.connector", bluetooth = "headphones", hdmi = "display",
-    displayport = "display", airplay = "airplayaudio", thunderbolt = "bolt.horizontal",
+    displayport = "display", airplay = "airplay.audio", thunderbolt = "bolt.horizontal",
 }
 local DEVICE = {
-    airpods = "airpods", airpodspro = "airpodspro", airpodsmax = "airpodsmax", beats = "beats.headphones",
-    headphones = "headphones", speaker = "hifispeaker", display = "tv", airplay = "airplayaudio",
+    airpods = "airpods", airpodspro = "airpods.pro", airpodsmax = "airpods.max", beats = "beats.headphones",
+    headphones = "headphones", speaker = "hifispeaker", display = "tv", airplay = "airplay.audio",
 }
 
 function audio.symbol(volume: number?, muted: boolean?, kind: string?): string

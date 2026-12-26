@@ -1,5 +1,5 @@
 return {
     title = "Mic and camera",
-    icon = "mic.fill",
+    icon = "microphone.fill",
     views = { "compact", "expanded" },
 }

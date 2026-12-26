@@ -7,7 +7,7 @@ import Observation
 extension CommandPaletteController {
     var emptyStateSymbol: String {
         switch selectedMode {
-        case .windows: "macwindow.on.rectangle"
+        case .windows: "interface.window.on.rectangle"
         case .menu: isMenuModeAvailable ? "text.magnifyingglass" : "menubar.rectangle"
         case .clipboard: "clipboard"
         case .commands: "command"
@@ -441,7 +441,7 @@ extension CommandPaletteController {
 extension CommandPaletteMode {
     var symbolName: String {
         switch self {
-        case .windows: "macwindow.on.rectangle"
+        case .windows: "interface.window.on.rectangle"
         case .menu: "menubar.rectangle"
         case .clipboard: "clipboard"
         case .commands: "command"

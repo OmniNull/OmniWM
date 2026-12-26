@@ -86,7 +86,7 @@ private struct MonitorSetupMouseWarpIllustration: View {
                 }
                 .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
 
-                Image(systemName: "cursorarrow")
+                Image(systemName: "pointer.arrow")
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(.primary)
                     .shadow(radius: 2)

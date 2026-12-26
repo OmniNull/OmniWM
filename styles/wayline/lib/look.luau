@@ -902,7 +902,7 @@ return require("./skin")({
         props.border, props.borderWidth = "border", 1
         if item.state == "loading" then
             props[1] = ui.column{ w = math.max(props.w - 24, 1), h = math.max(props.h - 24, 1),
-                center = true, gap = 10, statsTile("doc", "accent", 40),
+                center = true, gap = 10, statsTile("document", "accent", 40),
                 ui.text{ text = "Loading preview…", size = 12, color = "secondaryForeground" } }
         end
         return ui.column(props)
@@ -1212,7 +1212,7 @@ return require("./skin")({
             local host = m.host
             local row = { w = width, h = 52, gap = 10,
                 ui.stack{ w = 30, h = 30, radius = 8, fill = "accent",
-                    ui.symbol{ name = "applelogo", size = 16, weight = "semibold", color = "accentForeground" } },
+                    ui.symbol{ name = "apple.logo", size = 16, weight = "semibold", color = "accentForeground" } },
                 ui.column{ gap = 1, center = false, grow = 1,
                     ui.text{ text = host and host.name or "System", size = 14, weight = "bold",
                         color = "foreground", maxWidth = 170 },

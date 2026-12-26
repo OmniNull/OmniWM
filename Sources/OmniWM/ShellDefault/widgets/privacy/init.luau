@@ -4,7 +4,7 @@
 local look = require("../lib/look")
 
 local INDICATORS = {
-    { key = "microphone", symbol = "mic.fill", color = "orange", help = "Microphone in use" },
+    { key = "microphone", symbol = "microphone.fill", color = "orange", help = "Microphone in use" },
     { key = "camera", symbol = "video.fill", color = "green", help = "Camera in use" },
 }
 

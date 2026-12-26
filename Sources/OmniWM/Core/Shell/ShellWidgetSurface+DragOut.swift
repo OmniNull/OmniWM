@@ -64,6 +64,6 @@ extension ShellWidgetSurface {
                   let image = resources.resourceImages?.bitmap(binding) else { continue }
             return NSImage(cgImage: image, size: CGSize(width: 64, height: 64))
         }
-        return NSImage(systemSymbolName: "doc.fill", accessibilityDescription: nil)
+        return NSImage(systemSymbolName: "document.fill", accessibilityDescription: nil)
     }
 }

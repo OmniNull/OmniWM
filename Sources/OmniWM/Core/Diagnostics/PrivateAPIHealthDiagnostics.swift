@@ -66,7 +66,6 @@ final class PrivateAPIProbeStore {
 struct PrivateAPIHealthSnapshot: Sendable {
     let connectionId: Int32
     let symbols: [String]
-    let displayUUIDResolved: Bool
     let multitouchSymbols: [(name: String, resolved: Bool)]
     let cgsRegistration: String
     let cgsWindowSubscription: String
@@ -79,7 +78,6 @@ struct PrivateAPIHealthSnapshot: Sendable {
         var lines = [
             "skylightConnection=\(connectionId)\(connectionId == 0 ? " (UNAVAILABLE)" : "")",
             "skylightSymbols=\(symbols.count) resolved",
-            "displayUUID=\(displayUUIDResolved ? "resolved" : "MISSING")",
             "multitouchSymbols: \(trackpad)",
             "cgsEventRegistration=\(cgsRegistration)",
             "cgsWindowSubscription=\(cgsWindowSubscription)",
@@ -124,7 +122,6 @@ enum PrivateAPIHealthDiagnostics {
         PrivateAPIHealthSnapshot(
             connectionId: SkyLight.shared.getMainConnectionID(),
             symbols: SkyLight.shared.capabilityReport(),
-            displayUUIDResolved: SkyLight.displayUUIDResolved,
             multitouchSymbols: MultitouchBinding.resolvedSymbols(),
             cgsRegistration: CGSEventObserver.shared.lastRegistrationSummary,
             cgsWindowSubscription: CGSEventObserver.shared.lastWindowSubscriptionSummary,

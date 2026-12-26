@@ -45,7 +45,7 @@ local function row(ctx, item)
                     next.state.shelfDragging = if event.phase == "began" then item.id else nil
                 end else nil,
                 if ready and file then ui.image{ image = resource, thumbnail = 64, w = 34, h = 34 }
-                else ui.symbol{ name = resource and resource.kind == "url" and "link" or "doc", size = 18, color = view.secondary } },
+                else ui.symbol{ name = resource and resource.kind == "url" and "link" or "document", size = 18, color = view.secondary } },
             ui.column{ gap = 3, align = "left",
                 ui.input{ key = "name:" .. tostring(item.id) .. ":" .. tostring(ctx.state.renameResetID == item.id and ctx.state.renameReset or 0),
                     text = item.name, w = width - 72, h = 28, maxLength = 128,

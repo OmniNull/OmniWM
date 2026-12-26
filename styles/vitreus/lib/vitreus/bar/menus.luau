@@ -27,7 +27,7 @@ end
 local function menu(ctx, name: string, size: number)
     if name == "apple" then
         return "Apple Menu",
-            ui.symbol({ name = "applelogo", size = size, w = size, h = size, color = palette.roles.ink })
+            ui.symbol({ name = "apple.logo", size = size, w = size, h = size, color = palette.roles.ink })
     end
     local app = ctx.data.menuApp
     local bundle = if app.bundle ~= "" then app.bundle else nil

@@ -11,7 +11,7 @@ extension CommandPaletteController {
             windowRows(into: &data, limit: limit)
             if data.rows.isEmpty {
                 data.state = "empty"
-                data.emptySymbol = "macwindow.on.rectangle"
+                data.emptySymbol = "interface.window.on.rectangle"
                 data.emptyText = "No windows available"
             }
             return
@@ -138,7 +138,7 @@ extension CommandPaletteController {
                 kind: .file,
                 title: item.displayName,
                 subtitle: item.fileURL.deletingLastPathComponent().path,
-                symbol: item.isDirectory ? "folder.fill" : "doc.fill"
+                symbol: item.isDirectory ? "folder.fill" : "document.fill"
             )
         case let .launcherEntry(id):
             guard let entry = launcherSavedEntries.first(where: { $0.id == id }) else { return nil }

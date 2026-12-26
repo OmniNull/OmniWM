@@ -235,16 +235,16 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var systemSettingsURLString: String? {
         switch kind {
         case .accessibilityNotGranted:
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
         case let .inputTapUnavailable(failure):
             failure.missingPermission?.settingsURL?.absoluteString
         case .fixedDock:
-            "x-apple.systempreferences:com.apple.preference.dock"
+            "x-apple.systempreferences:com.apple.Desktop-Settings.extension"
         case .horizontalDisplayArrangement:
-            "x-apple.systempreferences:com.apple.preference.displays"
+            "x-apple.systempreferences:com.apple.Displays-Settings.extension"
         case .hotkeyRegistration,
              .hotkeyCoFireAdvisory:
-            "x-apple.systempreferences:com.apple.preference.keyboard"
+            "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
         case .hotkeySidedHyper,
              .settingsPersistenceBlocked,
              .settingsInvalidRejected,

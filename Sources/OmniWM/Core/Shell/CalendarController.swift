@@ -72,9 +72,7 @@ final class CalendarController {
             case let .add(text):
                 result = await reader.addReminder(text, selectedDay: selectedDay, now: Date())
             case .settings:
-                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders") {
-                    NSWorkspace.shared.open(url)
-                }
+                openPrivacySettings("Privacy_Reminders")
                 return
             }
             remindersActionError = result.error
@@ -149,14 +147,18 @@ final class CalendarController {
         refresh()
     }
 
+    private func openPrivacySettings(_ pane: String) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(pane)") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
     func perform(_ command: ShellCalendarCommand) {
         switch command {
         case .authorize:
             Task { await requestCalendarAccess() }
         case .settings:
-            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
-                NSWorkspace.shared.open(url)
-            }
+            openPrivacySettings("Privacy_Calendars")
         case let .open(event):
             if let event, let url = links[event] {
                 NSWorkspace.shared.open(url)

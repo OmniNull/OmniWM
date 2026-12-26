@@ -317,7 +317,7 @@ struct StatusMenuAdvancedView: View {
             case .homebrewManaged:
                 MenuInfoRow(icon: "checkmark.circle.fill", label: "CLI available via Homebrew")
             case .notInstalled:
-                MenuActionRow(icon: "terminal", label: "Install CLI to PATH…") {
+                MenuActionRow(icon: "apple.terminal", label: "Install CLI to PATH…") {
                     model.installCLI()
                 }
             }

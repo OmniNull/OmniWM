@@ -187,7 +187,7 @@ local function content(ctx, p, data)
             level = m.brightness.value / 100, command = "brightness set", spring = f6 })
     end
     local mic = m.microphone
-    items[#items + 1] = row(ctx, c, { key = "controls-microphone", icon = if mic and mic.muted then "mic.slash" else "mic",
+    items[#items + 1] = row(ctx, c, { key = "controls-microphone", icon = if mic and mic.muted then "microphone.slash" else "microphone",
         y = 66 + offset, level = mic and mic.volume and mic.volume / 100, muted = mic and mic.muted,
         mute = if mic and mic.muted ~= nil then "microphone mute" else nil, command = "microphone set", spring = f6 })
     items[#items + 1] = row(ctx, c, { key = "controls-volume", icon = if m.muted then "speaker.slash" else "speaker.wave.2",

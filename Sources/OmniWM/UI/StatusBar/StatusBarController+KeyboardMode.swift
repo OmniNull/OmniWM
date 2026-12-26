@@ -21,7 +21,7 @@ extension StatusBarController {
     static func keyboardModeStatusImage(_ kind: KeyboardModeKind, name: String? = nil) -> NSImage? {
         let symbol = switch kind {
         case .paused: "pause.circle.fill"
-        case .window: "macwindow"
+        case .window: "interface.window"
         case .normal,
              .prefix,
              .named: "keyboard"

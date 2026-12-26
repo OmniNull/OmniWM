@@ -124,7 +124,7 @@ local function systemTab(ctx)
     local system = ctx.data.system
     if system then
         facts[#facts + 1] = ui.row{ w = INNER, gap = 10,
-            look.glyph{ name = "applelogo", w = 18, h = 18 },
+            look.glyph{ name = "apple.logo", w = 18, h = 18 },
             ui.column{ gap = 1, center = false,
                 look.text{ text = system.host.name, size = 13, weight = "semibold", maxWidth = INNER - 30 },
                 look.text{ text = system.host.chip .. " · " .. system.host.os, size = 11,

@@ -114,14 +114,14 @@ local function statsHeader(m, width)
     local host = m.host
     return ui.row{ w = width, gap = 10,
         ui.stack{ w = 34, h = 34, radius = 17, fill = "accent",
-            ui.symbol{ name = "applelogo", size = 16, weight = "semibold", color = "accentForeground" } },
+            ui.symbol{ name = "apple.logo", size = 16, weight = "semibold", color = "accentForeground" } },
         ui.column{ gap = 1, center = false, grow = 1,
             ui.text{ text = host and host.name or "System", size = 14, weight = "bold", maxWidth = width - 170 },
             ui.text{ text = host and host.chip or "Loading…", size = 12, color = "secondaryForeground",
                 maxWidth = width - 170 } },
         ui.row{ h = 22, gap = 4, radius = 11, fill = "blue/0.2",
             ui.box{ w = 4, h = 1 },
-            ui.symbol{ name = "clock.arrow.circlepath", size = 10, weight = "semibold", color = "blue" },
+            ui.symbol{ name = "clock.arrow.trianglehead.counterclockwise.rotate.90", size = 10, weight = "semibold", color = "blue" },
             ui.text{ text = host and host.uptime or "—", style = "mono", size = 12, weight = "semibold", color = "blue" },
             ui.box{ w = 5, h = 1 } } }
 end

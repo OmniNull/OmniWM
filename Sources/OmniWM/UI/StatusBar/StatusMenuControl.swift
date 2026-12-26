@@ -45,7 +45,7 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
         case .preventSleepEnabled:
             "moon.zzz"
         case .focusFollowsMouse:
-            "cursorarrow.motionlines"
+            "pointer.arrow.motionlines"
         case .focusCrossesMonitorAtEdge:
             "display.2"
         case .moveMouseToFocusedWindow:
@@ -53,7 +53,7 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
         case .focusFollowsWindowToMonitor:
             "arrow.right.square"
         case .moveCrossesMonitorAtEdge:
-            "macwindow.on.rectangle"
+            "interface.window.on.rectangle"
         case .mouseWarpEnabled:
             "arrow.left.arrow.right"
         case .hiddenBarEnabled:

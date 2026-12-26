@@ -77,7 +77,7 @@ struct AppThemingPaths: View {
     var body: some View {
         ForEach(paths, id: \.self) { path in
             HStack(spacing: 6) {
-                Image(systemName: "doc.text").foregroundStyle(.secondary)
+                Image(systemName: "text.document").foregroundStyle(.secondary)
                 Text(verbatim: path)
                     .font(.caption.monospaced())
                     .textSelection(.enabled)

@@ -30,9 +30,9 @@ enum LaunchPermissionKind: CaseIterable, Identifiable {
 
     var systemImage: String {
         switch self {
-        case .accessibility: "macwindow"
+        case .accessibility: "interface.window"
         case .inputMonitoring: "keyboard"
-        case .screenRecording: "rectangle.inset.filled"
+        case .screenRecording: "inset.filled.rectangle"
         }
     }
 

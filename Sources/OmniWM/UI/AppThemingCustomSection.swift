@@ -50,7 +50,7 @@ struct AppThemingCustomSection: View {
                 .settingsField(.appThemingCustom, row: custom.id)
             }
             HStack(spacing: 6) {
-                Image(systemName: "doc.plaintext").foregroundStyle(.secondary)
+                Image(systemName: "text.page").foregroundStyle(.secondary)
                 Text(verbatim: custom.template).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
             }
             AppThemingPaths(paths: paths[custom.targetID] ?? [])

@@ -136,7 +136,7 @@ final class ShellMenuWidgetTests: XCTestCase {
             XCTAssertLessThanOrEqual(image.layout.width, 24)
             XCTAssertLessThanOrEqual(image.layout.height, 24)
             if name == "apple-menu" {
-                XCTAssertEqual(widget.text.string(image.content.text), "applelogo")
+                XCTAssertEqual(widget.text.string(image.content.text), "apple.logo")
                 if bar.style.solidBlack {
                     let color = try ShellRGBA(XCTUnwrap(palette.color(image.content.color)))
                     XCTAssertGreaterThanOrEqual(
