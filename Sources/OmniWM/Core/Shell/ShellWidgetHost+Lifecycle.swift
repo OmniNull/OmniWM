@@ -23,6 +23,7 @@ extension ShellWidgetHost {
         failedConfigHelpers = []
         var inputs = ShellConfig.SourceFiles(versions: [:])
         config = ShellConfig.resolve(shellDirectory: shellDirectory, problems: &configProblems, inputs: &inputs)
+        configVersions = inputs.versions
         onConfigChange?(config)
         refreshPalettes()
         resources.shaders.onChange = { [weak self] in
@@ -42,13 +43,39 @@ extension ShellWidgetHost {
         outbox = ShellWidgetOutbox { [weak self] batch in
             self?.receive(batch)
         }
-        observation = ShellDirectoryObservation(watchLinks: true) { [weak self] in
-            guard let self, !configurationCoordinator.packageAdmissionHeld else { return }
-            onSourceFilesChanged?()
-            rescan()
-        }
+        observation = ShellDirectoryObservation(
+            watchLinks: true,
+            settlesOwnWrites: { [weak self] in self?.settlesOwnWrites(at: $0) ?? false },
+            onChange: { [weak self] in self?.sourceFilesChanged() }
+        )
         observeSystem()
-        rescan(reusing: inputs.versions)
+        rescan()
+    }
+
+    private func sourceFilesChanged() {
+        guard started, !configurationCoordinator.packageAdmissionHeld else { return }
+        onSourceFilesChanged?()
+        scanSources()
+    }
+
+    func settlesOwnWrites(at paths: [String]) -> Bool {
+        guard changesOnlyConfiguration(paths) else { return false }
+        guard configurationCoordinator.isSaving else { return configVersions?.isCurrent == true }
+        Task { [weak self, configurationCoordinator] in
+            await configurationCoordinator.flush()
+            guard let self, configVersions?.isCurrent != true else { return }
+            sourceFilesChanged()
+        }
+        return true
+    }
+
+    private func changesOnlyConfiguration(_ paths: [String]) -> Bool {
+        let files = Set((configVersions ?? [:]).keys.compactMap { try? SettingsFileAccess.canonicalURL(for: $0).path })
+        let folders = Set(files.map { ($0 as NSString).deletingLastPathComponent })
+        return paths.allSatisfy {
+            files.contains($0) || folders.contains(($0 as NSString).deletingLastPathComponent)
+                && !FileManager.default.fileExists(atPath: $0)
+        }
     }
 
     private func observeSystem() {
@@ -74,6 +101,7 @@ extension ShellWidgetHost {
 
     func stop() {
         started = false
+        stopScanning()
         removeBarShaders()
         if let focusedSurface { releaseShellFocus(from: focusedSurface, restore: true) }
         stopConfiguration()
@@ -182,12 +210,18 @@ extension ShellWidgetHost {
         }
     }
 
-    func rescan(
-        reloadConfiguration: Bool = true, reusing inputs: SettingsFileVersions? = nil,
-        barSnapshot: [ShellBarKey: ShellBarData]? = nil
-    ) {
+    func rescan(reloadConfiguration: Bool = true, barSnapshot: [ShellBarKey: ShellBarData]? = nil) {
         guard started, outbox != nil, !configurationCoordinator.packageAdmissionHeld else { return }
-        let (packages, directories) = discoverPackages()
+        if reloadConfiguration, configVersions?.isCurrent != true, reloadConfig() { return }
+        let scan = scanning.prepared ?? ShellSourceScan(scanRequest(barSnapshot: barSnapshot))
+        scanning.prepared = nil
+        scanning.revision &+= 1
+        ownWidgets = scan.ownWidgets
+        for name in scan.missingWidgets where reportedMissing.insert(name).inserted {
+            Log.shell.error("shell.luau names a widget \(name) that is not in any widgets folder")
+        }
+        for name in scan.retriedTrips { trips[name] = nil }
+        let packages = scan.packages.mapValues(\.sourceURL)
         hasBarComponentPackages = packages.values.contains { $0.lastPathComponent == ShellComponentCatalog.sourceName }
         let barSnapshot = packages.isEmpty ? [:] : barSnapshot ?? barData()
         let found = if barSnapshot.isEmpty, hasBarComponentPackages {
@@ -197,24 +231,22 @@ extension ShellWidgetHost {
         }
         syncDiscoveredPackages(found)
         syncBars(barSnapshot)
-        for (name, sourceURL) in found {
-            guard let state = widgets[name] else { continue }
+        for name in found.keys {
+            guard let state = widgets[name], let package = scan.packages[name] else { continue }
             place(state)
-            let fingerprint = fingerprint(of: sourceURL)
-            if fingerprint != state.fingerprint {
-                state.fingerprint = fingerprint
+            if package.fingerprint != state.fingerprint {
+                state.fingerprint = package.fingerprint
                 if state.isBarComponent || name == config.island?.root,
                    state.package != nil, state.loadingPackage == nil
                 {
-                    syncComponents(of: state)
+                    syncComponents(of: state, from: package)
                 } else {
-                    load(state)
+                    load(state, from: package)
                 }
             }
         }
         reconcileIslandWindows()
-        watchedPaths = configPaths() + directories
-            + found.values.flatMap { packageFiles(of: $0).map(\.url) + packageDirectories(of: $0) }
+        watchedPaths = scan.watchedPaths
         updateFeed()
         resources.shaders.refresh()
         if resources.images.refresh() {
@@ -222,7 +254,6 @@ extension ShellWidgetHost {
         }
         shadersChanged(includingAssets: false)
         refreshSlots()
-        if reloadConfiguration, inputs?.isCurrent != true { reloadConfig() }
         refreshConfigurationCatalog()
         publishToggleNames()
     }
@@ -261,8 +292,10 @@ extension ShellWidgetHost {
         var paths = watchedPaths + resources.shaders.files + resources.images.files + configurationMetadataPaths
         if !config.helperFiles.isEmpty || !failedConfigHelpers.isEmpty {
             paths += ShellConfigurationInputs.helperPaths(config.helperFiles.union(failedConfigHelpers))
+                .sorted { $0.path < $1.path }
         }
-        observation?.sync(paths: paths, recursivePaths: paths)
+        guard let observation, observation.paths != paths else { return }
+        observation.sync(paths: paths, recursivePaths: paths)
     }
 
     private func shadersChanged(includingAssets: Bool = true) {
@@ -301,57 +334,6 @@ extension ShellWidgetHost {
                     "Failed to write widget authoring files in \(shellDirectory.path): \(error.localizedDescription)"
                 )
         }
-    }
-
-    private func configPaths() -> [URL] {
-        config.directories.flatMap { directory -> [URL] in
-            let themes = directory.appendingPathComponent("themes", isDirectory: true)
-            let files = (try? FileManager.default.contentsOfDirectory(
-                at: themes,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            )) ?? []
-            return [
-                directory,
-                directory.appendingPathComponent("shell.luau"),
-                directory.appendingPathComponent("widgets", isDirectory: true),
-                directory.appendingPathComponent("shaders", isDirectory: true),
-                directory.appendingPathComponent("fonts", isDirectory: true),
-                themes
-            ] + files.filter { $0.pathExtension == "luau" }
-        }
-    }
-
-    private func discoverPackages() -> ([String: URL], [URL]) {
-        var packages: [String: URL] = [:]
-        var directories: [URL] = []
-        ownWidgets = []
-        for layer in config.directories {
-            for entry in ShellConfig.widgetFolders(in: layer) {
-                directories.append(entry)
-                let source = entry.appendingPathComponent("init.luau")
-                if layer == shellDirectory, FileManager.default.fileExists(atPath: source.path) {
-                    packages[entry.lastPathComponent] = source
-                    ownWidgets.insert(entry.lastPathComponent)
-                }
-            }
-        }
-        for name in config.widgetReferences where packages[name] == nil {
-            packages[name] = config.resolvedWidget(name)
-            if packages[name] == nil, reportedMissing.insert(name).inserted {
-                Log.shell.error("shell.luau names a widget \(name) that is not in any widgets folder")
-            }
-        }
-        for (name, trip) in trips {
-            guard packages[name] == trip.source, fingerprint(of: trip.source) == trip.fingerprint else {
-                trips[name] = nil
-                continue
-            }
-            if let builtIn = config.builtInWidget(name, replacing: trip.source) {
-                packages[name] = builtIn
-            }
-        }
-        return (packages, directories)
     }
 
     private func updateFeed() {

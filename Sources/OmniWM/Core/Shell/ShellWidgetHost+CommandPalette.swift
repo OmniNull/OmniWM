@@ -27,13 +27,16 @@ struct ShellCommandPaletteSource {
         bundled: Bool = false
     ) -> ShellCommandPaletteSource? {
         guard let input = input(config: config, shellDirectory: shellDirectory, bundled: bundled) else { return nil }
-        let fingerprint = fingerprint(config: config, shellDirectory: shellDirectory)
+        var listing = ShellSourceListing()
+        let fingerprint = Self.input(config: config, shellDirectory: shellDirectory, bundled: false).map {
+            ShellWidgetSourceLoader.fingerprint($0, components: [], sharing: &listing)
+        } ?? [:]
         do {
             return try ShellCommandPaletteSource(
                 config: config,
                 bundled: input.sourceURL == ShellConfig.bundledWidget(ShellWidgetHost.commandPaletteWidget),
                 fingerprint: fingerprint,
-                source: ShellWidgetSourceLoader.build(input),
+                source: ShellWidgetSourceLoader.build(input, sharing: &listing),
                 directories: [input.sourceURL.deletingLastPathComponent()] + config.directories,
                 resources: resources,
                 permissions: permissions

@@ -7,18 +7,21 @@ import OmniWMIPC
 import OmniWMScriptHost
 
 extension ShellWidgetHost {
-    func reloadConfig(scansSources: Bool = true) {
+    @discardableResult
+    func reloadConfig(scansSources: Bool = true) -> Bool {
         guard !configurationCoordinator.packageAdmissionHeld,
-              configurationWriter?.deferReloadIfWriting() != true else { return }
-        var problems: [String] = []
-        var attempted = Set<URL>()
-        let loaded = ShellConfig
-            .load(shellDirectory, skippingBrokenLayers: false, problems: &problems) { attempted = $0 }
-        if failedConfigHelpers != attempted {
-            failedConfigHelpers = attempted
+              configurationWriter?.deferReloadIfWriting() != true else { return false }
+        return finishReload(.init(shellDirectory: shellDirectory), scansSources: scansSources)
+    }
+
+    func finishReload(_ loaded: ShellSourceScan.Configuration, scansSources: Bool = true) -> Bool {
+        if failedConfigHelpers != loaded.unreadHelpers {
+            failedConfigHelpers = loaded.unreadHelpers
             watchFiles()
         }
-        applyConfig(loaded ?? config, problems: problems, scansSources: scansSources)
+        return applyConfig(
+            loaded.config ?? config, problems: loaded.problems, versions: loaded.versions, scansSources: scansSources
+        )
     }
 
     func resumeAfterNetworkUpdate() {
@@ -31,17 +34,22 @@ extension ShellWidgetHost {
         pruneApprovals()
     }
 
-    func applyConfig(_ next: ShellConfig, problems: [String] = [], scansSources: Bool = true) {
-        guard !configurationCoordinator.packageAdmissionHeld else { return }
+    @discardableResult
+    func applyConfig(
+        _ next: ShellConfig, problems: [String] = [], versions: SettingsFileVersions? = nil, scansSources: Bool = true
+    ) -> Bool {
+        guard !configurationCoordinator.packageAdmissionHeld else { return false }
+        configVersions = versions
         let problemsChanged = configProblems != problems
         configProblems = problems
         guard next != config else {
             if problemsChanged { publishToggleNames() }
-            return
+            return false
         }
         let previous = config
         if next.profile != previous.profile { closeHiddenBarMenu() }
         config = next
+        scanning.revision &+= 1
         if next.helperFiles != previous.helperFiles { watchFiles() }
         refreshBarShaders()
         updateConfiguredComponents(next, from: previous)
@@ -53,8 +61,10 @@ extension ShellWidgetHost {
             appearanceDidChange()
         }
         updateConfiguredWidgets(next, from: previous)
+        let scansSources = scansSources && !next.placesSameWidgets(as: previous)
         updateConfiguredLayout(next, from: previous, scansSources: scansSources)
         publishToggleNames()
+        return scansSources
     }
 
     private func updateConfiguredComponents(_ next: ShellConfig, from previous: ShellConfig) {
@@ -68,8 +78,10 @@ extension ShellWidgetHost {
                 guard let state = widgets[name], !state.isBarComponent,
                       FileManager.default.fileExists(atPath: state.sourceURL.path)
                 else { continue }
-                state.fingerprint = fingerprint(of: state.sourceURL)
-                load(state)
+                let package = scanning.prepared?.packages[name]
+                guard scanning.prepared == nil || package?.sourceURL == state.sourceURL else { continue }
+                state.fingerprint = package?.fingerprint ?? fingerprint(of: state.sourceURL)
+                load(state, from: package)
             }
         }
     }
@@ -99,9 +111,7 @@ extension ShellWidgetHost {
     }
 
     private func updateConfiguredLayout(_ next: ShellConfig, from previous: ShellConfig, scansSources: Bool) {
-        let lanesChanged = next.leading != previous.leading || next.center != previous.center
-            || next.trailing != previous.trailing || next.drawers != previous.drawers
-        if lanesChanged || next.directories != previous.directories || next.island != previous.island {
+        if !next.placesSameWidgets(as: previous) {
             updateIslands(desiredIslands, level: islandLevel)
             if scansSources { rescan(reloadConfiguration: false) }
             onLayoutChange()

@@ -6,18 +6,20 @@ import Foundation
 extension ShellWidgetHost {
     func syncComponents() {
         guard let root = config.island?.root, let state = widgets[root], !state.isBarComponent else { return }
-        syncComponents(of: state)
+        syncComponents(of: state, from: scanning.prepared?.packages[root])
     }
 
-    func syncComponents(of state: WidgetState) {
+    func syncComponents(of state: WidgetState, from package: ShellSourceScan.Package? = nil) {
         guard state.package != nil, !configurationCoordinator.packageAdmissionHeld else { return }
         guard state.lastFailure == nil || state.failureStage != .loading else {
-            load(state)
+            load(state, from: package)
             return
         }
         do {
-            let source = try widgetSource(of: state)
-            applyComponentSource(source, fingerprint: fingerprint(of: state.sourceURL), to: state)
+            let source = try package?.source?.get() ?? widgetSource(of: state)
+            applyComponentSource(
+                source, fingerprint: package?.fingerprint ?? fingerprint(of: state.sourceURL), to: state
+            )
         } catch {
             let failure = error as? ShellScriptFailure
                 ?? ShellScriptFailure(kind: .compile, message: error.localizedDescription)

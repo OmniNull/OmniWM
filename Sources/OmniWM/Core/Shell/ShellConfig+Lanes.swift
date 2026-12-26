@@ -27,6 +27,11 @@ extension ShellConfig {
         }
     }
 
+    func placesSameWidgets(as other: ShellConfig) -> Bool {
+        leading == other.leading && center == other.center && trailing == other.trailing
+            && drawers == other.drawers && directories == other.directories && island == other.island
+    }
+
     var widgetReferences: [String] {
         leading + center + trailing + [hiddenBarWidget, systemStatsWidget, island?.root].compactMap(\.self)
             + drawers.flatMap(\.widgets)

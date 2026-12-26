@@ -55,7 +55,9 @@ extension WorkspaceBarManager {
     func shellConfigurationSaved(_ config: ShellConfig) {
         guard !shellConfiguration.packageAdmissionHeld else { return }
         if let shellHost {
-            shellHost.applyConfig(config, problems: shellConfiguration.configProblems)
+            shellHost.applyConfig(
+                config, problems: shellConfiguration.configProblems, versions: shellConfiguration.configVersions
+            )
         } else {
             applyShellProfile(config)
             commandPaletteConfigCache = nil
@@ -248,6 +250,7 @@ extension WorkspaceBarManager {
     }
 
     private func observeShellHost(_ host: ShellWidgetHost) {
+        shellConfiguration.onLoad = { [weak host] in await host?.adopt($0) }
         host.onToggleNamesChange = { [weak self] in
             self?.controller?.settings.reconcileDynamicHotkeys()
         }

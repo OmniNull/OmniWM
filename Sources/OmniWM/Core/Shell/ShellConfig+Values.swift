@@ -36,19 +36,16 @@ extension ShellConfig {
         _ shellDirectory: URL,
         profile: String? = nil,
         skippingBrokenLayers: Bool,
-        problems: inout [String],
-        onFailure: (Set<URL>) -> Void = { _ in }
+        problems: inout [String]
     ) -> ShellConfig? {
         var inputs = SourceFiles()
-        let config = load(
+        return load(
             shellDirectory,
             profile: profile,
             skippingBrokenLayers: skippingBrokenLayers,
             problems: &problems,
             inputs: &inputs
         )
-        if config == nil { onFailure(inputs.helpers) }
-        return config
     }
 
     static func selectProfile(

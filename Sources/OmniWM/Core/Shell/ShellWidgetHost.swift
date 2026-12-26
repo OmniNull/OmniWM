@@ -277,6 +277,7 @@ final class ShellWidgetHost {
         var generation = 0
         var loadingGeneration = 0
         var loadingAdmissionGeneration: UInt64 = 0
+        var loadingComponents: [ShellComponentInstance]?
         var renderedGeneration = 0
         var renderedEpoch = 0
         var fingerprint: [String: SettingsFileAccess.Fingerprint] = [:]
@@ -335,6 +336,8 @@ final class ShellWidgetHost {
     var onApprovalsChange: (@MainActor () -> Void)?
     weak var desktopPrompts: ShellPermissionPrompts?
     var config = ShellConfig()
+    var configVersions: SettingsFileVersions?
+    var scanning = SourceScanning()
     let configurationCatalogLoader = ShellConfigurationCatalogLoader()
     var configurationCatalog: ShellConfigurationCatalog?
     var configurationCatalogError: String?

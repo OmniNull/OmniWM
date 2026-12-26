@@ -17,6 +17,7 @@ struct ShellConfigurationInputs: Sendable {
     struct Prepared: Sendable {
         let config: ShellConfig
         let problems: [String]
+        let versions: SettingsFileVersions?
     }
 
     private let directory: URL
@@ -179,16 +180,10 @@ struct ShellConfigurationInputs: Sendable {
 
     static func load(in directory: URL, profile: String? = nil) throws -> Prepared {
         var problems: [String] = []
-        var attempted = Set<URL>()
-        guard let value = ShellConfig.load(
-            directory,
-            profile: profile,
-            skippingBrokenLayers: false,
-            problems: &problems,
-            onFailure: { attempted = $0 }
-        ) else {
-            throw ShellBarLayout.Unreadable(problem: problems.last ?? "shell.luau", helperFiles: attempted)
+        var inputs = ShellConfig.SourceFiles(versions: [:])
+        guard let value = ShellConfig.load(directory, profile: profile, problems: &problems, inputs: &inputs) else {
+            throw ShellBarLayout.Unreadable(problem: problems.last ?? "shell.luau", helperFiles: inputs.helpers)
         }
-        return Prepared(config: value, problems: problems)
+        return Prepared(config: value, problems: problems, versions: inputs.versions)
     }
 }

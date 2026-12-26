@@ -7,7 +7,7 @@ import OmniWMIPC
 import OmniWMScriptHost
 
 extension ShellWidgetHost {
-    func load(_ state: WidgetState) {
+    func load(_ state: WidgetState, from package: ShellSourceScan.Package? = nil) {
         guard let outbox else { return }
         guard !configurationCoordinator.packageAdmissionHeld else {
             state.fingerprint.removeAll()
@@ -15,7 +15,7 @@ extension ShellWidgetHost {
         }
         let source: ShellWidgetSource
         do {
-            source = try widgetSource(of: state)
+            source = try package?.source?.get() ?? widgetSource(of: state)
         } catch {
             Self.close(state.loadingPackage)
             state.loadingPackage = nil
@@ -33,6 +33,7 @@ extension ShellWidgetHost {
         nextGeneration += 1
         state.loadingGeneration = nextGeneration
         state.loadingAdmissionGeneration = configurationCoordinator.packageAdmissionGeneration
+        state.loadingComponents = config.island?.components
         let package = ShellWidgetPackage(
             name: state.name, generation: nextGeneration, outbox: outbox, permissions: permissions,
             latestData: latestData, resourceStore: resourceStore,
@@ -100,36 +101,14 @@ extension ShellWidgetHost {
     }
 
     func sourceInput(of sourceURL: URL, name: String, settings: [UInt8]? = nil) -> ShellWidgetSourceLoader.Input {
-        ShellWidgetSourceLoader.Input(
-            name: name, shellDirectory: shellDirectory, sourceURL: sourceURL,
-            directories: config.directories, profile: config.profile,
-            components: sourceURL.deletingLastPathComponent().lastPathComponent == config.island?.root
-                ? config.island?.components : nil,
-            settings: settings
-        )
-    }
-
-    func packageFiles(of sourceURL: URL) -> [(url: URL, path: String)] {
-        let input = sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent)
-        return ShellWidgetSourceLoader.packageFiles(
-            input,
-            components: (try? input.resolveComponents())?.descriptors ?? []
-        )
-    }
-
-    func packageDirectories(of sourceURL: URL) -> [URL] {
-        let input = sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent)
-        return ShellWidgetSourceLoader.packageDirectories(
-            input,
-            components: (try? input.resolveComponents())?.descriptors ?? []
-        )
+        config.sourceInput(of: sourceURL, name: name, settings: settings, in: shellDirectory)
     }
 
     func fingerprint(of sourceURL: URL) -> [String: SettingsFileAccess.Fingerprint] {
-        let input = sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent)
+        var listing = ShellSourceListing()
         return ShellWidgetSourceLoader.fingerprint(
-            input,
-            components: (try? input.resolveComponents())?.descriptors ?? []
+            sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent),
+            sharing: &listing
         )
     }
 
@@ -164,7 +143,8 @@ extension ShellWidgetHost {
         }
         let latest: ShellWidgetSource
         do {
-            latest = state.name == config.island?.root ? try widgetSource(of: state) : source
+            latest = state.name == config.island?.root && state.loadingComponents != config.island?.components
+                ? try widgetSource(of: state) : source
         } catch {
             Self.close(package)
             report(
