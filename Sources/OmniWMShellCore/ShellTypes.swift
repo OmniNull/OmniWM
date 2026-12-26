@@ -292,6 +292,10 @@ public struct Content: Equatable, Sendable, BitwiseCopyable {
                 .axis != .none || focusable || hasPressEffect || dragItemsRef != 0 || cursor != .none)
     }
 
+    public var declaresInput: Bool {
+        hoverAction != 0 || outsidePressAction != 0 || gestureTrack != 0 || resourceAccepts != 0
+    }
+
     public var hasHoverEffect: Bool {
         hover.isVisible || hoverScale > 0 || hoverOpacity >= 0 || hoverMaterial > 0
     }

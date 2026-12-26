@@ -59,6 +59,8 @@ public struct SurfaceCore: ~Copyable {
     var measureFunction: MeasureText?
     var measureContext: UnsafeMutableRawPointer?
     public internal(set) var liveCount: Int
+    public internal(set) var effectCount: Int
+    public internal(set) var inputCount: Int
     public private(set) var rootBleed: Insets
     public private(set) var rootLimit: Size2
 
@@ -93,6 +95,8 @@ public struct SurfaceCore: ~Copyable {
         measureFunction = nil
         measureContext = nil
         liveCount = 0
+        effectCount = 0
+        inputCount = 0
         rootBleed = Insets()
         rootLimit = Size2(width: .infinity, height: .infinity)
     }

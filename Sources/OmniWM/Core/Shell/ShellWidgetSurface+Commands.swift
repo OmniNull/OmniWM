@@ -245,15 +245,18 @@ extension ShellWidgetSurface {
         let wire = pressed ? content.pressMotion : hovered ? content.hoverMotion : content.motion
         let curveWire = pressed ? content.pressMotionCurve : hovered ? 0 : content.motionCurve
         let reference = pressed ? content.pressMotionCurveRef : hovered ? 0 : content.motionCurveRef
-        let recipe = reference == 0 ? nil : text?.string(reference)
         let motion: ShellMotion?
         let curve: ShellCurve?
-        if curveWire == ShellCurve.custom, let recipe, recipe.hasPrefix("spring:") {
-            motion = ShellMotion(recipe: recipe)
+        switch curveWire == ShellCurve.custom && reference != 0 ? text?.motion(reference) : nil {
+        case let .spring(spring):
+            motion = spring
             curve = nil
-        } else {
+        case let .curve(custom):
             motion = ShellMotion(wire: wire)
-            curve = ShellCurve(wire: curveWire, custom: recipe)
+            curve = custom
+        case nil:
+            motion = ShellMotion(wire: wire)
+            curve = ShellCurve(wire: curveWire, custom: nil)
         }
         return motion.map {
             ShellAnimation(

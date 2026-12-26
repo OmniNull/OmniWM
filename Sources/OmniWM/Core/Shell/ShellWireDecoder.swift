@@ -47,7 +47,7 @@ enum ShellWireDecoder {
         }
     }
 
-    private static func textStyle(_ wire: omni_wire_node) -> UInt32 {
+    static func textStyle(_ wire: omni_wire_node) -> UInt32 {
         UInt32(wire.style) | UInt32(wire.text_size) << OMNI_STYLE_SIZE_SHIFT
     }
 

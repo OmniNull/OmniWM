@@ -240,6 +240,7 @@ actor ShellWidgetPackage {
     var viewFailure: ShellScriptFailure?
     var errorBuffer = [CChar](repeating: 0, count: 512)
     var valueWriter = ShellValueWriter()
+    var textSizer = ShellTextSizer()
 
     nonisolated var unownedExecutor: UnownedSerialExecutor {
         queue.asUnownedSerialExecutor()

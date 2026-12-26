@@ -40,6 +40,7 @@ extension ShellWidgetSurface {
     }
 
     func effectCommands(text: ShellTextStore, refresh: Bool = false) -> [ShellLayerCommand] {
+        guard layout.core.effectCount > 0 || !effects.isEmpty else { return [] }
         var commands: [ShellLayerCommand] = []
         var bindings: [Int32: EffectBinding] = [:]
         let display = view.window?.screen?.displayId

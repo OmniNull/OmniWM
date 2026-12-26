@@ -64,6 +64,7 @@ final class ShellWidgetOutbox: Sendable {
         key: ShellTreeKey,
         sequence: Int,
         output: UnsafeRawBufferPointer,
+        textSizes: UnsafeRawBufferPointer = .init(start: nil, count: 0),
         trace: ShellFrameTraceContext? = nil
     ) {
         let header = output.loadUnaligned(as: omni_wire_header.self)
@@ -87,6 +88,10 @@ final class ShellWidgetOutbox: Sendable {
                 if delivery.failures != nil { delivery.failedTrees[key] = nil }
                 delivery.strings.append(contentsOf: output[nodeBytes...])
                 delivery.stringCount += Int(header.string_count)
+                if !textSizes.isEmpty {
+                    delivery.strings.append(contentsOf: textSizes)
+                    delivery.stringCount += textSizes.count / MemoryLayout<ShellTextSize>.stride
+                }
             }
         }
         if needsDelivery {

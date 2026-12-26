@@ -131,6 +131,37 @@ final class ShellSurfaceCoreTests: XCTestCase {
         XCTAssertEqual(Set(found), [1, 2])
     }
 
+    func testFeatureCountsFollowTheTree() {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        func tree(_ contents: [Content]) -> [TreeNode] {
+            [TreeNode(kind: .group, subtreeEnd: Int32(contents.count + 1))] + contents.enumerated().map {
+                TreeNode(kind: .box, subtreeEnd: Int32($0.offset + 2), key: UInt64($0.offset + 1), content: $0.element)
+            }
+        }
+        var plain = Content(), effect = Content(), hover = Content(), outside = Content(), track = Content()
+        var drop = Content()
+        plain.action = 1
+        effect.effect = 1
+        hover.hoverAction = 1
+        outside.outsidePressAction = 1
+        track.gestureTrack = 1
+        drop.resourceAccepts = 1
+        for contents in [
+            [plain, effect, hover], [effect, plain, outside, track], [plain, plain], [drop, hover, track, effect], []
+        ] {
+            apply(tree(contents), to: &core, patches: &patches)
+            XCTAssertEqual(core.effectCount, core.elements { $0.effect != 0 }.count)
+            XCTAssertEqual(core.inputCount, core.elements { $0.declaresInput }.count)
+            XCTAssertEqual(core.effectCount, contents.count { $0.effect != 0 })
+            XCTAssertEqual(core.inputCount, contents.count { $0.declaresInput })
+        }
+        apply(tree([effect, hover]), to: &core, patches: &patches)
+        apply([], to: &core, patches: &patches)
+        XCTAssertEqual(core.effectCount, 0)
+        XCTAssertEqual(core.inputCount, 0)
+    }
+
     func testOverlayOnlyConstrainsTheScrollingAxisOfScrollableChildren() {
         for axis in [Axis.row, .column] {
             for scrolls in [false, true] {

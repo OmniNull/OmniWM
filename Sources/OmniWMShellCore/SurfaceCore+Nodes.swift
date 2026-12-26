@@ -40,6 +40,11 @@ extension SurfaceCore {
         lastChild[Int(parentSlot)] = slot
     }
 
+    mutating func count(_ content: Content, by step: Int) {
+        if content.effect != 0 { effectCount += step }
+        if content.declaresInput { inputCount += step }
+    }
+
     mutating func create(
         at index: Int,
         parentSlot: Int32,
@@ -56,6 +61,7 @@ extension SurfaceCore {
         layout[slotIndex] = node.layout
         paint[slotIndex] = node.paint
         content[slotIndex] = node.content
+        count(node.content, by: 1)
         frame[slotIndex] = Rect(x: .nan, y: .nan, width: .nan, height: .nan)
         scrollOffset[slotIndex] = 0
         scrollLimit[slotIndex] = 0
@@ -173,6 +179,8 @@ extension SurfaceCore {
             || (old.text != new.text && new.reserve == 0)
             || (kind[slotIndex] == .path && old.params != new.params)
         content[slotIndex] = new
+        count(old, by: -1)
+        count(new, by: 1)
         if needsMeasure {
             markMeasureDirty(slot)
         }
@@ -208,6 +216,7 @@ extension SurfaceCore {
                 child = nextSibling[Int(child)]
             }
             let slotIndex = Int(current)
+            count(content[slotIndex], by: -1)
             flags[slotIndex] = 0
             generation[slotIndex] = generation[slotIndex] &+ 1
             firstChild[slotIndex] = -1

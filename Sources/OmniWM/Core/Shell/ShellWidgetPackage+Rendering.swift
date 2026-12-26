@@ -46,6 +46,7 @@ extension ShellWidgetPackage {
             return
         }
         omni_vm_reset_strings(script.vm)
+        textSizer = ShellTextSizer()
         for (key, instance) in script.instances {
             await renderVisible(key, instance)
         }
@@ -127,12 +128,22 @@ extension ShellWidgetPackage {
             if step.kind == OMNI_RENDER_ASSEMBLE, step.render.changed != 0, let state = states[key] {
                 var size = 0
                 if let bytes = omni_instance_output(instance, view.wire, &size) {
+                    let output = UnsafeRawBufferPointer(start: bytes, count: size)
                     state.sequences[view.rawValue] += 1
-                    outbox.publish(
-                        name: name, generation: generation, key: tree,
-                        sequence: state.sequences[view.rawValue],
-                        output: UnsafeRawBufferPointer(start: bytes, count: size), trace: trace
-                    )
+                    let sequence = state.sequences[view.rawValue]
+                    if step.render.new_strings > 0 {
+                        textSizer.sizes(ofNewTextIn: output).withUnsafeBytes { sizes in
+                            outbox.publish(
+                                name: name, generation: generation, key: tree, sequence: sequence, output: output,
+                                textSizes: sizes, trace: trace
+                            )
+                        }
+                    } else {
+                        outbox.publish(
+                            name: name, generation: generation, key: tree, sequence: sequence, output: output,
+                            trace: trace
+                        )
+                    }
                 }
             }
             if step.done {
