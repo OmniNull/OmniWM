@@ -458,6 +458,11 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let fixture = try await swipeWaitingForDestination(gate)
         let preview = fixture.preview
         let swipe = fixture.swipe
+        let sleeper = ManualSleeper()
+        swipe.handoffSleep = { try await sleeper.sleep(for: $0) }
+        swipe.handoffWindowInfo = { ids in
+            Dictionary(uniqueKeysWithValues: ids.map { ($0, Self.windowInfo(id: $0, appKitFrame: Self.parkedFrame)) })
+        }
         let flight = try XCTUnwrap(swipe.flight)
         let now = swipe.mediaTimeProvider()
         let full = Double(TrackpadGestureIntent.recognitionThreshold) + WorkspaceSwipeMotion.travelUnits
@@ -484,6 +489,10 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         preview.refreshSource(monitor: fixture.monitor)
         XCTAssertNil(preview.sourceSnapshotTask)
         guard late.isCancelled else { return }
+        swipe.didSubmitPlacement(flight)
+        let handoff = try XCTUnwrap(flight.handoff)
+        await handoff.readback?.value
+        XCTAssertTrue(swipe.flight === flight)
         try await publishWorkspaceSwipeTestFrame(
             through: XCTUnwrap(fixture.driver.streams.last), into: fixture.capture
         )
