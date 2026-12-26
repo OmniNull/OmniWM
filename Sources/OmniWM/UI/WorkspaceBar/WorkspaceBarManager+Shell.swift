@@ -98,6 +98,7 @@ extension WorkspaceBarManager {
         let host = shellHost
         shellHost = nil
         lastBars = []
+        shellBarContents = [:]
         lastIslands = []
         notificationBadges.onLabelsChange = nil
         host?.stop()
@@ -318,14 +319,10 @@ extension WorkspaceBarManager {
                 resolved, settings: settings, snapshot: bar.snapshot, menuBarHidden: menuBarHiddenByShellBars
             )
             style.dark = usesDarkPalette(resolved, on: bar.monitor)
-            var data = ShellBarData(
-                monitor: bar.monitor,
-                snapshot: bar.snapshot,
-                style: style,
-                sessionToken: shellSessionToken,
-                badges: notificationBadges,
-                icons: &icons
-            )
+            let contents = shellBarContents(of: bar)
+            if icons.isEmpty { icons = contents.icons } else { icons.merge(contents.icons) { current, _ in current } }
+            var data = contents.data
+            data.style = style
             data.drag = ShellBarDrag(shellDrag, snapshot: bar.snapshot, sessionToken: shellSessionToken)
             if showsLayout, let workspaceId = controller.workspaceManager.visibleWorkspaceId(on: bar.monitor.id) {
                 data.layout = controller.workspaceManager.activeLayoutKind(for: workspaceId)
@@ -352,6 +349,9 @@ extension WorkspaceBarManager {
             }
         }
         shellItemIcons = icons
+        if shellBarContents.count > lastBars.count {
+            shellBarContents = shellBarContents.filter { id, _ in lastBars.contains { $0.monitor.id == id } }
+        }
         return result
     }
 
@@ -374,7 +374,8 @@ extension WorkspaceBarManager {
             icons: shellHost.config.scratchpadIcons
         )
         for index in data.scratchpads.indices {
-            data.scratchpads[index].compact = compact.contains(data.scratchpads[index].id)
+            let isCompact = compact.contains(data.scratchpads[index].id)
+            if data.scratchpads[index].compact != isCompact { data.scratchpads[index].compact = isCompact }
         }
         shellCompactedScratchpads[bar.monitor.id] = compact
     }

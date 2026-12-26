@@ -25,6 +25,43 @@ struct ShellBitmapSet {
     }
 }
 
+@MainActor
+struct ShellBarContents {
+    private let monitor: Monitor
+    private let projection: WorkspaceBarProjection
+    private let labels: [String: String]
+    let data: ShellBarData
+    private(set) var icons: [String: NSImage] = [:]
+
+    init(_ bar: DesiredBarSurface, sessionToken: String, badges: WorkspaceBarBadgeService) {
+        monitor = bar.monitor
+        projection = bar.snapshot.projection
+        labels = badges.labels
+        data = ShellBarData(
+            monitor: bar.monitor,
+            snapshot: bar.snapshot,
+            style: ShellBarStyle(),
+            sessionToken: sessionToken,
+            badges: badges,
+            icons: &icons
+        )
+    }
+
+    func matches(_ bar: DesiredBarSurface, badges: WorkspaceBarBadgeService) -> Bool {
+        monitor == bar.monitor && labels == badges.labels && data.badges == badges.mode.rawValue
+            && projection == bar.snapshot.projection
+    }
+}
+
+extension WorkspaceBarManager {
+    func shellBarContents(of bar: DesiredBarSurface) -> ShellBarContents {
+        if let built = shellBarContents[bar.monitor.id], built.matches(bar, badges: notificationBadges) { return built }
+        let contents = ShellBarContents(bar, sessionToken: shellSessionToken, badges: notificationBadges)
+        shellBarContents[bar.monitor.id] = contents
+        return contents
+    }
+}
+
 struct ShellDragState: Equatable {
     var sources: Set<WindowToken> = []
     var highlights: [WorkspaceBarDropHighlight] = []

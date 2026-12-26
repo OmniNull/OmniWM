@@ -77,6 +77,7 @@ final class WorkspaceBarManager {
     var shellEdgeHover = ShellEdgeHover()
     var shellVars: [String: String] = [:]
     var shellItemIcons: [String: NSImage] = [:]
+    var shellBarContents: [Monitor.ID: ShellBarContents] = [:]
     var shellCompactedScratchpads: [Monitor.ID: Set<Int>] = [:]
     var lastBars: [DesiredBarSurface] = []
     var lastIslands: [DesiredIslandSurface] = []

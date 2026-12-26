@@ -3,7 +3,7 @@
 
 local function presentation(look)
     look.text = look.text or ui.text
-    look.scale = look.scale or function(ctx) return ctx.data.bar.style.height / 24 end
+    look.scale = look.scale or function(ctx) return ctx.select("bar", "style", "height") / 24 end
     look.icon = look.icon or function(issue, size)
         return ui.symbol{ name = if issue then "bell.badge" else "bell", size = size }
     end
@@ -11,7 +11,7 @@ local function presentation(look)
         props.pad = 2
         props.radius = 4
         props.hover = "foreground/0.12"
-        return if ctx.data.bar.style.vertical then ui.column(props) else ui.row(props)
+        return if ctx.select("bar", "style", "vertical") then ui.column(props) else ui.row(props)
     end
     look.button = look.button or function(title, action, enabled)
         return ui.box{ pad = 5, radius = look.buttonRadius or 5,

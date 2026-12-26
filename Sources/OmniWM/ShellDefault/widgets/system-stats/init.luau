@@ -22,9 +22,9 @@ local function secondaryHasContent(bar: Bar): boolean
 end
 
 function render(ctx: Context)
-    local bar = ctx.data.bar
-    local style = bar.style
-    if not style.statsButton or (bar.island ~= "all" and (bar.island == "secondary") ~= secondaryHasContent(bar)) then
+    local island = ctx.select("bar", "island")
+    if not ctx.select("bar", "style", "statsButton")
+        or (island ~= "all" and (island == "secondary") ~= secondaryHasContent(ctx.data.bar)) then
         return ui.row{}
     end
     local behaviour = { onClick = ui.popout, help = "Show system stats" }

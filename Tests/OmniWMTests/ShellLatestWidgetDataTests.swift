@@ -14,6 +14,10 @@ private struct ShellLatestDataOutput: Sendable {
 }
 
 private extension ShellWidgetPackage {
+    func adoptedBar(_ key: ShellBarKey) -> ShellBarData? {
+        states[.bar(key)]?.bar
+    }
+
     func latestDataOutput(_ key: ShellBarKey, view: ShellWidgetView = .bar) -> ShellLatestDataOutput? {
         guard let script, let instance = script.instances[.bar(key)], let state = states[.bar(key)] else { return nil }
         var count = 0
@@ -274,6 +278,210 @@ final class ShellLatestWidgetDataTests: XCTestCase {
         let redundant = await package.latestDataOutput(key)
         XCTAssertEqual(redundant?.sequence, first?.sequence)
         await package.close()
+    }
+
+    func testBarContentWakesOnlyWidgetsThatReadItAndRestylingReachesAll() async {
+        let host = host()
+        let (look, lookMessages) = attach("look", deps: OMNI_DEPS_BAR_STYLE, to: host)
+        let (spaces, spacesMessages) = attach("spaces", deps: ShellDataKey.bar.bit, to: host)
+        host.config.leading = [look.name, spaces.name]
+        var bar = ShellBarData()
+        host.syncBars([key: bar])
+        bar.workspaces = workspaces(2)
+        host.syncBars([key: bar])
+        host.syncBars([key: bar])
+        bar.style.height += 1
+        host.syncBars([key: bar])
+        look.mailbox?.finish()
+        spaces.mailbox?.finish()
+        let lookKinds = await kinds(lookMessages)
+        let spacesKinds = await kinds(spacesMessages)
+        XCTAssertEqual(lookKinds, ["bars", "bars"])
+        XCTAssertEqual(spacesKinds, ["bars", "data", "bars"])
+        XCTAssertEqual(host.latestData.bars(after: 0)?.data, [key: bar])
+        await look.package?.close()
+        await spaces.package?.close()
+    }
+
+    func testScriptsReadTheLatestBarThatNoMessageCarried() async throws {
+        let (package, latest) = try await barPackage("""
+        function render(ctx)
+            local count = if ctx.data.clock ~= "" then #ctx.data.bar.workspaces else ctx.state.seen
+            return ui.box{w=count or ctx.select("bar", "style", "height"),h=10,onClick=function(next)
+                next.state.seen = #next.data.bar.workspaces
+            end}
+        end
+        """)
+        var bar = ShellBarData()
+        await package.receive(.bars([key: bar]))
+        let beforeValue = await package.latestDataOutput(key)
+        let before = try XCTUnwrap(beforeValue)
+        XCTAssertEqual(before.width, Float(bar.style.height))
+        XCTAssertEqual(before.demand, OMNI_DEPS_BAR_STYLE | ShellDataKey.clock.bit)
+
+        bar.workspaces = workspaces(3)
+        latest.setBars([key: bar])
+        await package.receive(.dataChanged)
+        let unread = await package.latestDataOutput(key)
+        XCTAssertEqual(unread?.sequence, before.sequence)
+        await package.receive(.invoke(
+            key, .bar, action: before.action, sequence: before.sequence, event: ShellEvent()
+        ))
+        let clicked = await package.latestDataOutput(key)
+        XCTAssertEqual(clicked?.width, Float(bar.workspaces.count))
+
+        bar.workspaces = workspaces(5)
+        latest.setBars([key: bar])
+        var data = ShellWidgetData()
+        data.clock = "12:00"
+        latest.publish(data)
+        await package.receive(.dataChanged)
+        let started = await package.latestDataOutput(key)
+        XCTAssertEqual(started?.width, Float(bar.workspaces.count))
+        XCTAssertNotEqual((started?.demand ?? 0) & ShellDataKey.bar.bit, 0)
+    }
+
+    func testAnOlderBarMessageKeepsNewerContentAndPlaceholdersStayTheirOwn() async throws {
+        let (package, latest) = try await barPackage(
+            "function render(ctx) return ui.box{w=1 + #ctx.data.bar.workspaces,h=10} end"
+        )
+        var older = ShellBarData(monitorId: key.monitor.displayIdentifier)
+        await package.receive(.bars([key: older]))
+        older.workspaces = workspaces(2)
+        var newer = older
+        newer.workspaces = workspaces(4)
+        latest.setBars([key: newer])
+        await package.receive(.interval(nil))
+        await package.receive(.bars([key: older]))
+        let kept = await package.latestDataOutput(key)
+        XCTAssertEqual(kept?.width, Float(1 + newer.workspaces.count))
+
+        await package.receive(.bars([key: ShellBarData()]))
+        let placeholder = await package.latestDataOutput(key)
+        XCTAssertEqual(placeholder?.width, 1)
+    }
+
+    func testAMessageBeforeADisplayChangeDoesNotSwallowItsTriggerOrStyle() async throws {
+        let (package, latest) = try await barPackage("""
+        function render(ctx)
+            return ui.box{w=(ctx.state.changes or 0) * 100 + ctx.select("bar", "style", "offsetX"),h=10}
+        end
+        function trigger(ctx, event)
+            if event.name == "displayChanged" then ctx.state.changes = (ctx.state.changes or 0) + 1 end
+        end
+        """)
+        var bar = ShellBarData(monitorId: key.monitor.displayIdentifier)
+        bar.style.offsetX = 1
+        await package.receive(.bars([key: bar]))
+        bar.style.offsetX = 2
+        latest.setBars([key: bar])
+        await package.receive(.interval(nil))
+        await package.receive(.bars([key: bar]))
+        let styled = await package.latestDataOutput(key)
+        XCTAssertEqual(styled?.width, Float(bar.style.offsetX))
+
+        bar.scale += 1
+        latest.setBars([key: bar])
+        await package.receive(.interval(nil))
+        await package.receive(.bars([key: bar]))
+        let changed = await package.latestDataOutput(key)
+        XCTAssertEqual(changed?.width, 100 + Float(bar.style.offsetX))
+    }
+
+    func testEveryQueuedDisplayChangeReachesTheScript() async throws {
+        let (package, latest) = try await barPackage("""
+        function render(ctx) return ui.box{w=ctx.state.changes or 0,h=10} end
+        function trigger(ctx, event)
+            if event.name == "displayChanged" then ctx.state.changes = (ctx.state.changes or 0) + 1 end
+        end
+        """)
+        let bar = ShellBarData(monitorId: key.monitor.displayIdentifier)
+        var taller = bar
+        taller.style.height += 8
+        await package.receive(.bars([key: bar]))
+        latest.setBars([key: bar])
+        let queued = [taller, bar]
+        for bar in queued { await package.receive(.bars([key: bar])) }
+        let output = await package.latestDataOutput(key)
+        XCTAssertEqual(output?.width, Float(queued.count))
+    }
+
+    func testTimersProgramsFilesAndDropsPickUpTheNewestBarFirst() async throws {
+        let owner = ShellServiceID(owner: ShellServiceOwner(generation: 1, owner: 0, epoch: 1), request: 1)
+        let authority = ShellDropAuthority(handle: .none, sequence: 0, action: 0, accepts: 0)
+        for (name, message) in [("timer", .services), ("program", .providers), ("file", .resources), ("drop", nil)]
+            as [(String, ShellWidgetMessage?)]
+        {
+            let (package, latest) = try await barPackage("function render() return ui.box{w=1,h=10} end")
+            let bar = ShellBarData(monitorId: key.monitor.displayIdentifier)
+            await package.receive(.bars([key: bar]))
+            var newer = bar
+            newer.workspaces = workspaces(3)
+            latest.setBars([key: newer])
+            if let message {
+                await package.receive(message)
+            } else {
+                _ = await withCheckedContinuation { completion in
+                    Task {
+                        await package.receive(.nativeInput(ShellNativeInput(
+                            event: .finishDrop(ShellDropReservation(id: owner, authority: authority)),
+                            completion: completion
+                        )))
+                    }
+                }
+            }
+            let adopted = await package.adoptedBar(key)
+            XCTAssertEqual(adopted, newer, name)
+        }
+    }
+
+    func testADrawingAfterATimerShowsTheNewestBar() async throws {
+        let (changes, changed) = boundedChanges()
+        let (package, latest) = try await barPackage("""
+        local done = false
+        assert(omniwm.after(0.01, function() done = true end))
+        function render(ctx) return ui.box{w=if done then #ctx.data.bar.workspaces else 100,h=10} end
+        """) { changed.yield() }
+        var bar = ShellBarData(monitorId: key.monitor.displayIdentifier)
+        await package.receive(.bars([key: bar]))
+        bar.workspaces = workspaces(3)
+        latest.setBars([key: bar])
+        package.services.attachWake { Task { await package.receive(.services) } }
+        var width: Float?
+        for await _ in changes {
+            width = await package.latestDataOutput(key)?.width
+            if width == Float(bar.workspaces.count) { break }
+        }
+        XCTAssertEqual(width, Float(bar.workspaces.count))
+    }
+
+    private func barPackage(
+        _ source: String, onDelivery: @escaping @MainActor @Sendable () -> Void = {}
+    ) async throws -> (ShellWidgetPackage, ShellLatestWidgetData) {
+        let latest = ShellLatestWidgetData()
+        let package = ShellWidgetPackage(
+            name: "bar", generation: 1, outbox: ShellWidgetOutbox { _ in onDelivery() }, latestData: latest
+        )
+        addTeardownBlock { await package.close() }
+        let failure = await package.load(source: source)
+        XCTAssertNil(failure)
+        return (package, latest)
+    }
+
+    private func workspaces(_ count: Int) -> [ShellBarWorkspace] {
+        (1 ... count).map { ShellBarWorkspace(id: "\($0)", name: "\($0)", focused: $0 == 1, windows: []) }
+    }
+
+    private func kinds(_ messages: AsyncStream<ShellWidgetMessage>) async -> [String] {
+        var kinds: [String] = []
+        for await message in messages {
+            switch message {
+            case .bars: kinds.append("bars")
+            case .dataChanged: kinds.append("data")
+            default: XCTFail("Unexpected message")
+            }
+        }
+        return kinds
     }
 
     func testHostStopResetsTheSnapshotWithoutReusingAnOldRevision() throws {

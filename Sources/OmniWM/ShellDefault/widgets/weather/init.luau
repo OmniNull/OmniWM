@@ -18,7 +18,7 @@ function render(ctx)
     if not button then
         local scale = look.scale(ctx)
         local props = { onClick = ui.popout, look.barGlyph(ctx, { name = state.symbol, size = look.px(ctx, "symbol") }) }
-        if ctx.data.bar.style.vertical then
+        if ctx.select("bar", "style", "vertical") then
             props.gap = scale
             props.pad = 2 * scale
             props[#props + 1] = look.text{ text = state.temp, size = 10 * scale }

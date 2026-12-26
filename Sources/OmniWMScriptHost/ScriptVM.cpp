@@ -290,7 +290,7 @@ bool registerDataKeys(lua_State *L, omni_detail::ShellPackage &package, const ch
             continue;
         }
         if (i > start) {
-            if (index == 64) {
+            if (index == 63) {
                 lua_pop(L, 1);
                 return false;
             }
@@ -309,6 +309,11 @@ bool registerDataKeys(lua_State *L, omni_detail::ShellPackage &package, const ch
     lua_rawgetfield(L, -1, "components");
     if (lua_isnumber(L, -1)) {
         package.componentsBit = 1ull << lua_tointeger(L, -1);
+    }
+    lua_pop(L, 1);
+    lua_rawgetfield(L, -1, "bar");
+    if (lua_isnumber(L, -1)) {
+        package.barBit = 1ull << lua_tointeger(L, -1);
     }
     lua_pop(L, 1);
     package.dataKeysRef = lua_ref(L, -1);

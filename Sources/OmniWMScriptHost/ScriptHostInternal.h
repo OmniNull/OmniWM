@@ -61,6 +61,7 @@ struct ShellPackage {
     bool hasComponentTrees = false;
     uint64_t secondsBit = 0;
     uint64_t componentsBit = 0;
+    uint64_t barBit = 0;
     std::unordered_map<std::string, std::string> modules;
     std::unordered_map<const std::string *, std::vector<const std::string *>> moduleDependencies;
     std::vector<const std::string *> rootModules;

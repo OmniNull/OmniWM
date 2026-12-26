@@ -10,7 +10,7 @@ local function model(ctx)
     end
     local settings = data.settings or {}
     local display = settings.display or "icon_and_text"
-    local showText = display ~= "icon_only" and not data.bar.style.vertical
+    local showText = display ~= "icon_only" and not ctx.select("bar", "style", "vertical")
     return { app = data.app, bundle = data.bundle, display = display,
         title = if data.title ~= "" then data.title else data.app,
         help = if data.title ~= "" then data.app .. " — " .. data.title else data.app,

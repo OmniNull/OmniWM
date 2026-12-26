@@ -34,6 +34,50 @@ extension ShellWidgetHost {
         }
     }
 
+    func updateBarContent(_ next: [ShellBarKey: ShellBarData], changed: UInt64) {
+        let refocused = next.contains { $0.value.focusedWorkspace != bars[$0.key]?.focusedWorkspace }
+        bars = next
+        if refocused { syncFollowedTargets() }
+        let root = refreshIslandData() ? config.island?.root : nil
+        for state in widgets.values {
+            if state.name == root {
+                place(state)
+            } else if demand(of: state) & changed != 0 {
+                state.mailbox?.yield(.dataChanged)
+            }
+        }
+        if root != nil { publishDemand() }
+    }
+
+    func palette(for key: ShellBarKey) -> ShellPalette {
+        palette(for: key, dark: darkBarKeys())
+    }
+
+    private func palette(for key: ShellBarKey, dark: Set<ShellBarKey>) -> ShellPalette {
+        dark.contains(key) ? resources.darkPalette : resources.palette
+    }
+
+    func darkBarKeys() -> Set<ShellBarKey> {
+        var keys: Set<ShellBarKey> = []
+        for (key, data) in bars where key.placement == .bar && (data.style.solidBlack || data.style.dark) {
+            keys.insert(key)
+        }
+        return keys
+    }
+
+    func syncBarPalettes() {
+        let dark = darkBarKeys()
+        for state in widgets.values {
+            for (key, instance) in state.instances {
+                guard let surface = instance.surface else { continue }
+                let palette = palette(for: key, dark: dark)
+                guard surface.palette !== palette else { continue }
+                surface.palette = palette
+                instance.redraw(text: state.text)
+            }
+        }
+    }
+
     func removeSurfaces(for monitor: Monitor.ID) {
         removeBarShaders(monitor: monitor)
         if popout?.key.placement == .bar { closePopout() }

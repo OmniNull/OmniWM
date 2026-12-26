@@ -12,6 +12,8 @@ import XCTest
 
 @MainActor
 final class ShellStyleLayoutTests: XCTestCase {
+    private let barAndStyle = ShellDataKey.bar.bit | OMNI_DEPS_BAR_STYLE
+
     private let applications = ["com.apple.Safari", "com.apple.Terminal", "com.apple.finder", "com.apple.Notes"]
 
     private func barHostingProfiles(in shell: URL) throws -> [String] {
@@ -2995,7 +2997,7 @@ final class ShellStyleLayoutTests: XCTestCase {
                             .appearance
                         ]
                         if hasBattery { expected.formUnion([.charging, .power]) }
-                        XCTAssertEqual(deps & ~ShellDataKey.bar.bit, expected.reduce(0) { $0 | $1.bit }, context)
+                        XCTAssertEqual(deps & ~barAndStyle, expected.reduce(0) { $0 | $1.bit }, context)
                         if profile == "matrix" {
                             XCTAssertTrue(strings.contains("matrix://"), context)
                             let close = try XCTUnwrap(widget.surface.layout.core.elements {
@@ -3020,7 +3022,7 @@ final class ShellStyleLayoutTests: XCTestCase {
                     widget.layoutPopout()
                     let system = renderDependencies(widget, view: OMNI_VIEW_POPOUT)
                     let expectedSystem: Set<ShellDataKey> = [.settings, .cpu, .gpu, .memory, .disk, .network, .system]
-                    XCTAssertEqual(system & ~ShellDataKey.bar.bit, expectedSystem.reduce(0) { $0 | $1.bit }, profile)
+                    XCTAssertEqual(system & ~barAndStyle, expectedSystem.reduce(0) { $0 | $1.bit }, profile)
                     XCTAssertEqual(widget.renderPopout().filter { $0.kind == .progress }.count, 4, profile)
                     if ["wayline", "nocturne", "celestial"].contains(profile) {
                         let first = try XCTUnwrap(widget.surface.layout.core.elements {
@@ -5821,7 +5823,10 @@ final class ShellStyleLayoutTests: XCTestCase {
                 let barKeys: [ShellDataKey] = name == "dashboard" ? [] : missing
                     ? [.bar, .settings, .volume, .inputSource, .wifi, .bluetooth, .battery]
                     : [.bar, .settings, .volume, .muted, .inputSource, .wifi, .bluetooth, .battery, .charging]
-                XCTAssertEqual(barDeps, barKeys.reduce(0) { $0 | $1.bit }, context + " bar missing=\(missing)")
+                XCTAssertEqual(
+                    barDeps & ~OMNI_DEPS_BAR_STYLE, barKeys.reduce(0) { $0 | $1.bit },
+                    context + " bar missing=\(missing)"
+                )
                 if name == "status" {
                     XCTAssertTrue(widget.strings().contains("Wi-Fi"), context)
                     XCTAssertEqual(widget.strings().contains("EN"), !missing, context)

@@ -16,7 +16,7 @@ local function iconColor(settings): string
 end
 
 function render(ctx: Context)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local locked = style.secureInput
     local item = style.height - 4
     local glyph = { size = look.px(ctx, "glyph") }
@@ -27,7 +27,7 @@ function render(ctx: Context)
     glyph.name = locked and "omniwm.lock" or "omniwm"
     glyph.color = iconColor(ctx.data.settings or {})
     glyph.w, glyph.h = glyph.size, glyph.size
-    local symbol, name = layoutMark(ctx.data.bar)
+    local symbol, name = layoutMark({ layout = ctx.select("bar", "layout") } :: any)
     local mark = symbol
         and look.barGlyph(ctx, { name = symbol, size = look.px(ctx, "symbol"), help = name })
     local behaviour = { onClick = "shell menu", onRightClick = "shell menu",

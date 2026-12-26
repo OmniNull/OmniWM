@@ -96,7 +96,13 @@ extension ShellWidgetHost {
     }
 
     func syncBars(_ next: [ShellBarKey: ShellBarData]) {
-        guard next != bars else { return }
+        let changed = next.reduce(0) { $0 | $1.value.changedKeys(from: bars[$1.key]) }
+        guard changed != 0 || next.count != bars.count else { return }
+        latestData.setBars(next)
+        guard changed & OMNI_DEPS_BAR_STYLE != 0 || next.count != bars.count else {
+            updateBarContent(next, changed: changed)
+            return
+        }
         let dark = darkBarKeys()
         bars = next
         syncFollowedTargets()
@@ -116,35 +122,6 @@ extension ShellWidgetHost {
         }
         publishDemand()
         refreshSlots()
-    }
-
-    func palette(for key: ShellBarKey) -> ShellPalette {
-        palette(for: key, dark: darkBarKeys())
-    }
-
-    private func palette(for key: ShellBarKey, dark: Set<ShellBarKey>) -> ShellPalette {
-        dark.contains(key) ? resources.darkPalette : resources.palette
-    }
-
-    private func darkBarKeys() -> Set<ShellBarKey> {
-        var keys: Set<ShellBarKey> = []
-        for (key, data) in bars where key.placement == .bar && (data.style.solidBlack || data.style.dark) {
-            keys.insert(key)
-        }
-        return keys
-    }
-
-    private func syncBarPalettes() {
-        let dark = darkBarKeys()
-        for state in widgets.values {
-            for (key, instance) in state.instances {
-                guard let surface = instance.surface else { continue }
-                let palette = palette(for: key, dark: dark)
-                guard surface.palette !== palette else { continue }
-                surface.palette = palette
-                instance.redraw(text: state.text)
-            }
-        }
     }
 
     @discardableResult

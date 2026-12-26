@@ -219,6 +219,7 @@ actor ShellWidgetPackage {
     var states: [ShellInstanceKey: InstanceState] = [:]
     let latestData: ShellLatestWidgetData?
     var dataRevision: UInt64 = 0
+    var latestBars = ShellLatestWidgetData.Bars()
     var current = ShellWidgetData()
     var popout: ShellInstanceKey?
     var settings: [UInt8] = []

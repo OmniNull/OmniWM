@@ -157,10 +157,30 @@ extension ShellWidgetPackage {
     }
 
     func refreshData(for message: ShellWidgetMessage) -> UInt64 {
+        adoptBars()
         guard let snapshot = latestData?.read(after: dataRevision) else { return 0 }
         dataRevision = snapshot.revision
         if case .update = message { return 0 }
         return adoptData(snapshot.data)
+    }
+
+    private func adoptBars() {
+        guard let latest = latestData?.bars(after: latestBars.revision) else { return }
+        latestBars = latest
+        for (key, state) in states {
+            guard let barKey = key.bar, let previous = state.bar else { continue }
+            let next = latestBar(barKey, replacing: previous)
+            let changed = next.changedKeys(from: previous)
+            state.bar = next
+            state.pendingData |= changed
+            for view in ShellWidgetView.allCases { state.invalidations[view.rawValue] |= changed }
+        }
+    }
+
+    private func latestBar(_ key: ShellBarKey, replacing bar: ShellBarData) -> ShellBarData {
+        guard let latest = latestBars.data[key], latest.monitorId == bar.monitorId, !latest.displayChanged(from: bar)
+        else { return bar }
+        return latest
     }
 
     private func adoptData(_ next: ShellWidgetData) -> UInt64 {
@@ -331,22 +351,24 @@ extension ShellWidgetPackage {
             }
         }
         publishBackgroundDemand()
-        for (barKey, bar) in bars {
+        for (barKey, sent) in bars {
             let key = ShellInstanceKey.bar(barKey)
-            guard states[key]?.bar != bar else { continue }
+            let bar = latestBar(barKey, replacing: sent)
             guard !closing, self.script === script else { return }
+            guard states[key]?.bar != bar else {
+                if let instance = script.instances[key] {
+                    await renderVisible(key, instance, changed: 0, allowed: ShellBarData.dataKeys)
+                }
+                continue
+            }
             let created = script.instances[key] == nil
             let previous = states[key]?.bar
             let revealed = previous?.surface?.visible == false && bar.surface?.visible != false
-            guard let instance = script.instances[key] ?? create(key, in: script) else { continue }
-            let changed = updateBarView(instance, bar, previous: created ? nil : previous)
-                | updateBarWindowLayout(
-                    instance,
-                    available: bar.layoutWindowTargets,
-                    previous: previous?.layoutWindowTargets
-                )
-                | updateVisibleContainers(instance, bar.visibleContainers, previous: previous?.visibleContainers)
-            states[key]?.bar = bar
+            guard let instance = script.instances[key] ?? create(key, in: script), let state = states[key]
+            else { continue }
+            let changed = bar.changedKeys(from: previous)
+            state.bar = bar
+            state.pendingData |= changed
             if declaration.hasTrigger, created || bar.displayChanged(from: previous) {
                 await trigger(
                     created ? "reloaded" : "displayChanged",
@@ -363,31 +385,6 @@ extension ShellWidgetPackage {
                 changed: revealed ? nil : changed
             )
         }
-    }
-
-    private func updateBarView(_ instance: OpaquePointer, _ bar: ShellBarData, previous: ShellBarData?) -> UInt64 {
-        guard bar.viewDiffers(from: previous) else { return 0 }
-        setValue(instance, .bar) { bar.write(to: &$0) }
-        setValue(instance, .island) { writer in
-            if let surface = bar.surface { surface.write(to: &writer) } else { writer.null() }
-        }
-        return ShellDataKey.bar.bit | ShellDataKey.island.bit
-    }
-
-    private func updateBarWindowLayout(_ instance: OpaquePointer, available: Bool, previous: Bool?) -> UInt64 {
-        guard available != (previous ?? false) else { return 0 }
-        setValue(instance, .barWindowLayout) { writer in
-            if available { writer.bool(true) } else { writer.null() }
-        }
-        return ShellDataKey.barWindowLayout.bit
-    }
-
-    private func updateVisibleContainers(_ instance: OpaquePointer, _ count: Int?, previous: Int?) -> UInt64 {
-        guard count != previous else { return 0 }
-        setValue(instance, .visibleContainers) { writer in
-            if let count { writer.number(Double(count)) } else { writer.null() }
-        }
-        return ShellDataKey.visibleContainers.bit
     }
 
     private func removeWindow(_ id: UUID, in script: ShellScript) {

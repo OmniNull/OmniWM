@@ -123,6 +123,41 @@ final class WorkspaceBarNotificationBadgeIntegrationTests: XCTestCase {
         XCTAssertTrue(service.labels.isEmpty)
     }
 
+    func testBarDataForAnUnchangedProjectionStillFollowsBadgesAndTheDisplay() async throws {
+        let published = expectation(description: "Badge labels published")
+        let label = "3"
+        let service = WorkspaceBarBadgeService(
+            notificationCenter: NotificationCenter(),
+            read: { _, _ in DockBadgeReadResult(labels: ["com.example.mail": label], dockPID: 42) },
+            sleep: { _ in
+                published.fulfill()
+                throw CancellationError()
+            }
+        )
+        let (controller, manager) = makeManager(service: service)
+        defer {
+            controller.hasStartedServices = false
+            manager.cleanup()
+        }
+        let bar = surface(tiled: [window("com.example.mail", id: 1)])
+        manager.apply([bar])
+        let host = try XCTUnwrap(manager.shellHost)
+        let data = { host.barData()[ShellBarKey(monitor: bar.monitor.id)] }
+        XCTAssertEqual(data()?.workspaces.first?.windows.first?.badge, "")
+        await fulfillment(of: [published], timeout: failureBound)
+        XCTAssertEqual(data()?.workspaces.first?.windows.first?.badge, label)
+
+        let renamed = Monitor(
+            id: bar.monitor.id, displayId: bar.monitor.displayId, frame: bar.monitor.frame,
+            visibleFrame: bar.monitor.visibleFrame, hasNotch: bar.monitor.hasNotch,
+            backingScale: bar.monitor.backingScale + 1, name: "Renamed \(bar.monitor.name)"
+        )
+        manager.apply([DesiredBarSurface(monitor: renamed, visible: bar.visible, snapshot: bar.snapshot)])
+        XCTAssertEqual(data()?.monitor, renamed.name)
+        XCTAssertEqual(data()?.scale, Double(renamed.backingScale))
+        XCTAssertEqual(data()?.workspaces.first?.windows.first?.badge, label)
+    }
+
     func testLuauCompactedScratchpadsCreateNoBadgeDemand() throws {
         let messages = WorkspaceBarScratchpadItem(
             index: 1, label: "Messages", windows: [window("com.example.mail", id: 1)],

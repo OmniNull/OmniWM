@@ -16,6 +16,30 @@ extension ShellWidgetPackage {
         updateServices(instance, current, changed)
         updateDeviceSources(instance, current, changed)
         update(instance, world: current.world, changed: changed)
+        if changed & ShellBarData.dataKeys != 0, let bar = state.bar {
+            update(instance, bar: bar, changed: changed)
+        }
+    }
+
+    private func update(_ instance: OpaquePointer, bar: borrowing ShellBarData, changed: UInt64) {
+        if changed & ShellDataKey.bar.bit != 0 {
+            setValue(instance, .bar) { bar.write(to: &$0) }
+        }
+        if changed & ShellDataKey.island.bit != 0 {
+            setValue(instance, .island) { writer in
+                if let surface = bar.surface { surface.write(to: &writer) } else { writer.null() }
+            }
+        }
+        if changed & ShellDataKey.barWindowLayout.bit != 0 {
+            setValue(instance, .barWindowLayout) { writer in
+                if bar.layoutWindowTargets { writer.bool(true) } else { writer.null() }
+            }
+        }
+        if changed & ShellDataKey.visibleContainers.bit != 0 {
+            setValue(instance, .visibleContainers) { writer in
+                bar.visibleContainers.map { writer.number(Double($0)) } ?? writer.null()
+            }
+        }
     }
 
     private func updateClock(

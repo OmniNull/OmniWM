@@ -13,7 +13,7 @@ extension ShellWidgetHost {
     }
 
     func followedTarget(on key: ShellBarKey) -> String? {
-        bars[key]?.workspaces.first(where: \.focused).map { "workspace \($0.id)" }
+        bars[key]?.focusedWorkspace.map { "workspace \($0)" }
     }
 
     func syncFollowedTargets() {

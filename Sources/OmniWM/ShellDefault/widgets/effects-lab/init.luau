@@ -179,7 +179,7 @@ local function texturePreview(ctx)
 end
 
 function render(ctx)
-    local vertical = ctx.data.bar and ctx.data.bar.style.vertical
+    local vertical = ctx.select("bar", "style", "vertical")
     local props = { gap = 5, pad = 4, radius = 8, hover = "foreground/0.08", popout = true,
         help = "Effects Lab", ui.symbol{ name = "sparkles", w = 15, h = 15 } }
     if not vertical then props[#props + 1] = ui.text{ text = "Effects", size = 12 } end

@@ -2573,6 +2573,9 @@ int selectData(lua_State *L) {
     }
     uint64_t bit = 1ull << lua_tointeger(L, -1);
     lua_pop(L, 2);
+    if (bit == vm->package.barBit && count > 1 && lua_type(L, 2) == LUA_TSTRING && std::strcmp(lua_tostring(L, 2), "style") == 0) {
+        bit = OMNI_DEPS_BAR_STYLE;
+    }
     instance->deps |= bit;
     lua_getref(L, instance->dataRef);
     for (int index = 1; index <= count; index++) {
@@ -5094,7 +5097,10 @@ void omni_instance_destroy(omni_instance *instance) noexcept {
 void invalidateActivityData(omni_instance *instance, lua_State *L, const char *key) {
     lua_getref(L, instance->vm->package.dataKeysRef);
     lua_rawgetfield(L, -1, key);
-    if (lua_isnumber(L, -1)) { instance->pendingActivityData |= 1ull << lua_tointeger(L, -1); }
+    if (lua_isnumber(L, -1)) {
+        uint64_t bit = 1ull << lua_tointeger(L, -1);
+        instance->pendingActivityData |= bit == instance->vm->package.barBit ? bit | OMNI_DEPS_BAR_STYLE : bit;
+    }
     lua_pop(L, 2);
 }
 

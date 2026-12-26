@@ -566,7 +566,10 @@ final class ShellBundledWidgetTests: XCTestCase {
         let resizedHeight = bar.style.height + bar.style.height
         let focusMoved = [workspaceWithFocusedWindow(false)]
 
-        for name in ["apple-menu", "clock", "control-center", "notifications", "volume", "wifi"] {
+        for name in [
+            "active-window", "apple-menu", "battery-details", "clock", "control-center", "media",
+            "notifications", "volume", "wifi"
+        ] {
             let widget = try ShellRenderedWidget(name)
             for (key, bytes) in inputs {
                 XCTAssertEqual(bytes.withUnsafeBufferPointer {
@@ -595,7 +598,9 @@ final class ShellBundledWidgetTests: XCTestCase {
         _ widget: ShellRenderedWidget, _ bar: ShellBarData, name: String
     ) -> omni_render_step_stats {
         widget.set(ShellDataKey.bar.rawValue) { bar.write(to: &$0) }
-        XCTAssertEqual(omni_instance_begin_update(widget.instance, OMNI_VIEW_BAR, ShellDataKey.bar.bit, true), OMNI_OK)
+        XCTAssertEqual(
+            omni_instance_begin_update(widget.instance, OMNI_VIEW_BAR, ShellBarData.dataKeys, true), OMNI_OK
+        )
         defer { omni_instance_cancel_update(widget.instance, OMNI_VIEW_BAR) }
         var step = omni_render_step_stats()
         XCTAssertEqual(omni_instance_step_update(
