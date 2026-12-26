@@ -215,6 +215,7 @@ const Name roleNames[] = {
     {"tertiaryContainer", 17}, {"tertiaryContainerForeground", 27},
 };
 constexpr size_t roleCount = sizeof roleNames / sizeof roleNames[0];
+constexpr uint16_t firstRoleAtZeroOpacity = 1;
 const Name styleNames[] = {{"body", 4}, {"bold", 4}, {"mono", 4}, {"small", 5}, {"caption", 7}, {"rounded", 7}};
 constexpr size_t styleCount = sizeof styleNames / sizeof styleNames[0];
 const Name fontNames[] = {{"system", 6}};
@@ -1827,7 +1828,10 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
         if (lua_type(L, -1) != LUA_TBOOLEAN) { luaL_error(L, "marquee must be a boolean"); }
         if (lua_toboolean(L, -1)) { node.behavior_flags |= OMNI_NODE_MARQUEE; }
         break;
-    case AtomColor: colorValue(L, node.color, node.color_role); break;
+    case AtomColor:
+        colorValue(L, node.color, node.color_role);
+        if (node.color_role == 0 && (node.color & 0xFF) == 0 && lua_isstring(L, -1)) { node.color_role = firstRoleAtZeroOpacity; }
+        break;
     case AtomName:
     case AtomApp: node.text = internValue(L, -1, instance); break;
     case AtomValue: {

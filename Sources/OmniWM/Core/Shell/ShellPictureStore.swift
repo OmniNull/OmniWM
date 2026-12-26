@@ -161,7 +161,7 @@ enum ShellPictureStore {
         let rect = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         context.draw(image, in: rect)
         if let tint = picture.tint {
-            if case .icon = picture.source {
+            if case let .icon(icon, _) = picture.source, tint.alpha > 0 || !icon.isTemplate {
                 context.setBlendMode(.sourceAtop)
             } else {
                 context.setBlendMode(.sourceIn)
