@@ -426,6 +426,27 @@ final class TrackpadGestureIntentTests: XCTestCase {
         )
     }
 
+    func testWorkspaceSwipeReleaseProjectionUsesThePreviewThreshold() throws {
+        let projected = try XCTUnwrap(TrackpadGestureIntent.workspaceSwipeReleaseProjection(
+            cumulativeAxisUnits: 50,
+            velocity: 420
+        ))
+        XCTAssertGreaterThan(projected, 0.5)
+        XCTAssertLessThan(
+            try XCTUnwrap(TrackpadGestureIntent.workspaceSwipeReleaseProjection(
+                cumulativeAxisUnits: 22,
+                velocity: 260
+            )),
+            0.5
+        )
+        XCTAssertNil(
+            TrackpadGestureIntent.workspaceSwipeReleaseProjection(
+                cumulativeAxisUnits: 50,
+                velocity: -420
+            )
+        )
+    }
+
     func testDisabledWindowGesturesNeverClaimTheirFingerCount() {
         var config = makeConfig(columnEnabled: false, workspaceEnabled: false)
         config.windowMoveFingerCount = 4

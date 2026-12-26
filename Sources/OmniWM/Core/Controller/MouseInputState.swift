@@ -227,6 +227,8 @@ struct MouseInputState {
     var viewportGestureSessionID: AnimationDriver.GestureSessionID?
     var workspaceSwipeFired = false
     var workspaceSwipeSensitivity: CGFloat = 1
+    var workspaceSwipeCommitTravel: CGFloat = 0
+    var workspaceSwipeCommitWasDirectional = false
     let workspaceSwipeTracker = SwipeTracker()
     var suppressGestureStartUntilAllTouchesLift = false {
         didSet { droppedGestureContext = nil }
