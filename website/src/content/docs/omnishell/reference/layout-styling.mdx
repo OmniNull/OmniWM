@@ -7,7 +7,7 @@ sidebar:
 
 import LuauDeclaration from '../../../../components/docs/LuauDeclaration.astro';
 
-Every UI element accepts `Props`; specialized constructors add their own fields. Dimensions, offsets, radii, gaps, and padding are in points. Properties are optional unless the constructor’s type requires them. Children are the numeric entries of the property table.
+Every UI element accepts `ElementProps`; containers and specialized constructors add their own fields. Dimensions, offsets, radii, gaps, and padding are in points. Properties are optional unless the constructor’s type requires them. Children are the numeric entries of the property table.
 
 ## Sizing and identity
 
@@ -17,7 +17,7 @@ Every UI element accepts `Props`; specialized constructors add their own fields.
 | `w`, `h` | Explicit width/height; omitted dimensions use intrinsic layout. An unsized shader fills its stack without enlarging it. |
 | `grow` | Nonnegative weight dividing spare space along a row/column’s main axis; default 0. |
 | `gap` | Space between row/column children; default 0. |
-| `pad` | Equal inset on all sides; default 0. |
+| `pad` | Equal inset on all sides of a container; default 0. |
 | `center` | Center children across the row/column’s cross axis; default true. False starts them at the padding. |
 | `align` | Placement inside an overlapping stack; defaults to center. Supports leading/trailing, top/bottom, and the four corners. |
 | `scroll` | Enable native scrolling in an overflowing fixed-size row or column. |
@@ -82,4 +82,14 @@ Pointer hit testing follows drawn/actionable shapes: shader transparent pixels p
 
 ## Complete common properties
 
+<LuauDeclaration name="ElementProps" />
+
+## Container properties
+
+`ui.stack` accepts `StackProps`, `ui.column` and `ui.box` accept `Props`, and `ui.row` accepts `RowProps`.
+
+<LuauDeclaration name="StackProps" />
+
 <LuauDeclaration name="Props" />
+
+<LuauDeclaration name="RowProps" />

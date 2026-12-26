@@ -2004,11 +2004,11 @@
       ]
     },
     {
-      "name": "Props",
+      "name": "ElementProps",
       "kind": "type",
       "topic": "layout-styling",
-      "anchor": "api-props",
-      "declaration": "export type Props = {\n    read cursor: (\"grab\" | \"pointer\")?,\n    read decorative: boolean?,\n    read manipulationCommit: string?,\n    read manipulationFollow: { response: number, bounce: number? }?,\n    read effect: { source: string, values: { number }?, fps: number?, bleed: number? }?,\n    read accepts: { ResourceKind }?,\n    read onDrop: ((ctx: Context, event: DropEvent) -> ())?,\n    read onDropHover: ((ctx: Context, event: DropHoverEvent) -> ())?,\n    read dragItems: { Resource }?,\n    read onDragOut: ((ctx: Context, event: DragOutEvent) -> ())?,\n    read appear: Presence?,\n    read exit: Presence?,\n    read reveal: Reveal?,\n    read morph: Morph?,\n    read key: string?,\n    read rotate: number?,\n    read loop: { dx: { number }?, dy: { number }?, rotate: { number }?, paused: boolean? }?,\n    read trail: boolean?,\n    read w: number?,\n    read h: number?,\n    read grow: number?,\n    read gap: number?,\n    read pad: number?,\n    read center: boolean?,\n    read fill: Color?,\n    read material: Material?,\n    read blurRadius: number?,\n    read saturation: number?,\n    read bridge: boolean?,\n    read attach: boolean?,\n    read open: number?,\n    read close: number?,\n    read enter: Enter?,\n    read mask: boolean?,\n    read border: Color?,\n    read borderWidth: number?,\n    read radius: number?,\n    read opacity: number?,\n    read hover: Color?,\n    read hoverScale: number?,\n    read hoverOpacity: number?,\n    read help: string?,\n    read animate: Animate?,\n    read hoverAnimate: (Motion | number)?,\n    read hoverMaterial: Material?,\n    read onClick: Click?,\n    read onRightClick: Click?,\n    read onScroll: Click?,\n    read onPress: InputHandler?,\n    read pressScale: number?,\n    read pressOpacity: number?,\n    read pressFill: Color?,\n    read pressAnimate: Animate?,\n    read onHover: (InputHandler | string)?,\n    read hoverDelay: number?,\n    read hoverGrace: number?,\n    read gesture: Gesture?,\n    read onGesture: InputHandler?,\n    read gestureEvents: (\"boundary\" | \"all\")?,\n    read scrollMomentum: (\"consume\" | \"deliver\")?,\n    read focusable: boolean?,\n    read focusRing: boolean?,\n    read keys: { string }?,\n    read onKey: InputHandler?,\n    read onOutsidePress: InputHandler?,\n    read popout: boolean?,\n    read align: Align?,\n    read dx: number?,\n    read dy: number?,\n    read scale: number?,\n    read shadow: Color?,\n    read shadowRadius: number?,\n    read shadowOffset: { x: number, y: number }?,\n    read pulse: Pulse?,\n    read target: string?,\n    read menu: boolean?,\n    read preview: boolean?,\n    read drag: boolean?,\n    read drop: boolean?,\n    read scroll: boolean?,\n    read marquee: boolean?,\n    read maxWidth: number?,\n    [number]: Element,\n}",
+      "anchor": "api-elementprops",
+      "declaration": "export type ElementProps = {\n    read cursor: (\"grab\" | \"pointer\")?,\n    read decorative: boolean?,\n    read manipulationCommit: string?,\n    read manipulationFollow: { response: number, bounce: number? }?,\n    read effect: { source: string, values: { number }?, fps: number?, bleed: number? }?,\n    read accepts: { ResourceKind }?,\n    read onDrop: ((ctx: Context, event: DropEvent) -> ())?,\n    read onDropHover: ((ctx: Context, event: DropHoverEvent) -> ())?,\n    read dragItems: { Resource }?,\n    read onDragOut: ((ctx: Context, event: DragOutEvent) -> ())?,\n    read appear: Presence?,\n    read exit: Presence?,\n    read reveal: Reveal?,\n    read morph: Morph?,\n    read key: string?,\n    read rotate: number?,\n    read loop: { dx: { number }?, dy: { number }?, rotate: { number }?, paused: boolean? }?,\n    read trail: boolean?,\n    read w: number?,\n    read h: number?,\n    read grow: number?,\n    read fill: Color?,\n    read material: Material?,\n    read blurRadius: number?,\n    read saturation: number?,\n    read bridge: boolean?,\n    read attach: boolean?,\n    read open: number?,\n    read close: number?,\n    read enter: Enter?,\n    read border: Color?,\n    read borderWidth: number?,\n    read radius: number?,\n    read opacity: number?,\n    read hover: Color?,\n    read hoverScale: number?,\n    read hoverOpacity: number?,\n    read help: string?,\n    read animate: Animate?,\n    read hoverAnimate: (Motion | number)?,\n    read hoverMaterial: Material?,\n    read onClick: Click?,\n    read onRightClick: Click?,\n    read onScroll: Click?,\n    read onPress: InputHandler?,\n    read pressScale: number?,\n    read pressOpacity: number?,\n    read pressFill: Color?,\n    read pressAnimate: Animate?,\n    read onHover: (InputHandler | string)?,\n    read hoverDelay: number?,\n    read hoverGrace: number?,\n    read gesture: Gesture?,\n    read onGesture: InputHandler?,\n    read gestureEvents: (\"boundary\" | \"all\")?,\n    read scrollMomentum: (\"consume\" | \"deliver\")?,\n    read focusable: boolean?,\n    read focusRing: boolean?,\n    read keys: { string }?,\n    read onKey: InputHandler?,\n    read onOutsidePress: InputHandler?,\n    read popout: boolean?,\n    read align: Align?,\n    read dx: number?,\n    read dy: number?,\n    read scale: number?,\n    read shadow: Color?,\n    read shadowRadius: number?,\n    read shadowOffset: { x: number, y: number }?,\n    read pulse: Pulse?,\n    read target: string?,\n    read menu: boolean?,\n    read preview: boolean?,\n    read drag: boolean?,\n    read drop: boolean?,\n    read scroll: boolean?,\n    [number]: Element,\n}",
       "fields": [
         "cursor",
         "decorative",
@@ -2031,9 +2031,6 @@
         "w",
         "h",
         "grow",
-        "gap",
-        "pad",
-        "center",
         "fill",
         "material",
         "blurRadius",
@@ -2043,7 +2040,6 @@
         "open",
         "close",
         "enter",
-        "mask",
         "border",
         "borderWidth",
         "radius",
@@ -2089,9 +2085,7 @@
         "preview",
         "drag",
         "drop",
-        "scroll",
-        "marquee",
-        "maxWidth"
+        "scroll"
       ],
       "related": [
         "ResourceKind",
@@ -2117,11 +2111,52 @@
       ]
     },
     {
+      "name": "StackProps",
+      "kind": "type",
+      "topic": "layout-styling",
+      "anchor": "api-stackprops",
+      "declaration": "export type StackProps = ElementProps & {\n    read pad: number?,\n}",
+      "fields": [
+        "pad"
+      ],
+      "related": [
+        "ElementProps"
+      ]
+    },
+    {
+      "name": "Props",
+      "kind": "type",
+      "topic": "layout-styling",
+      "anchor": "api-props",
+      "declaration": "export type Props = StackProps & {\n    read gap: number?,\n    read center: boolean?,\n}",
+      "fields": [
+        "gap",
+        "center"
+      ],
+      "related": [
+        "StackProps"
+      ]
+    },
+    {
+      "name": "RowProps",
+      "kind": "type",
+      "topic": "layout-styling",
+      "anchor": "api-rowprops",
+      "declaration": "export type RowProps = Props & {\n    read marquee: boolean?,\n    read maxWidth: number?,\n}",
+      "fields": [
+        "marquee",
+        "maxWidth"
+      ],
+      "related": [
+        "Props"
+      ]
+    },
+    {
       "name": "TextProps",
       "kind": "type",
       "topic": "ui-elements",
       "anchor": "api-textprops",
-      "declaration": "export type TextProps = Props & {\n    read text: string,\n    read style: TextStyle?,\n    read font: Font?,\n    read filled: boolean?,\n    read size: number?,\n    read weight: Weight?,\n    read lines: number?,\n    read fontSmoothing: boolean?,\n    read color: Color?,\n    read reserve: string?,\n}",
+      "declaration": "export type TextProps = ElementProps & {\n    read text: string,\n    read style: TextStyle?,\n    read font: Font?,\n    read filled: boolean?,\n    read size: number?,\n    read weight: Weight?,\n    read maxWidth: number?,\n    read lines: number?,\n    read fontSmoothing: boolean?,\n    read color: Color?,\n    read reserve: string?,\n}",
       "fields": [
         "text",
         "style",
@@ -2129,13 +2164,14 @@
         "filled",
         "size",
         "weight",
+        "maxWidth",
         "lines",
         "fontSmoothing",
         "color",
         "reserve"
       ],
       "related": [
-        "Props",
+        "ElementProps",
         "TextStyle",
         "Font",
         "Weight",
@@ -2147,9 +2183,8 @@
       "kind": "type",
       "topic": "ui-elements",
       "anchor": "api-textinputprops",
-      "declaration": "export type TextInputProps = Props & {\n    read key: string,\n    read text: string?,\n    read placeholder: string?,\n    read multiline: boolean?,\n    read editable: boolean?,\n    read wrap: boolean?,\n    read maxLength: number?,\n    read focus: boolean?,\n    read style: TextStyle?,\n    read font: Font?,\n    read size: number?,\n    read weight: Weight?,\n    read color: Color?,\n    read onChange: InputHandler?,\n    read onCommit: InputHandler?,\n    read onCancel: InputHandler?,\n    read onFocus: InputHandler?,\n}",
+      "declaration": "export type TextInputProps = ElementProps & {\n    read text: string?,\n    read placeholder: string?,\n    read multiline: boolean?,\n    read editable: boolean?,\n    read wrap: boolean?,\n    read maxLength: number?,\n    read focus: boolean?,\n    read style: TextStyle?,\n    read font: Font?,\n    read size: number?,\n    read weight: Weight?,\n    read color: Color?,\n    read onChange: InputHandler?,\n    read onCommit: InputHandler?,\n    read onCancel: InputHandler?,\n    read onFocus: InputHandler?,\n}",
       "fields": [
-        "key",
         "text",
         "placeholder",
         "multiline",
@@ -2168,7 +2203,7 @@
         "onFocus"
       ],
       "related": [
-        "Props",
+        "ElementProps",
         "TextStyle",
         "Font",
         "Weight",
@@ -2181,7 +2216,7 @@
       "kind": "type",
       "topic": "ui-elements",
       "anchor": "api-symbolprops",
-      "declaration": "export type SymbolProps = Props & {\n    read name: string,\n    read size: number?,\n    read weight: Weight?,\n    read color: Color?,\n}",
+      "declaration": "export type SymbolProps = ElementProps & {\n    read name: string,\n    read size: number?,\n    read weight: Weight?,\n    read color: Color?,\n}",
       "fields": [
         "name",
         "size",
@@ -2189,7 +2224,7 @@
         "color"
       ],
       "related": [
-        "Props",
+        "ElementProps",
         "Weight",
         "Color"
       ]
@@ -2199,16 +2234,19 @@
       "kind": "type",
       "topic": "ui-elements",
       "anchor": "api-iconprops",
-      "declaration": "export type IconProps = Props & {\n    read app: string?,\n    read window: string?,\n    read pid: number?,\n    read placeholder: string?,\n    read color: Color?,\n}",
+      "declaration": "export type IconProps = ElementProps & {\n    read app: string?,\n    read window: string?,\n    read pid: number?,\n    read placeholder: string?,\n    read size: number?,\n    read weight: Weight?,\n    read color: Color?,\n}",
       "fields": [
         "app",
         "window",
         "pid",
         "placeholder",
+        "size",
+        "weight",
         "color"
       ],
       "related": [
-        "Props",
+        "ElementProps",
+        "Weight",
         "Color"
       ]
     },
@@ -2217,7 +2255,7 @@
       "kind": "type",
       "topic": "ui-elements",
       "anchor": "api-imageprops",
-      "declaration": "export type ImageProps = Props & {\n    read image: string | Resource,\n    read thumbnail: number?,\n    read playing: boolean?,\n    read speed: number?,\n}",
+      "declaration": "export type ImageProps = ElementProps & {\n    read image: string | Resource,\n    read thumbnail: number?,\n    read playing: boolean?,\n    read speed: number?,\n}",
       "fields": [
         "image",
         "thumbnail",
@@ -2225,7 +2263,7 @@
         "speed"
       ],
       "related": [
-        "Props",
+        "ElementProps",
         "Resource"
       ]
     },
@@ -2234,13 +2272,13 @@
       "kind": "type",
       "topic": "ui-elements",
       "anchor": "api-progressprops",
-      "declaration": "export type ProgressProps = Props & {\n    read value: number,\n    read color: Color?,\n}",
+      "declaration": "export type ProgressProps = ElementProps & {\n    read value: number,\n    read color: Color?,\n}",
       "fields": [
         "value",
         "color"
       ],
       "related": [
-        "Props",
+        "ElementProps",
         "Color"
       ]
     },
@@ -2249,14 +2287,14 @@
       "kind": "type",
       "topic": "ui-elements",
       "anchor": "api-sliderprops",
-      "declaration": "export type SliderProps = Props & {\n    read value: number,\n    read color: Color?,\n    read onChange: Click?,\n}",
+      "declaration": "export type SliderProps = ElementProps & {\n    read value: number,\n    read color: Color?,\n    read onChange: Click?,\n}",
       "fields": [
         "value",
         "color",
         "onChange"
       ],
       "related": [
-        "Props",
+        "ElementProps",
         "Color",
         "Click"
       ]
@@ -2266,14 +2304,15 @@
       "kind": "type",
       "topic": "ui-elements",
       "anchor": "api-pathprops",
-      "declaration": "export type PathProps = Props & {\n    read d: string,\n    read viewBox: { number }?,\n    read evenOdd: boolean?,\n}",
+      "declaration": "export type PathProps = ElementProps & {\n    read d: string,\n    read viewBox: { number }?,\n    read evenOdd: boolean?,\n    read mask: boolean?,\n}",
       "fields": [
         "d",
         "viewBox",
-        "evenOdd"
+        "evenOdd",
+        "mask"
       ],
       "related": [
-        "Props"
+        "ElementProps"
       ]
     },
     {
@@ -2281,16 +2320,17 @@
       "kind": "type",
       "topic": "effects-shaders",
       "anchor": "api-shaderprops",
-      "declaration": "export type ShaderProps = Props & {\n    read source: string,\n    read texture: string?,\n    read values: { number }?,\n    read fps: number?,\n    read audio: boolean?,\n}",
+      "declaration": "export type ShaderProps = ElementProps & {\n    read source: string,\n    read texture: string?,\n    read values: { number }?,\n    read fps: number?,\n    read audio: boolean?,\n    read mask: boolean?,\n}",
       "fields": [
         "source",
         "texture",
         "values",
         "fps",
-        "audio"
+        "audio",
+        "mask"
       ],
       "related": [
-        "Props"
+        "ElementProps"
       ]
     },
     {
@@ -2298,15 +2338,13 @@
       "kind": "type",
       "topic": "effects-shaders",
       "anchor": "api-glassprops",
-      "declaration": "export type GlassProps = {\n    key: string?,\n    w: number?,\n    h: number?,\n    grow: number?,\n    gap: number?,\n    pad: number?,\n    center: boolean?,\n    align: Align?,\n    dx: number?,\n    dy: number?,\n    scale: number?,\n    rotate: number?,\n    opacity: number?,\n    animate: Animate?,\n    open: number?,\n    close: number?,\n    enter: Enter?,\n    appear: Presence?,\n    exit: Presence?,\n    morph: Morph?,\n    fill: Color?,\n    blurRadius: number?,\n    saturation: number?,\n    shadow: Color?,\n    shadowRadius: number?,\n    blend: number?,\n    backdrop: boolean?,\n    rim: number?,\n    gradient: { from: Color, to: Color, angle: number? }?,\n    pulse: Pulse?,\n    light: { x: number, y: number }?,\n    shadowOffset: { x: number, y: number }?,\n    [number]: Element,\n}",
+      "declaration": "export type GlassProps = {\n    key: string?,\n    w: number?,\n    h: number?,\n    grow: number?,\n    pad: number?,\n    align: Align?,\n    dx: number?,\n    dy: number?,\n    scale: number?,\n    rotate: number?,\n    opacity: number?,\n    animate: Animate?,\n    open: number?,\n    close: number?,\n    enter: Enter?,\n    appear: Presence?,\n    exit: Presence?,\n    morph: Morph?,\n    fill: Color?,\n    blurRadius: number?,\n    saturation: number?,\n    shadow: Color?,\n    shadowRadius: number?,\n    blend: number?,\n    backdrop: boolean?,\n    rim: number?,\n    gradient: { from: Color, to: Color, angle: number? }?,\n    pulse: Pulse?,\n    light: { x: number, y: number }?,\n    shadowOffset: { x: number, y: number }?,\n    [number]: Element,\n}",
       "fields": [
         "key",
         "w",
         "h",
         "grow",
-        "gap",
         "pad",
-        "center",
         "align",
         "dx",
         "dy",
@@ -2349,12 +2387,11 @@
       "kind": "type",
       "topic": "effects-shaders",
       "anchor": "api-shapeprops",
-      "declaration": "export type ShapeProps = {\n    key: string?,\n    w: number?,\n    h: number?,\n    grow: number?,\n    align: Align?,\n    dx: number?,\n    dy: number?,\n    radius: number?,\n    shape: (\"rect\" | \"ellipse\" | \"frame\")?,\n    thickness: number?,\n    animate: Animate?,\n    rotate: number?,\n    reveal: ShapeReveal?,\n    follow: string?,\n    followRadius: (\"scaled\" | \"fixed\")?,\n    hit: boolean?,\n    shadowOffset: { x: number, y: number }?,\n    morph: ShapeMorph?,\n    spectrum: { band: number?, gain: number?, taper: number?, inset: number?, threshold: number?,\n        response: number?, bounce: number?, swell: { w: number, h: number }? }?,\n}",
+      "declaration": "export type ShapeProps = {\n    key: string?,\n    w: number?,\n    h: number?,\n    align: Align?,\n    dx: number?,\n    dy: number?,\n    radius: number?,\n    shape: (\"rect\" | \"ellipse\" | \"frame\")?,\n    thickness: number?,\n    animate: Animate?,\n    rotate: number?,\n    reveal: ShapeReveal?,\n    follow: string?,\n    followRadius: (\"scaled\" | \"fixed\")?,\n    hit: boolean?,\n    morph: ShapeMorph?,\n    spectrum: { band: number?, gain: number?, taper: number?, inset: number?, threshold: number?,\n        response: number?, bounce: number?, swell: { w: number, h: number }? }?,\n}",
       "fields": [
         "key",
         "w",
         "h",
-        "grow",
         "align",
         "dx",
         "dy",
@@ -2367,7 +2404,6 @@
         "follow",
         "followRadius",
         "hit",
-        "shadowOffset",
         "morph",
         "spectrum"
       ],
@@ -2383,14 +2419,14 @@
       "kind": "type",
       "topic": "components-configuration",
       "anchor": "api-componentprops",
-      "declaration": "export type ComponentProps = Props & {\n    read id: string,\n    read view: string,\n    read props: any?,\n}",
+      "declaration": "export type ComponentProps = StackProps & {\n    read id: string,\n    read view: string,\n    read props: any?,\n}",
       "fields": [
         "id",
         "view",
         "props"
       ],
       "related": [
-        "Props"
+        "StackProps"
       ]
     },
     {
@@ -3013,12 +3049,14 @@
       "kind": "namespace",
       "topic": "ui-elements",
       "anchor": "api-ui",
-      "declaration": "declare ui: {\n    component: (props: ComponentProps) -> Element,\n    row: (props: Props) -> Element,\n    column: (props: Props) -> Element,\n    stack: (props: Props) -> Element,\n    box: (props: Props) -> Element,\n    text: (props: TextProps) -> Element,\n    input: (props: TextInputProps) -> Element,\n    symbol: (props: SymbolProps) -> Element,\n    icon: (props: IconProps) -> Element,\n    image: (props: ImageProps) -> Element,\n    progress: (props: ProgressProps) -> Element,\n    shader: (props: ShaderProps) -> Element,\n    glass: (props: GlassProps) -> Element,\n    shape: (props: ShapeProps) -> Element,\n    path: (props: PathProps) -> Element,\n    slider: (props: SliderProps) -> Element,\n    popout: InputHandler,\n}",
+      "declaration": "declare ui: {\n    component: (props: ComponentProps) -> Element,\n    row: (props: RowProps) -> Element,\n    column: (props: Props) -> Element,\n    stack: (props: StackProps) -> Element,\n    box: (props: Props) -> Element,\n    text: (props: TextProps) -> Element,\n    input: (props: TextInputProps) -> Element,\n    symbol: (props: SymbolProps) -> Element,\n    icon: (props: IconProps) -> Element,\n    image: (props: ImageProps) -> Element,\n    progress: (props: ProgressProps) -> Element,\n    shader: (props: ShaderProps) -> Element,\n    glass: (props: GlassProps) -> Element,\n    shape: (props: ShapeProps) -> Element,\n    path: (props: PathProps) -> Element,\n    slider: (props: SliderProps) -> Element,\n    popout: InputHandler,\n}",
       "fields": [],
       "related": [
         "ComponentProps",
         "Element",
+        "RowProps",
         "Props",
+        "StackProps",
         "TextProps",
         "TextInputProps",
         "SymbolProps",
@@ -3050,10 +3088,10 @@
       "kind": "member",
       "topic": "ui-elements",
       "anchor": "api-ui-row",
-      "declaration": "    row: (props: Props) -> Element,",
+      "declaration": "    row: (props: RowProps) -> Element,",
       "fields": [],
       "related": [
-        "Props",
+        "RowProps",
         "Element"
       ]
     },
@@ -3074,10 +3112,10 @@
       "kind": "member",
       "topic": "ui-elements",
       "anchor": "api-ui-stack",
-      "declaration": "    stack: (props: Props) -> Element,",
+      "declaration": "    stack: (props: StackProps) -> Element,",
       "fields": [],
       "related": [
-        "Props",
+        "StackProps",
         "Element"
       ]
     },

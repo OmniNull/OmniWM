@@ -955,7 +955,7 @@ export type Gesture = {
     commit: { distance: number?, velocity: number?, direction: ("any" | "left" | "right" | "up" | "down")? }?,
 }
 
-export type Props = {
+export type ElementProps = {
     read cursor: ("grab" | "pointer")?,
     read decorative: boolean?,
     read manipulationCommit: string?,
@@ -977,9 +977,6 @@ export type Props = {
     read w: number?,
     read h: number?,
     read grow: number?,
-    read gap: number?,
-    read pad: number?,
-    read center: boolean?,
     read fill: Color?,
     read material: Material?,
     read blurRadius: number?,
@@ -989,7 +986,6 @@ export type Props = {
     read open: number?,
     read close: number?,
     read enter: Enter?,
-    read mask: boolean?,
     read border: Color?,
     read borderWidth: number?,
     read radius: number?,
@@ -1036,26 +1032,38 @@ export type Props = {
     read drag: boolean?,
     read drop: boolean?,
     read scroll: boolean?,
-    read marquee: boolean?,
-    read maxWidth: number?,
     [number]: Element,
 }
 
-export type TextProps = Props & {
+export type StackProps = ElementProps & {
+    read pad: number?,
+}
+
+export type Props = StackProps & {
+    read gap: number?,
+    read center: boolean?,
+}
+
+export type RowProps = Props & {
+    read marquee: boolean?,
+    read maxWidth: number?,
+}
+
+export type TextProps = ElementProps & {
     read text: string,
     read style: TextStyle?,
     read font: Font?,
     read filled: boolean?,
     read size: number?,
     read weight: Weight?,
+    read maxWidth: number?,
     read lines: number?,
     read fontSmoothing: boolean?,
     read color: Color?,
     read reserve: string?,
 }
 
-export type TextInputProps = Props & {
-    read key: string,
+export type TextInputProps = ElementProps & {
     read text: string?,
     read placeholder: string?,
     read multiline: boolean?,
@@ -1074,51 +1082,55 @@ export type TextInputProps = Props & {
     read onFocus: InputHandler?,
 }
 
-export type SymbolProps = Props & {
+export type SymbolProps = ElementProps & {
     read name: string,
     read size: number?,
     read weight: Weight?,
     read color: Color?,
 }
 
-export type IconProps = Props & {
+export type IconProps = ElementProps & {
     read app: string?,
     read window: string?,
     read pid: number?,
     read placeholder: string?,
+    read size: number?,
+    read weight: Weight?,
     read color: Color?,
 }
 
-export type ImageProps = Props & {
+export type ImageProps = ElementProps & {
     read image: string | Resource,
     read thumbnail: number?,
     read playing: boolean?,
     read speed: number?,
 }
 
-export type ProgressProps = Props & {
+export type ProgressProps = ElementProps & {
     read value: number,
     read color: Color?,
 }
 
-export type SliderProps = Props & {
+export type SliderProps = ElementProps & {
     read value: number,
     read color: Color?,
     read onChange: Click?,
 }
 
-export type PathProps = Props & {
+export type PathProps = ElementProps & {
     read d: string,
     read viewBox: { number }?,
     read evenOdd: boolean?,
+    read mask: boolean?,
 }
 
-export type ShaderProps = Props & {
+export type ShaderProps = ElementProps & {
     read source: string,
     read texture: string?,
     read values: { number }?,
     read fps: number?,
     read audio: boolean?,
+    read mask: boolean?,
 }
 
 export type GlassProps = {
@@ -1126,9 +1138,7 @@ export type GlassProps = {
     w: number?,
     h: number?,
     grow: number?,
-    gap: number?,
     pad: number?,
-    center: boolean?,
     align: Align?,
     dx: number?,
     dy: number?,
@@ -1161,7 +1171,6 @@ export type ShapeProps = {
     key: string?,
     w: number?,
     h: number?,
-    grow: number?,
     align: Align?,
     dx: number?,
     dy: number?,
@@ -1174,13 +1183,12 @@ export type ShapeProps = {
     follow: string?,
     followRadius: ("scaled" | "fixed")?,
     hit: boolean?,
-    shadowOffset: { x: number, y: number }?,
     morph: ShapeMorph?,
     spectrum: { band: number?, gain: number?, taper: number?, inset: number?, threshold: number?,
         response: number?, bounce: number?, swell: { w: number, h: number }? }?,
 }
 
-export type ComponentProps = Props & {
+export type ComponentProps = StackProps & {
     read id: string,
     read view: string,
     read props: any?,
@@ -1288,9 +1296,9 @@ declare omniwm: {
 
 declare ui: {
     component: (props: ComponentProps) -> Element,
-    row: (props: Props) -> Element,
+    row: (props: RowProps) -> Element,
     column: (props: Props) -> Element,
-    stack: (props: Props) -> Element,
+    stack: (props: StackProps) -> Element,
     box: (props: Props) -> Element,
     text: (props: TextProps) -> Element,
     input: (props: TextInputProps) -> Element,
