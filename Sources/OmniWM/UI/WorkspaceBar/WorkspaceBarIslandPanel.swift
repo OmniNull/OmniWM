@@ -96,7 +96,62 @@ class WorkspaceBarHostingView: NSHostingView<WorkspaceBarView> {
         resizingWidgets.removeAll { $0 === view }
     }
 
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        updateEdgeReach(in: self)
+    }
+
+    private func updateEdgeReach(in view: NSView) {
+        for child in view.subviews {
+            if let slot = child as? ShellWidgetClipView {
+                slot.applyEdgeReach()
+            } else {
+                updateEdgeReach(in: child)
+            }
+        }
+    }
+
+    func edgeReach(of widget: CGRect) -> NSEdgeInsets {
+        let vertical = rootView.model.snapshot.orientation.isVertical
+        func outer(_ distance: CGFloat) -> CGFloat {
+            distance.rounded(.down) <= WorkspaceBarZoneLayout.edgeInset ? distance : 0
+        }
+        let top = widget.minY - bounds.minY
+        let left = widget.minX - bounds.minX
+        let bottom = bounds.maxY - widget.maxY
+        let right = bounds.maxX - widget.maxX
+        return vertical
+            ? NSEdgeInsets(top: outer(top), left: left, bottom: outer(bottom), right: right)
+            : NSEdgeInsets(top: top, left: outer(left), bottom: bottom, right: outer(right))
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = widgetHit(point)
+        guard !isInsideSlot(hit) else { return hit }
+        return edgeWidget(at: point, in: self) ?? hit
+    }
+
+    private func isInsideSlot(_ hit: NSView?) -> Bool {
+        var view = hit
+        while let candidate = view, candidate !== self {
+            if candidate is ShellWidgetClipView { return true }
+            view = candidate.superview
+        }
+        return false
+    }
+
+    private func edgeWidget(at point: NSPoint, in view: NSView) -> ShellSurfaceView? {
+        for child in view.subviews where !child.isHidden {
+            if let widget = child as? ShellSurfaceView {
+                if widget.hitsEdge(at: widget.convert(point, from: superview)) { return widget }
+            } else if let widget = edgeWidget(at: point, in: child) {
+                return widget
+            }
+        }
+        return nil
+    }
+
+    private func widgetHit(_ point: NSPoint) -> NSView? {
         guard let recent = resizingWidgets.last, bounds.contains(convert(point, from: superview)) else {
             return super.hitTest(point)
         }

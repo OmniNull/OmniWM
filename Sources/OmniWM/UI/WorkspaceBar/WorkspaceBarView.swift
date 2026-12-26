@@ -121,7 +121,7 @@ private struct WorkspaceBarContentView: View {
             snapshot.orientation.stack(spacing: 8) {
                 slots
             }
-            .padding(snapshot.orientation.isVertical ? .vertical : .horizontal, 4)
+            .padding(snapshot.orientation.isVertical ? .vertical : .horizontal, WorkspaceBarZoneLayout.edgeInset)
             .frame(maxWidth: snapshot.backgroundStyle == .solidBlack ? .infinity : nil, alignment: .leading)
         }
     }

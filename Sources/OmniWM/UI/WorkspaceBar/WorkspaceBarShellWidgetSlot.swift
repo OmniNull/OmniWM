@@ -206,7 +206,16 @@ final class ShellWidgetClipView: NSView {
             shell.setVisibleBounds(isCut ? shown : nil)
             shell.onScroll = { [weak self] in self?.applyFade() }
         }
+        applyEdgeReach()
         applyFade()
+    }
+
+    func applyEdgeReach() {
+        guard let view = content as? ShellSurfaceView else { return }
+        let bar = window?.contentView as? WorkspaceBarHostingView
+        var reach = bar?.edgeReach(of: convert(view.frame.intersection(bounds), to: bar))
+        if badge != nil { reach?.left = 0 }
+        view.edgeReach = reach
     }
 
     private func applyFade() {
