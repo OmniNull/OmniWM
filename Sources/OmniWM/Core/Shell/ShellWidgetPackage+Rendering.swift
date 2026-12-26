@@ -30,7 +30,9 @@ extension ShellWidgetPackage {
     func pacedTimedRender() -> Bool {
         guard let interval else { return true }
         let now = current.seconds
-        if let last = lastTimedRender, now >= last, now - last < interval {
+        if let last = lastTimedRender, now >= last,
+           (now / interval).rounded(.down) == (last / interval).rounded(.down)
+        {
             return false
         }
         lastTimedRender = now
