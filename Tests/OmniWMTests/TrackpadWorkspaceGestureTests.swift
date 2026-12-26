@@ -1345,6 +1345,15 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         }
     }
 
+    func testModerateFlickSwitchesWithAnimationsDisabled() throws {
+        let fixture = try makeFixture()
+        fixture.controller.motionPolicy.animationsEnabled = false
+
+        _ = performVerticalSwipe(fixture, totalUnits: 50, startTime: 100)
+
+        XCTAssertEqual(activeWorkspace(fixture), fixture.ws2)
+    }
+
     func testCommitCrossingFrameContributesExactlyOneVelocitySample() throws {
         let fixture = try makeFixture()
         var time: TimeInterval = 100
