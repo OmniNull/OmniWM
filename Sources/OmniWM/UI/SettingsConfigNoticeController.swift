@@ -18,7 +18,7 @@ final class SettingsConfigNoticeController {
     init(
         settings: SettingsStore,
         ownedWindowRegistry: OwnedWindowRegistry = .shared,
-        openFile: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }
+        openFile: @escaping (URL) -> Bool = { NSWorkspace.shared.editSource($0) }
     ) {
         self.settings = settings
         self.ownedWindowRegistry = ownedWindowRegistry

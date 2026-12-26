@@ -261,26 +261,29 @@ extension ShellProfiles {
 
     static func eject(_ item: String, config: ShellConfig, shellDirectory: URL) throws -> URL? {
         let profile = shellDirectory.appendingPathComponent(config.profile, isDirectory: true)
-        let managed = FileManager.default.fileExists(atPath: profile.appendingPathComponent(".manifest.json").path)
-        let destination = managed ? shellDirectory : profile
+        let path: String
         let source: URL
-        let target: URL
         if item.hasPrefix("lib/") {
             let parts = item.split(separator: "/", omittingEmptySubsequences: false)
             guard parts.count > 1, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
                   !item.contains("\\"), let file = config.file(item) ?? ShellDefaults.bundledFile(item)
             else { throw CocoaError(.fileNoSuchFile) }
+            path = item
             source = file
-            target = destination.appendingPathComponent(item)
         } else {
             guard ShellComponentCatalog.validName(item),
                   let entry = config.file("widgets/\(item)/component.luau")
                   ?? config.widget(item) ?? ShellConfig.bundledWidget(item)
             else { throw CocoaError(.fileNoSuchFile) }
+            path = "widgets/\(item)"
             source = entry.deletingLastPathComponent()
-            target = destination.appendingPathComponent("widgets/\(item)", isDirectory: true)
         }
-        guard !FileManager.default.fileExists(atPath: target.path) else { return nil }
+        let own = shellDirectory.appendingPathComponent(path)
+        let target = (isManaged(profile) ? shellDirectory : profile)
+            .appendingPathComponent(path, isDirectory: !item.hasPrefix("lib/"))
+        guard source.standardizedFileURL.path != own.standardizedFileURL.path,
+              !FileManager.default.fileExists(atPath: target.path)
+        else { return nil }
         try SettingsFileAccess.ensureDirectoryExists(at: target.deletingLastPathComponent())
         try FileManager.default.copyItem(at: source, to: target)
         return target

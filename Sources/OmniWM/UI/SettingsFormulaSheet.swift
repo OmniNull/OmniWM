@@ -27,7 +27,7 @@ struct SettingsFormulaSheet: ViewModifier {
                     Button("Edit Settings File") {
                         do {
                             if let url = question.fileURL {
-                                guard NSWorkspace.shared.open(url) else { throw CocoaError(.fileNoSuchFile) }
+                                guard NSWorkspace.shared.editSource(url) else { throw CocoaError(.fileNoSuchFile) }
                             } else {
                                 _ = try SettingsFileWorkflow.perform(.open, settings: settings)
                             }

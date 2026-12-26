@@ -83,7 +83,7 @@ private struct SettingsSourceButton: View {
                     Text(verbatim: selection.file.lastPathComponent + ":" + String(selection.site.line)).font(.headline)
                     SettingsSourceText(selection: selection)
                     HStack {
-                        Button("Edit Settings File") { NSWorkspace.shared.open(selection.file) }
+                        Button("Edit Settings File") { _ = NSWorkspace.shared.editSource(selection.file) }
                         Spacer()
                         Button("Close") { self.selection = nil }.keyboardShortcut(.cancelAction)
                     }

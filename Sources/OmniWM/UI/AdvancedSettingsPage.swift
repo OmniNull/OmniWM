@@ -135,7 +135,7 @@ struct AdvancedSettingsPage: View {
                 let root = target.appendingPathComponent("init.luau")
                 let source = FileManager.default.fileExists(atPath: root.path) ? root : target
                     .appendingPathComponent("component.luau")
-                guard NSWorkspace.shared.open(source) else { throw CocoaError(.fileNoSuchFile) }
+                guard NSWorkspace.shared.editSource(source) else { throw CocoaError(.fileNoSuchFile) }
                 sourceError = nil
             } catch { sourceError = error.localizedDescription }
         }

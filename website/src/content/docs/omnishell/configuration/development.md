@@ -25,7 +25,7 @@ Before changing an inherited widget, choose **Settings > Advanced > Shell Develo
 omniwmctl shell eject clock
 ```
 
-For an OmniWM-managed profile, the effective widget is copied into `shell/widgets/clock/`; for your own profile, it is copied into `shell/<profile>/widgets/clock/`. A widget already at the destination returns `no_change`. **Open Shell Folder…** opens the containing folder. Settings does not include a Luau editor.
+For an OmniWM-managed profile, the effective widget is copied into `shell/widgets/clock/`; for your own profile, it is copied into `shell/<profile>/widgets/clock/`. A widget that is already in `shell/widgets/` or at the destination returns `no_change`. **Open Shell Folder…** opens the containing folder. Settings does not include a Luau editor.
 
 Widgets in top-level `shell/widgets/` work in every profile and take the place of a profile's widget of the same name. The [shell folder and profile rules](/omnishell/configuration/profiles-palettes/#the-shell-folder) describe managed files, backup copies and fallback resolution.
 

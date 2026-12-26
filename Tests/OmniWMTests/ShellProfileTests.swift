@@ -1340,6 +1340,22 @@ final class ShellProfileTests: XCTestCase {
         }
     }
 
+    func testEditingYourOwnWidgetOrLibraryMakesNoCopy() throws {
+        try write("return { profile = \"look\" }\n", to: "shell.luau")
+        try write("return {}", to: "look/shell.luau")
+        try write("return 1", to: "widgets/mine/init.luau")
+        try write("return { views = {} }", to: "widgets/part/component.luau")
+        try write("return 2", to: "lib/shared.luau")
+        let config = try XCTUnwrap(ShellConfig.load(shellDirectory: root))
+        XCTAssertEqual(config.profile, "look")
+        for item in ["mine", "part", "lib/shared.luau"] {
+            XCTAssertNil(try ShellProfiles.eject(item, config: config, shellDirectory: root), item)
+        }
+        for folder in ["look/widgets", "look/lib"] {
+            XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(folder).path), folder)
+        }
+    }
+
     func testTheHiddenBarWidgetIsNamedInShellLuau() throws {
         try write("return { profiles = { default = { hiddenBarWidget = \"drawer\" } } }\n", to: "shell.luau")
         XCTAssertEqual(ShellConfig.load(shellDirectory: root)?.hiddenBarWidget, "drawer")
