@@ -13,7 +13,7 @@ import { toggleTiles, extraFeatures } from '../../data/features';
         toggleTiles.map((tile) => (
           <div class:list={['tile', { on: tile.defaultOn }]}>
             <span class="dot" />
-            <span class="tile-name">{tile.name} {tile.requires && <span class="tile-req">{tile.requires}</span>}</span>
+            <span class="tile-name">{tile.name}</span>
             <span class="tile-detail">{tile.detail}</span>
           </div>
         ))
@@ -70,18 +70,6 @@ import { toggleTiles, extraFeatures } from '../../data/features';
   .tile-name {
     font-weight: 650;
     font-size: 14.5px;
-  }
-
-  .tile-req {
-    margin-left: 6px;
-    padding: 1px 7px;
-    border-radius: var(--r-pill);
-    border: 1px solid var(--page-frame-border);
-    color: var(--page-muted);
-    font-size: 10.5px;
-    font-weight: 550;
-    white-space: nowrap;
-    vertical-align: 1px;
   }
 
   .tile-detail {

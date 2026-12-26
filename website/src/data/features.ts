@@ -84,7 +84,7 @@ export const features: Feature[] = [
     title: 'Hidden Bar',
     kicker: 'Ice-style, built in',
     blurb:
-      'On macOS 27 or later, grant Full Disk Access and choose which menu-bar icons to hide. Right-click or Option-click the OmniWM icon to reveal them in a floating panel. Click an icon to use its menu, then the icons hide again automatically.',
+      'Grant Full Disk Access and choose which menu-bar icons to hide. Right-click or Option-click the OmniWM icon to reveal them in a floating panel. Click an icon to use its menu, then the icons hide again automatically.',
     kbHref: '/features/hidden-bar/',
   },
   {
@@ -109,7 +109,6 @@ export interface ToggleTile {
   name: string;
   detail: string;
   defaultOn: boolean;
-  requires?: string;
 }
 
 export const toggleTiles: ToggleTile[] = [
@@ -122,7 +121,7 @@ export const toggleTiles: ToggleTile[] = [
   { name: 'Follow Monitor', detail: 'Follow windows you move to another workspace', defaultOn: false },
   { name: 'Move Edge', detail: 'Move crosses to the adjacent display at a layout edge', defaultOn: false },
   { name: 'Mouse Warp', detail: 'Pointer crosses displays via your routing map', defaultOn: true },
-  { name: 'Hide Menu Icons', detail: 'Conceal menu-bar icons, Ice-style', defaultOn: true, requires: 'macOS 27+' },
+  { name: 'Hide Menu Icons', detail: 'Conceal menu-bar icons, Ice-style', defaultOn: true },
   { name: 'Dim Inactive', detail: 'Dims other windows so the focused one stands out', defaultOn: false },
 ];
 

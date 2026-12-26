@@ -8,7 +8,7 @@ Documentation-only contributions do not require building the app. For website ch
 
 ### 1. Install Xcode
 
-Building and running OmniWM from `main` requires **macOS 27.0 or later on Apple Silicon**. To build, use **Xcode 27 or later** for the macOS SDK and signing tools and the **Swift toolchain pinned in `.swift-version`**. The published OmniWM v0.9.6 release supports macOS 26.0 or later.
+Building OmniWM requires an **Apple Silicon Mac running macOS 27 or later**, **Xcode 27 or later** for the macOS SDK and signing tools, and the **Swift toolchain pinned in `.swift-version`**.
 
 Install Xcode from [Apple Developer Downloads](https://developer.apple.com/download/all/), open it, and finish its first-launch setup. In **Xcode → Settings → Locations → Command Line Tools**, select Xcode 27 or later. The standalone Command Line Tools package is not a substitute for this Xcode installation.
 
@@ -202,7 +202,7 @@ In **OmniWM CI**, **Changes** selects the Swift test groups. **Tooling** checks 
 | PR whose remaining changes after those exclusions are Swift files directly in `Tests/OmniWMTests/` or `Tests/OmniWMCatalogTests/` | **Tests (selected N)** runs the affected suites. The planner falls back to the full suite if it cannot safely determine coverage or selects more than half the suites. |
 | Other PRs, pushes that trigger CI and manual runs | Four shards run the full suite on macOS 27. |
 
-When Swift tests are selected, **Verify** builds the shared macOS 27 test bundle and separately compiles the opt-in live checks. The regular shards reuse that bundle with `swift test --skip-build`. If the plan includes `StatusMenuPanelTests` or `ShellSurfaceDesktopTests`, **Tests (unlocked desktop)** reuses GhosttyKit from the archive and builds a separate test bundle targeting macOS 26. It repeats five focus-sensitive cases there. A locked desktop or a missing pass fails that job. The aggregate **Tests** check requires **Changes**, **Verify**, **Script ARC audit** and all selected groups to pass.
+When Swift tests are selected, **Verify** builds and uploads one shared test bundle and separately compiles the opt-in live checks. The shards reuse that bundle with `swift test --skip-build`. If the plan includes `StatusMenuPanelTests` or `ShellSurfaceDesktopTests`, **Tests (unlocked desktop)** repeats five focus-sensitive cases on a GitHub-hosted macOS 27 runner. A locked desktop or a missing pass fails that job. The aggregate **Tests** check requires **Changes**, **Verify**, **Script ARC audit** and all selected groups to pass.
 
 #### Maintaining the test plan
 
@@ -270,7 +270,7 @@ The **Main branch protection** ruleset blocks branch deletion and force-pushes. 
 
 See [What runs on GitHub](#what-runs-on-github) for the paths and events that trigger **OmniWM CI** and **Website**.
 
-GitHub Actions schedules both workflows on Blacksmith. Mac jobs use 12-vCPU macOS 27 runners except for the unlocked desktop check, which uses a 12-vCPU macOS 26 runner. Only that test command loads the pinned Swift runtime because the system runtime on macOS 26 lacks a concurrency symbol the test bundle needs. Linux jobs use 4-vCPU Ubuntu 26.04 runners. To run these workflows in your own fork, configure Blacksmith there or change the runner labels in your fork.
+GitHub Actions schedules both workflows on Blacksmith. Mac jobs use 12-vCPU macOS 27 runners. The unlocked desktop check runs on GitHub's `xcode-27` runner instead, because Blacksmith's macOS 27 desktop stays locked. Linux jobs use 4-vCPU Ubuntu 26.04 runners. To run these workflows in your own fork, configure Blacksmith there or change the runner labels in your fork.
 
 The **Main approval with BarutSRB-only bypass** and **Owner or three maintainers on other branches** rulesets require pull request approval. The **CI approval** status check has been removed from both rulesets.
 

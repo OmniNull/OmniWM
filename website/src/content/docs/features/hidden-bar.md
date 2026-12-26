@@ -21,10 +21,10 @@ Hidden Bar conceals selected menu-bar icons and lets you reach them from a panel
 - Secondary-click a revealed icon to forward a right-click to the native status item. The app determines what opens.
 
 :::caution
-Concealment requires Full Disk Access. Turn on OmniWM in System Settings → Privacy & Security → Full Disk Access, then quit and reopen OmniWM. In the published v0.9.6 release, concealment also requires macOS 27 or later.
+Concealment requires Full Disk Access. Turn on OmniWM in System Settings → Privacy & Security → Full Disk Access, then quit and reopen OmniWM.
 :::
 
-If you need more features for hiding status bar icons, we recommend [Thaw](https://github.com/thaw-app/Thaw), which also supports macOS 26.
+If you need more features for hiding status bar icons, we recommend [Thaw](https://github.com/thaw-app/Thaw).
 
 ## The status-bar menu
 
