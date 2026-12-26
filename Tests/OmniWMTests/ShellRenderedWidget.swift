@@ -141,6 +141,10 @@ final class ShellRenderedWidget {
         ShellLayerScene.engineQueue.sync {}
     }
 
+    func barTree() -> [UInt8] {
+        render(OMNI_VIEW_BAR)
+    }
+
     func renderPopout() -> [TreeNode] {
         tree(render(OMNI_VIEW_POPOUT))
     }

@@ -106,7 +106,10 @@ final class ShellEdgeDrawer {
     }
 
     func reset(widget: String, text: ShellTextStore) {
-        sections.filter { $0.widget == widget }.forEach { $0.surface.reset(text: text) }
+        for section in sections where section.widget == widget {
+            section.surface.scene.holdCommits()
+            section.surface.reset(text: text)
+        }
     }
 
     @discardableResult

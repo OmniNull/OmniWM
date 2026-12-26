@@ -223,9 +223,12 @@ final class ShellHiddenBarMenu {
             popout.surface.acknowledgeGesture(through: acknowledgement)
             return
         }
+        let scene = popout.surface.scene
+        defer { scene.releaseCommits() }
         if epoch != delivery.epoch {
             epoch = delivery.epoch
             text = ShellTextStore()
+            scene.holdCommits()
             popout.surface.reset(text: text)
         }
         text.ingest(delivery.strings, count: delivery.stringCount)

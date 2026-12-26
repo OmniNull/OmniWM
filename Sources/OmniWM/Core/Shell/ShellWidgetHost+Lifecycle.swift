@@ -402,3 +402,14 @@ extension ShellWidgetHost {
         publishStatusItemsDemand()
     }
 }
+
+extension ShellWidgetHost.InstanceState {
+    func redraw(text: ShellTextStore) {
+        guard !nodes.isEmpty, let surface else { return }
+        surface.scene.holdCommits()
+        defer { surface.scene.releaseCommits() }
+        surface.reset(text: text)
+        surface.sequence = sequences[ShellWidgetView.bar.rawValue]
+        surface.apply(nodes, text: text)
+    }
+}

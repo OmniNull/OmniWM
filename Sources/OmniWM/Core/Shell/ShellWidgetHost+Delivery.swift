@@ -302,6 +302,7 @@ extension ShellWidgetHost {
                         gestureAcknowledgement: delivery.acknowledgements[key]?.invocationID ?? 0
                     )
                 }
+                interactionSurface(key: key, for: state)?.scene.releaseCommits()
             }
         }
     }
@@ -337,8 +338,9 @@ extension ShellWidgetHost {
         for instance in state.instances.values {
             instance.reset(text: state.text)
         }
-        if popout?.widget == state.name {
-            popout?.surface.reset(text: state.text)
+        if let popout, popout.widget == state.name {
+            popout.surface.scene.holdCommits()
+            popout.surface.reset(text: state.text)
         }
         drawer?.reset(widget: state.name, text: state.text)
     }

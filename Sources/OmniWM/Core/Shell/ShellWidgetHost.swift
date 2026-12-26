@@ -256,15 +256,10 @@ final class ShellWidgetHost {
             return true
         }
 
-        func redraw(text: ShellTextStore) {
-            guard !nodes.isEmpty, let surface else { return }
-            surface.reset(text: text)
-            surface.sequence = sequences[ShellWidgetView.bar.rawValue]
-            surface.apply(nodes, text: text)
-        }
-
         func reset(text: ShellTextStore) {
+            nodes = []
             if let surface {
+                surface.scene.holdCommits()
                 surface.reset(text: text)
             } else {
                 unmountedLayout?.reset()

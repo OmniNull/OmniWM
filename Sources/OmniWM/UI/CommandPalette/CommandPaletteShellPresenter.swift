@@ -287,12 +287,14 @@ final class CommandPaletteShellPresenter {
         if epoch != delivery.epoch {
             epoch = delivery.epoch
             text = ShellTextStore()
+            surface.scene.holdCommits()
             surface.reset(text: text)
         }
         text.ingest(delivery.strings, count: delivery.stringCount)
         surface.sequence = tree.sequence
         guard surface.apply(tree.nodes, text: text, gestureAcknowledgement: acknowledgement, keeping: anchor) else {
             applying = false
+            surface.scene.releaseCommits()
             countFailure(nil)
             return
         }
@@ -318,18 +320,19 @@ final class CommandPaletteShellPresenter {
             onWindowChange?()
         }
         restoreQueryFocusIfNeeded()
+        surface.scene.releaseCommits()
         onTree?()
     }
+}
 
+extension CommandPaletteShellPresenter {
     private func fail() {
         guard !closed else { return }
         Log.shell.error("The command palette widget failed; closing the palette")
         close()
         onFailure?()
     }
-}
 
-extension CommandPaletteShellPresenter {
     func updateDisplayContext(scale: CGFloat) {
         let previous = surface.scale
         surface.updateDisplayContext(scale: scale)
@@ -479,6 +482,7 @@ extension CommandPaletteShellPresenter {
         let inputs = surface.readOnlyInputStates()
         applying = true
         drawn = nil
+        surface.scene.holdCommits()
         surface.reset(text: text)
         surface.sequence = lastSequence
         guard surface.apply(lastNodes, text: text, keeping: anchor) else {

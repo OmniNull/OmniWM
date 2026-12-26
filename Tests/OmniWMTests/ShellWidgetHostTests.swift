@@ -1460,6 +1460,44 @@ final class ShellWidgetClickTests: XCTestCase {
         surface.release(at: point)
     }
 
+    func testEachDisplayKeepsItsPictureUntilItsOwnNewDrawingArrives() async throws {
+        let side: CGFloat = 10
+        let second = ShellBarKey(monitor: Harness.secondMonitor)
+        let harness = try harness("""
+        function render()
+            return ui.box{ w = \(side), h = \(side), fill = "accent" }
+        end
+        """, bars: [Harness.bar: ShellBarData(), second: ShellBarData()])
+        defer { harness.close() }
+        let host = harness.host
+        await harness.layoutChanges.wait {
+            host.slots(for: Harness.monitor).first?.size.width == side
+                && host.slots(for: Harness.secondMonitor).first?.size.width == side
+        }
+        let state = try XCTUnwrap(host.widgets["test"])
+        let surfaces = [
+            Harness.bar: try harness.barSurface(), second: try harness.barSurface(on: Harness.secondMonitor)
+        ]
+        let trees = state.instances.mapValues { ShellWidgetDelivery.Tree(nodes: $0.nodes) }
+        func pictures() -> [ShellBarKey: CALayer] {
+            ShellLayerScene.engineQueue.sync {}
+            return surfaces.compactMapValues { $0.scene.container.sublayers?.first }
+        }
+        let old = pictures()
+        XCTAssertEqual(old.count, surfaces.count)
+
+        for (index, key) in [Harness.bar, second].enumerated() {
+            var delivery = ShellWidgetDelivery(generation: state.generation)
+            delivery.epoch = state.renderedEpoch + (index == 0 ? 1 : 0)
+            delivery.trees[ShellTreeKey(bar: key, view: .bar)] = trees[key]
+            host.receive(["test": delivery])
+            let shown = pictures()
+            XCTAssertFalse(shown[key] === old[key])
+            XCTAssertEqual(shown[second] === old[second], key != second)
+            XCTAssertEqual(shown.count, surfaces.count)
+        }
+    }
+
     func testAVisibleContainersOnlyChangeLeavesBarReadersUnrendered() async throws {
         let unit: CGFloat = 10
         let renamedBadges = "renamed"
