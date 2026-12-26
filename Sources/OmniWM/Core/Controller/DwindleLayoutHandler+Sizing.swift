@@ -30,7 +30,11 @@ extension DwindleLayoutHandler {
     }
 
     @discardableResult
-    func toggleFullscreen(for token: WindowToken, in workspaceId: WorkspaceDescriptor.ID) -> Bool {
+    func toggleFullscreen(
+        for token: WindowToken,
+        in workspaceId: WorkspaceDescriptor.ID,
+        focusAfterLayout: Bool = true
+    ) -> Bool {
         guard let controller, let engine = controller.dwindleEngine,
               controller.workspaceManager.activeLayoutKind(for: workspaceId) == .dwindle,
               let monitor = controller.workspaceManager.monitor(for: workspaceId)
@@ -40,7 +44,12 @@ extension DwindleLayoutHandler {
             let before = engine.layoutSnapshot(in: workspaceId)
             defer { engine.recordLayoutChange(in: workspaceId, since: before) }
             guard engine.toggleFullscreen(for: token, in: workspaceId) else { return false }
-            completeFullscreenToggle(for: token, in: workspaceId, controller: controller)
+            completeFullscreenToggle(
+                for: token,
+                in: workspaceId,
+                controller: controller,
+                focusAfterLayout: focusAfterLayout
+            )
             return true
         }
     }
@@ -48,20 +57,23 @@ extension DwindleLayoutHandler {
     private func completeFullscreenToggle(
         for token: WindowToken,
         in workspaceId: WorkspaceDescriptor.ID,
-        controller: WMController
+        controller: WMController,
+        focusAfterLayout: Bool = true
     ) {
         recordLayoutOperation(.fullscreenToggled(token: token), in: workspaceId)
-        _ = controller.workspaceManager.applySessionPatch(
-            .init(
-                workspaceId: workspaceId,
-                viewportState: nil,
-                rememberedFocusToken: token,
-                plannedSeq: controller.workspaceManager.worldSeq
+        if focusAfterLayout {
+            _ = controller.workspaceManager.applySessionPatch(
+                .init(
+                    workspaceId: workspaceId,
+                    viewportState: nil,
+                    rememberedFocusToken: token,
+                    plannedSeq: controller.workspaceManager.worldSeq
+                )
             )
-        )
+        }
         controller.layoutRefreshController.requestLayoutCommandRelayout(
             affectedWorkspaceIds: [workspaceId],
-            postLayout: controller.focusWindowAfterLayout(token, in: workspaceId)
+            postLayout: focusAfterLayout ? controller.focusWindowAfterLayout(token, in: workspaceId) : nil
         )
         controller.publishManagedFullscreenChange()
     }

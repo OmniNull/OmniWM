@@ -280,6 +280,69 @@ An empty workspace has no nodes. `revision` is text that changes when the tree, 
 
 A callback can replace one tree. A refusal changes nothing, names the reason in the config notice, and stops the callback's remaining actions. Passing the tree back unchanged does nothing, and Undo returns to the layout before the replacement.
 
+`window.active` callbacks can use `window.toggle-fullscreen` to toggle OmniWM's managed fullscreen on a specific Dwindle window without changing focus. This makes focus-following fullscreen an OmniFlex policy while keeping it opt-in:
+
+```lua
+local previousId: string? = nil
+local cleanup: { [string]: boolean } = {}
+
+omniwm.on("window.active", function(ctx: ConfigWindowEvent)
+    if not ctx.id or not ctx.windows or not ctx.workspaces then return end
+    local truncated = ctx.truncated
+    if truncated then
+        if truncated.windows or truncated.workspaces then return end
+        local details = truncated.details
+        if details and details.workspaces then return end
+        if details and details.windows and previousId == nil then return end
+    end
+    local dwindle = {}
+    for _, workspace in ctx.workspaces do
+        if workspace.layout == "dwindle" then
+            dwindle[workspace.name] = true
+        end
+    end
+    if previousId == nil then
+        for _, window in ctx.windows do
+            if dwindle[window.workspace] and window.focusRank == 1 and window.fullscreen == "omniwm" then
+                cleanup[window.id] = true
+                break
+            end
+        end
+    end
+    local seen: { [string]: boolean } = {}
+    local current = nil
+    for _, window in ctx.windows do
+        seen[window.id] = true
+        if cleanup[window.id] then
+            if not dwindle[window.workspace] or window.id == ctx.id or window.fullscreen ~= "omniwm" then
+                cleanup[window.id] = nil
+            else
+                omniwm.dispatch("window", "toggle-fullscreen", window.id)
+            end
+        end
+        if dwindle[window.workspace] then
+            if window.id == ctx.id then
+                current = window
+            elseif window.id == previousId and window.fullscreen == "omniwm" then
+                cleanup[window.id] = true
+                omniwm.dispatch("window", "toggle-fullscreen", window.id)
+            end
+        end
+    end
+    for id in cleanup do
+        if not seen[id] then
+            cleanup[id] = nil
+        end
+    end
+    if current and current.fullscreen ~= "omniwm" then
+        omniwm.dispatch("window", "toggle-fullscreen", current.id)
+    end
+    previousId = ctx.id
+end, { reads = { "windows", "workspaces", "details" } })
+```
+
+The action returns a layout-mismatch refusal outside Dwindle and leaves a window that is already in the requested state untouched by this example.
+
 A window's `column` is the position of its Niri column, counting from 1, numbered like `focus-column` and `omniwmctl query`'s `column-index`. Windows in one column, inactive tabs included, share it, and it counts columns scrolled out of view too. Floating windows, Dwindle windows and windows the layout leaves out, such as minimized ones, have none.
 
 A window `id` is text such as `"9b2f6c0e4d1a7b3c5e8f0a2d4c6e8b1f.48213.912345"`. It names the same window until OmniWM quits, and actions reach that window while OmniWM manages it. A monitor `id` is the display's number as text, such as `"69734208"`.
@@ -355,6 +418,7 @@ Use raw workspace names and display names. A sample that matches no listener lea
 | `set-container-primary-span`, `set-window-primary-span`, `set-window-secondary-span` | a size such as `"+10%"` or `"50%"` |
 | `cycle-window-primary-span`, `cycle-window-secondary-span` | `"forward"` or `"backward"` |
 | `toggle-column-tabbed`, `toggle-floating` | none |
+| `toggle-fullscreen` | none, Dwindle only |
 | `set-floating-frame` | a table with any of `x`, `y`, `width` and `height` |
 | `assign-to-scratchpad` | slot as a number or string, such as `1` or `"1"` |
 | `gather` | a list of 1 to 64 IDs in place of `id`, then optionally `"workspace"`, `"monitor"` or `"all"` |

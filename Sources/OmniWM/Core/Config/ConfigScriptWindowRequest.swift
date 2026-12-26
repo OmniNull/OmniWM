@@ -8,14 +8,17 @@ enum ConfigScriptWindowActionName: Equatable, Sendable {
     case shared(IPCWindowActionName)
     case placeInOwnColumn
     case setFloatingFrame
+    case toggleFullscreen
 
-    static let allCases = IPCWindowActionName.allCases.map(Self.shared) + [.placeInOwnColumn, .setFloatingFrame]
+    static let allCases = IPCWindowActionName.allCases.map(Self.shared)
+        + [.placeInOwnColumn, .setFloatingFrame, .toggleFullscreen]
 
     var rawValue: String {
         switch self {
         case let .shared(name): name.rawValue
         case .placeInOwnColumn: "place-in-own-column"
         case .setFloatingFrame: "set-floating-frame"
+        case .toggleFullscreen: "toggle-fullscreen"
         }
     }
 
@@ -129,6 +132,7 @@ struct ConfigScriptWindowRequest: Equatable, Sendable {
         case .shared(.navigate): .navigate
         case .shared(.summonRight): .summonRight
         case .shared(.close): .close
+        case .toggleFullscreen: .toggleManagedFullscreen
         case .shared(.moveColumnToFirst): .moveColumn(.first)
         case .shared(.moveColumnToLast): .moveColumn(.last)
         case .shared(.toggleContainerFullPrimarySpan): .toggleContainerFullPrimarySpan
