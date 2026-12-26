@@ -48,16 +48,35 @@ struct ShellWidgetDelivery: Sendable {
         }
     }
 
+    struct FailedTree: Equatable, Sendable {
+        var failure: ShellScriptFailure
+        var deps: UInt64 = 0
+    }
+
+    struct Failures: Sendable {
+        var script: ShellScriptFailure?
+        var trees: [ShellTreeKey: FailedTree] = [:]
+    }
+
     let generation: Int
     var epoch = 0
     var trees: [ShellTreeKey: Tree] = [:]
     var acknowledgements: [ShellTreeKey: Acknowledgement] = [:]
     var strings: [UInt8] = []
     var stringCount = 0
-    var failure: ShellScriptFailure?
-    var failedDeps: UInt64 = 0
+    private(set) var failures: Failures?
     var backgroundDemand: UInt64?
     var reload = false
+    var failure: ShellScriptFailure? {
+        guard let failures else { return nil }
+        return failures.script ?? failures.trees.values.first?.failure
+    }
+
+    var failedTrees: [ShellTreeKey: FailedTree] {
+        get { failures?.trees ?? [:] }
+        set { setFailures(script: failures?.script, trees: newValue) }
+    }
+
     var requests: [ShellWidgetScriptRequest] {
         effects?.commands ?? []
     }
@@ -125,6 +144,26 @@ struct ShellWidgetDelivery: Sendable {
     init(generation: Int) {
         self.generation = generation
     }
+
+    mutating func fail(_ failure: ShellScriptFailure, tree: ShellTreeKey?, deps: UInt64) {
+        if let tree { failedTrees[tree] = .init(failure: failure, deps: deps) }
+        else { setFailures(script: failures?.script ?? failure, trees: failedTrees) }
+    }
+
+    mutating func takeFailures(of next: Self) {
+        guard failures != nil || next.failures != nil else { return }
+        setFailures(
+            script: failures?.script ?? next.failures?.script, trees: Self.failedTrees(failedTrees, after: next)
+        )
+    }
+
+    private mutating func setFailures(script: ShellScriptFailure?, trees: [ShellTreeKey: FailedTree]) {
+        failures = script == nil && trees.isEmpty ? nil : Failures(script: script, trees: trees)
+    }
+
+    static func failedTrees(_ known: [ShellTreeKey: FailedTree], after next: Self) -> [ShellTreeKey: FailedTree] {
+        known.filter { next.trees[$0.key] == nil }.merging(next.failedTrees) { $1 }
+    }
 }
 
 final class ShellWidgetOutbox: Sendable {
@@ -174,6 +213,7 @@ final class ShellWidgetOutbox: Sendable {
                 if let previous = delivery.trees.updateValue(tree, forKey: key)?.trace {
                     ShellFrameTrace.shared.record(.coalesced, context: previous)
                 }
+                if delivery.failures != nil { delivery.failedTrees[key] = nil }
                 delivery.strings.append(contentsOf: output[nodeBytes...])
                 delivery.stringCount += Int(header.string_count)
             }
@@ -310,11 +350,12 @@ final class ShellWidgetOutbox: Sendable {
         }
     }
 
-    func fail(name: String, generation: Int, failure: ShellScriptFailure, deps: UInt64 = 0) {
+    func fail(
+        name: String, generation: Int, failure: ShellScriptFailure, tree: ShellTreeKey? = nil, deps: UInt64 = 0
+    ) {
         let needsDelivery = state.withLock { state in
             return Self.update(name: name, generation: generation, in: &state) { delivery in
-                delivery.failure = delivery.failure ?? failure
-                delivery.failedDeps |= deps
+                delivery.fail(failure, tree: tree, deps: deps)
             }
         }
         if needsDelivery {
@@ -338,7 +379,7 @@ final class ShellWidgetOutbox: Sendable {
             }
             return Self.update(name: name, generation: generation, in: &state) { delivery in
                 staged.acknowledgements[key] = ShellWidgetDelivery.Acknowledgement(
-                    invocationID: invocationID, failed: failed || staged.failure != nil,
+                    invocationID: invocationID, failed: failed || staged.failures != nil,
                     changed: staged.trees[key] != nil
                 )
                 Self.merge(staged, into: &delivery)
@@ -369,8 +410,7 @@ final class ShellWidgetOutbox: Sendable {
         {
             delivery.acknowledgements[key] = acknowledgement
         }
-        delivery.failure = delivery.failure ?? next.failure
-        delivery.failedDeps |= next.failedDeps
+        delivery.takeFailures(of: next)
         delivery.backgroundDemand = next.backgroundDemand ?? delivery.backgroundDemand
         delivery.reload = delivery.reload || next.reload
         delivery.configurationRequests += next.configurationRequests

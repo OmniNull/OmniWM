@@ -61,16 +61,18 @@ final class ShellWidgetOutboxTests: XCTestCase {
             sink.batches.append(batch)
             delivered.fulfill()
         }
+        let key = ShellTreeKey(bar: ShellBarKey(monitor: .init(displayId: 1)), view: .bar)
         outbox.fail(name: "widget", generation: 1, failure: ShellScriptFailure(kind: .runtime, message: "handler"))
         outbox.fail(
             name: "widget",
             generation: 1,
             failure: ShellScriptFailure(kind: .runtime, message: "render"),
+            tree: key,
             deps: ShellDataKey.vars.bit
         )
         await fulfillment(of: [delivered], timeout: failureBound)
         XCTAssertEqual(sink.batches.first?["widget"]?.failure?.message, "handler")
-        XCTAssertEqual(sink.batches.first?["widget"]?.failedDeps, ShellDataKey.vars.bit)
+        XCTAssertEqual(sink.batches.first?["widget"]?.failedTrees[key]?.deps, ShellDataKey.vars.bit)
     }
 
     func testLaterDeliveryPreservesRetainedBatchContents() async throws {
@@ -177,7 +179,9 @@ final class ShellWidgetOutboxTests: XCTestCase {
         )
         outbox.demand(name: "widget", generation: 1, background: 3)
         outbox.reload(name: "widget", generation: 1)
-        outbox.fail(name: "widget", generation: 1, failure: .init(kind: .runtime, message: "first"), deps: 4)
+        outbox.fail(
+            name: "widget", generation: 1, failure: .init(kind: .runtime, message: "first"), tree: firstKey, deps: 4
+        )
         wire(stringCount: 1, epoch: 2).withUnsafeBytes {
             outbox.publish(name: "widget", generation: 1, key: secondKey, sequence: 2, output: $0)
         }
@@ -193,7 +197,52 @@ final class ShellWidgetOutboxTests: XCTestCase {
         XCTAssertEqual(delivery.backgroundDemand, 3)
         XCTAssertTrue(delivery.reload)
         XCTAssertEqual(delivery.failure?.message, "first")
-        XCTAssertEqual(delivery.failedDeps, 4)
+        XCTAssertEqual(delivery.failedTrees[firstKey]?.deps, 4)
+    }
+
+    func testAnErrorEndsWithTheNextDrawingOfTheSameSurface() async throws {
+        let bars = [1, 2].map { ShellBarKey(monitor: .init(displayId: $0)) }
+        let first = ShellTreeKey(bar: bars[0], view: .bar)
+        let second = ShellTreeKey(bar: bars[1], view: .bar)
+        let sink = Sink()
+        let (changes, changed) = boundedChanges()
+        let outbox = ShellWidgetOutbox { batch in
+            sink.batches.append(batch)
+            changed.yield()
+        }
+        func fail(_ message: String, _ tree: ShellTreeKey? = nil) {
+            outbox.fail(name: "widget", generation: 1, failure: .init(kind: .runtime, message: message), tree: tree)
+        }
+        func draw(_ tree: ShellTreeKey) {
+            wire(stringCount: 0, epoch: 1).withUnsafeBytes {
+                outbox.publish(name: "widget", generation: 1, key: tree, sequence: 1, output: $0)
+            }
+        }
+        func invoke(_ body: () -> Void) {
+            outbox.beginInvoke(name: "widget", generation: 1)
+            body()
+            outbox.finishInvoke(name: "widget", generation: 1, key: first, invocationID: 1, failed: false)
+        }
+        let cases: [(() -> Void, failed: [ShellTreeKey], message: String?)] = [
+            ({ fail("old", first)
+                draw(first) }, [], nil),
+            ({ fail("old", first)
+                invoke { draw(first) } }, [], nil),
+            ({ fail("old", first)
+                fail("still", second)
+                draw(first) }, [second], "still"),
+            ({ draw(first)
+                fail("new", first) }, [first], "new"),
+            ({ fail("handler")
+                draw(first) }, [], "handler")
+        ]
+        for (index, (work, failed, message)) in cases.enumerated() {
+            work()
+            await changes.wait { sink.batches.count == index + 1 }
+            let delivery = try XCTUnwrap(sink.batches.last?["widget"])
+            XCTAssertEqual(Array(delivery.failedTrees.keys), failed, "\(index)")
+            XCTAssertEqual(delivery.failure?.message, message, "\(index)")
+        }
     }
 }
 
@@ -1387,6 +1436,7 @@ final class ShellWidgetClickTests: XCTestCase {
         static let monitor = Monitor.ID(displayId: 92_301)
         static let secondMonitor = Monitor.ID(displayId: 92_302)
         static let bar = ShellBarKey(monitor: monitor)
+        static let secondBar = ShellBarKey(monitor: secondMonitor)
 
         var slot: WorkspaceBarShellWidget? {
             host.slots(for: Self.monitor).first
@@ -1496,6 +1546,105 @@ final class ShellWidgetClickTests: XCTestCase {
             XCTAssertEqual(shown[second] === old[second], key != second)
             XCTAssertEqual(shown.count, surfaces.count)
         }
+    }
+
+    func testADisplayWhoseDrawingFailedIsSettledAndWokenByWhatItRead() async throws {
+        let side: CGFloat = 10
+        let second = ShellBarKey(monitor: Harness.secondMonitor)
+        let harness = try harness(
+            "function render() return ui.box{ w = \(side), h = \(side) } end",
+            bars: [Harness.bar: ShellBarData(), second: ShellBarData()]
+        )
+        defer { harness.close() }
+        let host = harness.host
+        await harness.layoutChanges.wait {
+            host.slots(for: Harness.monitor).first?.size.width == side
+                && host.slots(for: Harness.secondMonitor).first?.size.width == side
+        }
+        let state = try XCTUnwrap(host.widgets["test"])
+        let failing = try harness.barSurface(on: Harness.secondMonitor)
+        let good = ShellTreeKey(bar: Harness.bar, view: .bar)
+        let failed = ShellTreeKey(bar: second, view: .bar)
+        let trees = state.instances.mapValues { ShellWidgetDelivery.Tree(nodes: $0.nodes) }
+        XCTAssertEqual(host.demand(of: state) & ShellDataKey.vars.bit, 0)
+
+        var partial = ShellWidgetDelivery(generation: state.generation)
+        partial.epoch = state.renderedEpoch + 1
+        partial.trees[good] = trees[Harness.bar]
+        partial.failedTrees = [
+            failed: .init(failure: .init(kind: .runtime, message: "no window"), deps: ShellDataKey.vars.bit)
+        ]
+        host.receive(["test": partial])
+        XCTAssertNil(failing.scene.held)
+        XCTAssertNotEqual(host.demand(of: state) & ShellDataKey.vars.bit, 0)
+        XCTAssertEqual(state.lastFailure, partial.failure)
+
+        var next = ShellWidgetDelivery(generation: state.generation)
+        next.epoch = partial.epoch
+        next.trees[good] = trees[Harness.bar]
+        host.receive(["test": next])
+        XCTAssertEqual(state.lastFailure, partial.failure)
+
+        next.trees = [failed: try XCTUnwrap(trees[second])]
+        host.receive(["test": next])
+        XCTAssertNil(state.lastFailure)
+        XCTAssertEqual(host.demand(of: state) & ShellDataKey.vars.bit, 0)
+    }
+
+    func testTheErrorAndTheDataOfADisplayStayWhileAnotherOneRecovers() async throws {
+        let second = ShellBarKey(monitor: Harness.secondMonitor)
+        let harness = try harness(
+            "function render() return ui.box{ w = 10, h = 10 } end",
+            bars: [Harness.bar: ShellBarData(), second: ShellBarData()]
+        )
+        defer { harness.close() }
+        let host = harness.host
+        await harness.layoutChanges.wait {
+            !host.slots(for: Harness.monitor).isEmpty && !host.slots(for: Harness.secondMonitor).isEmpty
+        }
+        let state = try XCTUnwrap(host.widgets["test"])
+        let trees = [Harness.bar, second].map { ShellTreeKey(bar: $0, view: .bar) }
+        let failures = [ShellDataKey.vars, .volume].map { key in
+            ShellWidgetDelivery.FailedTree(failure: .init(kind: .runtime, message: key.rawValue), deps: key.bit)
+        }
+        for (tree, failure) in zip(trees, failures) {
+            var delivery = ShellWidgetDelivery(generation: state.generation)
+            delivery.failedTrees = [tree: failure]
+            host.receive(["test": delivery])
+            XCTAssertEqual(state.lastFailure, failure.failure)
+        }
+        let read = failures.reduce(0) { $0 | $1.deps }
+        XCTAssertEqual(host.demand(of: state) & read, read)
+
+        var recovered = ShellWidgetDelivery(generation: state.generation)
+        recovered.epoch = state.renderedEpoch
+        recovered.trees = [trees[1]: .init(nodes: try XCTUnwrap(state.instances[second]).nodes)]
+        host.receive(["test": recovered])
+        XCTAssertEqual(state.lastFailure, failures[0].failure)
+        XCTAssertEqual(host.demand(of: state) & read, failures[0].deps)
+    }
+
+    func testAFailedDrawingCatchesUpOnceWithWhatItRead() async throws {
+        let harness = try harness("function render() return ui.box{ w = 10, h = 10 } end")
+        defer { harness.close() }
+        await harness.layoutChanges.wait { harness.slot != nil }
+        let state = try XCTUnwrap(harness.host.widgets["test"])
+        let connected = state.mailbox
+        let (messages, mailbox) = AsyncStream.makeStream(of: ShellWidgetMessage.self)
+        state.mailbox = mailbox
+        var delivery = ShellWidgetDelivery(generation: state.generation)
+        delivery.failedTrees = [ShellTreeKey(bar: Harness.bar, view: .bar): .init(
+            failure: .init(kind: .runtime, message: "no window"), deps: ShellDataKey.vars.bit
+        )]
+        for _ in 1 ... 2 { harness.host.receive(["test": delivery]) }
+        state.mailbox = connected
+        mailbox.finish()
+        var wakes = 0
+        for await message in messages {
+            guard case .dataChanged = message else { return XCTFail("Unexpected message") }
+            wakes += 1
+        }
+        XCTAssertEqual(wakes, 1)
     }
 
     func testAVisibleContainersOnlyChangeLeavesBarReadersUnrendered() async throws {
@@ -4714,14 +4863,17 @@ final class ShellWidgetClickTests: XCTestCase {
         executionTimeAllowance = failureBound
         let bar: CGFloat = 10
         let next = bar + 1
-        for popout in [nil, "error('broken')"] {
+        for (popout, fails) in [
+            (nil, false), ("error('broken')", true), ("return ui.box{ w = 0, h = 20 }", false)
+        ] as [(String?, Bool)] {
             let harness = try harness(popoutSource(bar: bar, popout: "return ui.box{ w = 20, h = 20 }"))
             defer { harness.close() }
             let (_, window) = try await openPopout(harness, bar: bar)
             defer { window.close() }
             try save(popoutSource(bar: next, popout: popout), in: harness)
             await harness.layoutChanges.wait {
-                harness.slot?.size.width == next && (popout == nil) == (harness.slot?.failure == nil)
+                harness.slot?.size.width == next && fails == (harness.slot?.failure != nil) && harness.host
+                    .popout == nil
             }
             XCTAssertNil(harness.host.popout, popout ?? "no popout")
         }
@@ -4756,11 +4908,18 @@ final class ShellWidgetClickTests: XCTestCase {
         drawing.render(ShellBarData())
         var delivery = ShellWidgetDelivery(generation: state.generation)
         delivery.epoch = state.renderedEpoch + 1
-        delivery.trees[ShellTreeKey(bar: Harness.bar, view: .bar)] = .init(nodes: instance.nodes)
+        delivery.failedTrees = [
+            ShellTreeKey(bar: Harness.bar, view: .bar): .init(
+                failure: .init(kind: .runtime, message: "the bar's drawing failed")
+            )
+        ]
+        delivery.trees[ShellTreeKey(bar: Harness.secondBar, view: .bar)] = .init(nodes: instance.nodes)
         host.receive(["test": delivery])
+        XCTAssertTrue(host.popout === popout)
         XCTAssertTrue(picture() === old)
         XCTAssertEqual(popout.panel.frame, frame)
 
+        delivery.failedTrees = [:]
         delivery.trees = [ShellTreeKey(bar: Harness.bar, view: .popout): .init(nodes: drawing.barTree())]
         host.receive(["test": delivery])
         XCTAssertFalse(try XCTUnwrap(picture()) === old)

@@ -128,6 +128,7 @@ extension ShellWidgetHost {
     func place(_ state: WidgetState) -> Bool {
         let placed = bars(for: state)
         let kept = state.instances.filter { placed[$0.key] != nil }
+        state.forgetFailedTrees { $0.bar.map { placed[$0] == nil } == true }
         let changed = kept.count != state.instances.count || kept.count != placed.count
         for (key, instance) in state.instances where kept[key] == nil {
             if let surface = instance.surface { releaseShellFocus(from: surface, restore: true) }
@@ -206,17 +207,17 @@ extension ShellWidgetHost {
         let previousDemand = demand(of: state)
         defer {
             if widgets[state.name] === state, state.generation == delivery.generation, state.package != nil,
-               delivery.failure == nil, demand(of: state) & ~previousDemand != 0
+               demand(of: state) & ~previousDemand != 0
             {
                 state.mailbox?.yield(.dataChanged)
             }
         }
         if let background = delivery.backgroundDemand { state.backgroundDemand = background }
+        trackFailedTrees(delivery, of: state)
         if let failure = delivery.failure {
             deliverFlexCommandsAfterRenderFailure(delivery, for: state)
             if tripsAfter(delivery, of: state) { return }
             report(state, failure)
-            closeUndrawnPopout(of: state, after: delivery)
         } else if tripsAfter(delivery, of: state) { return }
         runRequests(of: delivery, for: state)
         enqueueConfigurationRequests(delivery.configurationRequests, to: state)
@@ -226,16 +227,18 @@ extension ShellWidgetHost {
             return
         }
         guard !delivery.trees.isEmpty else {
+            settleFailedSurfaces(of: state)
             acknowledge(delivery, for: state)
             return
         }
         resetIfStale(state, for: delivery)
-        if delivery.failure == nil, clearFailure(state) {
+        if delivery.failure == nil, settleFailure(of: state) {
             layoutChanged = true
             recovered = true
         }
         state.text.ingest(delivery.strings, count: delivery.stringCount)
         applyTrees(delivery, for: state, layoutChanged: &layoutChanged)
+        settleFailedSurfaces(of: state)
         acknowledge(delivery, for: state, excludingTrees: true)
     }
 
@@ -335,7 +338,8 @@ extension ShellWidgetHost {
             state.instances[key]?.popoutDeps = deps
             popout.surface.sequence = tree.sequence
             applied = popout.apply(tree.nodes, text: state.text, gestureAcknowledgement: gestureAcknowledgement)
-            if applied, popout.surface.naturalSize == .zero {
+            let size = popout.surface.naturalSize
+            if applied, size.width <= 0 || size.height <= 0 {
                 closePopout()
                 return
             }
@@ -431,7 +435,6 @@ extension ShellWidgetHost {
 
     private func tripsAfter(_ delivery: ShellWidgetDelivery, of state: WidgetState) -> Bool {
         if let failure = delivery.failure, delivery.trees.isEmpty {
-            state.failedDeps = state.failures == 0 ? delivery.failedDeps : state.failedDeps | delivery.failedDeps
             state.failures += 1
             guard state.failures >= Self.failureLimit else { return false }
             trip(

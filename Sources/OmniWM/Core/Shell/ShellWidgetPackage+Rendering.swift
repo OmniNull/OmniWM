@@ -90,9 +90,10 @@ extension ShellWidgetPackage {
         hydrate(key, instance)
         collectIfNeeded(script.vm)
         let trace = traceContext(key, view: view.traceLabel)
+        let tree = ShellTreeKey(instance: key, view: view)
         let admission = omni_instance_begin_update(instance, view.wire, changed, visible)
         guard admission == OMNI_OK else {
-            fail(admission)
+            fail(admission, tree: tree)
             return
         }
         defer { omni_instance_cancel_update(instance, view.wire) }
@@ -106,7 +107,7 @@ extension ShellWidgetPackage {
             flushMessages(key, instance)
             guard status == OMNI_OK else {
                 states[key]?.deps[view.rawValue] = .max
-                fail(status, deps: step.render.deps)
+                fail(status, deps: step.render.deps, tree: tree)
                 return
             }
             if step.unit_status != OMNI_OK { log(1) { _ in lastError() } }
@@ -115,7 +116,7 @@ extension ShellWidgetPackage {
                 if let bytes = omni_instance_output(instance, view.wire, &size) {
                     state.sequences[view.rawValue] += 1
                     outbox.publish(
-                        name: name, generation: generation, key: ShellTreeKey(instance: key, view: view),
+                        name: name, generation: generation, key: tree,
                         sequence: state.sequences[view.rawValue],
                         output: UnsafeRawBufferPointer(start: bytes, count: size), trace: trace
                     )
@@ -218,11 +219,12 @@ extension ShellWidgetPackage {
         droppedLogs = 0
     }
 
-    func fail(_ status: omni_status, deps: UInt64 = 0) {
+    func fail(_ status: omni_status, deps: UInt64 = 0, tree: ShellTreeKey? = nil) {
         outbox.fail(
             name: name,
             generation: generation,
             failure: ShellScriptFailure(status: status, message: lastError()),
+            tree: tree,
             deps: deps
         )
     }

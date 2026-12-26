@@ -157,6 +157,7 @@ extension ShellWidgetHost {
         for section in drawer.sections {
             let state = widgets[section.widget]
             state?.instances[section.key]?.popoutDeps = 0
+            state?.forgetFailedTrees { $0 == ShellTreeKey(bar: section.key, view: .popout) }
             state?.mailbox?.yield(.popout(section.key, false))
         }
         let placed = Array(drawerKeys.keys)
@@ -260,6 +261,7 @@ extension ShellWidgetHost {
         }
         let state = widgets[popout.widget]
         state?.instances[popout.key]?.popoutDeps = 0
+        state?.forgetFailedTrees { $0 == ShellTreeKey(bar: popout.key, view: .popout) }
         state?.mailbox?.yield(.popout(popout.key, false))
         if headless != nil {
             headless = nil
@@ -278,13 +280,5 @@ extension ShellWidgetHost {
             return
         }
         state.mailbox?.yield(.popout(popout.key, true))
-    }
-
-    func closeUndrawnPopout(of state: WidgetState, after delivery: ShellWidgetDelivery) {
-        guard let popout, popout.widget == state.name,
-              delivery.trees[ShellTreeKey(bar: popout.key, view: .popout)] == nil,
-              state.renderedGeneration != state.generation || popout.surface.scene.held != nil
-        else { return }
-        closePopout()
     }
 }

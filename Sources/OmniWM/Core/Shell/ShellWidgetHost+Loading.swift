@@ -188,6 +188,7 @@ extension ShellWidgetHost {
         state.backgroundDemand = 0
         publishConfigurationCatalog(to: state)
         state.failures = 0
+        state.forgetFailedTrees { _ in true }
         if latest.components != source.components || latest.modules.map(\.path) != source.modules.map(\.path)
             || latest.consent != source.consent
             || latest.componentDescriptors.map(\.consent) != source.componentDescriptors.map(\.consent)

@@ -75,7 +75,7 @@ extension ShellWidgetHost {
                 shown |= instance.deps
             }
         }
-        if active, state.package != nil, state.failures > 0 {
+        if active, state.package != nil {
             shown |= state.failedDeps
         }
         return (shown | hidden, shown | hidden & ~ShellDataFeed.statsDetailDemand)

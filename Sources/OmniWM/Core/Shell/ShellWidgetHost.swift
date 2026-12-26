@@ -288,6 +288,11 @@ final class ShellWidgetHost {
         var fallback: ShellScriptFailure?
         var failures = 0
         var failedDeps: UInt64 = 0
+        var hasFailedTrees = false
+        var failedTrees: [ShellTreeKey: ShellWidgetDelivery.FailedTree] = [:] {
+            didSet { noteFailedTrees() }
+        }
+
         var backgroundDemand: UInt64 = 0
         var declaration = ShellWidgetDeclaration()
         var assetPackages: [String: URL] = [:]
