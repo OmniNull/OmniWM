@@ -402,7 +402,12 @@ final class OverviewRibbonBehaviorTests: XCTestCase {
         _ = NSApplication.shared
         let fixture = makeFixture(
             frames: Array(repeating: CGRect(x: 100, y: 100, width: 600, height: 500), count: 12),
-            tabbed: true
+            tabbed: true,
+            appIcon: NSImage(size: NSSize(width: 16, height: 16), flipped: false) { rect in
+                NSColor.black.setFill()
+                rect.fill()
+                return true
+            }
         )
         let layout = makeLayout(fixture, query: "Window 1")
         let members = layout.tabMembers(for: fixture.handles[0])
@@ -410,6 +415,7 @@ final class OverviewRibbonBehaviorTests: XCTestCase {
         let picker = OverviewTabPicker(handle: fixture.handles[0], members: members) { selected.append($0) }
         XCTAssertEqual(picker.menu.items.map(\.title), ["Window 1", "Window 10", "Window 11", "Window 12"])
         XCTAssertEqual(picker.menu.items.map(\.state), [.on, .off, .off, .off])
+        XCTAssertTrue(picker.menu.items.allSatisfy { $0.image != nil && $0.preferredImageVisibility == .visible })
         picker.menu.performActionForItem(at: 1)
         XCTAssertEqual(selected, [fixture.handles[9]])
         XCTAssertEqual(layout.searchResultCount, 4)
@@ -574,7 +580,8 @@ final class OverviewRibbonBehaviorTests: XCTestCase {
         frames: [CGRect],
         floatingFrame: CGRect? = nil,
         orientation: Monitor.Orientation = .horizontal,
-        tabbed: Bool = false
+        tabbed: Bool = false,
+        appIcon: NSImage? = nil
     ) -> Fixture {
         let workspaceId = UUID()
         let allFrames = frames + (floatingFrame.map { [$0] } ?? [])
@@ -582,7 +589,7 @@ final class OverviewRibbonBehaviorTests: XCTestCase {
         let windows = Dictionary(uniqueKeysWithValues: zip(handles, allFrames).map { handle, frame in
             (handle, OverviewWindowLayoutData(
                 token: handle.id, workspaceId: workspaceId,
-                title: "Window \(handle.id.windowId)", appName: "App", appIcon: nil, frame: frame
+                title: "Window \(handle.id.windowId)", appName: "App", appIcon: appIcon, frame: frame
             ))
         })
         let groups = tabbed && !frames.isEmpty ? [Array(frames.indices)] : frames.indices.map { [$0] }
