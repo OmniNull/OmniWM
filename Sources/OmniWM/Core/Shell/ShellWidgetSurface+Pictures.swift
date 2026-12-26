@@ -37,37 +37,60 @@ extension ShellWidgetSurface {
             )
             shaders[slot]?.assetURL = nextURL
             shaders[slot]?.textureURL = textureURL
+            let input = reportedInput(content)
             guard !program.isCompiling || binding.program.pipeline == nil else { continue }
             shaders[slot]?.program = program
             programsChanged = true
-            commands.append(.shader(
-                slot: slot,
-                program: program,
-                input: shaderInput(layout.core.content(of: binding.handle))
-            ))
+            commands.append(.shader(slot: slot, program: program, input: input))
         }
-        for (slot, binding) in assetImages where layout.core.contains(binding.handle)
-            && (url == nil || binding.url == url)
-        {
-            let nextURL = assetURL(binding.source)
-            guard url != nil || nextURL != binding.url else { continue }
-            assetImages[slot]?.url = nextURL
-            guard let frames = resources.images.image(binding.source, folders: directories, packages: assetFolders)
-            else {
-                reportMissingPicture(binding.source)
-                continue
-            }
-            guard frames !== binding.frames else { continue }
-            assetImages[slot]?.frames = frames
-            commands.append(.image(
-                slot: slot,
-                image: frames.frames.first,
-                animation: animation(for: binding.handle),
-                frames: frames
-            ))
+        commands += fileImageCommands {
+            url == nil ? $0.isAsset && assetURL($0.source) != $0.url : $0.url == url
         }
         if !commands.isEmpty { scene.submit(commands, animated: animates && motionPolicy.animationsEnabled) }
         noteShaderFailure()
+    }
+
+    func retryMissingFiles() {
+        let missesTexture = shaders.values.contains {
+            $0.textureURL == nil && layout.core.contains($0.handle) && layout.core.content(of: $0.handle)
+                .textureRef != 0
+        }
+        if missesTexture { refreshAssets() }
+        let commands = fileImageCommands { $0.frames == nil && !$0.isAsset }
+        if !commands.isEmpty { scene.submit(commands, animated: animates && motionPolicy.animationsEnabled) }
+    }
+
+    private func fileImageCommands(where isOutdated: (FileImageBinding) -> Bool) -> [ShellLayerCommand] {
+        var commands: [ShellLayerCommand] = []
+        for (slot, binding) in fileImages where layout.core.contains(binding.handle) && isOutdated(binding) {
+            let next = fileImage(binding.source, on: binding.handle, showing: binding.frames)
+            fileImages[slot] = next
+            guard next.frames !== binding.frames else { continue }
+            commands.append(imageCommand(next))
+        }
+        return commands
+    }
+
+    private func imageCommand(_ binding: FileImageBinding) -> ShellLayerCommand {
+        .image(
+            slot: binding.handle.slot, image: binding.frames?.frames.first, animation: animation(for: binding.handle),
+            frames: binding.frames
+        )
+    }
+
+    func shows(_ picture: ShellMissingPicture) -> Bool {
+        guard let text else { return false }
+        return layout.core.elements(matching: { _ in true }).contains { handle in
+            let content = layout.core.content(of: handle)
+            let source: UInt32? = switch layout.core.kind(of: handle) {
+            case .symbol: picture.isSymbol ? content.text : nil
+            case .image: picture.isSymbol ? content.placeholder : nil
+            case .bitmap: picture.isSymbol ? nil : content.text
+            case .shader: picture.isSymbol ? nil : content.textureRef
+            default: nil
+            }
+            return source.map { text.string($0) == picture.source } == true
+        }
     }
 
     func imageCommand(
@@ -88,54 +111,47 @@ extension ShellWidgetSurface {
             return .picture(slot: handle.slot, iconPicture(handle, text: text), animation: animation(for: handle))
         case .bitmap:
             let content = layout.core.content(of: handle)
-            if content.resourceImageRef != 0 {
-                assetImages.removeValue(forKey: handle.slot)
-                return resourceImageCommand(handle, content: content, text: text)
-            }
+            let previous = fileImages.removeValue(forKey: handle.slot)
+            if content.resourceImageRef != 0 { return resourceImageCommand(handle, content: content, text: text) }
             forgetResourceImage(handle)
-            if string.hasPrefix(ShellAsset.prefix) {
-                let frames = resources.images.image(string, folders: directories, packages: assetFolders)
-                if frames == nil { reportMissingPicture(string) }
-                let displayed = frames ?? assetImages[handle.slot]?.frames
-                assetImages[handle.slot] = AssetImageBinding(
-                    handle: handle,
-                    source: string,
-                    url: assetURL(string),
-                    frames: displayed
-                )
-                return .image(
-                    slot: handle.slot,
-                    image: displayed?.frames.first,
-                    animation: animation(for: handle),
-                    frames: displayed
-                )
-            }
-            assetImages.removeValue(forKey: handle.slot)
             if let bitmap = resources.bitmap(string) {
                 return .image(slot: handle.slot, image: bitmap, animation: animation(for: handle))
             }
-            let frames = resources.images.image(string, folders: directories)
-            if frames == nil { reportMissingPicture(string) }
-            return .image(
-                slot: handle.slot,
-                image: frames?.frames.first,
-                animation: animation(for: handle),
-                frames: frames
-            )
+            let binding = fileImage(string, on: handle, showing: previous?.handle == handle ? previous?.frames : nil)
+            fileImages[handle.slot] = binding
+            return imageCommand(binding)
         default:
             return nil
         }
     }
 
-    func reportMissingPicture(_ source: String) {
+    private func fileImage(
+        _ source: String, on handle: ElementHandle, showing shown: ShellImageFrames?
+    ) -> FileImageBinding {
+        let picture = resources.images.picture(source, folders: directories, packages: assetFolders)
+        if picture.frames == nil { reportMissingPicture(source) }
+        let kept = source.hasPrefix(ShellAsset.prefix) ? shown : nil
+        return FileImageBinding(handle: handle, source: source, url: picture.url, frames: picture.frames ?? kept)
+    }
+
+    func reportedInput(_ content: Content) -> ShellShaderInput {
+        let input = shaderInput(content)
+        if content.textureRef != 0, input.image == nil, let text {
+            reportMissingPicture(text.string(content.textureRef))
+        }
+        return input
+    }
+
+    private func reportMissingPicture(_ source: String) {
         guard onMissingPicture != nil, !source.hasPrefix(MediaController.artworkPrefix),
               let problem = resources.images.problem(with: source, folders: directories, packages: assetFolders)
         else { return }
-        DispatchQueue.main.async { [weak self, drawing] in self?.report(problem, from: drawing) }
+        let picture = ShellMissingPicture(file: source, problem: problem)
+        DispatchQueue.main.async { [weak self, drawing] in self?.report(picture, from: drawing) }
     }
 
-    func report(_ problem: String, from source: Int) {
-        if source == drawing { onMissingPicture?(problem) }
+    func report(_ picture: ShellMissingPicture, from source: Int) {
+        if source == drawing { onMissingPicture?(picture) }
     }
 
     private func iconPicture(_ handle: ElementHandle, text: ShellTextStore) -> ShellPicture? {

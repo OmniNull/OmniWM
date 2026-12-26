@@ -108,9 +108,13 @@ final class ShellImageTests: XCTestCase {
         XCTAssertTrue(library.image("cat.gif", folders: [folder]) === frames)
         XCTAssertNil(library.image("cat.txt", folders: [folder]))
         XCTAssertEqual(loads, 1)
-        XCTAssertFalse(library.refresh())
+        var changed: [URL] = []
+        library.onAssetChange = { changed.append($0) }
+        library.refresh()
+        XCTAssertEqual(changed, [])
         try gif(at: url, delays: [0.1])
-        XCTAssertTrue(library.refresh())
+        library.refresh()
+        XCTAssertEqual(changed.map(\.lastPathComponent), ["cat.gif"])
         let replaced = try XCTUnwrap(library.image("cat.gif", folders: [folder]))
         XCTAssertFalse(replaced === frames)
         XCTAssertFalse(replaced.animated)

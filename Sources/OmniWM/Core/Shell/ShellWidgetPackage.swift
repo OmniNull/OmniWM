@@ -156,6 +156,8 @@ actor ShellWidgetPackage {
 
     final class InstanceState {
         var pendingData: UInt64 = .max
+        var drawsOldOptions = false
+        var failedViews: UInt8 = 0
         var backgroundDemand: UInt64 = 0
         var invalidations = InlineArray<3, UInt64>(repeating: 0)
         var bar: ShellBarData?

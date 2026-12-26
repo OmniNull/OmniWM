@@ -179,6 +179,7 @@ extension ShellWidgetHost {
             guard let state = widgets[name] else { continue }
             receive(delivery, for: state, layoutChanged: &layoutChanged, recovered: &recovered)
             if state.checkedGeneration != state.generation { unchecked = true }
+            if delivery.drewNewOptions { dropUnusedPictures(of: state) }
         }
         publishDemand()
         if layoutChanged {

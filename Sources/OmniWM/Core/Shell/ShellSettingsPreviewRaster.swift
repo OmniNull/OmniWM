@@ -117,7 +117,7 @@ enum ShellSettingsPreviewRaster {
     static func render(
         _ trees: [ShellSettingsPreviewRenderer.Tree], theme: ShellTheme,
         dark: Bool, scale: CGFloat, limit: CGSize?, rootMaterial: Bool = true,
-        fit: (([CGSize]) -> CGFloat)? = nil, onMissingPicture: (@MainActor (String) -> Void)? = nil
+        fit: (([CGSize]) -> CGFloat)? = nil, onMissingPicture: (@MainActor (ShellMissingPicture) -> Void)? = nil
     ) async throws -> [Image] {
         let scale = limit.map { ShellSettingsPreviewResolution.scale(size: $0, requested: scale) } ?? scale
         let resources = ShellResources(

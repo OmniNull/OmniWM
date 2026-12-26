@@ -93,8 +93,10 @@ extension ShellWidgetPackage {
         settings = next
         for (key, instance) in script.instances {
             applySettings(instance)
+            states[key]?.drawsOldOptions = true
             await renderVisible(key, instance, changed: ShellDataKey.settings.bit)
         }
+        if script.instances.isEmpty { outbox.drewNewOptions(name: name, generation: generation) }
     }
 
     private func acknowledgeDropped(_ message: ShellWidgetMessage) {

@@ -36,7 +36,7 @@ final class ShellWidgetSurface {
     var onVisibleBoundsChange: (@MainActor () -> Void)?
     var onFocusChange: (@MainActor (Bool) -> Void)?
     var onUnhandledEscape: (() -> Void)?
-    var onMissingPicture: (@MainActor (String) -> Void)?
+    var onMissingPicture: (@MainActor (ShellMissingPicture) -> Void)?
     var onShaderFailureChange: (@MainActor () -> Void)?
     var programsChanged = false
     var shaderFailure: ShaderFailure?
@@ -170,18 +170,22 @@ final class ShellWidgetSurface {
         var textureURL: URL?
     }
 
-    struct AssetImageBinding {
+    struct FileImageBinding {
         let handle: ElementHandle
         let source: String
-        var url: URL?
-        var frames: ShellImageFrames?
+        let url: URL?
+        let frames: ShellImageFrames?
+
+        var isAsset: Bool {
+            source.hasPrefix(ShellAsset.prefix)
+        }
     }
 
     let directories: [URL]
     let shaderDirectories: [URL]
     var shaders: [Int32: ShaderBinding] = [:]
     var effects: [Int32: EffectBinding] = [:]
-    var assetImages: [Int32: AssetImageBinding] = [:]
+    var fileImages: [Int32: FileImageBinding] = [:]
     var assetFolders: [String: URL] = [:] {
         didSet {
             if assetFolders != oldValue { refreshAssets() }
@@ -222,7 +226,7 @@ final class ShellWidgetSurface {
             self?.revealSettled(slot, token: token)
         }
         let missing: @MainActor @Sendable (String, Int) -> Void = { [weak self] name, drawing in
-            self?.report("There is no symbol named \"\(name)\".", from: drawing)
+            self?.report(ShellMissingPicture(symbol: name), from: drawing)
         }
         ShellLayerScene.engineQueue.async { [scene] in
             scene.onManipulationSettled = settled
@@ -444,7 +448,7 @@ extension ShellWidgetSurface {
         outsidePressTargets.removeAll(keepingCapacity: true)
         if !shaders.isEmpty { programsChanged = true }
         shaders.removeAll()
-        assetImages.removeAll()
+        fileImages.removeAll()
         previewFrame = nil
         if previewed.slot >= 0 {
             previewed = .none

@@ -157,24 +157,29 @@ final class ShellImageLibrary {
     }
 
     func image(_ path: String, folders: [URL], packages: [String: URL] = [:]) -> ShellImageFrames? {
+        picture(path, folders: folders, packages: packages).frames
+    }
+
+    func picture(_ path: String, folders: [URL], packages: [String: URL]) -> (url: URL?, frames: ShellImageFrames?) {
         if path.hasPrefix(ShellAsset.prefix) {
             do {
                 let asset = try Self.asset(path, packages: packages)
-                if let entry = assets[asset] { return entry.frames }
+                if let entry = assets[asset] { return (asset.url, entry.frames) }
                 assets[asset] = AssetEntry()
                 prepare(asset)
+                return (asset.url, nil)
             } catch {
                 Log.shell.error("\(String(describing: error))")
+                return (nil, nil)
             }
-            return nil
         }
         guard ShellImageFrames.extensions.contains((path as NSString).pathExtension.lowercased()),
               let url = Self.resolve(path, in: folders)
         else {
-            return nil
+            return (nil, nil)
         }
         if let entry = entries[url] {
-            return entry.frames
+            return (url, entry.frames)
         }
         let fingerprint = SettingsFileAccess.currentFingerprint(at: url)
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? .max
@@ -187,7 +192,7 @@ final class ShellImageLibrary {
         }
         entries[url] = Entry(frames: frames, fingerprint: fingerprint)
         onLoad?()
-        return frames
+        return (url, frames)
     }
 
     func problem(with path: String, folders: [URL], packages: [String: URL]) -> String? {
@@ -211,13 +216,11 @@ final class ShellImageLibrary {
         return asset
     }
 
-    @discardableResult
-    func refresh() -> Bool {
+    func refresh() {
         for asset in assets.keys { prepare(asset) }
         let changed = entries.keys.filter { SettingsFileAccess.currentFingerprint(at: $0) != entries[$0]?.fingerprint }
         for url in changed { entries.removeValue(forKey: url) }
         for url in changed { onAssetChange?(url) }
-        return !changed.isEmpty
     }
 
     private func prepare(_ asset: ShellAsset) {

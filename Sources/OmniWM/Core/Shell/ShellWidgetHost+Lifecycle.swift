@@ -251,9 +251,8 @@ extension ShellWidgetHost {
         watchedPaths = scan.watchedPaths
         updateFeed()
         resources.shaders.refresh()
-        if resources.images.refresh() {
-            redrawInstances()
-        }
+        resources.images.refresh()
+        retryMissingFiles()
         showFailures()
         shadersChanged(includingAssets: false)
         refreshSlots()

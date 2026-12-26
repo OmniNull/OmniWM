@@ -36,7 +36,7 @@ extension ShellSettingsPreview {
         let images = try await ShellSettingsPreviewRaster.render(
             trees, theme: config.theme, dark: request.dark || onBlackBar, scale: request.scale,
             limit: onIsland ? islandSize : nil, rootMaterial: onIsland,
-            onMissingPicture: { if !problems.contains($0) { problems.append($0) } }
+            onMissingPicture: { if !problems.contains($0.message) { problems.append($0.message) } }
         )
         return (images.first, problems)
     }

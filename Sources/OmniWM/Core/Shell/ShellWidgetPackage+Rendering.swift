@@ -62,6 +62,7 @@ extension ShellWidgetPackage {
             for view in ShellWidgetView.allCases { state.invalidations[view.rawValue] |= changed }
         }
         let visible = state.window?.visible ?? (state.bar?.surface?.visible != false)
+        var shown: UInt8 = 0
         for view in ShellWidgetView.allCases {
             switch key {
             case .bar:
@@ -69,24 +70,31 @@ extension ShellWidgetPackage {
             case .window:
                 guard view == .window else { continue }
             }
+            let bit: UInt8 = 1 << view.rawValue
+            shown |= bit
             let pending = state.invalidations[view.rawValue] & allowed
             if changed != nil {
                 let dependencies = state.deps[view.rawValue] | state.backgroundDemand
                 guard pending & dependencies != 0 else { continue }
             }
-            await render(key, instance, view, changed: pending, visible: visible)
+            let drawn = await render(key, instance, view, changed: pending, visible: visible)
+            state.failedViews = drawn ? state.failedViews & ~bit : state.failedViews | bit
             if visible { state.invalidations[view.rawValue] &= ~allowed }
         }
+        guard state.drawsOldOptions, visible, state.failedViews & shown == 0 else { return }
+        state.drawsOldOptions = false
+        outbox.drewNewOptions(name: name, generation: generation)
     }
 
+    @discardableResult
     func render(
         _ key: ShellInstanceKey,
         _ instance: OpaquePointer,
         _ view: ShellWidgetView,
         changed: UInt64 = 0,
         visible: Bool = true
-    ) async {
-        guard !closing, let script, script.instances[key] == instance else { return }
+    ) async -> Bool {
+        guard !closing, let script, script.instances[key] == instance else { return false }
         hydrate(key, instance)
         collectIfNeeded(script.vm)
         let trace = traceContext(key, view: view.traceLabel)
@@ -94,10 +102,11 @@ extension ShellWidgetPackage {
         let admission = omni_instance_begin_update(instance, view.wire, changed, visible)
         guard admission == OMNI_OK else {
             fail(admission, tree: tree)
-            return
+            return false
         }
         defer { omni_instance_cancel_update(instance, view.wire) }
         var viewFailed = false
+        var drawn = true
         while !closing, self.script === script {
             let started = trace == nil ? 0 : CACurrentMediaTime()
             var step = omni_render_step_stats()
@@ -109,9 +118,12 @@ extension ShellWidgetPackage {
             guard status == OMNI_OK else {
                 states[key]?.deps[view.rawValue] = .max
                 fail(status, deps: step.render.deps, tree: tree)
-                return
+                return false
             }
-            if step.unit_status != OMNI_OK { viewFailed = noteUnitFailure(step.unit_status, of: key) }
+            if step.unit_status != OMNI_OK {
+                viewFailed = noteUnitFailure(step.unit_status, of: key)
+                drawn = false
+            }
             if step.kind == OMNI_RENDER_ASSEMBLE, step.render.changed != 0, let state = states[key] {
                 var size = 0
                 if let bytes = omni_instance_output(instance, view.wire, &size) {
@@ -126,10 +138,11 @@ extension ShellWidgetPackage {
             if step.done {
                 if viewFailed { reportViewFailure(of: tree) }
                 finishRender(tree, step)
-                return
+                return drawn
             }
             await Task.yield()
         }
+        return false
     }
 
     private func noteUnitFailure(_ status: omni_status, of key: ShellInstanceKey) -> Bool {

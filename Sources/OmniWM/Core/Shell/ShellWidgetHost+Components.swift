@@ -46,14 +46,25 @@ extension ShellWidgetHost {
     }
 
     func refreshAssets(at url: URL) {
-        for state in widgets.values {
-            for instance in state.instances.values {
-                instance.surface?.refreshAssets(at: url)
-            }
-        }
-        popout?.surface.refreshAssets(at: url)
+        for surface in surfaces { surface.refreshAssets(at: url) }
         closingPopout?.surface.refreshAssets(at: url)
-        for section in drawer?.sections ?? [] { section.surface.refreshAssets(at: url) }
         for section in closingDrawer?.sections ?? [] { section.surface.refreshAssets(at: url) }
+        dropFoundPictures()
+    }
+
+    func retryMissingFiles() {
+        for surface in surfaces { surface.retryMissingFiles() }
+        dropFoundPictures()
+    }
+
+    private var surfaces: [ShellWidgetSurface] {
+        widgets.values.flatMap(surfaces(of:))
+    }
+
+    func surfaces(of state: WidgetState) -> [ShellWidgetSurface] {
+        var surfaces = state.instances.values.compactMap(\.surface)
+        if let popout, popout.widget == state.name { surfaces.append(popout.surface) }
+        for section in drawer?.sections ?? [] where section.widget == state.name { surfaces.append(section.surface) }
+        return surfaces
     }
 }

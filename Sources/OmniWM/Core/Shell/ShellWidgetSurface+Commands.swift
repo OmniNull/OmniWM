@@ -59,6 +59,9 @@ extension ShellWidgetSurface {
                 commands.append(valueCommand(handle, value: value, color: color))
             }
         }
+        if fileImages.contains(where: { !layout.core.contains($0.value.handle) }) {
+            fileImages = fileImages.filter { layout.core.contains($0.value.handle) }
+        }
         if shaders.contains(where: { !layout.core.contains($0.value.handle) }) {
             shaders = shaders.filter { layout.core.contains($0.value.handle) }
             programsChanged = true
@@ -109,7 +112,7 @@ extension ShellWidgetSurface {
         forgetResourceImage(handle)
         removeTextInput(handle)
         if shaders.removeValue(forKey: handle.slot) != nil { programsChanged = true }
-        assetImages.removeValue(forKey: handle.slot)
+        fileImages.removeValue(forKey: handle.slot)
         paths.removeValue(forKey: handle.slot)
         forgetShape(handle)
     }
@@ -135,9 +138,7 @@ extension ShellWidgetSurface {
             assetURL: assetURL(source),
             textureURL: textureURL(content)
         )
-        let input = shaderInput(content)
-        if content.textureRef != 0, input.image == nil { reportMissingPicture(text.string(content.textureRef)) }
-        return .shader(slot: handle.slot, program: program, input: input)
+        return .shader(slot: handle.slot, program: program, input: reportedInput(content))
     }
 
     private func glassCommand(_ handle: ElementHandle, text: ShellTextStore) -> ShellLayerCommand {

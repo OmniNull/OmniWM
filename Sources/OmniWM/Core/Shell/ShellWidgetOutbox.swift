@@ -103,6 +103,15 @@ final class ShellWidgetOutbox: Sendable {
         if needsDelivery { deliver() }
     }
 
+    func drewNewOptions(name: String, generation: Int) {
+        let needsDelivery = state.withLock { state in
+            return Self.update(name: name, generation: generation, in: &state) { delivery in
+                delivery.drewNewOptions = true
+            }
+        }
+        if needsDelivery { deliver() }
+    }
+
     func reload(name: String, generation: Int) {
         let needsDelivery = state.withLock { state in
             return Self.update(name: name, generation: generation, in: &state) { delivery in
@@ -284,6 +293,7 @@ final class ShellWidgetOutbox: Sendable {
         delivery.takeFailures(of: next)
         delivery.backgroundDemand = next.backgroundDemand ?? delivery.backgroundDemand
         delivery.reload = delivery.reload || next.reload
+        delivery.drewNewOptions = delivery.drewNewOptions || next.drewNewOptions
         delivery.configurationRequests += next.configurationRequests
         delivery.windowRequests += next.windowRequests
         if let effects = next.effects {

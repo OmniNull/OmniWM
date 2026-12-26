@@ -4,18 +4,36 @@
 import Foundation
 import OmniWMScriptHost
 
+struct ShellMissingPicture: Equatable {
+    let source: String
+    let isSymbol: Bool
+    var message: String
+
+    init(symbol name: String) {
+        source = name
+        isSymbol = true
+        message = "There is no symbol named \"\(name)\"."
+    }
+
+    init(file path: String, problem: String) {
+        source = path
+        isSymbol = false
+        message = problem
+    }
+}
+
 struct ShellWidgetProblems: Equatable {
     static let limit = Int(OMNI_PROBLEM_LIMIT)
 
     var script: [String] = []
-    var pictures: [String] = []
+    var pictures: [ShellMissingPicture] = []
 
     var all: [String] {
-        Array((script + pictures).prefix(Self.limit))
+        Array((script + pictures.map(\.message)).prefix(Self.limit))
     }
 
     var summary: String? {
-        guard let first = script.first ?? pictures.first else { return nil }
+        guard let first = script.first ?? pictures.first?.message else { return nil }
         let count = min(script.count + pictures.count, Self.limit)
         return count == 1 ? first : "\(first) (and \(count - 1) more)"
     }
@@ -30,12 +48,55 @@ extension ShellWidgetHost {
         publishToggleNames()
     }
 
-    func receive(missingPicture problem: String, of state: WidgetState) {
-        guard widgets[state.name] === state, state.problems.pictures.count < ShellWidgetProblems.limit,
-              !state.problems.pictures.contains(problem)
-        else { return }
-        Log.shell.notice("Widget \(state.name): \(problem)")
-        state.problems.pictures.append(problem)
+    func receive(missingPicture picture: ShellMissingPicture, of state: WidgetState) {
+        guard widgets[state.name] === state, !state.problems.pictures.contains(where: {
+            $0.source == picture.source && $0.isSymbol == picture.isSymbol
+        }) else { return }
+        if state.problems.pictures.count == ShellWidgetProblems.limit {
+            state.problems.pictures = shownPictures(of: state)
+        }
+        guard state.problems.pictures.count < ShellWidgetProblems.limit else { return }
+        Log.shell.notice("Widget \(state.name): \(picture.message)")
+        state.problems.pictures.append(picture)
+        showFailures()
+        publishToggleNames()
+    }
+
+    @inline(never)
+    func dropUnusedPictures(of state: WidgetState) {
+        afterDrawing { [weak self] in
+            guard let self else { return }
+            let pictures = shownPictures(of: state)
+            guard pictures != state.problems.pictures else { return }
+            state.problems.pictures = pictures
+            showFailures()
+            publishToggleNames()
+        }
+    }
+
+    private func shownPictures(of state: WidgetState) -> [ShellMissingPicture] {
+        let surfaces = surfaces(of: state)
+        return state.problems.pictures.filter { picture in surfaces.contains { $0.shows(picture) } }
+    }
+
+    func dropFoundPictures() {
+        var changed = false
+        for state in widgets.values where state.problems.pictures.contains(where: { !$0.isSymbol }) {
+            let folders = folders(of: state)
+            let pictures = state.problems.pictures.compactMap { picture -> ShellMissingPicture? in
+                guard !picture.isSymbol else { return picture }
+                _ = resources.images.image(picture.source, folders: folders, packages: state.assetPackages)
+                var picture = picture
+                guard let problem = resources.images.problem(
+                    with: picture.source, folders: folders, packages: state.assetPackages
+                ) else { return nil }
+                picture.message = problem
+                return picture
+            }
+            changed = changed || pictures != state.problems.pictures
+            state.problems.pictures = pictures
+        }
+        guard changed else { return }
         showFailures()
         publishToggleNames()
     }
@@ -60,12 +121,14 @@ extension ShellWidgetHost {
     @inline(never)
     func checkFailures(of names: some Sequence<String>) {
         let drawn = names.compactMap { name in widgets[name].map { ($0, $0.renderedGeneration) } }
-        ShellLayerScene.engineQueue.async { [weak self] in
-            DispatchQueue.main.async {
-                for (state, generation) in drawn { state.checkedGeneration = generation }
-                self?.showFailures()
-            }
+        afterDrawing { [weak self] in
+            for (state, generation) in drawn { state.checkedGeneration = generation }
+            self?.showFailures()
         }
+    }
+
+    private func afterDrawing(_ body: @escaping @MainActor @Sendable () -> Void) {
+        ShellLayerScene.engineQueue.async { DispatchQueue.main.async(execute: body) }
     }
 
     func willDraw(_ state: WidgetState) -> Bool {

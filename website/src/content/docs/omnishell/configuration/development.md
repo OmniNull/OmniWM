@@ -77,6 +77,8 @@ ui.text "title": "colour" is not a property. Did you mean "color"?
 
 Mistakes are properties that don't exist or do nothing on that element, wrong values, `align`, `dx` and `dy` on a child of a row or column, children that aren't elements, pictures and symbols that can't be found, and calls to `ui.popout()`.
 
+A mistake stays listed until the widget loads again. One about a picture or symbol also leaves when the file turns up, or when you change the option that named it.
+
 Errors and mistakes show up in the same places:
 
 - On the bar: one orange badge for all widgets, at the start of the `trailing` group. Hover over it to read the first message of every widget, errors before mistakes. Click it to open the file in your editor; with several widgets, choose one from the menu. The badge also names widgets that `shell.luau` uses but that are in no `widgets/` folder.

@@ -302,6 +302,441 @@ final class ShellMistakeReportTests: XCTestCase {
         XCTAssertEqual(host.widgets["home"]?.renderedGeneration, 0)
     }
 
+    private func choose(symbol: String, more: String = "") throws {
+        try write("""
+        return { profiles = { default = { trailing = { "test" },
+            widgets = { test = { symbol = "\(symbol)"\(more) } } } } }
+        """, to: "shell.luau")
+    }
+
+    private func offerSymbols() throws {
+        try write("""
+        return { options = {
+            symbol = { type = "string", title = "Symbol", default = "clock", maxLength = 32 },
+            wide = { type = "boolean", title = "Wide", default = false },
+        } }
+        """, to: "widgets/test/settings.luau")
+    }
+
+    private func save(picture path: String) throws {
+        let image = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 1, pixelsHigh: 1, bitsPerSample: 8, samplesPerPixel: 4,
+            hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        )?.representation(using: .png, properties: [:]))
+        try image.write(to: root.appendingPathComponent("shell/\(path)"))
+    }
+
+    func testAPictureWarningLeavesWithTheOptionOrTheFileThatCausedIt() async throws {
+        let files = ["own.png", "plain.png"]
+        try offerSymbols()
+        try write("""
+        local own = omniwm.asset("@self/\(files[0])")
+        function render(ctx)
+            return ui.row{ ui.symbol{ name = ctx.data.settings.symbol },
+                ui.image{ image = own, w = \(width), h = \(width) },
+                ui.image{ image = "\(files[1])", w = \(width), h = \(width) } }
+        end
+        """, to: "widgets/test/init.luau")
+        func correct(in host: ShellWidgetHost) throws {
+            try choose(symbol: "star.fill")
+            host.reloadConfig()
+        }
+        let additions = files.map { file in { (host: ShellWidgetHost) in
+            try self.save(picture: "widgets/test/\(file)")
+            host.rescan()
+        } }
+        for fixes in [[correct] + additions, additions.reversed() + [correct]] {
+            for file in files {
+                try? FileManager.default.removeItem(at: root.appendingPathComponent("shell/widgets/test/\(file)"))
+            }
+            try choose(symbol: "no.such.symbol")
+            let (host, changes) = start()
+            defer { host.stop() }
+            await changes.wait { slot("test", in: host) != nil }
+            let view = try XCTUnwrap(host.surfaceView(widget: "test", key: Self.bar, scale: 2) as? ShellSurfaceView)
+            let surface = try XCTUnwrap(view.surface)
+            await waitForWidgetReport(of: host) { report("test", in: host)?.problems.count == fixes.count }
+            let generation = host.widgets["test"]?.generation
+            for (index, fix) in fixes.enumerated() {
+                let left = fixes.count - index - 1
+                try fix(host)
+                if report("test", in: host)?.problems.count != left {
+                    await waitForWidgetReport(of: host) { report("test", in: host)?.problems.count == left }
+                }
+                XCTAssertEqual(host.failures.isEmpty, left == 0, "\(host.failures)")
+            }
+            XCTAssertEqual(surface.fileImages.values.map(\.source.isEmpty), files.map(\.isEmpty))
+            XCTAssertTrue(surface.fileImages.values.allSatisfy { $0.frames != nil })
+            XCTAssertEqual(host.widgets["test"]?.generation, generation)
+        }
+    }
+
+    func testAPictureThatIsAddedLeavesAPressAlone() async throws {
+        let file = "plain.png"
+        try place(["test"])
+        try write("""
+        function render(ctx)
+            return ui.row{ ui.box{ w = \(width), h = \(width), onClick = function() end },
+                ui.image{ image = "\(file)", w = \(width), h = \(width) } }
+        end
+        """, to: "widgets/test/init.luau")
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { slot("test", in: host) != nil }
+        let view = try XCTUnwrap(host.surfaceView(widget: "test", key: Self.bar, scale: 2) as? ShellSurfaceView)
+        let surface = try XCTUnwrap(view.surface)
+        await changes.wait { host.failures.count == 1 }
+        surface.press(at: CGPoint(x: width / 2, y: width / 2))
+        let pressed = surface.pressed
+        XCTAssertNotEqual(pressed, .none)
+        try save(picture: "widgets/test/\(file)")
+        host.rescan()
+        XCTAssertEqual(host.failures, [])
+        XCTAssertEqual(surface.pressed, pressed)
+        XCTAssertNotNil(surface.fileImages.values.first?.frames)
+    }
+
+    func testAnotherWrongNameKeepsTheBadge() async throws {
+        let names = ["no.such.symbol", "neither.this"]
+        try offerSymbols()
+        try write("""
+        function render(ctx) return ui.symbol{ name = ctx.data.settings.symbol } end
+        """, to: "widgets/test/init.luau")
+        try choose(symbol: names[0])
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { slot("test", in: host) != nil }
+        XCTAssertNotNil(host.surfaceView(widget: "test", key: Self.bar, scale: 2))
+        await changes.wait { host.failures.count == 1 }
+        let view = try XCTUnwrap(host.surfaceView(widget: "test", key: Self.bar, scale: 2) as? ShellSurfaceView)
+        let surface = try XCTUnwrap(view.surface)
+        observed = host
+        let symbolChecks = DispatchSemaphore(value: 0)
+        ShellLayerScene.engineQueue.async { symbolChecks.wait() }
+        defer { symbolChecks.signal() }
+        try choose(symbol: names[1])
+        host.reloadConfig()
+        await waitForApply(to: [surface]) { surface.shows(ShellMissingPicture(symbol: names[1])) }
+        symbolChecks.signal()
+        let expected = ShellMissingPicture(symbol: names[1]).message
+        await waitForWidgetReport(of: host) { report("test", in: host)?.problems == [expected] }
+        XCTAssertEqual(host.failures.map(\.message), [expected])
+        XCTAssertTrue(lists.allSatisfy { $0.count == 1 }, "\(lists)")
+    }
+
+    func testANewOptionIsCheckedOnceAndNotWithEveryDrawing() async throws {
+        try offerSymbols()
+        try write("""
+        function render(ctx)
+            return ui.row{ ui.symbol{ name = ctx.data.settings.symbol },
+                ui.box{ w = tonumber(ctx.data.vars.width or "\(width)"), h = \(width) } }
+        end
+        """, to: "widgets/test/init.luau")
+        try choose(symbol: "no.such.symbol")
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { slot("test", in: host) != nil }
+        let state = try XCTUnwrap(host.widgets["test"])
+        let package = try XCTUnwrap(state.package)
+        let (deliveries, delivered) = AsyncStream.makeStream(of: ShellWidgetDelivery.self)
+        var received = deliveries.makeAsyncIterator()
+        let outbox = ShellWidgetOutbox { $0.values.forEach { delivered.yield($0) } }
+        let widget = ShellWidgetPackage(name: "test", generation: package.generation, outbox: outbox)
+        let failure = await widget.load(try host.widgetSource(of: state))
+        XCTAssertNil(failure)
+        DispatchQueue.main.asyncAfter(deadline: .now() + failureBound) { delivered.finish() }
+        await widget.receive(.settings(try XCTUnwrap(host.config.widgetSettings["test"])))
+        try choose(symbol: "star.fill")
+        host.reloadConfig()
+        let messages: [ShellWidgetMessage] = [
+            .bars([Self.bar: ShellBarData()]), .settings(try XCTUnwrap(host.config.widgetSettings["test"])),
+            .update(ShellWidgetData(vars: ["width": "\(2 * width)"])),
+            .update(ShellWidgetData(vars: ["width": "\(3 * width)"]))
+        ]
+        var checks = 0
+        var drawn = 0
+        for (index, message) in messages.enumerated() {
+            await widget.receive(message)
+            while drawn <= index, let delivery = await received.next(isolation: #isolation) {
+                if drawn > 0, delivery.drewNewOptions { checks += 1 }
+                drawn = delivery.trees.values.first?.sequence ?? drawn
+            }
+        }
+        XCTAssertEqual(drawn, messages.count)
+        XCTAssertEqual(checks, 1)
+        await widget.close()
+    }
+
+    func testOneMistakeIsStillListedAfterAFullListWasCorrected() async throws {
+        let limit = ShellWidgetProblems.limit
+        let last = "neither.this"
+        try offerSymbols()
+        try write("""
+        function render(ctx)
+            local row = {}
+            for index = 1, ctx.data.settings.wide and 1 or \(limit) do
+                row[index] = ui.symbol{ name = ctx.data.settings.wide and "\(last)" or "no.such.symbol." .. index }
+            end
+            return ui.row(row)
+        end
+        """, to: "widgets/test/init.luau")
+        try choose(symbol: "clock")
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { slot("test", in: host) != nil }
+        XCTAssertNotNil(host.surfaceView(widget: "test", key: Self.bar, scale: 2))
+        await waitForWidgetReport(of: host) { report("test", in: host)?.problems.count == limit }
+        try choose(symbol: "clock", more: ", wide = true")
+        host.reloadConfig()
+        await waitForWidgetReport(of: host) {
+            report("test", in: host)?.problems == [ShellMissingPicture(symbol: last).message]
+        }
+        XCTAssertEqual(host.failures.map(\.message), [ShellMissingPicture(symbol: last).message])
+    }
+
+    func testADeletedPictureIsListedForImagesAndShaders() async throws {
+        let files = ["shown.png", "texture.png"]
+        try place(["test"])
+        try write("float4 shade(float2 uv, constant OmniShader& shader) { return 0; }", to: "widgets/test/glow.metal")
+        try write("""
+        function render(ctx)
+            return ui.row{ ui.image{ image = "\(files[0])", w = \(width), h = \(width) },
+                ui.shader{ source = "glow.metal", texture = "\(files[1])", w = \(width), h = \(width) } }
+        end
+        """, to: "widgets/test/init.luau")
+        for file in files { try save(picture: "widgets/test/\(file)") }
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { slot("test", in: host) != nil }
+        let view = try XCTUnwrap(host.surfaceView(widget: "test", key: Self.bar, scale: 2) as? ShellSurfaceView)
+        let surface = try XCTUnwrap(view.surface)
+        await picturesChecked()
+        XCTAssertEqual(report("test", in: host)?.problems, [])
+        XCTAssertNotNil(surface.fileImages.values.first?.frames)
+        for file in files {
+            try FileManager.default.removeItem(at: root.appendingPathComponent("shell/widgets/test/\(file)"))
+        }
+        host.rescan()
+        await waitForWidgetReport(of: host) { report("test", in: host)?.problems.count == files.count }
+        XCTAssertEqual(
+            Set(report("test", in: host)?.problems ?? []), Set(files.map { "There is no picture \"\($0)\"." })
+        )
+        XCTAssertNil(surface.fileImages.values.first?.frames)
+    }
+
+    func testAnUnrelatedPictureLeavesTheOthersAlone() async throws {
+        let file = "plain.png"
+        try place(["test"])
+        try write("""
+        function render(ctx) return ui.image{ image = "\(file)", w = \(width), h = \(width) } end
+        """, to: "widgets/test/init.luau")
+        try save(picture: "widgets/test/\(file)")
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { slot("test", in: host) != nil }
+        let view = try XCTUnwrap(host.surfaceView(widget: "test", key: Self.bar, scale: 2) as? ShellSurfaceView)
+        let surface = try XCTUnwrap(view.surface)
+        let picture = root.appendingPathComponent("shell/widgets/test/\(file)")
+        try FileManager.default.removeItem(at: picture)
+        host.refreshAssets(at: picture.deletingLastPathComponent().appendingPathComponent("unrelated.png"))
+        XCTAssertNotNil(surface.fileImages.values.first?.frames)
+        XCTAssertEqual(host.failures, [])
+    }
+
+    func testAPictureInAReusedPlaceNeverShowsTheOldOne() async throws {
+        let file = "plain.png"
+        try place(["test"])
+        try write("""
+        local missing = omniwm.asset("@self/missing.png")
+        function render(ctx)
+            if ctx.data.vars.replaced then return ui.image{ image = missing, w = \(2 * width), h = \(width) } end
+            return ui.row{ ui.image{ image = "\(file)", w = \(width), h = \(width) } }
+        end
+        """, to: "widgets/test/init.luau")
+        try save(picture: "widgets/test/\(file)")
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { slot("test", in: host) != nil }
+        let view = try XCTUnwrap(host.surfaceView(widget: "test", key: Self.bar, scale: 2) as? ShellSurfaceView)
+        let surface = try XCTUnwrap(view.surface)
+        XCTAssertNotNil(surface.fileImages.values.first?.frames)
+        vars = ["replaced": "yes"]
+        host.updateVars()
+        await changes.wait { slot("test", in: host)?.size.width == 2 * width }
+        XCTAssertEqual(surface.fileImages.count, 1)
+        XCTAssertNil(surface.fileImages.values.first?.frames)
+    }
+
+    func testAWarningOfAPopoutStaysUntilItsOptionIsCorrected() async throws {
+        guard NSScreen.screens.contains(where: { $0.displayId == CGMainDisplayID() }) else {
+            throw MissingTestPrerequisite("popouts need the main display")
+        }
+        let wrong = "no.such.symbol"
+        let warning = [ShellMissingPicture(symbol: wrong).message]
+        try offerSymbols()
+        try write("""
+        function render(ctx) return ui.box{ w = \(width), h = \(width) } end
+        function popout(ctx)
+            local settings = ctx.data.settings
+            return ui.row{ ui.symbol{ name = settings.symbol },
+                ui.box{ w = settings.wide and \(4 * width) or \(2 * width), h = \(width) } }
+        end
+        """, to: "widgets/test/init.luau")
+        try choose(symbol: wrong)
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { slot("test", in: host) != nil }
+        let corner = CGDisplayBounds(CGMainDisplayID()).origin
+        func toggle() -> ShellWidgetSurface? {
+            XCTAssertTrue(host.togglePopout(of: "test", on: Self.bar.monitor, anchor: ShellAnchor(
+                frame: CGRect(x: corner.x + width, y: width, width: width, height: width), level: .popUpMenu
+            )))
+            return host.popout?.surface
+        }
+        var popout = try XCTUnwrap(toggle())
+        await waitForWidgetReport(of: host) { report("test", in: host)?.problems == warning }
+
+        let narrow = popout.size.width
+        try choose(symbol: wrong, more: ", wide = true")
+        host.reloadConfig()
+        await waitForApply(to: [popout]) { popout.size.width == narrow + 2 * width }
+        host.refreshAssets(at: root.appendingPathComponent("unrelated.png"))
+        await picturesChecked()
+        XCTAssertEqual(report("test", in: host)?.problems, warning)
+
+        try choose(symbol: "star.fill")
+        host.reloadConfig()
+        await waitForWidgetReport(of: host) { report("test", in: host)?.problems == [] }
+        XCTAssertEqual(host.failures, [])
+        XCTAssertTrue(host.popout?.surface === popout)
+
+        try choose(symbol: wrong)
+        host.reloadConfig()
+        await waitForWidgetReport(of: host) { report("test", in: host)?.problems == warning }
+        XCTAssertNil(toggle())
+        await picturesChecked()
+        XCTAssertEqual(host.failures.map(\.message), warning)
+        try choose(symbol: "star.fill")
+        host.reloadConfig()
+        await waitForWidgetReport(of: host) { report("test", in: host)?.problems == [] }
+
+        popout = try XCTUnwrap(toggle())
+        await waitForApply(to: [popout]) { popout.size.width > 0 }
+        await picturesChecked()
+        XCTAssertEqual(host.failures, [])
+    }
+
+    func testAWarningOfAPopoutWithoutAPlaceOnTheBarLeavesToo() async throws {
+        guard NSScreen.screens.contains(where: { $0.displayId == CGMainDisplayID() }) else {
+            throw MissingTestPrerequisite("popouts need the main display")
+        }
+        func choose(symbol: String) throws {
+            try write("""
+            return { profiles = { default = { leading = {}, center = {}, trailing = {}, systemStatsWidget = "test",
+                widgets = { test = { symbol = "\(symbol)" } } } } }
+            """, to: "shell.luau")
+        }
+        try offerSymbols()
+        try write("""
+        function render(ctx) return ui.box{ w = \(width), h = \(width) } end
+        function popout(ctx) return ui.symbol{ name = ctx.data.settings.symbol } end
+        """, to: "widgets/test/init.luau")
+        try choose(symbol: "no.such.symbol")
+        let (host, _) = start()
+        defer { host.stop() }
+        await waitForWidgetReport(of: host) { host.widgets["test"]?.declaration.hasPopout == true }
+        let corner = CGDisplayBounds(CGMainDisplayID()).origin
+        let anchor = ShellAnchor(
+            frame: CGRect(x: corner.x + width, y: width, width: width, height: width), level: .popUpMenu
+        )
+        XCTAssertTrue(host.togglePopout(of: "test", on: Self.bar.monitor, anchor: anchor))
+        await waitForWidgetReport(of: host) { host.failures.count == 1 }
+        host.closePopout(animated: false)
+        XCTAssertEqual(host.widgets["test"]?.instances.count, 0)
+        try choose(symbol: "star.fill")
+        host.reloadConfig()
+        await waitForWidgetReport(of: host) { report("test", in: host)?.problems == [] }
+        XCTAssertEqual(host.failures, [])
+    }
+
+    func testAWarningAlsoLeavesWhenTheCorrectedOptionIsDrawnLater() async throws {
+        try offerSymbols()
+        try write("""
+        function render(ctx)
+            if ctx.data.vars.broken then error("stopped") end
+            return ui.symbol{ name = ctx.data.settings.symbol }
+        end
+        """, to: "widgets/test/init.luau")
+        try choose(symbol: "no.such.symbol")
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { slot("test", in: host) != nil }
+        XCTAssertNotNil(host.surfaceView(widget: "test", key: Self.bar, scale: 2))
+        await waitForWidgetReport(of: host) { report("test", in: host)?.problems.count == 1 }
+        vars = ["broken": "yes"]
+        host.updateVars()
+        await waitForWidgetReport(of: host) { report("test", in: host)?.state == .failed }
+        try choose(symbol: "star.fill")
+        host.reloadConfig()
+        host.place(try XCTUnwrap(host.widgets["test"]))
+        vars = [:]
+        host.updateVars()
+        await waitForWidgetReport(of: host) {
+            report("test", in: host)?.state == .loaded && report("test", in: host)?.problems == []
+        }
+        XCTAssertEqual(host.failures, [])
+    }
+
+    func testAWarningOfAnIslandComponentLeavesWithItsCorrectedOption() async throws {
+        func choose(symbol: String) throws {
+            try write("""
+            return { profiles = { default = { trailing = {}, island = { root = "home", displays = "all",
+                components = { { id = "part", widget = "part", symbol = "\(symbol)" } } } } } }
+            """, to: "shell.luau")
+        }
+        try write("function render(ctx) return ui.component{ id = \"part\" } end", to: "widgets/home/init.luau")
+        try write("""
+        return { views = { "compact" },
+            options = { symbol = { type = "string", title = "Symbol", default = "clock", maxLength = 32 } } }
+        """, to: "widgets/part/component.manifest.luau")
+        try write("""
+        return { views = { compact = function(ctx) return ui.symbol{ name = ctx.instance.options.symbol } end } }
+        """, to: "widgets/part/component.luau")
+        try choose(symbol: "no.such.symbol")
+        let (host, changes) = start()
+        defer { host.stop() }
+        host.updateIslands([island(fullscreen: false)], level: .mainMenu)
+        await changes.wait { host.failures.map(\.widget) == ["home"] }
+        let generation = host.widgets["home"]?.generation
+        try choose(symbol: "star.fill")
+        host.reloadConfig()
+        await changes.wait { host.failures.isEmpty }
+        XCTAssertEqual(host.widgets["home"]?.generation, generation)
+        XCTAssertEqual(report("home", in: host)?.problems, [])
+    }
+
+    func testAWarningAboutAPictureThatComesAndGoesStays() async throws {
+        try offerSymbols()
+        try write("""
+        function render(ctx)
+            return if ctx.data.vars.asleep then ui.box{ w = \(width), h = \(width) }
+                else ui.symbol{ name = "no.such.symbol" }
+        end
+        """, to: "widgets/test/init.luau")
+        try choose(symbol: "clock")
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { slot("test", in: host) != nil }
+        XCTAssertNotNil(host.surfaceView(widget: "test", key: Self.bar, scale: 2))
+        await changes.wait { host.failures.count == 1 }
+        let warning = host.failures
+        vars = ["asleep": "yes"]
+        host.updateVars()
+        await changes.wait { slot("test", in: host)?.size == CGSize(width: width, height: width) }
+        await picturesChecked()
+        XCTAssertEqual(host.failures, warning)
+    }
+
     func testABarTooThinForTheBadgeShowsNone() async throws {
         try place(["gone"])
         let (host, _) = start()
@@ -469,7 +904,8 @@ final class ShellMistakeReportTests: XCTestCase {
         let view = try XCTUnwrap(host.surfaceView(widget: "test", key: Self.bar, scale: 2) as? ShellSurfaceView)
         let surface = try XCTUnwrap(view.surface)
         await waitForWidgetReport(of: host) { report("test", in: host)?.problems.count == 1 }
-        let problem = try XCTUnwrap(report("test", in: host)?.problems.first)
+        let picture = ShellMissingPicture(symbol: symbol)
+        XCTAssertEqual(report("test", in: host)?.problems, [picture.message])
         let old = surface.drawing
 
         let drawn = CGSize(width: width, height: width)
@@ -478,12 +914,12 @@ final class ShellMistakeReportTests: XCTestCase {
         """, to: "widgets/test/init.luau")
         host.rescan()
         await changes.wait { host.failures.isEmpty && slot("test", in: host)?.size == drawn }
-        surface.report(problem, from: old)
+        surface.report(picture, from: old)
         XCTAssertEqual(report("test", in: host)?.problems, [])
 
         let state = try XCTUnwrap(host.widgets["test"])
-        host.receive(missingPicture: problem, of: state)
-        XCTAssertEqual(report("test", in: host)?.problems, [problem])
+        host.receive(missingPicture: picture, of: state)
+        XCTAssertEqual(report("test", in: host)?.problems, [picture.message])
         state.renderedGeneration -= 1
         state.checkedGeneration = state.renderedGeneration
         var delivery = ShellWidgetDelivery(generation: state.generation)
@@ -495,13 +931,13 @@ final class ShellMistakeReportTests: XCTestCase {
 
         let beforeComponents = surface.drawing
         host.syncComponents(of: state)
-        surface.report(problem, from: beforeComponents)
+        surface.report(picture, from: beforeComponents)
         XCTAssertNil(state.loadingPackage)
         XCTAssertEqual(report("test", in: host)?.problems, [])
     }
 
     func testOnlyAnEditedComponentLoadsAnIslandWithAWarningInFull() async throws {
-        let problem = "There is no symbol named \"no.such.symbol\"."
+        let picture = ShellMissingPicture(symbol: "no.such.symbol")
         func save(width: CGFloat) throws {
             try write(
                 "return { views = { compact = function(ctx) return ui.box{ w = \(width), h = \(width) } end } }",
@@ -523,16 +959,16 @@ final class ShellMistakeReportTests: XCTestCase {
         let generation = state.generation
         try save(width: width * 2)
         host.rescan()
-        host.receive(missingPicture: problem, of: state)
+        host.receive(missingPicture: picture, of: state)
         XCTAssertEqual(state.generation, generation)
         XCTAssertNil(state.loadingPackage)
-        XCTAssertEqual(report("home", in: host)?.problems, [problem])
+        XCTAssertEqual(report("home", in: host)?.problems, [picture.message])
         XCTAssertEqual(host.failures.map(\.widget), ["home"])
         XCTAssertEqual(host.slots(for: Self.bar.monitor).first?.id, ShellFailureBadge.slot)
         host.syncComponents()
         XCTAssertEqual(state.generation, generation)
         XCTAssertNil(state.loadingPackage)
-        XCTAssertEqual(report("home", in: host)?.problems, [problem])
+        XCTAssertEqual(report("home", in: host)?.problems, [picture.message])
         try save(width: width)
         host.rescan()
         await waitForWidgetReport(of: host) { state.generation != generation && state.loadingPackage == nil }

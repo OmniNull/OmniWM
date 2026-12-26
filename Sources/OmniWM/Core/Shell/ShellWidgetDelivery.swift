@@ -42,6 +42,7 @@ struct ShellWidgetDelivery: Sendable {
     private(set) var failures: Failures?
     var backgroundDemand: UInt64?
     var reload = false
+    var drewNewOptions = false
     var failure: ShellScriptFailure? {
         guard let failures else { return nil }
         return failures.script ?? failures.trees.values.first?.failure

@@ -6,10 +6,10 @@ import AppKit
 extension ShellAppRuntime {
     private static let failureInset: CGFloat = 20
 
-    func note(missingPicture problem: String) {
-        guard missingPictures.count < ShellWidgetProblems.limit, missingPictures.insert(problem).inserted
+    func note(missingPicture picture: ShellMissingPicture) {
+        guard missingPictures.count < ShellWidgetProblems.limit, missingPictures.insert(picture.message).inserted
         else { return }
-        Log.shell.notice("App \(self.definition.id): \(problem)")
+        Log.shell.notice("App \(self.definition.id): \(picture.message)")
     }
 
     func finishRender() {

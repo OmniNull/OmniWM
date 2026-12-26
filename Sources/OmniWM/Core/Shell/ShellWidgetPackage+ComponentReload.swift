@@ -37,9 +37,11 @@ extension ShellWidgetPackage {
             return
         }
         for (key, instance) in script.instances {
+            states[key]?.drawsOldOptions = true
             await renderVisible(key, instance)
             guard !closing, self.script === script else { return }
         }
+        if script.instances.isEmpty { outbox.drewNewOptions(name: name, generation: generation) }
     }
 
     private func reloadComponents(
