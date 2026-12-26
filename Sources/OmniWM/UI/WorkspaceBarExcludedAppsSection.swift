@@ -54,7 +54,7 @@ struct WorkspaceBarExcludedAppsSection: View {
 
             HStack {
                 TextField("Bundle ID", text: $newBundleID)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.bordered)
                     .onSubmit(addBundleID)
 
                 Button("Add", action: addBundleID)

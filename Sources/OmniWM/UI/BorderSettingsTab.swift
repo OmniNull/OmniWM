@@ -151,17 +151,17 @@ struct BorderSettingsTab: View {
             Section("About") {
                 Text("Borders are displayed around the currently focused window.")
                     .font(.footnote)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(.secondary)
                 Text(
                     "Gradient and glow are visual effects. Glow does not change layout gaps or window size."
                 )
                 .font(.footnote)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
                 Text(
                     "Dark Mode colors follow the selected app appearance. Unset dark colors fall back to the light values."
                 )
                 .font(.footnote)
-                .foregroundColor(.secondary)
+                .foregroundStyle(.secondary)
             }
             .id("About")
         }

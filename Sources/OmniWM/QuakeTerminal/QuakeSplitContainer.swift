@@ -214,8 +214,8 @@ private final class SplitDividerView: NSView {
     override func resetCursorRects() {
         let cursor: NSCursor
         switch info.direction {
-        case .horizontal: cursor = .resizeLeftRight
-        case .vertical: cursor = .resizeUpDown
+        case .horizontal: cursor = .columnResize
+        case .vertical: cursor = .rowResize
         }
         addCursorRect(bounds, cursor: cursor)
     }

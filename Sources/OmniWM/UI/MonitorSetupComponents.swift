@@ -12,10 +12,10 @@ struct MonitorSetupCard<Content: View>: View {
             .padding(18)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(
+            .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(Color.secondary.opacity(0.14))
-            )
+            }
     }
 }
 

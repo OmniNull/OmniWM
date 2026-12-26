@@ -36,7 +36,7 @@ struct ShellDrawerMemberList: View {
                         .allowsHitTesting(false)
                 }
             }
-            .coordinateSpace(name: "drawer-members")
+            .coordinateSpace(.named("drawer-members"))
             .dropDestination(for: String.self) { items, session in
                 guard session.localSession != nil, let payload = items.first else { return }
                 _ = editor.dropDrawerWidget(payload, into: drawer, at: insertionIndex(at: session.location))

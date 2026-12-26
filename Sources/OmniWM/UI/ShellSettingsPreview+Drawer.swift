@@ -90,7 +90,7 @@ extension ShellSettingsPreview {
                   bitsPerComponent: 8,
                   bytesPerRow: 0,
                   space: space,
-                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast)
               )
         else { throw ShellScriptFailure(kind: .memory, message: "The drawer preview image could not be created.") }
         context.scaleBy(x: scale, y: scale)

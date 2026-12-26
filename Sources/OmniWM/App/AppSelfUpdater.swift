@@ -115,7 +115,7 @@ final class AppSelfUpdater: AppUpdateInstalling {
     }
 
     func isInstalled(_ release: GitHubRelease) -> Bool {
-        let info = NSDictionary(contentsOf: bundleURL.appendingPathComponent("Contents/Info.plist"))
+        let info = try? NSDictionary(contentsOf: bundleURL.appendingPathComponent("Contents/Info.plist"), error: ())
         let version = info?["OMNIWMCanaryTag"] as? String ?? info?["CFBundleShortVersionString"] as? String
         return version.map(release.matches(installedVersion:)) ?? false
     }

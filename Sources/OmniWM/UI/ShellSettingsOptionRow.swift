@@ -117,7 +117,7 @@ struct ShellTextOptionRow: View {
         LabeledContent(title) {
             VStack(alignment: .trailing, spacing: 6) {
                 TextField(title, text: $draft, axis: multiline ? .vertical : .horizontal)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.bordered)
                     .lineLimit(multiline ? 3 ... 8 : 1 ... 1)
                     .onSubmit(save)
                 if draft != value {

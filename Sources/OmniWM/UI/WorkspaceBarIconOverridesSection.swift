@@ -97,7 +97,7 @@ struct WorkspaceBarIconOverridesSection: View {
 
             HStack {
                 TextField("Bundle ID", text: $newBundleID)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.bordered)
 
                 Button("Choose…") {
                     presentPicker(for: newBundleID)

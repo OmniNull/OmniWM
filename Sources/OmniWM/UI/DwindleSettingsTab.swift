@@ -128,7 +128,7 @@ private struct GlobalDwindleSettingsSection: View {
                     TextField("Resize Increment", value: Bindable(settings.dwindle).resizeStepPercent, format: .number)
                         .id("Resize Increment")
                         .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.bordered)
                         .frame(width: 48)
                         .multilineTextAlignment(.trailing)
                     Text("%")

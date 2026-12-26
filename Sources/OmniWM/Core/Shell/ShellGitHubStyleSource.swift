@@ -312,7 +312,7 @@ struct ShellGitHubStyleSource: ShellStyleSource {
         configuredRequest.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         configuredRequest.setValue("OmniWM", forHTTPHeaderField: "User-Agent")
         let request = configuredRequest
-        let (data, response) = if let budget, url.host == "api.github.com" {
+        let (data, response) = if let budget, url.host(percentEncoded: false) == "api.github.com" {
             try await budget.perform { try await session.data(for: request) }
         } else {
             try await session.data(for: request)

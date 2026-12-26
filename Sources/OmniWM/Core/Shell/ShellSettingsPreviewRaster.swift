@@ -89,8 +89,8 @@ actor ShellSettingsPreviewShader {
               let provider = CGDataProvider(data: Data(bytes) as CFData),
               let image = CGImage(
                   width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4,
-                  space: space, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)
-                      .union(.byteOrder32Little), provider: provider, decode: nil, shouldInterpolate: true,
+                  space: space, bitmapInfo: CGBitmapInfo(alpha: .premultipliedFirst, byteOrder: .order32Little),
+                  provider: provider, decode: nil, shouldInterpolate: true,
                   intent: .defaultIntent
               )
         else { throw ShellScriptFailure(kind: .memory, message: "The preview shader image could not be created.") }
@@ -232,7 +232,7 @@ enum ShellSettingsPreviewRaster {
                           data: nil, width: ShellSettingsPreviewResolution.width(size: size, scale: scale),
                           height: ShellSettingsPreviewResolution.height(size: size, scale: scale),
                           bitsPerComponent: 8, bytesPerRow: 0, space: space,
-                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                          bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast)
                       )
                 else {
                     continuation.resume(throwing: ShellScriptFailure(

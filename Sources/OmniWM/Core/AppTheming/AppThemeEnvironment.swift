@@ -27,7 +27,7 @@ struct AppThemeGhosttyApp: Equatable, Sendable {
     static func runningVersion(bundle: URL, started: Date) -> String? {
         let contents = bundle.appendingPathComponent("Contents", isDirectory: true)
         let plist = contents.appendingPathComponent("Info.plist")
-        guard let info = NSDictionary(contentsOf: plist) as? [String: Any],
+        guard let info = try? NSDictionary(contentsOf: plist, error: ()) as? [String: Any],
               let executable = info["CFBundleExecutable"] as? String,
               let version = info["CFBundleShortVersionString"] as? String
         else { return nil }

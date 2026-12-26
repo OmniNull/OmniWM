@@ -15,7 +15,7 @@ struct RuleApplicationSection: View {
     var body: some View {
         Section("Application") {
             TextField("Bundle ID", text: $draft.bundleId)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.bordered)
                 .settingsField(.appRules, row: row, leaf: "bundleId")
             if let error = draft.bundleIdError {
                 Text(error)
@@ -78,7 +78,7 @@ struct RuleApplicationSection: View {
                 .settingsField(.appRules, row: row, leaf: "appNameSubstring")
             if draft.appNameMatcherEnabled {
                 TextField("App name contains, e.g. Preview", text: $draft.appNameSubstring)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.bordered)
                     .settingsField(.appRules, row: row, leaf: "appNameSubstring")
             }
 

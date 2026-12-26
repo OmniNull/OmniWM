@@ -64,7 +64,7 @@ extension SkyLight {
             alpha.initialize(repeating: 0)
             guard let context = CGContext(
                 data: alpha.baseAddress, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side,
-                space: nil, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.alphaOnly.rawValue)
+                space: nil, bitmapInfo: CGBitmapInfo(alpha: .alphaOnly)
             ) else { return true }
             context.interpolationQuality = .none
             context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))

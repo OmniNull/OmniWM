@@ -221,7 +221,7 @@ private struct ScriptARCSwipeFixture {
         else { throw ScriptARCError("Missing workspaces for the swipe audit") }
         guard let image = CGContext(
             data: nil, width: Int(frame.width), height: Int(frame.height), bitsPerComponent: 8, bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast)
         )?.makeImage() else { throw ScriptARCError("Missing display image for the swipe audit") }
         let wallpaper = OverviewWallpaperCache(captureWallpaper: { _ in image })
         wallpaper.desktopImageURL = { _ in nil }

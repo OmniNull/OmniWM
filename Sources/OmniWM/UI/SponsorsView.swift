@@ -154,13 +154,13 @@ struct SponsorsView: View {
                 Image(systemName: "sparkles")
                     .font(.system(size: 22))
                     .foregroundStyle(sparkleGradient)
-                    .symbolEffect(.pulse, options: .repeating, isActive: motionPolicy.animationsEnabled)
+                    .symbolEffect(.pulse, options: .repeat(.periodic), isActive: motionPolicy.animationsEnabled)
                 Text("Omni Sponsors")
                     .font(.system(size: 26, weight: .bold))
                 Image(systemName: "sparkles")
                     .font(.system(size: 22))
                     .foregroundStyle(sparkleGradient)
-                    .symbolEffect(.pulse, options: .repeating, isActive: motionPolicy.animationsEnabled)
+                    .symbolEffect(.pulse, options: .repeat(.periodic), isActive: motionPolicy.animationsEnabled)
             }
 
             Text("Thank you to our amazing supporters!")
@@ -299,7 +299,7 @@ private struct CompanySponsorCard: View {
         .padding(.vertical, 22)
         .padding(.horizontal, 16)
         .omniGlassEffect(in: RoundedRectangle(cornerRadius: 22))
-        .overlay(AnimatedBorder(motionPolicy: motionPolicy, colors: Self.borderColors, time: time))
+        .overlay { AnimatedBorder(motionPolicy: motionPolicy, colors: Self.borderColors, time: time) }
     }
 }
 
@@ -316,7 +316,7 @@ struct SupporterScroll: View {
                 .frame(maxWidth: sponsorColumnWidth)
                 .frame(maxWidth: .infinity)
         }
-        .mask(edgeFade)
+        .mask { edgeFade }
     }
 
     private var grid: some View {

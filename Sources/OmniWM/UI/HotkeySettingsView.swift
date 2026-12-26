@@ -139,7 +139,7 @@ struct HotkeySettingsView: View {
                     HStack(spacing: 8) {
                         TextField("Command, shortcut, or scope", text: $searchText)
                             .id("Command, shortcut, or scope")
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(.bordered)
                             .accessibilityLabel("Search hotkeys")
 
                         if !searchText.isEmpty {

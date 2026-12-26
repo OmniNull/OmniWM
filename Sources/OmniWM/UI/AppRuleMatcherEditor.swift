@@ -24,11 +24,11 @@ struct AdvancedMatchersEditor: View {
                 EmptyView()
             case .substring:
                 TextField("Title contains", text: $draft.titleSubstring)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.bordered)
                     .settingsField(.appRules, row: row, leaf: "titleSubstring")
             case .regex:
                 TextField("Title regex", text: $draft.titleRegex)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.bordered)
                     .font(.system(.body, design: .monospaced))
                     .settingsField(.appRules, row: row, leaf: "titleRegex")
                 if let regexError {
@@ -42,7 +42,7 @@ struct AdvancedMatchersEditor: View {
                 .settingsField(.appRules, row: row, leaf: "axRole")
             if draft.axRoleEnabled {
                 TextField("e.g. AXWindow", text: $draft.axRole)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.bordered)
                     .font(.system(.body, design: .monospaced))
                     .settingsField(.appRules, row: row, leaf: "axRole")
             }
@@ -51,7 +51,7 @@ struct AdvancedMatchersEditor: View {
                 .settingsField(.appRules, row: row, leaf: "axSubrole")
             if draft.axSubroleEnabled {
                 TextField("e.g. AXStandardWindow", text: $draft.axSubrole)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.bordered)
                     .font(.system(.body, design: .monospaced))
                     .settingsField(.appRules, row: row, leaf: "axSubrole")
             }

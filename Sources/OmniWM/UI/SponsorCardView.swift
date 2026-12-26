@@ -134,23 +134,17 @@ struct SponsorCardView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 4)
                 .background(
-                    Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: tier.gradientColors,
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
+                    LinearGradient(colors: tier.gradientColors, startPoint: .leading, endPoint: .trailing),
+                    in: .capsule
                 )
         }
         .frame(maxWidth: .infinity)
         .padding(20)
-        .background(
+        .background {
             RoundedRectangle(cornerRadius: 16)
                 .fill(.ultraThinMaterial)
                 .shadow(color: tier.glowColor.opacity(isHovered ? 0.3 : 0.1), radius: isHovered ? 12 : 6)
-        )
+        }
         .scaleEffect(isHovered ? 1.02 : 1.0)
         .animation(motionPolicy.animationsEnabled ? .easeOut(duration: 0.15) : nil, value: isHovered)
     }

@@ -139,20 +139,18 @@ struct AppWindowCornerSettings: View {
                     Slider(
                         value: radiusBinding(commitsChanges: commitsChanges),
                         in: GlobalWindowCornerPreferences.radiusRange,
-                        step: 0.5,
-                        onEditingChanged: { editing in
-                            if editing {
-                                preferences.beginSliderEditing()
-                            } else if commitsChanges {
-                                preferences.endSliderEditing()
-                            } else {
-                                preferences.cancelSliderEditing()
-                            }
-                        },
-                        label: {
-                            Text("Corner Radius")
+                        step: 0.5
+                    ) {
+                        Text("Corner Radius")
+                    } onEditingChanged: { editing in
+                        if editing {
+                            preferences.beginSliderEditing()
+                        } else if commitsChanges {
+                            preferences.endSliderEditing()
+                        } else {
+                            preferences.cancelSliderEditing()
                         }
-                    )
+                    }
                     .labelsHidden()
                     .accessibilityLabel("System-wide window corner radius")
                     .accessibilityValue(radiusText)

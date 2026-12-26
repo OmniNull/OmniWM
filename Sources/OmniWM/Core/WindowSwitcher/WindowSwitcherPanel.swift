@@ -209,7 +209,7 @@ final class WindowSwitcherPanel: NSPanel {
         case .allWorkspaces: "All Workspaces"
         }
         let scopeButton = NSButton(title: scopeTitle, target: self, action: #selector(cycleScope))
-        scopeButton.bezelStyle = .rounded
+        scopeButton.bezelStyle = .push
         scopeButton.toolTip = "Press S to change workspace scope"
         effectView.addSubview(scopeButton)
         let count = NSTextField(

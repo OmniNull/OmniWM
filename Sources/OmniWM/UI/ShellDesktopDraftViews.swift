@@ -47,7 +47,7 @@ struct ShellDesktopTextDraft: View {
         LabeledContent(title) {
             VStack(alignment: .trailing, spacing: 8) {
                 TextField(title, text: Binding(get: { text }, set: update), axis: multiline ? .vertical : .horizontal)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.bordered)
                     .labelsHidden()
                     .lineLimit(multiline ? 3 ... 8 : 1 ... 1)
                     .disabled(editor.draft(key)?.saving == true)
@@ -118,7 +118,7 @@ struct ShellDesktopClocksDraft: View {
     private var clockRows: some View {
         ForEach(clocks) { clock in
             VStack(alignment: .leading, spacing: 8) {
-                TextField("Label", text: clockBinding(clock.id, \.label)).textFieldStyle(.roundedBorder)
+                TextField("Label", text: clockBinding(clock.id, \.label)).textFieldStyle(.bordered)
                 Picker("Time Zone", selection: clockBinding(clock.id, \.zone)) {
                     ForEach(TimeZone.knownTimeZoneIdentifiers, id: \.self) { zone in
                         Text(zone.replacingOccurrences(of: "_", with: " ")).tag(zone)
@@ -186,7 +186,7 @@ struct ShellDesktopWeatherDraft: View {
             TextField("Longitude", value: binding(\.longitude, fallback: value.longitude), format: .number)
             SettingsCaption("Latitude −90 to 90; longitude −180 to 180.")
         } else {
-            TextField("City", text: binding(\.city, fallback: value.city)).textFieldStyle(.roundedBorder)
+            TextField("City", text: binding(\.city, fallback: value.city)).textFieldStyle(.bordered)
         }
         Picker("Temperature", selection: binding(\.fahrenheit, fallback: value.fahrenheit)) {
             Text("Celsius").tag(false)

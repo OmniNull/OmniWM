@@ -157,7 +157,7 @@ final class ShellTextInput: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
         editor.isHorizontallyResizable = !wraps
         editor.autoresizingMask = wraps ? [.width] : []
         editor.textContainer?.widthTracksTextView = wraps
-        editor.textContainer?.containerSize = NSSize(
+        editor.textContainer?.size = NSSize(
             width: wraps ? scroll.contentSize.width : CGFloat.greatestFiniteMagnitude,
             height: CGFloat.greatestFiniteMagnitude
         )

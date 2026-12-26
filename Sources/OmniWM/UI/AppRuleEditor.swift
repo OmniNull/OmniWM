@@ -280,7 +280,7 @@ struct RuleWindowBehaviorSection: View {
                             format: .number.precision(.significantDigits(1 ... 15)).grouping(.never)
                         )
                         .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.bordered)
                         .frame(width: 80)
                         .multilineTextAlignment(.trailing)
                         .accessibilityLabel("Initial container primary span percentage")
@@ -401,7 +401,7 @@ struct RuleMinimumSizeSection: View {
             if draft.minWidthEnabled {
                 HStack {
                     TextField("Width", value: $draft.minWidth, format: .number)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.bordered)
                         .frame(width: 100)
                         .settingsField(.appRules, row: row, leaf: "minWidth")
                     Text("px")
@@ -414,7 +414,7 @@ struct RuleMinimumSizeSection: View {
             if draft.minHeightEnabled {
                 HStack {
                     TextField("Height", value: $draft.minHeight, format: .number)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.bordered)
                         .frame(width: 100)
                         .settingsField(.appRules, row: row, leaf: "minHeight")
                     Text("px")

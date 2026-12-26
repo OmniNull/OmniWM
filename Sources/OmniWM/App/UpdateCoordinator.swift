@@ -413,7 +413,7 @@ final class UpdateCoordinator: AppUpdateCoordinating {
 
     private func validatedReleasePageURL(for release: GitHubRelease) -> URL {
         let url = release.releasePageURL
-        guard let host = url.host,
+        guard let host = url.host(percentEncoded: false),
               host.caseInsensitiveCompare("github.com") == .orderedSame,
               url.path.hasPrefix("/OmniNull/OmniWM/releases")
         else {

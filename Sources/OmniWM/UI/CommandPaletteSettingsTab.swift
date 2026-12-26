@@ -110,10 +110,11 @@ struct CommandPaletteSettingsTab: View {
             .accessibilityLabel("Move \(mode.localizedDisplayName) Down")
         }
         .buttonStyle(.borderless)
-        .dropDestination(for: String.self) { items, _ in
-            guard let dragged = items.first.flatMap(CommandPaletteMode.init(rawValue:)) else { return false }
-            return settings.commandPalette.moveSearchedMode(dragged, toPositionOf: mode)
+        .dropDestination(for: String.self, isEnabled: index != nil) { items, _ in
+            guard let dragged = items.first.flatMap(CommandPaletteMode.init(rawValue:)) else { return }
+            settings.commandPalette.moveSearchedMode(dragged, toPositionOf: mode)
         }
+        .dropConfiguration { .init(operation: $0.localSession == nil ? .forbidden : .move) }
     }
 }
 

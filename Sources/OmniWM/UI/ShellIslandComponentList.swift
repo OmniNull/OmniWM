@@ -34,7 +34,7 @@ struct ShellIslandComponentList: View {
                         .allowsHitTesting(false)
                 }
             }
-            .coordinateSpace(name: "island-components")
+            .coordinateSpace(.named("island-components"))
             .dropDestination(for: String.self) { items, session in
                 guard session.localSession != nil, let item = items.first else { return }
                 _ = editor.dropComponent(item, at: insertionIndex(at: session.location))

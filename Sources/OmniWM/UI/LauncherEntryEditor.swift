@@ -78,7 +78,7 @@ struct LauncherEntryEditor: View {
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("launcher-entry-advanced")
                 }
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.bordered)
                 .padding(.trailing, 2)
             }
             .scrollBounceBehavior(.basedOnSize)

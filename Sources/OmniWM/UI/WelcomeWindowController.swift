@@ -455,7 +455,7 @@ private struct WelcomeFeatureRow: View {
                             .fixedSize()
                             .padding(.horizontal, 7)
                             .padding(.vertical, 2)
-                            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.tertiary))
+                            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.tertiary) }
                     case let .unassigned(label):
                         Text(label)
                             .font(.callout)

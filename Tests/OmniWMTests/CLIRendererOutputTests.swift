@@ -25,6 +25,13 @@ final class CLIRendererOutputTests: XCTestCase {
         )
     }
 
+    func testAFailedWriteIsNotTreatedAsALostConnection() throws {
+        let readOnly = try XCTUnwrap(FileHandle(forReadingAtPath: "/dev/null"))
+        XCTAssertThrowsError(try readOnly.write(contentsOf: Data([0]))) {
+            XCTAssertFalse(CLIRuntimeOutput.isTransportError($0))
+        }
+    }
+
     func testTSVEscapesNewlineAndTabInWindowTitle() throws {
         let response = windowResponse(title: "Progress\tbar\r\nsecond")
         let output = try CLIRenderer.responseOutput(response, format: .tsv)

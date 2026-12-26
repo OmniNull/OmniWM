@@ -115,10 +115,10 @@ private struct MonitorIdentificationBadge: View {
         .padding(22)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .overlay(
+        .overlay {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .strokeBorder(.white.opacity(0.28))
-        )
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Display \(number), \(name)")
     }

@@ -141,8 +141,8 @@ enum CLIRenderer {
         )
     }
 
-    static func write(_ output: CLIRenderedOutput) {
-        output.destination.handle.write(output.data)
+    static func write(_ output: CLIRenderedOutput) throws {
+        try output.destination.handle.write(contentsOf: output.data)
     }
 
     private static func localFailureOutput(

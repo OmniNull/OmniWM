@@ -77,7 +77,7 @@ struct CommunityView: View {
     private var controls: some View {
         HStack(spacing: 8) {
             TextField("Search names, descriptions, publishers and tags", text: $catalog.query)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.bordered)
             Picker("Kind", selection: $catalog.kind) {
                 Text("All Kinds").tag(CatalogKind?.none)
                 Text("Styles").tag(CatalogKind?.some(.style))
@@ -293,7 +293,7 @@ private struct CommunityGitHubForm: View {
                 .foregroundStyle(.secondary)
             HStack {
                 TextField("https://github.com/owner/repository", text: $address)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.bordered)
                     .onSubmit(load)
                 if catalog.browsing { ProgressView().controlSize(.small) }
             }

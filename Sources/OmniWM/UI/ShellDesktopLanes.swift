@@ -112,7 +112,7 @@ private struct ShellDesktopChipWell<Chip: View>: View {
                     .allowsHitTesting(false)
             }
         }
-        .coordinateSpace(name: space)
+        .coordinateSpace(.named(space))
         .dropDestination(for: String.self) { items, session in
             guard session.localSession != nil, let item = items.first else { return }
             _ = drop(item, insertionIndex(at: session.location))

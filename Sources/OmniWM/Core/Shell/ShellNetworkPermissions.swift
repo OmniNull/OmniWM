@@ -332,8 +332,10 @@ final class ShellNetworkPermissions: Observable, Sendable {
     }
 
     func permits(_ url: URL, service: ShellBuiltInService) -> Bool {
-        guard url.scheme?.lowercased() == "https", url.user == nil, url.password == nil,
-              let host = url.host, service.hosts.contains(ShellHTTPPolicy.canonicalHost(host)) else { return false }
+        guard url.scheme?.lowercased() == "https", url.user(percentEncoded: false) == nil,
+              url.password(percentEncoded: false) == nil,
+              let host = url.host(percentEncoded: false),
+              service.hosts.contains(ShellHTTPPolicy.canonicalHost(host)) else { return false }
         return access(service) == .ok
     }
 

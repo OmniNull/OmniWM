@@ -44,15 +44,15 @@ struct SettingsValueSlider: View {
             set: { next in
                 if !draft.update(next) { value = next }
             }
-        ), in: range, step: step, onEditingChanged: { editing in
+        ), in: range, step: step) {
+            Text(label)
+        } onEditingChanged: { editing in
             if editing {
                 if settings?.fieldSources.document?.hasFormulas == true { draft.begin(at: value) }
             } else if let next = draft.finish(at: value) {
                 value = next
             }
-        }, label: {
-            Text(label)
-        })
+        }
         .labelsHidden()
         .accessibilityLabel(label)
         .accessibilityValue(text)

@@ -79,7 +79,7 @@ struct SettingsNumberStepperRow: View {
 
                 TextField(label, value: $value, format: .number)
                     .labelsHidden()
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.bordered)
                     .frame(width: 64)
                     .multilineTextAlignment(.trailing)
                     .accessibilityLabel(label)

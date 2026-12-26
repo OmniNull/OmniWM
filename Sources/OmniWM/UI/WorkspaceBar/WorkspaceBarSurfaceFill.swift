@@ -19,7 +19,7 @@ struct WorkspaceBarSurfaceFill<Surface: Shape>: View {
             shape.fill(Color.black)
         case .material:
             if reduceTransparency {
-                shape.fill(Color(NSColor.windowBackgroundColor).opacity(0.96))
+                shape.fill(Color(nsColor: .windowBackgroundColor).opacity(0.96))
             } else {
                 shape.fill(Color.white.opacity(backgroundOpacity)).background(.ultraThinMaterial, in: shape)
             }

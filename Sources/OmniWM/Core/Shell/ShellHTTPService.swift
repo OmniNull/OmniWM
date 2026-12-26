@@ -57,8 +57,8 @@ enum ShellHTTPPolicy: Sendable {
 
     func decideResolved(_ url: URL) -> ShellNetworkDecision {
         guard case let .widget(subject, hosts, permissions) = self,
-              let scheme = url.scheme?.lowercased(), let host = url.host, !host.isEmpty,
-              url.user == nil, url.password == nil
+              let scheme = url.scheme?.lowercased(), let host = url.host(percentEncoded: false), !host.isEmpty,
+              url.user(percentEncoded: false) == nil, url.password(percentEncoded: false) == nil
         else { return .denied }
         let canonical = Self.canonicalHost(host)
         guard scheme == "https" || scheme == "http" && Self.loopbackHosts.contains(canonical),
@@ -102,8 +102,8 @@ struct ShellHTTPRequest: Sendable {
     func request() throws -> URLRequest {
         guard bodyResource == nil else { throw ShellHTTPFailure("resource_not_prepared") }
         guard let url = URL(string: url), let scheme = url.scheme?.lowercased(),
-              scheme == "http" || scheme == "https", let host = url.host, !host.isEmpty,
-              url.user == nil, url.password == nil
+              scheme == "http" || scheme == "https", let host = url.host(percentEncoded: false), !host.isEmpty,
+              url.user(percentEncoded: false) == nil, url.password(percentEncoded: false) == nil
         else { throw ShellHTTPFailure("invalid_url") }
         guard (1 ... ShellHTTPService.byteLimit).contains(maxBytes),
               timeout.isFinite, timeout > 0, timeout <= ShellHTTPService.timeoutLimit,

@@ -103,7 +103,7 @@ enum HiddenBarIconCaptureService {
                   bitsPerComponent: 8,
                   bytesPerRow: cropped.width * 4,
                   space: CGColorSpaceCreateDeviceRGB(),
-                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast)
               )
         else { return nil }
         context.draw(cropped, in: CGRect(x: 0, y: 0, width: cropped.width, height: cropped.height))
@@ -192,7 +192,7 @@ enum HiddenBarIconCaptureService {
                 bitsPerComponent: 8,
                 bytesPerRow: 4,
                 space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast)
             ) else { return }
             context.interpolationQuality = .high
             context.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))

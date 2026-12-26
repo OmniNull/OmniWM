@@ -83,7 +83,7 @@ private struct ShellStagedTextRow: View {
         LabeledContent(option.title) {
             VStack(alignment: .trailing, spacing: 6) {
                 TextField(option.title, text: Binding(get: { text }, set: edit), axis: lines ? .vertical : .horizontal)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.bordered)
                     .labelsHidden()
                     .lineLimit(lines ? 3 ... 8 : 1 ... 1)
                 if !valid {

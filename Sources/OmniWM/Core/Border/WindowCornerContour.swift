@@ -53,7 +53,7 @@ final class WindowCornerContour: Equatable, Sendable {
             guard let context = CGContext(
                 data: bytes.baseAddress, width: count, height: count,
                 bitsPerComponent: 8, bytesPerRow: count, space: nil,
-                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.alphaOnly.rawValue)
+                bitmapInfo: CGBitmapInfo(alpha: .alphaOnly)
             ) else { return false }
             context.draw(crop, in: CGRect(x: 0, y: 0, width: count, height: count))
             return true

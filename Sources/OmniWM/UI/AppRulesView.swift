@@ -257,7 +257,7 @@ struct AppRulesSidebar: View {
         let rows = AppRulesSidebarRows(rules: rules, scriptRules: scriptRules, search: searchText)
         VStack(alignment: .leading, spacing: 12) {
             TextField("Search rules", text: $searchText)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.bordered)
             Button("Add Rule", systemImage: "plus", action: onAdd)
                 .settingsField(.appRules)
             List(selection: $selection) {

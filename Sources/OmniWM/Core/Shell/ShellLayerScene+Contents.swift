@@ -113,7 +113,7 @@ extension ShellLayerScene {
                   bitsPerComponent: 8,
                   bytesPerRow: 0,
                   space: space,
-                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
+                  bitmapInfo: CGBitmapInfo(alpha: .premultipliedFirst, byteOrder: .order32Little)
               )
         else {
             return nil

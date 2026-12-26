@@ -32,7 +32,7 @@ struct ShellAddDrawerSheet: View {
         let load = ShellDrawerPanels.Load(request: request, attempt: panels.attempt)
         VStack(alignment: .leading, spacing: 16) {
             Text("Add Drawer").font(.title2.bold())
-            TextField("Drawer name", text: $name).textFieldStyle(.roundedBorder).disabled(adding)
+            TextField("Drawer name", text: $name).textFieldStyle(.bordered).disabled(adding)
             Picker("Screen Edge", selection: $edge) {
                 ForEach(ShellDrawerConfig.Edge.allCases, id: \.self) {
                     Text(ShellWidgetSettingsModel.title($0.rawValue)).tag($0)

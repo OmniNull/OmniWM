@@ -204,7 +204,7 @@ struct QuakeTerminalSettingsTab: View {
 
                     Label("Default hotkey: Option + ` (backtick)", systemImage: "keyboard")
                         .font(.footnote)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
 
                     if settings.quakeTerminal.provider == .ghostty {
                         SettingsCaption(
@@ -214,7 +214,7 @@ struct QuakeTerminalSettingsTab: View {
 
                     Label("Configure hotkey in Hotkeys settings", systemImage: "gearshape")
                         .font(.footnote)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.secondary)
                 }
             }
             .id("About")

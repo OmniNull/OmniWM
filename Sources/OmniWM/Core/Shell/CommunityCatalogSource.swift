@@ -53,7 +53,7 @@ struct CommunityCatalogSource: Sendable {
         var directory = executable.standardizedFileURL.deletingLastPathComponent()
         while directory.pathComponents.count > 1 {
             if FileManager.default.fileExists(atPath: directory.appendingPathComponent("Package.swift").path) {
-                let info = NSDictionary(contentsOf: directory.appendingPathComponent("Info.plist"))
+                let info = try? NSDictionary(contentsOf: directory.appendingPathComponent("Info.plist"), error: ())
                 let version = (info?["CFBundleShortVersionString"] as? String).flatMap(ReleaseVersion.init)
                 let index = directory.appending(path: developmentFolder).appending(path: "index.json")
                 guard FileManager.default.fileExists(atPath: index.path) else {

@@ -73,7 +73,7 @@ struct AppThemingDiffView: View {
             .textSelection(.enabled)
             .padding(6)
             .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.separator) }
         }
     }
 

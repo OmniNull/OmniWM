@@ -55,7 +55,7 @@ struct AppThemePalettePreview: View {
         .padding(10)
         .frame(width: 170, alignment: .leading)
         .background(background.swiftUIColor, in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+        .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.separator) }
     }
 
     private func swatches(_ colors: [AppThemeColor]) -> some View {
@@ -64,7 +64,7 @@ struct AppThemePalettePreview: View {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(color.swiftUIColor)
                     .frame(width: 22, height: 22)
-                    .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.separator))
+                    .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(.separator) }
                     .help(color.hex)
             }
         }
