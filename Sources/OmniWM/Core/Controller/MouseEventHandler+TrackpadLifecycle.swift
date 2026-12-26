@@ -324,6 +324,7 @@ extension MouseEventHandler {
             )
             : nil
         let projectedFlick: CGFloat? = if abs(cumulative) >= TrackpadGestureIntent.recognitionThreshold,
+                                          cumulative.sign == totalCumulative.sign,
                                           let projected = TrackpadGestureIntent.workspaceSwipeReleaseProjection(
                                               cumulativeAxisUnits: cumulative, velocity: velocity
                                           ), projected >= 0.5
