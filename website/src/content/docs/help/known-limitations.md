@@ -16,7 +16,7 @@ installing so you can decide whether it fits your system and workflow.
 
 ## Required macOS permissions
 
-- **Accessibility** is required to discover, focus, move, and resize application windows.
+- **Accessibility** is required to discover, focus, move, and resize application windows. macOS 27.3 and later can limit it to chosen apps. OmniWM needs it for all apps.
 - **Input Monitoring** is required for global hotkeys and optional System Hyper Trigger keys or mouse buttons.
 - **Screen Recording is optional.** Without it, OmniWM still tiles windows. Overview thumbnails, drag previews, and
   captured Hidden Bar glyphs are unavailable. Wallpaper previews fall back to macOS's image URL, which may show the system default image instead of a native solid colour.

@@ -22,7 +22,7 @@ import XCTest
         }
 
         func testIslandPassThroughReachesTheClockAndKeepsTransparentPixelsClickThrough() async throws {
-            guard AXIsProcessTrusted() else {
+            guard AccessibilityAccess.isGranted else {
                 throw MissingTestPrerequisite("Hit-testing the menu bar clock needs Accessibility")
             }
             let (notificationPID, menuPID) = try XCTUnwrap(ShellNotificationsController.nativeProcesses())

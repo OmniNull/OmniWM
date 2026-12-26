@@ -194,7 +194,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var remediation: String {
         switch kind {
         case .accessibilityNotGranted:
-            "Open System Settings → Privacy & Security → Accessibility and enable OmniWM."
+            "Open System Settings → Privacy & Security → Accessibility and let OmniWM control all apps. Newer versions of macOS 27 call that page System & App Protection Override."
         case let .inputTapUnavailable(failure):
             failure.remediation
         case let .hotkeyRegistration(_, reason):
@@ -366,7 +366,7 @@ extension DiagnosticsIssue {
         switch kind {
         case .inputTapUnavailable: remediation
         case .accessibilityNotGranted:
-            "Open System Settings → Privacy & Security → Accessibility and enable OmniWM."
+            "Open System Settings → Privacy & Security → Accessibility and let OmniWM control all apps. Newer versions of macOS 27 call that page System & App Protection Override."
         case let .hotkeyRegistration(_, reason):
             switch reason {
             case .duplicateBinding:

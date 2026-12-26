@@ -29,6 +29,13 @@ final class LaunchPermissionsTests: XCTestCase {
         }
     }
 
+    func testAccessibilityIsRequiredForAllApps() throws {
+        guard #available(macOS 27.3, *) else { return }
+        let allApps = try XCTUnwrap(AccessibilityAccess.allApps)
+        let options = AccessibilityAccess.options(prompts: false) as NSDictionary
+        XCTAssertEqual(options[allApps.option] as? String, allApps.target)
+    }
+
     func testScreenRecordingIsOptional() {
         let snapshot = LaunchPermissionSnapshot(
             accessibilityGranted: true,

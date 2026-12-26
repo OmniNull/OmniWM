@@ -14,7 +14,7 @@ import XCTest
             guard #available(macOS 27.2, *) else {
                 throw MissingTestPrerequisite("This test exercises the macOS 27.2 clock click")
             }
-            guard AXIsProcessTrusted(), CGPreflightPostEventAccess() else {
+            guard AccessibilityAccess.isGranted, CGPreflightPostEventAccess() else {
                 throw MissingTestPrerequisite("Opening Notification Center needs Accessibility and event posting")
             }
             let (notificationPID, menuPID) = try XCTUnwrap(ShellNotificationsController.nativeProcesses())

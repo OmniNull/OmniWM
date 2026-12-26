@@ -311,7 +311,7 @@ struct CommandPaletteEnvironment {
     }
 
     var isAccessibilityTrusted: () -> Bool = {
-        AXIsProcessTrusted()
+        AccessibilityAccess.isGranted
     }
 
     var isOwnWindowKey: () -> Bool = {

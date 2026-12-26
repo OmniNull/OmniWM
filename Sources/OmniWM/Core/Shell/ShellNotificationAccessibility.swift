@@ -23,7 +23,7 @@ actor ShellNotificationAccessibility {
         notificationPID: pid_t,
         menuPID: pid_t
     ) -> ShellNotificationActionOutcome {
-        let trusted = AXIsProcessTrusted()
+        let trusted = AccessibilityAccess.isGranted
         ShellNotificationTrace.record(
             "native.begin", target: request.id,
             fields: "trusted=\(trusted) notificationPID=\(notificationPID) menuPID=\(menuPID)"
@@ -42,7 +42,7 @@ actor ShellNotificationAccessibility {
         progress: @Sendable (ShellNotificationActionOutcome) -> Void
     ) -> ShellNotificationActionOutcome {
         guard let first = requests.first else { return .dispatched }
-        guard AXIsProcessTrusted() else { return .denied }
+        guard AccessibilityAccess.isGranted else { return .denied }
         let session = Session(
             request: first, notificationPID: notificationPID, menuPID: menuPID, menuBarAccess: menuBarAccess
         )
@@ -60,7 +60,7 @@ actor ShellNotificationAccessibility {
     }
 
     func showCenter(notificationPID: pid_t, menuPID: pid_t) -> ShellNotificationActionOutcome {
-        guard AXIsProcessTrusted() else { return .denied }
+        guard AccessibilityAccess.isGranted else { return .denied }
         return Session(notificationPID: notificationPID, menuPID: menuPID, menuBarAccess: menuBarAccess).showCenter()
     }
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import ApplicationServices
 import Foundation
 
 struct InputTapFailure: Equatable {
@@ -64,7 +63,7 @@ extension WMController {
               let lastFailure = [keyboard.lastFailure, mouse.lastFailure].compactMap({ $0 }).max()
         else { return nil }
         let permission: LaunchPermissionKind?
-        if !AXIsProcessTrusted() {
+        if !AccessibilityAccess.isGranted {
             permission = .accessibility
         } else {
             permission = HotkeyCenter.inputMonitoringAccessGranted() ? nil : .inputMonitoring
