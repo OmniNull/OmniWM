@@ -172,8 +172,9 @@ extension ShellWidgetHost {
             instance.surface?.assetFolders = latest.assetPackages
         }
         let cleared = clearFailure(state, through: .loading)
-        if popout?.widget == state.name {
-            closePopout()
+        if let popout, popout.widget == state.name {
+            popout.surface.assetFolders = latest.assetPackages
+            if !declaration.hasPopout || popout.drawerPlacement != nil { closePopout() }
         }
         if drawer?.sections.contains(where: { $0.widget == state.name }) == true {
             closeDrawer()
@@ -203,6 +204,7 @@ extension ShellWidgetHost {
             refreshSlots()
             onLayoutChange()
         }
+        reopenPopout(of: state)
         publishDemand()
         publishToggleNames(forceWidgetReport: triggerChanged)
     }

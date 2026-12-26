@@ -270,4 +270,21 @@ extension ShellWidgetHost {
         publishDemand()
         onPopoutChange()
     }
+
+    func reopenPopout(of state: WidgetState) {
+        guard let popout, popout.widget == state.name else { return }
+        guard state.instances[popout.key] != nil else {
+            closePopout()
+            return
+        }
+        state.mailbox?.yield(.popout(popout.key, true))
+    }
+
+    func closeUndrawnPopout(of state: WidgetState, after delivery: ShellWidgetDelivery) {
+        guard let popout, popout.widget == state.name,
+              delivery.trees[ShellTreeKey(bar: popout.key, view: .popout)] == nil,
+              state.renderedGeneration != state.generation || popout.surface.scene.held != nil
+        else { return }
+        closePopout()
+    }
 }

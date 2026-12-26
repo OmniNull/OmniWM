@@ -74,7 +74,7 @@ final class ShellPopout {
     let surface: ShellWidgetSurface
     let opener: ShellBarKey?
     private let chrome: Chrome
-    private let anchor: ShellAnchor
+    private var anchor: ShellAnchor
     private let source: ShellAnchorSource?
     private var placedAnchor: CGRect?
     private var closing = false
@@ -240,7 +240,7 @@ final class ShellPopout {
     }
 
     private func place(_ panel: ShellPopoutPanel, size: CGSize, morph: ShellAnimation?) {
-        let anchor = currentAnchor
+        anchor = currentAnchor
         placedAnchor = anchor.frame
         let gap = surface.attaches ? 0 : PopupAttachment.gap
         let attachment = fitsAroundAnchor
@@ -388,8 +388,8 @@ extension ShellPopout {
     }
 
     func refreshAnchor() {
-        guard case let .popover(panel) = chrome, !closing, panel.isVisible, let placedAnchor,
-              currentAnchor.frame != placedAnchor
+        guard case let .popover(panel) = chrome, !closing, panel.isVisible, surface.scene.held == nil,
+              let placedAnchor, currentAnchor.frame != placedAnchor
         else {
             return
         }

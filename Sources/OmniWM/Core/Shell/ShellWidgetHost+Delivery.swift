@@ -239,6 +239,7 @@ extension ShellWidgetHost {
             deliverFlexCommandsAfterRenderFailure(delivery, for: state)
             if tripsAfter(delivery, of: state) { return }
             report(state, failure)
+            closeUndrawnPopout(of: state, after: delivery)
         } else if tripsAfter(delivery, of: state) { return }
         runRequests(of: delivery, for: state)
         enqueueConfigurationRequests(delivery.configurationRequests, to: state)

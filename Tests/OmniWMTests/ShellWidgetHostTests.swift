@@ -4662,6 +4662,118 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertEqual(popout.surface.size, popout.panel.frame.size)
     }
 
+    private func popoutSource(bar: CGFloat, popout: String?) -> String {
+        """
+        function render(ctx)
+            return ui.box{ w = \(bar), h = 10, onClick = ui.popout }
+        end
+        """ + (popout.map { "\nfunction popout(ctx) \($0) end\n" } ?? "")
+    }
+
+    private func openPopout(_ harness: Harness, bar: CGFloat) async throws -> (popout: ShellPopout, window: NSWindow) {
+        let screen = try XCTUnwrap(NSScreen.screens.first { $0.displayId == CGMainDisplayID() })
+        await harness.layoutChanges.wait { harness.slot?.size.width == bar }
+        let surface = try harness.barSurface()
+        let window = NSWindow(
+            contentRect: CGRect(x: screen.frame.midX, y: screen.frame.midY, width: bar, height: 10),
+            styleMask: .borderless, backing: .buffered, defer: true
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = surface.view
+        window.orderFrontRegardless()
+        click(surface, at: CGPoint(x: 5, y: 5))
+        let popout = try XCTUnwrap(harness.host.popout)
+        await waitForApply(to: [popout.surface]) { popout.panel.isVisible }
+        return (popout, window)
+    }
+
+    private func save(_ source: String, in harness: Harness) throws {
+        try Data(source.utf8).write(to: harness.root.appendingPathComponent("shell/widgets/test/init.luau"))
+        harness.host.rescan()
+    }
+
+    func testAnOpenPopoutShowsTheSavedVersionInPlace() async throws {
+        executionTimeAllowance = failureBound
+        let first: CGFloat = 10
+        let second: CGFloat = 30
+        let harness = try harness(popoutSource(bar: first, popout: "return ui.box{ w = \(first), h = \(first) }"))
+        defer { harness.close() }
+        let (popout, window) = try await openPopout(harness, bar: first)
+        defer { window.close() }
+        let changes = harness.sink.popoutChanges
+        XCTAssertEqual(popout.panel.frame.width, first)
+
+        try save(popoutSource(bar: second, popout: "return ui.box{ w = \(second), h = \(second) }"), in: harness)
+        await waitForApply(to: [popout.surface]) { popout.surface.naturalSize.width == second }
+        XCTAssertTrue(harness.host.popout === popout)
+        XCTAssertTrue(popout.panel.isVisible)
+        XCTAssertEqual(popout.panel.frame.width, second)
+
+        try save("function render(", in: harness)
+        await harness.layoutChanges.wait { harness.slot?.failure != nil }
+        XCTAssertTrue(harness.host.popout === popout)
+        XCTAssertEqual(popout.surface.naturalSize.width, second)
+        XCTAssertEqual(harness.sink.popoutChanges, changes)
+    }
+
+    func testAPopoutClosesWhenTheSavedVersionCannotShowIt() async throws {
+        executionTimeAllowance = failureBound
+        let bar: CGFloat = 10
+        let next = bar + 1
+        for popout in [nil, "error('broken')"] {
+            let harness = try harness(popoutSource(bar: bar, popout: "return ui.box{ w = 20, h = 20 }"))
+            defer { harness.close() }
+            let (_, window) = try await openPopout(harness, bar: bar)
+            defer { window.close() }
+            try save(popoutSource(bar: next, popout: popout), in: harness)
+            await harness.layoutChanges.wait {
+                harness.slot?.size.width == next && (popout == nil) == (harness.slot?.failure == nil)
+            }
+            XCTAssertNil(harness.host.popout, popout ?? "no popout")
+        }
+    }
+
+    func testAnOpenPopoutKeepsItsPictureUntilItsOwnNewDrawingArrives() async throws {
+        executionTimeAllowance = failureBound
+        let bar: CGFloat = 10
+        let wider = bar * 2
+        let content = "return ui.box{ w = 20, h = 20, fill = \"accent\" }"
+        let harness = try harness("""
+        function render(ctx)
+            return ui.box{ w = ctx.data.vars.wide and \(wider) or \(bar), h = 10, onClick = ui.popout }
+        end
+        function popout(ctx) \(content) end
+        """)
+        defer { harness.close() }
+        let host = harness.host
+        let (popout, window) = try await openPopout(harness, bar: bar)
+        defer { window.close() }
+        let state = try XCTUnwrap(host.widgets["test"])
+        let instance = try XCTUnwrap(state.instances[Harness.bar])
+        harness.sink.vars = ["wide": "1"]
+        host.updateVars()
+        await harness.layoutChanges.wait { harness.slot?.size.width == wider }
+        func picture() -> CALayer? {
+            ShellLayerScene.engineQueue.sync { popout.surface.scene.container.sublayers?.first }
+        }
+        let old = try XCTUnwrap(picture())
+        let frame = popout.panel.frame
+        let drawing = try ShellRenderedWidget(name: "popout", source: "function render(ctx) \(content) end")
+        drawing.render(ShellBarData())
+        var delivery = ShellWidgetDelivery(generation: state.generation)
+        delivery.epoch = state.renderedEpoch + 1
+        delivery.trees[ShellTreeKey(bar: Harness.bar, view: .bar)] = .init(nodes: instance.nodes)
+        host.receive(["test": delivery])
+        XCTAssertTrue(picture() === old)
+        XCTAssertEqual(popout.panel.frame, frame)
+
+        delivery.trees = [ShellTreeKey(bar: Harness.bar, view: .popout): .init(nodes: drawing.barTree())]
+        host.receive(["test": delivery])
+        XCTAssertFalse(try XCTUnwrap(picture()) === old)
+        XCTAssertTrue(host.popout === popout)
+        XCTAssertEqual(popout.panel.frame.size, frame.size)
+    }
+
     func testAPopoutThatRendersNothingCloses() async throws {
         executionTimeAllowance = failureBound
         guard let screen = NSScreen.screens.first(where: { $0.displayId == CGMainDisplayID() }) else {
