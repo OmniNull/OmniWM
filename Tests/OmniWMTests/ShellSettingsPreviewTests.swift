@@ -296,7 +296,7 @@ final class ShellSettingsPreviewTests: XCTestCase {
         assert(omniwm.store.set("preview", true))
         assert(omniwm.after(0.01, execute))
         assert(omniwm.http({ url = "https://example.test/preview" }, execute))
-        function trigger() execute() end
+        function trigger(ctx, event) if event.name ~= "reloaded" then execute() end end
         function render(ctx)
             return ui.text{ text = if dispatched then "Dispatched" else ctx.data.clock, onClick = execute }
         end

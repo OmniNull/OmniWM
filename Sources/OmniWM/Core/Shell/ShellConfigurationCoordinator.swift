@@ -122,13 +122,16 @@ final class ShellConfigurationCoordinator {
     private func refresh(onlyIfNeeded: Bool) async throws {
         try await ordered { [self] in
             if onlyIfNeeded, metadataScope != nil { return }
-            if !defaultsInstalled {
-                let backups = try await persistence().perform { ShellDefaults.sync(into: $0) }
-                if !backups.isEmpty { onDefaultsUpdated(backups) }
-                defaultsInstalled = true
-            }
+            try await installDefaults()
             try await reload(scanInputs: true)
         }
+    }
+
+    func installDefaults() async throws {
+        guard !defaultsInstalled else { return }
+        let backups = try await persistence().perform { ShellDefaults.sync(into: $0) }
+        if !backups.isEmpty { onDefaultsUpdated(backups) }
+        defaultsInstalled = true
     }
 
     func previewConfig(profile: String) async throws -> ShellConfig {
@@ -188,11 +191,8 @@ final class ShellConfigurationCoordinator {
             throw ShellComponentCatalog
                 .Failure("The shell setting at \(key) could not be edited. No settings were changed.")
         }
-        try await setNode(
-            try value.map { try SettingsLuauValue.encoding($0) },
-            path: ["widgets", widget, key],
-            profile: profile
-        )
+        let node = try value.map { try SettingsLuauValue.encoding($0) }
+        try await setNode(node, path: ["widgets", widget, key], profile: profile)
     }
 
     func setWeather<Value: Encodable>(_ value: Value?) async throws {

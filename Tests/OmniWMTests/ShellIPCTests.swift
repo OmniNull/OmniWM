@@ -56,7 +56,9 @@ final class ShellIPCTests: XCTestCase {
             .eject(widget: "lib/lake/policy.luau"),
             .initialize(widget: "quota"),
             .trigger(widget: "quota", name: "refresh", value: nil),
-            .trigger(widget: "quota", name: "set", value: "80 %")
+            .trigger(widget: "quota", name: "set", value: "80 %"),
+            .render(widget: "clock", path: "/Pictures/clock.png", popout: false),
+            .render(widget: "my widget", path: "/Pictures/my widget.png", popout: true)
         ] {
             let line = try IPCWire.encodeRequestLine(IPCRequest(id: "1", shell: shell))
             XCTAssertEqual(try IPCWire.decodeRequest(from: line).payload, .shell(shell))

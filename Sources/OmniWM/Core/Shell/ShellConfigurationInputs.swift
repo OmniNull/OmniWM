@@ -186,4 +186,14 @@ struct ShellConfigurationInputs: Sendable {
         }
         return Prepared(config: value, problems: problems, versions: inputs.versions)
     }
+
+    static func loadSelectedStyle(in directory: URL) throws -> Prepared {
+        let loaded = try load(in: directory)
+        if let selected = try ShellProfiles.selected(in: directory),
+           let problem = ShellProfiles.problem(selecting: selected, in: directory)
+        {
+            throw ShellBarLayout.Unreadable(problem: problem)
+        }
+        return loaded
+    }
 }

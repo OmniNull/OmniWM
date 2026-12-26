@@ -4,7 +4,7 @@
 import Foundation
 
 public enum OmniWMIPCProtocol {
-    public static let version = 26
+    public static let version = 27
 }
 
 public struct IPCNoPayload: Codable, Equatable, Sendable {
@@ -115,6 +115,7 @@ public enum IPCErrorCode: String, Codable, Equatable, Sendable, Error {
     case membershipMismatch = "membership_mismatch"
     case focusConflict = "focus_conflict"
     case busy
+    case renderFailed = "render_failed"
     case internalError = "internal_error"
 }
 

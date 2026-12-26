@@ -87,6 +87,20 @@ enum ShellVM {
         return vm
     }
 
+    static func triggerEvent(_ name: String, value: String?, source: String?) -> [UInt8] {
+        var writer = ShellValueWriter()
+        writer.map(source == nil ? 2 : 3)
+        writer.key("name")
+        writer.string(name)
+        writer.key("value")
+        value.map { writer.string($0) } ?? writer.null()
+        if let source {
+            writer.key("source")
+            writer.string(source)
+        }
+        return writer.bytes
+    }
+
     private static func setFonts(_ fonts: ShellFontSet, in vm: OpaquePointer) -> omni_status {
         let families = fonts.ids.sorted { $0.value < $1.value }
         var storage: [CChar] = []

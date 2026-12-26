@@ -5,6 +5,22 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func arguments(_ value: borrowing IPCWindowMovementCommand, _ first: inout Bool) throws {
+        switch value {
+        case let .spatial(direction):
+            try argument("direction", direction, &first)
+        case .down,
+             .up,
+             .downOrToWorkspaceDown,
+             .upOrToWorkspaceUp,
+             .consumeOrExpelLeft,
+             .consumeOrExpelRight,
+             .consumeIntoColumn,
+             .expelFromColumn:
+            break
+        }
+    }
+
     mutating func arguments(_ value: borrowing IPCWorkspaceCommand, _ first: inout Bool) throws {
         switch value {
         case let .switchTo(workspaceNumber):

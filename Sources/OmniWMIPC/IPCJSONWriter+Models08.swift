@@ -86,6 +86,26 @@ extension IPCJSONWriter {
         end(125)
     }
 
+    mutating func value(_ value: borrowing IPCShellRenderResult) throws {
+        begin(123)
+        var first = true
+        if let fieldValue = value.error {
+            self.key("error", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.pixels {
+            self.key("pixels", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.points {
+            self.key("points", &first)
+            try self.value(fieldValue)
+        }
+        self.key("problems", &first)
+        try self.value(value.problems)
+        end(125)
+    }
+
     mutating func value(_ value: borrowing IPCDwindleNodeKind) throws {
         try self.value(value.rawValue)
     }
@@ -229,29 +249,5 @@ extension IPCJSONWriter {
             index += 1
         }
         end(93)
-    }
-
-    mutating func value(_ value: borrowing IPCExternalClaimsProducer) throws {
-        begin(123)
-        var first = true
-        self.key("displayReservations", &first)
-        try self.value(value.displayReservations)
-        self.key("displays", &first)
-        try self.value(value.displays)
-        self.key("generation", &first)
-        try self.value(value.generation)
-        self.key("id", &first)
-        try self.value(value.id)
-        if let fieldValue = value.name {
-            self.key("name", &first)
-            try self.value(fieldValue)
-        }
-        self.key("ownerReservations", &first)
-        try self.value(value.ownerReservations)
-        self.key("pid", &first)
-        try self.value(value.pid)
-        self.key("windows", &first)
-        try self.value(value.windows)
-        end(125)
     }
 }

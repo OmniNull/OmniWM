@@ -306,7 +306,7 @@ enum CLIStateRenderer {
         return String(pid)
     }
 
-    private static func sizeDescription(_ size: IPCSize) -> String {
+    static func sizeDescription(_ size: IPCSize) -> String {
         "\(Int(size.width))x\(Int(size.height))"
     }
 }

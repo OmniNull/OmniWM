@@ -52,6 +52,12 @@ extension IPCAutomationManifest {
             name: .trigger,
             summary: "Call a widget's trigger function with an event name and an optional value.",
             arguments: ["widget", "name", "value"]
+        ),
+        .init(
+            path: "shell render <widget> <picture.png> [--popout]",
+            name: .render,
+            summary: "Draw a widget or its popout to a PNG picture with sample values, without placing it.",
+            arguments: ["widget", "picture"]
         )
     ]
 }

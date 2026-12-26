@@ -135,7 +135,7 @@ Configured monitor assignment remains enforced unless `--force` is present. A fo
 
 ## Shell Widgets
 
-Push values from any script to Luau bar widgets, open a widget's popout, switch the shell profile or theme, or copy a widget into your shell folder to edit it. Widgets read values as `ctx.data.vars[key]` and re-render when they change. Values last until OmniWM quits; they are not saved.
+Push values from any script to Luau bar widgets, open a widget's popout, switch the shell profile or theme, copy a widget into your shell folder to edit it, or draw a widget to a picture. Widgets read values as `ctx.data.vars[key]` and re-render when they change. Values last until OmniWM quits; they are not saved.
 
 ```
 omniwmctl shell set <key> <value...>
@@ -146,6 +146,7 @@ omniwmctl shell theme <name> [scheme]
 omniwmctl shell eject <widget|lib/path>
 omniwmctl shell init <widget>
 omniwmctl shell trigger <widget> <name> [value...]
+omniwmctl shell render <widget> <picture.png> [--popout]
 ```
 
 | Action | Description |
@@ -159,7 +160,10 @@ omniwmctl shell trigger <widget> <name> [value...]
 | `shell eject lib/<path>` | Copy a library file, preserving its path under `shell/lib/` for a managed profile or `shell/<profile>/lib/` for your own profile. An existing destination returns `no_change` |
 | `shell init <widget>` | Create a starter widget at `~/.config/omniwm/shell/widgets/<widget>/init.luau`, or in `~/.config/omniwm/shell/<profile>/widgets/<widget>/` while a profile of your own is selected. Names use letters, digits, `-` and `_`; a name that a widget in any profile already has returns `no_change` |
 | `shell trigger <widget> <name> [value...]` | Call the widget's `trigger(ctx, event)` with `event.name` and `event.value` on each instance it shows, then redraw it. A widget without a `trigger` function returns `not_found` |
+| `shell render <widget> <picture.png> [--popout]` | Draw the widget, or its popout with `--popout`, to a PNG picture without placing it on the bar |
 
 For example, `omniwmctl shell eject lib/lake/policy.luau` creates an editable [library override](/omnishell/reference/components-configuration/) when that file is available.
+
+`shell render` draws with the selected profile, the current light or dark appearance and the sample values of the Settings previews. It works while the bar is off, and it never starts the widget's commands, providers or network requests. The picture has a transparent background and twice the widget's size in points, less for a very large widget, and it replaces an existing file. The command prints the picture's size, then one line for each mistake that didn't stop the drawing and for each line the widget wrote with `omniwm.log` while drawing. If the widget can't be drawn or the picture can't be saved, it prints the reason and returns `render_failed`.
 
 Keys use ASCII letters, digits, `_`, `-` and `.`, up to 64 bytes. Values are limited to 4096 bytes and 64 keys; anything else returns `invalid_arguments`.

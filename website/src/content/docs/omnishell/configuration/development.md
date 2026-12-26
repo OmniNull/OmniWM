@@ -59,6 +59,12 @@ Use `require("./helpers")` or `require("@self/helpers")` for a widget’s helper
 3. Save a source, manifest or configuration edit. Check its rendered output and diagnostic state after the reload.
 4. When testing a custom `trigger(ctx, event)` hook, run `omniwmctl shell trigger hello-clock refresh`. The hook receives the name and optional value; it runs on each displayed instance. A widget without the hook returns `not_found`.
 
+To look at a widget without placing it, draw it to a picture with sample data; add `--popout` for its popout, and read any mistakes in Terminal:
+
+```sh
+omniwmctl shell render hello-clock hello-clock.png
+```
+
 See [Input and motion](/omnishell/reference/input-motion/) for root lifecycle events and [Components and configuration](/omnishell/reference/components-configuration/) for component lifecycle hooks. Editing source replaces its package; keep durable state separate from presentation state.
 
 ## Diagnostics

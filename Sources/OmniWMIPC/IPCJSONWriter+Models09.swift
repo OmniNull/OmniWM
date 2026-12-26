@@ -5,6 +5,30 @@ import Foundation
 import OmniWMAutomation
 
 extension IPCJSONWriter {
+    mutating func value(_ value: borrowing IPCExternalClaimsProducer) throws {
+        begin(123)
+        var first = true
+        self.key("displayReservations", &first)
+        try self.value(value.displayReservations)
+        self.key("displays", &first)
+        try self.value(value.displays)
+        self.key("generation", &first)
+        try self.value(value.generation)
+        self.key("id", &first)
+        try self.value(value.id)
+        if let fieldValue = value.name {
+            self.key("name", &first)
+            try self.value(fieldValue)
+        }
+        self.key("ownerReservations", &first)
+        try self.value(value.ownerReservations)
+        self.key("pid", &first)
+        try self.value(value.pid)
+        self.key("windows", &first)
+        try self.value(value.windows)
+        end(125)
+    }
+
     mutating func value(_ value: borrowing [IPCExternalClaimsProducer]) throws {
         begin(91)
         var first = true
@@ -113,6 +137,7 @@ extension IPCJSONWriter {
         case let .windowGather(payload): try self.value(payload)
         case let .metrics(payload): try self.value(payload)
         case let .shellWidgets(payload): try self.value(payload)
+        case let .shellRender(payload): try self.value(payload)
         case let .dwindleTree(payload): try self.value(payload)
         case let .inactiveDimming(payload): try self.value(payload)
         case let .externalClaims(payload): try self.value(payload)
@@ -235,22 +260,6 @@ extension IPCJSONWriter {
              .alignColumnLeft,
              .alignColumnCenter,
              .alignColumnRight:
-            break
-        }
-    }
-
-    mutating func arguments(_ value: borrowing IPCWindowMovementCommand, _ first: inout Bool) throws {
-        switch value {
-        case let .spatial(direction):
-            try argument("direction", direction, &first)
-        case .down,
-             .up,
-             .downOrToWorkspaceDown,
-             .upOrToWorkspaceUp,
-             .consumeOrExpelLeft,
-             .consumeOrExpelRight,
-             .consumeIntoColumn,
-             .expelFromColumn:
             break
         }
     }

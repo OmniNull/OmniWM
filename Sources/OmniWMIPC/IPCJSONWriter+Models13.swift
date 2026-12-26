@@ -94,6 +94,24 @@ extension IPCJSONWriter {
         end(125)
     }
 
+    mutating func shellRequestRender(
+        _ widget: borrowing String,
+        _ path: borrowing String,
+        _ popout: borrowing Bool
+    ) throws {
+        begin(123)
+        var first = true
+        self.key("name", &first)
+        try self.value("render")
+        self.key("path", &first)
+        try self.value(path)
+        self.key("popout", &first)
+        try self.value(popout)
+        self.key("widget", &first)
+        try self.value(widget)
+        end(125)
+    }
+
     mutating func value(_ value: borrowing IPCShellRequest) throws {
         switch value {
         case let .set(key, text):
@@ -112,6 +130,8 @@ extension IPCJSONWriter {
             try shellRequestInitialize(widget)
         case let .trigger(widget, name, text):
             try shellRequestTrigger(widget, name, text)
+        case let .render(widget, path, popout):
+            try shellRequestRender(widget, path, popout)
         }
     }
 

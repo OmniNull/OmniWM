@@ -111,6 +111,45 @@ final class CLIInvocationParsingTests: XCTestCase {
         }
     }
 
+    func testShellRenderSendsTheFullPathOfThePictureAndThePopoutFlag() throws {
+        let relative = "pictures/clock.png"
+        let absolute = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
+            .appendingPathComponent(relative).path
+        let accepted: [([String], IPCShellRequest)] = [
+            (["clock", relative], .render(widget: "clock", path: absolute, popout: false)),
+            (["clock", "pictures/../\(relative)"], .render(widget: "clock", path: absolute, popout: false)),
+            (["clock", absolute, "--popout"], .render(widget: "clock", path: absolute, popout: true)),
+            (["--popout", "clock", "/Clock.PNG"], .render(widget: "clock", path: "/Clock.PNG", popout: true))
+        ]
+        for (words, expected) in accepted {
+            let parsed = try CLIParser.parse(arguments: ["omniwmctl", "shell", "render"] + words)
+            XCTAssertEqual(parsed.request.payload, .shell(expected), words.joined(separator: " "))
+            XCTAssertEqual(parsed.outputFormat, .text)
+        }
+        let json = try CLIParser.parse(arguments: ["omniwmctl", "shell", "render", "clock", relative, "--json"])
+        XCTAssertEqual(json.outputFormat, .json)
+        XCTAssertTrue(CLIParser.usageText.contains("  omniwmctl shell render <widget> <picture.png> [--popout]\n"))
+    }
+
+    func testShellRenderRefusesOtherPicturesAndMissingOrUnknownArguments() {
+        for name in ["clock.jpg", "clock", ".png", "clock.png.txt"] {
+            XCTAssertThrowsError(try CLIParser.parse(arguments: ["omniwmctl", "shell", "render", "clock", name])) {
+                guard case let .usage(message)? = $0 as? CLIParseError else {
+                    return XCTFail("Expected a parse error for \(name)")
+                }
+                XCTAssertTrue(message.contains("must end in .png: \(name)"), message)
+            }
+        }
+        for words in [
+            [], ["clock"], ["clock", "a.png", "b.png"], ["clock", "a.png", "--bar"],
+            ["clock", "a.png", "--popout", "--popout"]
+        ] {
+            XCTAssertThrowsError(try CLIParser.parse(arguments: ["omniwmctl", "shell", "render"] + words)) {
+                XCTAssertEqual($0 as? CLIParseError, .usage(CLIParser.usageText), words.joined(separator: " "))
+            }
+        }
+    }
+
     func testPositiveIndexAndWorkspaceArgumentsKeepIdenticalBounds() throws {
         let commands = ["switch-workspace", "focus-column", "focus-window-in-column"]
         for command in commands {

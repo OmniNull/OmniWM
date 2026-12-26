@@ -207,17 +207,7 @@ extension ShellWidgetPackage {
         source: String? = nil,
         only key: ShellInstanceKey? = nil
     ) async {
-        var writer = ShellValueWriter()
-        writer.map(source == nil ? 2 : 3)
-        writer.key("name")
-        writer.string(name)
-        writer.key("value")
-        value.map { writer.string($0) } ?? writer.null()
-        if let source {
-            writer.key("source")
-            writer.string(source)
-        }
-        let event = writer.bytes
+        let event = ShellVM.triggerEvent(name, value: value, source: source)
         for (target, instance) in script.instances where key == nil || key == target {
             guard !closing, self.script === script else { return }
             let key = target
