@@ -1,3 +1,4 @@
+--!strict
 return {
     views = {
         compact = function(ctx)

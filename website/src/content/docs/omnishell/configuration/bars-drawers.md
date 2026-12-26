@@ -107,6 +107,7 @@ You can also bind `onRightClick = "hidden-bar activate " .. item.id` to forward 
 `ctx.data.hiddenBar.items` stays current while the drawer is closed, so a bar widget can put hidden apps inline, beside the system controls:
 
 ```luau
+--!strict
 -- In ~/.config/omniwm/shell/widgets/menu-extras/init.luau:
 function render(ctx: Context)
     local row = { gap = 2 }

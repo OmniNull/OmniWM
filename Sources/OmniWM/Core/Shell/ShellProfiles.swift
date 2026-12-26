@@ -311,19 +311,20 @@ extension ShellProfiles {
 
     private static func starter(_ widget: String) -> String {
         """
-        function render(ctx)
+        --!strict
+        function render(ctx: Context)
             return ui.row{ gap = 6, pad = 2, radius = 4, hover = "foreground/0.12", onClick = ui.popout,
                 ui.symbol{ name = "sparkles" },
                 ui.text{ text = "\(widget)" } }
         end
 
-        function popout(ctx)
+        function popout(ctx: Context)
             return ui.column{ gap = 6, pad = 12,
                 ui.text{ text = "\(widget)", style = "bold" },
                 ui.text{ text = ctx.data.date .. " " .. ctx.data.clock, color = "secondaryForeground" } }
         end
 
-        function trigger(ctx, event)
+        function trigger(ctx: Context, event: TriggerEvent)
             omniwm.log("trigger", event.name, event.value)
         end
 
