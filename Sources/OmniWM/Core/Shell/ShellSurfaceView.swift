@@ -58,6 +58,11 @@ final class ShellSurfaceView: NSView {
         occlusionChanged()
     }
 
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        surface?.updateColorSpace(window?.colorSpace?.cgColorSpace)
+    }
+
     override func viewDidMoveToSuperview() {
         super.viewDidMoveToSuperview()
         NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: nil)

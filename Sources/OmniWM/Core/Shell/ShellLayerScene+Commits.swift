@@ -50,6 +50,7 @@ extension ShellLayerScene {
             for command in submission.commands {
                 apply(command, animated: submission.animated)
             }
+            flushPictures()
             flushGlass(animated: submission.animated)
             flushReveals(animated: submission.animated)
             flushPulses()

@@ -70,6 +70,7 @@ extension ShellLayerScene {
              .paint,
              .text,
              .image,
+             .picture,
              .value,
              .scroll,
              .shader,

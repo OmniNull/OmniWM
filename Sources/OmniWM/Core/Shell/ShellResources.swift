@@ -24,8 +24,10 @@ final class ShellResources {
     private let processIcon: @MainActor (pid_t) -> NSImage?
     private var icons: [String: NSImage?] = [:]
     private var bitmaps: [String: CGImage] = [:]
+    private(set) var iconRevision = ShellInvocation.next()
 
     func refreshPalettes(theme: ShellTheme) {
+        iconRevision = ShellInvocation.next()
         palette.refresh(theme: theme, appearance: NSApplication.shared.effectiveAppearance)
         darkPalette.refresh(theme: theme, appearance: ShellPalette.darkAppearance)
     }

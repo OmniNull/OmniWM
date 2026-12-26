@@ -44,8 +44,7 @@ extension ShellLayerScene {
             dirtyGlass.insert(slot)
         }
         let fill = paint.material > 0 || glass ? nil : paint.fill
-        exitAnimations[slot] = preset
-        let animation = framedAnimation(preset, slot, animated)
+        let animation = adoptAnimation(preset, slot, animated)
         if let animation {
             animatePaint(animation, of: layer, slot: slot, to: paint, fill: fill)
         }

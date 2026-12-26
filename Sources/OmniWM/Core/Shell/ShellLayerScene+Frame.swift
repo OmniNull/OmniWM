@@ -9,6 +9,7 @@ extension ShellLayerScene {
         let shape = glassShapes[slot] != nil
         if !shape { exitAnimations[slot] = preset }
         let entering = framed.insert(slot).inserted
+        if pictures.slots[slot] != nil { pictures.pending.append(slot) }
         let animation = animated ? preset : nil
         let bounds = CGRect(
             origin: scrollOrigins[slot] ?? .zero,

@@ -4,7 +4,15 @@
 import QuartzCore
 
 extension ShellLayerScene {
-    func updateBackingScale(_ next: CGFloat) {
+    func updateDisplay(scale next: CGFloat, space: CGColorSpace?) {
+        if let space {
+            colorSpace = space
+            textContext = nil
+        }
+        updateBackingScale(next)
+    }
+
+    private func updateBackingScale(_ next: CGFloat) {
         guard next != scale else { return }
         scale = next
         if !snapsToPixels { restoreLayoutFrames() }

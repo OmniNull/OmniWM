@@ -74,8 +74,8 @@ final class ShellWidgetSurface {
     var animates = false
     var drawsRootMaterial = false
     var glassShapeHandles: [ElementHandle] = []
-    var symbolImages: [SymbolKey: CGImage] = [:]
-    var iconImages: [IconKey: CGImage] = [:]
+    var icons: [IconKey: NSImage] = [:]
+    var colorSpace: CGColorSpace?
     var pointer: CGPoint?
     var restingPointer: CGPoint?
     private(set) var visibleBounds: CGRect?
@@ -147,17 +147,9 @@ final class ShellWidgetSurface {
     var pinnedInputKey: UInt64 = 0
     weak var text: ShellTextStore?
 
-    struct SymbolKey: Hashable {
-        let name: String
-        let color: Color
-        let style: UInt32
-    }
-
     struct IconKey: Hashable {
         let source: IconSource
         let reference: String
-        let pixels: Int
-        let tint: Color
     }
 
     struct ShaderBinding {
@@ -223,6 +215,8 @@ final class ShellWidgetSurface {
             scene.onManipulationSettled = settled
             scene.presence.onRevealSettled = revealed
         }
+        colorSpace = Self.drawable(NSScreen.screens.first?.colorSpace?.cgColorSpace)
+        if let colorSpace { scene.colorSpace = colorSpace }
     }
 
     isolated deinit {
@@ -474,8 +468,7 @@ extension ShellWidgetSurface {
             previewed = .none
             onPreview?(ShellPreviewEvent(target: 0, anchor: nil))
         }
-        symbolImages.removeAll()
-        iconImages.removeAll()
+        icons.removeAll()
         hovered = []
         focused = .none
         ringed = .none

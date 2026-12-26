@@ -114,6 +114,7 @@ final class ShellPopout {
         self.resources = resources
         self.fitsAroundAnchor = fitsAroundAnchor
         surface = ShellWidgetSurface(scale: screen.backingScaleFactor, resources: resources, directories: directories)
+        defer { surface.updateColorSpace(screen.colorSpace?.cgColorSpace) }
         guard let drawer else {
             let panel = ShellPopoutPanel(content: surface.view)
             chrome = .popover(panel)

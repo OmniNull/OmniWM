@@ -121,6 +121,8 @@ final class ShellLayerScene: @unchecked Sendable {
     var progress: [Int32: Progress] = [:]
     var fonts: [UInt32: CTFont] = [:]
     var textContext: CGContext?
+    var colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
+    var pictures = ShellPlacedPictures()
     var framed: Set<Int32> = []
     var exitAnimations: [Int32: ShellAnimation] = [:]
     var scales: [Int32: CGFloat] = [:]
@@ -199,12 +201,12 @@ final class ShellLayerScene: @unchecked Sendable {
             replaceContents(slot, image, preset: preset, animated: animated)
         case let .image(slot, image, preset, frames):
             applyImage(slot, image, frames: frames, preset: preset, animated: animated)
+        case let .picture(slot, picture, preset):
+            applyPicture(slot, picture, preset: preset, animated: animated)
         case let .value(slot, fraction, color, track, preset):
-            exitAnimations[slot] = preset
-            applyValue(slot, fraction, color: color, track: track, animation: framedAnimation(preset, slot, animated))
+            applyValue(slot, fraction, color: color, track: track, animation: adoptAnimation(preset, slot, animated))
         case let .path(slot, path, preset):
-            exitAnimations[slot] = preset
-            applyPath(slot, path, animation: framedAnimation(preset, slot, animated))
+            applyPath(slot, path, animation: adoptAnimation(preset, slot, animated))
         case let .glass(slot, content, preset):
             applyGlass(slot, content, preset: preset, animated: animated)
         case let .scroll(slot, origin):
@@ -242,8 +244,9 @@ final class ShellLayerScene: @unchecked Sendable {
         updatePlayback(slot, contentsReplaced: true)
     }
 
-    func framedAnimation(_ preset: ShellAnimation?, _ slot: Int32, _ animated: Bool) -> ShellAnimation? {
-        animated && framed.contains(slot) ? preset : nil
+    func adoptAnimation(_ preset: ShellAnimation?, _ slot: Int32, _ animated: Bool) -> ShellAnimation? {
+        exitAnimations[slot] = preset
+        return animated && framed.contains(slot) ? preset : nil
     }
 
     func shaderDrawer() -> ShellShaderDrawer {
@@ -354,7 +357,9 @@ final class ShellLayerScene: @unchecked Sendable {
             host.insertSublayer(layer, at: 0)
         }
     }
+}
 
+extension ShellLayerScene {
     func forget(_ slot: Int32) {
         setMarquee(slot, enabled: false)
         if let parent = parents[slot] { children[parent]?.remove(slot) }
@@ -375,6 +380,7 @@ final class ShellLayerScene: @unchecked Sendable {
         quarters.remove(slot)
         loops.removeValue(forKey: slot)
         imageFrames.removeValue(forKey: slot)
+        pictures.slots.removeValue(forKey: slot)
         playbackSettings.removeValue(forKey: slot)
         playbacks.removeValue(forKey: slot)
         scrollOrigins.removeValue(forKey: slot)
@@ -388,9 +394,7 @@ final class ShellLayerScene: @unchecked Sendable {
             forget(child)
         }
     }
-}
 
-extension ShellLayerScene {
     private func applyShaderCommand(_ command: ShellLayerCommand) -> Bool {
         switch command {
         case let .shader(slot, program, input):
@@ -412,8 +416,8 @@ extension ShellLayerScene {
             shaders?.setStage(next)
         case let .visibility(isVisible):
             setVisible(isVisible)
-        case let .backingScale(scale):
-            updateBackingScale(scale)
+        case let .backingScale(scale, space):
+            updateDisplay(scale: scale, space: space)
         case .clearExits:
             finishAllPresenceExits()
             finishShapeTracks()
@@ -427,6 +431,7 @@ extension ShellLayerScene {
              .paint,
              .text,
              .image,
+             .picture,
              .value,
              .scroll,
              .path,

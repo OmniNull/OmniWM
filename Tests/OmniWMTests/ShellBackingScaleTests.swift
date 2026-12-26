@@ -112,7 +112,7 @@ final class ShellBackingScaleTests: XCTestCase {
         let symbolName = "circle.fill"
         let iconReference = "test.density.icon"
         let bitmapReference = "test.density.original"
-        let icon = NSImage(size: iconPoints, flipped: false) { rect in
+        let icon = NSImage(size: iconPoints, flipped: false) { @Sendable rect in
             NSColor.red.setFill()
             NSBezierPath.fill(rect)
             return true
@@ -138,47 +138,39 @@ final class ShellBackingScaleTests: XCTestCase {
         fixture.apply(nodes, strings: [symbolName, iconReference, bitmapReference])
         await fixture.complete()
         let surface = fixture.surface
-        let originalSymbol = try XCTUnwrap(surface.symbolImages.values.first)
-        let bitmapHandle = try XCTUnwrap(surface.layout.core.elements { $0.text == bitmapNode.text }.first)
+        let layout = surface.layout
+        let scene = surface.scene
+        func contents(_ kind: ElementKind) throws -> CGImage {
+            let handle = try XCTUnwrap(
+                layout.core.elements { _ in true }.first { layout.core.kind(of: $0) == kind }
+            )
+            let contents = try XCTUnwrap(
+                ShellLayerScene.engineQueue.sync { scene.layers[handle.slot]?.contents as CFTypeRef? }
+            )
+            return try XCTUnwrap(
+                CFGetTypeID(contents) == CGImage.typeID ? unsafeDowncast(contents, to: CGImage.self) : nil
+            )
+        }
+        func assertDrawn(for scale: CGFloat) throws {
+            let shown = Int(iconPoints.width * scale)
+            var demand = CGRect(x: 0, y: 0, width: shown, height: shown)
+            let source = try XCTUnwrap(icon.cgImage(forProposedRect: &demand, context: nil, hints: nil))
+            XCTAssertEqual(try contents(.symbol).width, shown * ShellPictureStore.detail)
+            XCTAssertEqual(try contents(.image).width, min(source.width, shown * ShellPictureStore.detail))
+        }
+        try assertDrawn(for: originalScale)
         XCTAssertTrue(surface.updateDisplayContext(scale: nextScale))
         await fixture.complete()
-        let expectedIconPixels = Int((iconPoints.width * nextScale).rounded(.up))
-        XCTAssertEqual(surface.iconImages.keys.map(\.pixels), [expectedIconPixels])
-        var iconDemand = CGRect(
-            origin: .zero,
-            size: CGSize(width: expectedIconPixels, height: expectedIconPixels)
-        )
-        let expectedIcon = try XCTUnwrap(icon.cgImage(forProposedRect: &iconDemand, context: nil, hints: nil))
-        let iconBitmap = try XCTUnwrap(surface.iconImages.values.first)
-        XCTAssertEqual(iconBitmap.width, expectedIcon.width)
-        XCTAssertEqual(iconBitmap.height, expectedIcon.height)
-        let configured = try XCTUnwrap(
-            NSImage(systemSymbolName: symbolName, accessibilityDescription: nil)?
-                .withSymbolConfiguration(.init(
-                    pointSize: CGFloat(ShellTextStyle.symbolSize(for: 0)),
-                    weight: ShellTextStyle.symbolWeight(for: 0)
-                ))
-        )
-        var symbolDemand = CGRect(
-            origin: .zero,
-            size: CGSize(width: configured.size.width * nextScale, height: configured.size.height * nextScale)
-        )
-        let expectedSymbol = try XCTUnwrap(configured.cgImage(
-            forProposedRect: &symbolDemand, context: nil, hints: nil
-        ))
-        let symbolBitmap = try XCTUnwrap(surface.symbolImages.values.first)
-        XCTAssertEqual(symbolBitmap.width, expectedSymbol.width)
-        XCTAssertEqual(symbolBitmap.height, expectedSymbol.height)
-        XCTAssertFalse(symbolBitmap === originalSymbol)
+        try assertDrawn(for: nextScale)
         XCTAssertTrue(resources.icon(for: iconReference) === icon)
-        try ShellLayerScene.engineQueue.sync {
-            let layer = try XCTUnwrap(surface.scene.layers[bitmapHandle.slot])
-            XCTAssertTrue((layer.contents as AnyObject?) === bitmap)
-            XCTAssertEqual(layer.contentsScale, nextScale)
+        XCTAssertTrue(try contents(.bitmap) === bitmap)
+        let bitmapHandle = try XCTUnwrap(layout.core.elements { $0.text == bitmapNode.text }.first)
+        ShellLayerScene.engineQueue.sync {
+            XCTAssertEqual(scene.layers[bitmapHandle.slot]?.contentsScale, nextScale)
         }
-        let symbolImage = try XCTUnwrap(surface.symbolImages.values.first)
+        let symbolImage = try contents(.symbol)
         XCTAssertFalse(surface.updateDisplayContext(scale: nextScale))
-        XCTAssertTrue(surface.symbolImages.values.first === symbolImage)
+        XCTAssertTrue(try contents(.symbol) === symbolImage)
     }
 
     func testDensityRetainsAnimatedImageFramesAndPlaybackPhase() async throws {

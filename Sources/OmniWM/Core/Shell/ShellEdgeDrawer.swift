@@ -69,6 +69,9 @@ final class ShellEdgeDrawer {
             stack.addSubview(section.surface.view)
         }
         panel = ShellPopoutPanel(content: stack)
+        for section in sections {
+            section.surface.updateColorSpace(screen.colorSpace?.cgColorSpace)
+        }
         dismissal.start(
             panels: [panel], isExemptWindow: { _ in false },
             shouldHandleEscape: { [weak self] in self?.sections.contains { $0.surface.hasFocusedTextInput } != true },

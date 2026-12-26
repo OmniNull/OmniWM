@@ -3926,12 +3926,6 @@ final class ShellWidgetClickTests: XCTestCase {
         }
     }
 
-    func testTheBrandMarkSymbolsRenderTinted() {
-        let mark = OmniWMBrandMark.tintedStatusImage(pointSize: 14, tint: .systemRed)
-        XCTAssertFalse(mark.isTemplate)
-        XCTAssertEqual(mark.size, CGSize(width: 14, height: 14))
-    }
-
     func testShiftClicksMoveTheFocusedWindowAndModifiedClicksSkipThePopout() async throws {
         executionTimeAllowance = failureBound
         guard let screen = NSScreen.screens.first else { throw MissingTestPrerequisite("popouts need a screen") }

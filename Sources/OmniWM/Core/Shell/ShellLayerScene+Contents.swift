@@ -8,9 +8,13 @@ import QuartzCore
 
 extension ShellLayerScene {
     func replaceContents(_ slot: Int32, _ contents: CGImage?, preset: ShellAnimation?, animated: Bool) {
+        guard layers[slot] != nil else { return }
+        setContents(slot, contents, fade: adoptAnimation(preset, slot, animated))
+    }
+
+    func setContents(_ slot: Int32, _ contents: CGImage?, fade animation: ShellAnimation?) {
         guard let layer = layers[slot] else { return }
-        exitAnimations[slot] = preset
-        if animated, let animation = preset, framed.contains(slot) {
+        if let animation {
             let fade = CATransition()
             fade.type = .fade
             fade.duration = animation.fadeDuration
@@ -105,19 +109,8 @@ extension ShellLayerScene {
             context.clear(CGRect(x: 0, y: 0, width: width, height: height))
             return context
         }
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(
-                  data: nil,
-                  width: width,
-                  height: height,
-                  bitsPerComponent: 8,
-                  bytesPerRow: 0,
-                  space: space,
-                  bitmapInfo: CGBitmapInfo(alpha: .premultipliedFirst, byteOrder: .order32Little)
-              )
-        else {
-            return nil
-        }
+        guard let context = ShellPictureStore.bitmap(width: width, height: height, space: colorSpace)
+        else { return nil }
         if context.bytesPerRow <= 1_048_576 / height {
             textContext = context
         }

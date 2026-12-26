@@ -12,8 +12,6 @@ extension ShellWidgetSurface {
         let changed = scale != next
         if changed {
             scale = next
-            symbolImages.removeAll(keepingCapacity: true)
-            iconImages.removeAll(keepingCapacity: true)
             inputAppearances.removeAll(keepingCapacity: true)
             samples.removeAll(keepingCapacity: true)
             commands.append(.backingScale(next))
@@ -24,6 +22,18 @@ extension ShellWidgetSurface {
         scene.submit(commands, animated: false)
         if changed { onShapeChange?() }
         return true
+    }
+
+    static func drawable(_ space: CGColorSpace?) -> CGColorSpace? {
+        space.flatMap { $0.model == .rgb && $0.supportsOutput ? $0 : nil }
+    }
+
+    func updateColorSpace(_ next: CGColorSpace?) {
+        guard let next = Self.drawable(next), next != colorSpace else { return }
+        colorSpace = next
+        scene.submit(
+            [.backingScale(scale, space: next)] + (text.map { backingScaleCommands(text: $0) } ?? []), animated: false
+        )
     }
 
     func backingScaleCommands(text: ShellTextStore) -> [ShellLayerCommand] {

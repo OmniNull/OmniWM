@@ -382,17 +382,13 @@ extension ShellWidgetSurface {
     ) -> ShellLayerCommand? {
         switch layout.core.kind(of: handle) {
         case .symbol:
-            return .image(
+            return .picture(
                 slot: handle.slot,
-                image: symbolImage(string, color: color, style: style),
+                symbolPicture(string, color: color, style: style),
                 animation: animation(for: handle)
             )
         case .image:
-            return .image(
-                slot: handle.slot,
-                image: iconImage(handle, text: text),
-                animation: animation(for: handle)
-            )
+            return .picture(slot: handle.slot, iconPicture(handle, text: text), animation: animation(for: handle))
         case .bitmap:
             let content = layout.core.content(of: handle)
             if content.resourceImageRef != 0 {
@@ -432,58 +428,33 @@ extension ShellWidgetSurface {
         }
     }
 
-    private func iconImage(_ handle: ElementHandle, text: ShellTextStore) -> CGImage? {
+    private func iconPicture(_ handle: ElementHandle, text: ShellTextStore) -> ShellPicture? {
         let content = layout.core.content(of: handle)
-        let frame = layout.core.layoutFrame(of: handle)
-        let side = CGFloat(max(frame.width, frame.height)) * scale
-        guard side.isFinite, side > 0 else { return nil }
-        let reference = text.string(content.iconSource == .bundle ? content.text : content.iconRef)
         let key = IconKey(
             source: content.iconSource,
-            reference: reference,
-            pixels: Int(side.rounded(.up)),
-            tint: content.color
+            reference: text.string(content.iconSource == .bundle ? content.text : content.iconRef)
         )
-        if let cached = iconImages[key] {
-            return cached
-        }
-        guard let icon = resources.icon(content.iconSource, reference) else {
+        guard let icon = icons[key] ?? resources.icon(key.source, key.reference) else {
             guard content.placeholder != 0 else { return nil }
-            return symbolImage(text.string(content.placeholder), color: content.color, style: content.style)
+            return symbolPicture(text.string(content.placeholder), color: content.color, style: content.style)
         }
-        var rect = CGRect(x: 0, y: 0, width: key.pixels, height: key.pixels)
-        let tint = palette.color(content.color, default: .foreground)
-        let image = icon.cgImage(forProposedRect: &rect, context: nil, hints: nil)
-            .map { content.color.isVisible || icon.isTemplate ? tinted($0, tint) : $0 }
-        iconImages[key] = image
-        return image
+        icons[key] = icon
+        return ShellPicture(
+            source: .icon(icon, revision: resources.iconRevision),
+            tint: content.color.isVisible || icon.isTemplate
+                ? palette.color(content.color, default: .foreground) : nil
+        )
     }
 
-    private func symbolImage(_ name: String, color: Color, style: UInt32) -> CGImage? {
-        let key = SymbolKey(name: name, color: color, style: style)
-        if let cached = symbolImages[key] {
-            return cached
+    private func symbolPicture(_ name: String, color: Color, style: UInt32) -> ShellPicture {
+        let tint = palette.color(color, default: .foreground)
+        switch name {
+        case "omniwm":
+            return ShellPicture(source: .mark(OmniWMBrandMark.statusTemplateSource), tint: tint)
+        case "omniwm.lock":
+            return ShellPicture(source: .lockedMark(OmniWMBrandMark.statusTemplateSource, tint: tint))
+        default:
+            return ShellPicture(source: .symbol(name: name, style: style), tint: tint)
         }
-        let tintColor = palette.color(color, default: .foreground)
-        let tint = NSColor(cgColor: tintColor.copy(alpha: 1) ?? tintColor) ?? .labelColor
-        let pointSize = CGFloat(ShellTextStyle.symbolSize(for: style))
-        let configuration = NSImage.SymbolConfiguration(
-            pointSize: pointSize,
-            weight: ShellTextStyle.symbolWeight(for: style)
-        )
-        .applying(NSImage.SymbolConfiguration(paletteColors: [tint]))
-        let resolved: NSImage? = switch name {
-        case "omniwm": OmniWMBrandMark.tintedStatusImage(pointSize: pointSize, tint: tint)
-        case "omniwm.lock": OmniWMBrandMark.secureInputStatusImage(pointSize: pointSize, tint: tint)
-        default: NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
-        }
-        guard let symbol = resolved else { return nil }
-        var rect = CGRect(
-            origin: .zero,
-            size: CGSize(width: symbol.size.width * scale, height: symbol.size.height * scale)
-        )
-        let image = symbol.cgImage(forProposedRect: &rect, context: nil, hints: nil).map { faded($0, tintColor.alpha) }
-        symbolImages[key] = image
-        return image
     }
 }

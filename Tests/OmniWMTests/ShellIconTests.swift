@@ -139,7 +139,7 @@ final class ShellIconTests: XCTestCase {
 
     func testTemplateIconsTakeTheForegroundAndOtherIconsKeepTheirColors() throws {
         func solid(template: Bool) -> NSImage {
-            let image = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
+            let image = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { @Sendable rect in
                 NSColor.black.setFill()
                 rect.fill()
                 return true
