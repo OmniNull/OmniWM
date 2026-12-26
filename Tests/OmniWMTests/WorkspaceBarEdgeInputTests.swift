@@ -43,7 +43,7 @@ final class WorkspaceBarEdgeInputTests: XCTestCase {
     private func bar(
         _ lanes: [(name: String, lane: ShellLane)], position: WorkspaceBarPosition = .overlappingMenuBar,
         zones: WorkspaceBarZones? = WorkspaceBarZones(notch: nil, mode: .off), strip: CGFloat = 2,
-        failure: ShellWidgetFailure? = nil
+        failures: [ShellWidgetFailure] = []
     ) throws -> Bar {
         let vertical = position == .left
         let thickness = depth + 2 * strip
@@ -60,15 +60,18 @@ final class WorkspaceBarEdgeInputTests: XCTestCase {
             widget.render(ShellBarData())
             widgets[name] = widget
         }
-        let snapshot = WorkspaceBarSnapshot(
+        var snapshot = WorkspaceBarSnapshot(
             projection: WorkspaceBarProjection(items: [], scratchpads: []), backgroundOpacity: 1, barHeight: thickness,
             orientation: vertical ? .vertical : .horizontal,
-            shellWidgets: lanes.compactMap { entry in
+            shellWidgets: (failures.isEmpty ? [] : [WorkspaceBarShellWidget(
+                id: ShellFailureBadge.slot, size: ShellFailureBadge.size, lane: .trailing
+            )]) + lanes.compactMap { entry in
                 widgets[entry.name].map {
-                    WorkspaceBarShellWidget(id: entry.name, size: $0.surface.size, lane: entry.lane, failure: failure)
+                    WorkspaceBarShellWidget(id: entry.name, size: $0.surface.size, lane: entry.lane)
                 }
             }
         )
+        snapshot.shellFailures = failures
         let model = WorkspaceBarModel(snapshot: snapshot)
         model.zones = zones
         let host = WorkspaceBarHostingView(rootView: WorkspaceBarView(
@@ -164,22 +167,25 @@ final class WorkspaceBarEdgeInputTests: XCTestCase {
         XCTAssertNil(bar.owner(at: CGPoint(x: bounds.minX, y: bounds.midY)))
     }
 
-    func testAFailureBadgeKeepsThePointsBesideItsWidget() throws {
-        let failure = ShellWidgetFailure(message: "broken", source: FileManager.default.temporaryDirectory)
-        let bar = try bar([("top", .leading)], position: .left, strip: depth, failure: failure)
+    func testTheFailureBadgeKeepsThePointsBesideAWidget() throws {
+        let failure = ShellWidgetFailure(
+            widget: "right", message: "broken", source: FileManager.default.temporaryDirectory
+        )
+        let bar = try bar([("left", .leading), ("right", .trailing)], failures: [failure])
         defer { bar.panel.contentView = nil }
-        let widget = try XCTUnwrap(bar.widgets["top"])
-        let badge = try XCTUnwrap((widget.surface.view.superview as? ShellWidgetClipView)?.badgeView)
-        let onBadge = badge.convert(badge.bounds, to: bar.host).center
-        let frame = try bar.frame("top")
-        XCTAssertLessThan(onBadge.x, frame.minX)
-        let inside = CGPoint(x: frame.midX, y: frame.midY)
-        widget.surface.view.mouseDown(with: try bar.event(.leftMouseDown, at: inside))
-        widget.surface.view.mouseUp(with: try bar.event(.leftMouseUp, at: onBadge))
+        let widget = try XCTUnwrap(bar.widgets["right"])
+        let frame = try bar.frame("right")
+        let badge = CGPoint(
+            x: frame.minX - WorkspaceBarZoneLayout.slotSpacing - ShellFailureBadge.size.width / 2, y: frame.midY
+        )
+        XCTAssertNotNil(bar.view(at: badge))
+        XCTAssertNil(bar.owner(at: badge))
+        widget.surface.view.mouseDown(with: try bar.event(.leftMouseDown, at: CGPoint(x: frame.midX, y: frame.midY)))
+        widget.surface.view.mouseUp(with: try bar.event(.leftMouseUp, at: badge))
         XCTAssertEqual(widget.clicks.count, 0)
-        widget.surface.view.mouseMoved(with: try bar.event(.mouseMoved, at: onBadge))
+        widget.surface.view.mouseMoved(with: try bar.event(.mouseMoved, at: badge))
         XCTAssertTrue(widget.surface.hovered.isEmpty)
-        XCTAssertEqual(try click(bar, at: CGPoint(x: bar.host.bounds.maxX, y: frame.midY)), ["top"])
+        XCTAssertEqual(try click(bar, at: CGPoint(x: bar.host.bounds.maxX, y: bar.host.bounds.minY)), ["right"])
     }
 
     func testADragFromTheScreenEdgeMovesAsFarAsThePointer() throws {

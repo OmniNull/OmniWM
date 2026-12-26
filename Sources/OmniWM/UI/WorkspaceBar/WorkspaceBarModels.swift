@@ -131,14 +131,15 @@ struct WorkspaceBarShellWidget: Identifiable, Equatable {
     let size: CGSize
     let lane: ShellLane
     var island = WorkspaceBarIslandSlice.all
-    var failure: ShellWidgetFailure?
     var priority = Int.max
     var stops: [CGFloat]?
 }
 
 struct ShellWidgetFailure: Equatable {
+    let widget: String
     let message: String
     let source: URL
+    var isError = true
 }
 
 struct WorkspaceBarSnapshot: Equatable {
@@ -154,6 +155,7 @@ struct WorkspaceBarSnapshot: Equatable {
     let barFill: ShellThemeColor?
     let barBorder: ShellThemeColor?
     var barShader: ShellBarShader?
+    var shellFailures: [ShellWidgetFailure] = []
     let shellWidgets: [WorkspaceBarShellWidget]
 
     init(
@@ -229,6 +231,7 @@ struct WorkspaceBarSnapshot: Equatable {
 
 struct WorkspaceBarContent: Equatable {
     let shellWidgets: [WorkspaceBarShellWidget]
+    let shellFailures: [ShellWidgetFailure]
     let orientation: WorkspaceBarOrientation
     let barHeight: CGFloat
     let backgroundStyle: WorkspaceBarSnapshot.BackgroundStyle
@@ -238,6 +241,7 @@ struct WorkspaceBarContent: Equatable {
 
     init(_ snapshot: borrowing WorkspaceBarSnapshot, scale: CGFloat) {
         shellWidgets = snapshot.shellWidgets
+        shellFailures = snapshot.shellFailures
         orientation = snapshot.orientation
         barHeight = snapshot.barHeight
         backgroundStyle = snapshot.backgroundStyle
@@ -248,12 +252,11 @@ struct WorkspaceBarContent: Equatable {
 }
 
 extension WorkspaceBarContent {
-    @MainActor
     func length(of slice: WorkspaceBarIslandSlice) -> CGFloat {
         let insets = 2 * WorkspaceBarZoneLayout.edgeInset
         var length = insets - WorkspaceBarZoneLayout.slotSpacing
         for index in shellWidgets.indices where shellWidgets[index].island == slice {
-            let size = shellWidgets[index].slotSize
+            let size = shellWidgets[index].size
             length += (orientation.isVertical ? size.height : size.width) + WorkspaceBarZoneLayout.slotSpacing
         }
         return max(insets, length.rounded(.up))

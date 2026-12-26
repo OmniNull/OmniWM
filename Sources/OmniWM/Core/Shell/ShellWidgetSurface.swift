@@ -37,6 +37,9 @@ final class ShellWidgetSurface {
     var onFocusChange: (@MainActor (Bool) -> Void)?
     var onUnhandledEscape: (() -> Void)?
     var onMissingPicture: (@MainActor (String) -> Void)?
+    var onShaderFailureChange: (@MainActor () -> Void)?
+    var programsChanged = false
+    var shaderFailure: ShaderFailure?
     var sequence = 0
     var drawing = 0
     var resourceImages: [Int32: ResourceImageBinding] = [:]
@@ -231,6 +234,7 @@ final class ShellWidgetSurface {
     }
 
     isolated deinit {
+        if shaderFailure != nil { onShaderFailureChange?() }
         onResourceDropInvalidated?()
         dropPreflight?.clear()
         for entry in resourceImages.values {
@@ -335,37 +339,8 @@ extension ShellWidgetSurface {
             revealFollowedTarget()
             onScroll?()
         }
+        noteShaderFailure()
         return true
-    }
-
-    var failedShader: ShellShaderProgram? {
-        shaders.values.lazy.map(\.program).first { $0.failure != nil }
-            ?? effects.values.lazy.map(\.program).first { $0.failure != nil }
-    }
-
-    func refreshShaders(includingAssets: Bool = true) {
-        scene.submit([.spectrumMotion(motionPolicy.snapshot())], animated: false)
-        guard !shaders.isEmpty || !effects.isEmpty else { return }
-        var commands: [ShellLayerCommand] = []
-        for (slot, binding) in shaders where layout.core.contains(binding.handle)
-            && (includingAssets || !binding.source.hasPrefix(ShellAsset.prefix))
-        {
-            let program = resources.shaders.program(
-                source: binding.source,
-                directories: shaderDirectories,
-                packages: assetFolders
-            )
-            shaders[slot]?.program = program
-            shaders[slot]?.assetURL = assetURL(binding.source)
-            commands.append(.shader(
-                slot: slot,
-                program: program,
-                input: shaderInput(layout.core.content(of: binding.handle))
-            ))
-        }
-        if let text { commands += effectCommands(text: text, refresh: true) }
-        commands += effectNeutralCommands()
-        scene.submit(commands, animated: false)
     }
 
     var bridges: Bool {
@@ -467,6 +442,7 @@ extension ShellWidgetSurface {
         gestureTrackRecipes.removeAll(keepingCapacity: true)
         presenceRecipes.removeAll(keepingCapacity: true)
         outsidePressTargets.removeAll(keepingCapacity: true)
+        if !shaders.isEmpty { programsChanged = true }
         shaders.removeAll()
         assetImages.removeAll()
         previewFrame = nil

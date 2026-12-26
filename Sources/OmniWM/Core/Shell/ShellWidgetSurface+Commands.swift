@@ -61,6 +61,7 @@ extension ShellWidgetSurface {
         }
         if shaders.contains(where: { !layout.core.contains($0.value.handle) }) {
             shaders = shaders.filter { layout.core.contains($0.value.handle) }
+            programsChanged = true
         }
         commands += revealCommands(at: revealTime)
         commands += ownedContentCommands(text: text)
@@ -107,7 +108,7 @@ extension ShellWidgetSurface {
         glassShapeHandles.removeAll { !layout.core.contains($0) }
         forgetResourceImage(handle)
         removeTextInput(handle)
-        shaders.removeValue(forKey: handle.slot)
+        if shaders.removeValue(forKey: handle.slot) != nil { programsChanged = true }
         assetImages.removeValue(forKey: handle.slot)
         paths.removeValue(forKey: handle.slot)
         forgetShape(handle)
@@ -123,7 +124,9 @@ extension ShellWidgetSurface {
     private func shaderCommand(_ handle: ElementHandle, text: ShellTextStore) -> ShellLayerCommand {
         let content = layout.core.content(of: handle)
         let source = text.string(content.text)
-        let program = shaders[handle.slot].flatMap { $0.source == source ? $0.program : nil }
+        let known = shaders[handle.slot].flatMap { $0.source == source ? $0.program : nil }
+        if known == nil { programsChanged = true }
+        let program = known
             ?? resources.shaders.program(source: source, directories: shaderDirectories, packages: assetFolders)
         shaders[handle.slot] = ShaderBinding(
             handle: handle,
@@ -212,6 +215,7 @@ extension ShellWidgetSurface {
             shaders[slot]?.textureURL = textureURL
             guard !program.isCompiling || binding.program.pipeline == nil else { continue }
             shaders[slot]?.program = program
+            programsChanged = true
             commands.append(.shader(
                 slot: slot,
                 program: program,
@@ -239,6 +243,7 @@ extension ShellWidgetSurface {
             ))
         }
         if !commands.isEmpty { scene.submit(commands, animated: animates && motionPolicy.animationsEnabled) }
+        noteShaderFailure()
     }
 
     private func layerPath(_ content: Content, text: ShellTextStore) -> ShellLayerPath {

@@ -151,7 +151,7 @@ extension ShellWidgetHost {
         publishToggleNames()
         bars = [:]
         hasBarComponentPackages = false
-        placedSlots = [:]
+        clearSlots()
         clearPermissionApprovals()
     }
 
@@ -254,6 +254,7 @@ extension ShellWidgetHost {
         if resources.images.refresh() {
             redrawInstances()
         }
+        showFailures()
         shadersChanged(includingAssets: false)
         refreshSlots()
         refreshConfigurationCatalog()

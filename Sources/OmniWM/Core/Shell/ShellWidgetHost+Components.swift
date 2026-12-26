@@ -40,8 +40,7 @@ extension ShellWidgetHost {
         }
         state.mailbox?.yield(.components(source))
         if clearFailure(state, through: .components) {
-            refreshSlots()
-            onLayoutChange()
+            showFailures()
             publishToggleNames()
         }
     }

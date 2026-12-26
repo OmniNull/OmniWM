@@ -69,8 +69,8 @@ extension ShellWidgetHost {
             return false
         }
         let bar = widgets.values.lazy.flatMap(\.instances)
-            .first { $0.key.monitor == monitor && $0.key.placement == .bar }?.value.surface?.view
-            .window
+            .filter { $0.key.monitor == monitor && $0.key.placement == .bar }
+            .compactMap { $0.value.surface?.view.window }.first
         let drawer = ShellEdgeDrawer(
             id: id,
             edge: spec.edge,

@@ -167,6 +167,13 @@ struct ShellPreviewEvent {
     let anchor: ShellAnchor?
 }
 
+extension ShellWidgetSurface {
+    struct ShaderFailure: Equatable {
+        let message: String
+        let source: URL?
+    }
+}
+
 struct ShellTooltipEvent {
     let text: String
     let location: CGPoint

@@ -170,7 +170,7 @@ WIDGET_EXACT_COSTS = {
     ("widget/ingress-click", "producer"): (19, 19, 1, 1, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 15, 12, 0),
     ("widget/ingress-gesture", "producer"): (22, 21, 2, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 15, 12, 0),
     ("widget/plain-render", "config"): (97, 104, 3, 8, 0, 0, 0, 2, 3, 1, 0, 0, 0, 3, 2, 135, 147, 0),
-    ("widget/plain-delivery", "producer"): (46, 71, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 42, 56, 0),
+    ("widget/plain-delivery", "producer"): (45, 71, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 41, 56, 0),
     ("widget/plain-click", "config"): (40, 63, 9, 15, 0, 0, 0, 2, 3, 1, 0, 0, 0, 3, 2, 47, 82, 0),
     ("widget/plain-gesture", "config"): (40, 68, 9, 15, 0, 0, 0, 2, 3, 1, 0, 0, 0, 3, 2, 47, 87, 0),
     ("widget/worker-flex-click", "config"): (51, 77, 11, 20, 0, 0, 0, 2, 3, 1, 0, 0, 0, 3, 2, 57, 95, 0),

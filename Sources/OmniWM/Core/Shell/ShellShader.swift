@@ -126,6 +126,13 @@ final class ShellShaderProgram: Sendable {
         }
     }
 
+    var hasFailed: Bool {
+        state.withLock { state in
+            guard case .failed = state else { return false }
+            return true
+        }
+    }
+
     var isCompiling: Bool {
         state.withLock { state in
             guard case .compiling = state else { return false }

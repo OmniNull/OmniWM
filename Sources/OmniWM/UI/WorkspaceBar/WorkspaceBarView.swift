@@ -12,6 +12,7 @@ struct WorkspaceBarView: View {
     var fitsOverflow = false
     var shellSurface: ((String) -> NSView?)?
     var shaderBackground: (() -> NSView?)?
+    var openFailures: (CGRect) -> Void = { _ in }
 
     var body: some View {
         if model.content.orientation.isVertical, model.zones == nil {
@@ -34,7 +35,8 @@ struct WorkspaceBarView: View {
             fitsOverflow: fitsOverflow,
             animationsEnabled: motionPolicy.animationsEnabled,
             shellSurface: shellSurface,
-            shaderBackground: shaderBackground
+            shaderBackground: shaderBackground,
+            openFailures: openFailures
         )
     }
 }
@@ -68,6 +70,7 @@ private struct WorkspaceBarContentView: View {
     let animationsEnabled: Bool
     var shellSurface: ((String) -> NSView?)?
     var shaderBackground: (() -> NSView?)?
+    let openFailures: (CGRect) -> Void
 
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.colorScheme) private var colorScheme
@@ -118,14 +121,23 @@ private struct WorkspaceBarContentView: View {
     private var slots: some View {
         ForEach(ShellLane.allCases, id: \.self) { lane in
             ForEach(slice.shellWidgets(in: content, lane: lane)) { widget in
-                ShellWidgetSlot(
-                    widget: widget, view: shellSurface?(widget.id), cuttable: layoutZones != nil,
-                    resizeAnchor: layoutZones?.resizeAnchor(for: lane, vertical: content.orientation.isVertical)
-                )
-                .layoutValue(key: WorkspaceBarZoneLayout.Lane.self, value: lane)
-                .layoutValue(key: WorkspaceBarZoneLayout.Priority.self, value: widget.priority)
-                .layoutValue(key: WorkspaceBarZoneLayout.Stops.self, value: widget.stops)
+                slot(widget)
+                    .layoutValue(key: WorkspaceBarZoneLayout.Lane.self, value: lane)
+                    .layoutValue(key: WorkspaceBarZoneLayout.Priority.self, value: widget.priority)
+                    .layoutValue(key: WorkspaceBarZoneLayout.Stops.self, value: widget.stops)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func slot(_ widget: WorkspaceBarShellWidget) -> some View {
+        if widget.id == ShellFailureBadge.slot {
+            ShellFailureBadge(failures: content.shellFailures, open: openFailures)
+        } else {
+            ShellWidgetSlot(
+                widget: widget, view: shellSurface?(widget.id), cuttable: layoutZones != nil,
+                resizeAnchor: layoutZones?.resizeAnchor(for: widget.lane, vertical: content.orientation.isVertical)
+            )
         }
     }
 

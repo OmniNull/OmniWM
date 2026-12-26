@@ -157,7 +157,7 @@ final class ShellComponentLoadingTests: XCTestCase {
             displays.allSatisfy { key in
                 let slots = host.slots(for: key.monitor)
                 return slots.map(\.id) == names
-                    && slots.allSatisfy { $0.size.width == CGFloat(width) && $0.failure == nil }
+                    && slots.allSatisfy { $0.size.width == CGFloat(width) }
             }
         }
         await changes.wait("both programs published state to both bars") { showing(BarBox.readyWidth) }
@@ -363,15 +363,14 @@ final class ShellComponentLoadingTests: XCTestCase {
             String(describing: host.slots(for: key.monitor).first)
         }
         await changes.wait("the invalid saved option stops the component loading, \(shown())") {
-            host.slots(for: key.monitor).first?.failure != nil
+            host.failure(of: "vpn") != nil
         }
         XCTAssertNil(try XCTUnwrap(host.widgets["vpn"]).package)
         try writeOptionConfig(size: String(OptionBox.savedSize), in: shell)
         host.reloadConfig()
         await changes.wait("the fixed option loads the component, \(shown())") {
-            host.slots(for: key.monitor).first.map {
-                $0.failure == nil && $0.size == CGSize(width: OptionBox.savedSize, height: OptionBox.waitingHeight)
-            } == true
+            host.failures.isEmpty && host.slots(for: key.monitor).first?.size
+                == CGSize(width: OptionBox.savedSize, height: OptionBox.waitingHeight)
         }
         host.stop()
         await ShellWidgetHost.flushRetiredWork()
@@ -408,7 +407,7 @@ final class ShellComponentLoadingTests: XCTestCase {
         host.reloadConfig()
         XCTAssertNil(state.lastFailure)
         await changes.wait("the fixed option") { drawn(OptionBox.changedSize) }
-        XCTAssertNil(host.slots(for: key.monitor).first?.failure)
+        XCTAssertEqual(host.failures, [])
         host.stop()
         await ShellWidgetHost.flushRetiredWork()
     }
@@ -436,7 +435,7 @@ final class ShellComponentLoadingTests: XCTestCase {
         host.observation?.cancel()
         host.observation = nil
         func shows(_ width: Int) -> Bool {
-            host.slots(for: key.monitor).first.map { $0.size.width == CGFloat(width) && $0.failure == nil } == true
+            host.failures.isEmpty && host.slots(for: key.monitor).first?.size.width == CGFloat(width)
         }
         await changes.wait("the first version") { shows(first) }
         let state = try XCTUnwrap(host.widgets[name])

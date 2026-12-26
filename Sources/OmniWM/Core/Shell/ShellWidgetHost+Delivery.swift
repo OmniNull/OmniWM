@@ -174,9 +174,11 @@ extension ShellWidgetHost {
     func receive(_ batch: [String: ShellWidgetDelivery]) {
         var layoutChanged = false
         var recovered = false
+        var unchecked = false
         for (name, delivery) in batch {
             guard let state = widgets[name] else { continue }
             receive(delivery, for: state, layoutChanged: &layoutChanged, recovered: &recovered)
+            if state.checkedGeneration != state.generation { unchecked = true }
         }
         publishDemand()
         if layoutChanged {
@@ -186,6 +188,7 @@ extension ShellWidgetHost {
         if recovered {
             publishToggleNames()
         }
+        if unchecked { checkFailures(of: batch.keys) }
     }
 
     private func receive(
@@ -227,12 +230,11 @@ extension ShellWidgetHost {
             acknowledge(delivery, for: state)
             return
         }
-        let improved = dropReplacedPictures(of: state, for: delivery)
-        layoutChanged = layoutChanged || improved
-        recovered = recovered || improved
+        recovered = dropReplacedPictures(of: state, for: delivery) || recovered
         resetIfStale(state, for: delivery)
         if delivery.failure == nil, settleFailure(of: state) {
-            layoutChanged = true
+            state.checkedGeneration = state.generation
+            layoutChanged = updateFailures() || layoutChanged
             recovered = true
         }
         state.text.ingest(delivery.strings, count: delivery.stringCount)
@@ -366,8 +368,7 @@ extension ShellWidgetHost {
         for state in widgets.values {
             let placement = config.lane(of: state.name)
             for (key, instance) in state.instances where bars.index(forKey: key) != nil {
-                let failure = failure(of: state, at: instance)
-                guard failure != nil || (instance.size.width > 0 && instance.size.height > 0) else { continue }
+                guard instance.size.width > 0, instance.size.height > 0 else { continue }
                 placed[key.monitor, default: []].append((
                     rank: (ShellLane.allCases.firstIndex(of: placement.lane) ?? 0, placement.rank),
                     widget: WorkspaceBarShellWidget(
@@ -375,14 +376,13 @@ extension ShellWidgetHost {
                         size: instance.size,
                         lane: placement.lane,
                         island: key.island,
-                        failure: failure,
                         priority: priorities[state.name] ?? .max,
-                        stops: failure == nil ? stops(of: instance, on: key, lane: placement.lane) : nil
+                        stops: stops(of: instance, on: key, lane: placement.lane)
                     )
                 ))
             }
         }
-        if !missingWidgets.isEmpty { placeMissingWidgets(priorities, in: &placed) }
+        if !failures.isEmpty { placeFailureBadge(in: &placed) }
         placedSlots = placed.mapValues(Self.slotOrder)
     }
 
@@ -396,23 +396,6 @@ extension ShellWidgetHost {
         }.map { entries[$0].widget }
     }
 
-    private func failure(of state: WidgetState, at instance: InstanceState) -> ShellWidgetFailure? {
-        if let failure = state.lastFailure {
-            return ShellWidgetFailure(message: failure.message, source: state.sourceURL)
-        }
-        if let fallback = state.fallback, let trip = trips[state.name] {
-            return ShellWidgetFailure(
-                message: "Using the built-in \(state.name): \(fallback.message)",
-                source: trip.source
-            )
-        }
-        if let program = instance.surface?.failedShader, let message = program.failure {
-            return ShellWidgetFailure(message: message, source: program.url ?? state.sourceURL)
-        }
-        guard state.hasProblems else { return nil }
-        return state.problems.summary.map { ShellWidgetFailure(message: $0, source: state.sourceURL) }
-    }
-
     enum FailureStage: Int {
         case running, components, loading
     }
@@ -423,11 +406,11 @@ extension ShellWidgetHost {
         guard state.lastFailure != failure else { return }
         state.lastFailure = failure
         Log.shell.error("Widget \(state.name): \(failure.message)")
-        refreshSlots()
-        onLayoutChange()
+        showFailures()
         publishToggleNames()
     }
 
+    @discardableResult
     func clearFailure(_ state: WidgetState, through stage: FailureStage = .running) -> Bool {
         guard state.lastFailure != nil, state.failureStage.rawValue <= stage.rawValue else { return false }
         state.lastFailure = nil

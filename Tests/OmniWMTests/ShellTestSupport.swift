@@ -238,3 +238,13 @@ extension ShellTextStore {
         }
     }
 }
+
+extension ShellWidgetHost {
+    func failure(of widget: String) -> ShellWidgetFailure? {
+        failures.first { $0.widget == widget }
+    }
+
+    func widgetSlots(for monitor: Monitor.ID) -> [WorkspaceBarShellWidget] {
+        slots(for: monitor).filter { $0.id != ShellFailureBadge.slot }
+    }
+}

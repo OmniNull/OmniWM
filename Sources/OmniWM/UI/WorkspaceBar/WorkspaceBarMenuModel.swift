@@ -31,6 +31,7 @@ enum ShellWidgetEdit: Equatable {
     case later
     case lane(ShellLane)
     case remove
+    case source(URL)
 }
 
 indirect enum WorkspaceBarMenuItem: Equatable {

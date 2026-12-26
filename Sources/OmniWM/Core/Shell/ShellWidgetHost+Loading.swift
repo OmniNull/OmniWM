@@ -171,9 +171,8 @@ extension ShellWidgetHost {
         for instance in state.instances.values {
             instance.surface?.replaceAssets(latest.assetPackages)
         }
-        let hadProblems = state.problems != ShellWidgetProblems()
         state.problems = ShellWidgetProblems()
-        let cleared = clearFailure(state, through: .loading) || hadProblems
+        clearFailure(state, through: .loading)
         if let popout, popout.widget == state.name {
             popout.surface.replaceAssets(latest.assetPackages)
             if !declaration.hasPopout || popout.drawerPlacement != nil { closePopout() }
@@ -203,10 +202,11 @@ extension ShellWidgetHost {
         Log.shell.notice("Loaded widget \(state.name)")
         state.mailbox?.yield(.settings(config.widgetSettings[state.name] ?? []))
         state.mailbox?.yield(.interval(interval(of: state)))
-        if place(state) || cleared {
+        if place(state) {
             refreshSlots()
             onLayoutChange()
         }
+        if !willDraw(state) { showFailures() }
         reopenPopout(of: state)
         publishDemand()
         publishToggleNames(forceWidgetReport: triggerChanged)

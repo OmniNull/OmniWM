@@ -518,23 +518,30 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
     }
 
     func testTheSummedLengthIsTheLengthOfTheDrawnBar() {
-        let failure = ShellWidgetFailure(message: "Broken", source: URL(fileURLWithPath: "/"))
+        let failures = ["one", "two"].map {
+            ShellWidgetFailure(widget: $0, message: "Broken", source: URL(fileURLWithPath: "/"))
+        }
         var widgets: [WorkspaceBarShellWidget] = []
         for slice in WorkspaceBarIslandSlice.allCases {
             for (index, lane) in ShellLane.allCases.enumerated() {
                 let name = "\(slice)-\(lane)"
                 let size = CGSize(width: 40.25 + CGFloat(index), height: 18.5)
-                widgets += [("", size, nil), ("-failed", size, failure), ("-empty", .zero, failure)].map {
-                    WorkspaceBarShellWidget(id: name + $0.0, size: $0.1, lane: lane, island: slice, failure: $0.2)
+                if lane == .trailing {
+                    widgets.append(.init(
+                        id: ShellFailureBadge.slot, size: ShellFailureBadge.size, lane: lane, island: slice
+                    ))
                 }
+                widgets += ["", "-second"].map { .init(id: name + $0, size: size, lane: lane, island: slice) }
             }
         }
         for count in 0 ... widgets.count {
-            for solidBlack in [false, true] {
-                let model = WorkspaceBarModel(snapshot: WorkspaceBarSnapshot(
+            for (solidBlack, listed) in [(false, 1), (true, failures.count)] {
+                var snapshot = WorkspaceBarSnapshot(
                     projection: WorkspaceBarProjection(items: [], scratchpads: []), backgroundOpacity: 1,
                     solidBlackBackground: solidBlack, barHeight: 24, shellWidgets: Array(widgets.prefix(count))
-                ))
+                )
+                snapshot.shellFailures = Array(failures.prefix(listed))
+                let model = WorkspaceBarModel(snapshot: snapshot)
                 for slice in WorkspaceBarIslandSlice.allCases {
                     let drawn = NSHostingView(rootView: WorkspaceBarView(
                         model: model, slice: slice, motionPolicy: MotionPolicy(animationsEnabled: false)
@@ -546,16 +553,19 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
     }
 
     func testTheSummedLengthOfAVerticalBarEndsBelowItsLastSlot() throws {
-        let failure = ShellWidgetFailure(message: "Broken", source: URL(fileURLWithPath: "/"))
-        let model = WorkspaceBarModel(snapshot: WorkspaceBarSnapshot(
+        var snapshot = WorkspaceBarSnapshot(
             projection: WorkspaceBarProjection(items: [], scratchpads: []), backgroundOpacity: 1, barHeight: 32,
             orientation: .vertical,
             shellWidgets: [
                 .init(id: "menu", size: CGSize(width: 28, height: 20), lane: .leading),
-                .init(id: "broken", size: .zero, lane: .center, failure: failure),
-                .init(id: "clock", size: CGSize(width: 28, height: 44), lane: .trailing, failure: failure)
+                .init(id: ShellFailureBadge.slot, size: ShellFailureBadge.size, lane: .trailing),
+                .init(id: "clock", size: CGSize(width: 28, height: 44), lane: .trailing)
             ]
-        ))
+        )
+        snapshot.shellFailures = [
+            ShellWidgetFailure(widget: "one", message: "Broken", source: URL(fileURLWithPath: "/"))
+        ]
+        let model = WorkspaceBarModel(snapshot: snapshot)
         let host = NSHostingView(rootView: WorkspaceBarView(
             model: model, motionPolicy: MotionPolicy(animationsEnabled: false)
         ))
@@ -566,7 +576,7 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
             view.subviews.flatMap { child in (child as? ShellWidgetClipView).map { [$0] } ?? clips(in: child) }
         }
         let frames = clips(in: host).map { host.convert($0.bounds, from: $0) }
-        XCTAssertEqual(frames.count, 3)
+        XCTAssertEqual(frames.count, 2)
         let slots = try XCTUnwrap(frames.dropFirst().reduce(frames.first) { $0?.union($1) })
         XCTAssertEqual(model.content.length(of: .all), slots.height + 2 * WorkspaceBarZoneLayout.edgeInset)
     }

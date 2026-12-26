@@ -256,7 +256,8 @@ final class WorkspaceBarManager {
             },
             shaderBackground: { [weak self] in
                 self?.shellHost?.barShaderView(key: ShellBarKey(monitor: monitorId, island: slice))
-            }
+            },
+            openFailures: { [weak self] in self?.openShellFailures(at: $0, on: monitorId, slice: slice) }
         )
     }
 

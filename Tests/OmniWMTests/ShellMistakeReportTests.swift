@@ -12,6 +12,9 @@ final class ShellMistakeReportTests: XCTestCase {
     private let width: CGFloat = 12
     private var root: URL!
     private var bars = [ShellMistakeReportTests.bar: ShellBarData()]
+    private var vars: [String: String] = [:]
+    private weak var observed: ShellWidgetHost?
+    private var lists: [[ShellWidgetFailure]] = []
 
     override func setUp() async throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -38,14 +41,32 @@ final class ShellMistakeReportTests: XCTestCase {
         let host = ShellWidgetHost(
             configDirectory: root, resources: ShellResources(motion: MotionPolicy(animationsEnabled: false)),
             resourceStore: ShellResourceStore(directory: root.appendingPathComponent("resources")),
-            world: { ShellWorldData() }, vars: { [:] }, bars: { self.bars },
-            onLayoutChange: { changed.yield() }, onCommand: { _, _ in }, onMenu: { _ in }, onPreview: { _ in },
+            world: { ShellWorldData() }, vars: { self.vars }, bars: { self.bars },
+            onLayoutChange: {
+                if let observed = self.observed { self.lists.append(observed.failures) }
+                changed.yield()
+            },
+            onCommand: { _, _ in }, onMenu: { _ in }, onPreview: { _ in },
             onDrag: { _ in }, onPopoutChange: {}, onTitleDemandChange: { _ in }
         )
         host.start()
         host.observation?.cancel()
         host.observation = nil
         return (host, changes)
+    }
+
+    private func island(fullscreen: Bool) -> DesiredIslandSurface {
+        let frame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        return DesiredIslandSurface(monitor: Monitor(
+            id: Self.bar.monitor, displayId: Self.bar.monitor.displayId, frame: frame, visibleFrame: frame,
+            hasNotch: false, name: "Display"
+        ), fullscreen: fullscreen)
+    }
+
+    private func picturesChecked() async {
+        await withCheckedContinuation { done in
+            ShellLayerScene.engineQueue.async { DispatchQueue.main.async { done.resume() } }
+        }
     }
 
     private func slot(_ name: String, in host: ShellWidgetHost) -> WorkspaceBarShellWidget? {
@@ -66,27 +87,339 @@ final class ShellMistakeReportTests: XCTestCase {
         let (host, changes) = start()
         defer { host.stop() }
         let drawn = CGSize(width: width, height: width)
-        await changes.wait { slot("test", in: host).map { $0.failure != nil && $0.size == drawn } == true }
+        await changes.wait { host.failure(of: "test") != nil && slot("test", in: host)?.size == drawn }
 
-        let shown = try XCTUnwrap(slot("test", in: host))
+        let shown = try XCTUnwrap(host.failure(of: "test"))
         let reported = try XCTUnwrap(report("test", in: host))
         XCTAssertEqual(reported.problems.count, 2)
         XCTAssertEqual(reported.problems.first, "ui.box: \"colour\" is not a property.")
         XCTAssertTrue(reported.problems.last?.hasPrefix("ui.box: \"align\" can't be \"left\".") == true)
         XCTAssertEqual(reported.state, .loaded)
         XCTAssertNil(reported.error)
-        XCTAssertEqual(shown.failure?.message, "ui.box: \"colour\" is not a property. (and 1 more)")
-        XCTAssertEqual(shown.failure?.source, host.widgets["test"]?.sourceURL)
+        XCTAssertEqual(shown.message, "ui.box: \"colour\" is not a property. (and 1 more)")
+        XCTAssertEqual(shown.source, host.widgets["test"]?.sourceURL)
 
         let failure = ShellScriptFailure(kind: .runtime, message: "stopped")
         host.report(try XCTUnwrap(host.widgets["test"]), failure)
-        XCTAssertEqual(slot("test", in: host)?.failure?.message, failure.message)
+        XCTAssertEqual(host.failure(of: "test")?.message, failure.message)
         XCTAssertEqual(report("test", in: host)?.problems, reported.problems)
 
         try write("function render(ctx) return ui.box{ w = \(width), h = \(width) } end", to: "widgets/test/init.luau")
         host.rescan()
-        await changes.wait { slot("test", in: host).map { $0.failure == nil && $0.size == drawn } == true }
+        await changes.wait { host.failures.isEmpty && slot("test", in: host)?.size == drawn }
         XCTAssertEqual(report("test", in: host)?.problems, [])
+    }
+
+    func testOneBadgePerBarListsTheProblemsOfAllWidgets() async throws {
+        try place(["careless", "broken", "fine", "another", "gone"])
+        let box = "ui.box{ w = \(width), h = \(width) }"
+        for name in ["careless", "another"] {
+            try write("function render(ctx) return \(box), ui.popout() end", to: "widgets/\(name)/init.luau")
+        }
+        try write("function render(ctx) return \(box) end", to: "widgets/fine/init.luau")
+        try write("function render(ctx) error(\"stopped\") end", to: "widgets/broken/init.luau")
+        let second = ShellBarKey(monitor: Monitor.ID(displayId: Self.bar.monitor.displayId + 1))
+        bars[second] = ShellBarData()
+        let (host, changes) = start()
+        defer { host.stop() }
+        let shown = [Self.bar, second]
+        await changes.wait {
+            host.failures.count == 4 && shown.allSatisfy { host.widgetSlots(for: $0.monitor).count == 3 }
+        }
+
+        XCTAssertEqual(host.failures.map(\.widget), ["broken", "gone", "another", "careless"])
+        for key in shown {
+            let slots = host.slots(for: key.monitor)
+            XCTAssertEqual(slots.map(\.id), [ShellFailureBadge.slot, "careless", "fine", "another"])
+            XCTAssertEqual(slots.first?.size, ShellFailureBadge.size)
+        }
+
+        for name in ["careless", "broken", "another", "gone"] {
+            try write("function render(ctx) return \(box) end", to: "widgets/\(name)/init.luau")
+        }
+        host.scanSources()
+        await changes.wait {
+            host.failures.isEmpty && shown.allSatisfy { host.slots(for: $0.monitor).count == 5 }
+        }
+        for key in shown {
+            XCTAssertEqual(host.slots(for: key.monitor).map(\.id), ["careless", "broken", "fine", "another", "gone"])
+        }
+    }
+
+    func testAnEntryStaysWhileItsWidgetIsReplaced() async throws {
+        let names = ["careless", "blind", "broken"]
+        let bodies = ["colour = \"accent\"", "ui.symbol{ name = \"no.such.symbol\" }", "error(\"stopped\")"]
+        func save(width: CGFloat) throws {
+            for (name, body) in zip(names, bodies) {
+                try write("""
+                function render(ctx) return ui.box{ w = \(width), h = \(width), \(body) } end
+                """, to: "widgets/\(name)/init.luau")
+            }
+        }
+        func drawn(_ width: CGFloat, in host: ShellWidgetHost) -> Bool {
+            host.widgetSlots(for: Self.bar.monitor).map(\.size) == Array(
+                repeating: CGSize(width: width, height: width),
+                count: 2
+            )
+        }
+        try place(names)
+        try save(width: width)
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { drawn(width, in: host) }
+        for name in names.dropLast() {
+            XCTAssertNotNil(host.surfaceView(widget: name, key: Self.bar, scale: 2))
+        }
+        await changes.wait { host.failures.count == names.count }
+        let shown = host.failures
+        let generations = host.widgets.mapValues(\.generation)
+
+        observed = host
+        let symbolChecks = DispatchSemaphore(value: 0)
+        ShellLayerScene.engineQueue.async { symbolChecks.wait() }
+        defer { symbolChecks.signal() }
+        try save(width: 2 * width)
+        host.rescan()
+        await changes.wait { drawn(2 * width, in: host) }
+        await waitForWidgetReport(of: host) {
+            names.allSatisfy { host.widgets[$0]?.generation != generations[$0] }
+                && report("broken", in: host)?.state == .failed && report("careless", in: host)?.problems.count == 1
+        }
+        host.showFailures()
+        XCTAssertEqual(host.failures, shown)
+        symbolChecks.signal()
+        await waitForWidgetReport(of: host) { report("blind", in: host)?.problems.count == 1 }
+        await picturesChecked()
+        XCTAssertGreaterThan(lists.count, 0)
+        XCTAssertTrue(lists.allSatisfy { $0 == shown }, "\(lists)")
+        XCTAssertEqual(host.failures, shown)
+
+        for name in names {
+            try write(
+                "function render(ctx) return ui.box{ w = \(width), h = \(width) } end",
+                to: "widgets/\(name)/init.luau"
+            )
+        }
+        host.rescan()
+        await changes.wait { host.failures.isEmpty }
+        XCTAssertEqual(host.slots(for: Self.bar.monitor).map(\.id), names)
+    }
+
+    func testAnErrorIsListedUntilTheSameVersionDrawsAgain() async throws {
+        try place(["test"])
+        try write("""
+        function render(ctx)
+            if ctx.data.vars.broken then error("stopped") end
+            return ui.box{ w = \(width), h = \(width) }
+        end
+        """, to: "widgets/test/init.luau")
+        vars = ["broken": "yes"]
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { host.failures.count == 1 }
+        let generation = host.widgets["test"]?.generation
+        let pictureChecks = DispatchSemaphore(value: 0)
+        ShellLayerScene.engineQueue.async { pictureChecks.wait() }
+        defer { pictureChecks.signal() }
+        vars = [:]
+        host.updateVars()
+        await changes.wait { host.failures.isEmpty }
+        XCTAssertEqual(host.slots(for: Self.bar.monitor).map(\.id), ["test"])
+        XCTAssertEqual(host.widgets["test"]?.generation, generation)
+    }
+
+    func testAnEntryDoesNotLeaveWhileABrokenFileIsSavedAgain() async throws {
+        let compiles = ShellShaderGPU.device != nil
+        let files = ["widgets/clock/init.luau", "widgets/test/glow.metal"]
+        func save(mistakeAt line: Int) throws {
+            let lines = String(repeating: "\n", count: line - 1)
+            try write(lines + "function render(ctx) nope end", to: files[0])
+            try write(lines + "float4 shade(float2 uv, constant OmniShader& shader) { return nope; }", to: files[1])
+        }
+        XCTAssertEqual(try ShellStyleFixture.prepare(into: root.appendingPathComponent("shell")), [])
+        try place(["clock", "test"])
+        try write(
+            "function render(ctx) return ui.shader{ source = \"glow.metal\", w = 9, h = 9 } end",
+            to: "widgets/test/init.luau"
+        )
+        try save(mistakeAt: 1)
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { slot("test", in: host) != nil }
+        XCTAssertNotNil(host.surfaceView(widget: "test", key: Self.bar, scale: 2))
+        func lists(_ line: Int) -> Bool {
+            host.failure(of: "clock")?.message.hasPrefix("Using the built-in clock: \(files[0]):\(line):") == true
+                && (!compiles || host.failure(of: "test")?.message.contains("glow.metal:\(line)") == true)
+        }
+        await changes.wait { lists(1) }
+        let widgets = host.failures.map(\.widget)
+        observed = host
+        try save(mistakeAt: 2)
+        host.rescan()
+        await changes.wait { lists(2) }
+        XCTAssertTrue(self.lists.allSatisfy { $0.map(\.widget) == widgets }, "\(self.lists)")
+    }
+
+    func testAnEntryDoesNotLeaveWhileAnotherBrokenShaderCompiles() async throws {
+        guard ShellShaderGPU.device != nil else { throw MissingTestPrerequisite("Metal is not available") }
+        func save(shader: String) throws {
+            try write(
+                "float4 shade(float2 uv, constant OmniShader& shader) { return nope; }", to: "widgets/test/\(shader)"
+            )
+            try write("""
+            function render(ctx) return ui.shader{ source = "\(shader)", w = \(width), h = \(width) } end
+            """, to: "widgets/test/init.luau")
+        }
+        try place(["test"])
+        try save(shader: "glow.metal")
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { slot("test", in: host) != nil }
+        XCTAssertNotNil(host.surfaceView(widget: "test", key: Self.bar, scale: 2))
+        await changes.wait { host.failures.first?.message.hasPrefix("glow.metal: ") == true }
+        observed = host
+        try save(shader: "glare.metal")
+        host.rescan()
+        await changes.wait { host.failures.first?.message.hasPrefix("glare.metal: ") == true }
+        XCTAssertTrue(lists.allSatisfy { $0.count == 1 }, "\(lists)")
+    }
+
+    func testAFixedIslandLeavesTheListAlsoWhileItIsHidden() async throws {
+        try write("""
+        return { profiles = { default = { trailing = {}, island = { root = "home", displays = "all" } } } }
+        """, to: "shell.luau")
+        let box = "ui.box{ w = \(width), h = \(width) }"
+        try write("function render(ctx) error(\"stopped\") end", to: "widgets/home/init.luau")
+        let (host, changes) = start()
+        defer { host.stop() }
+        host.updateIslands([island(fullscreen: false)], level: .mainMenu)
+        await changes.wait { host.failures.map(\.widget) == ["home"] }
+        XCTAssertEqual(host.slots(for: Self.bar.monitor).map(\.id), [ShellFailureBadge.slot])
+        host.updateIslands([island(fullscreen: true)], level: .mainMenu)
+        try write("function render(ctx) return \(box) end", to: "widgets/home/init.luau")
+        host.rescan()
+        await changes.wait { host.failures.isEmpty }
+        XCTAssertEqual(host.widgets["home"]?.renderedGeneration, 0)
+    }
+
+    func testABarTooThinForTheBadgeShowsNone() async throws {
+        try place(["gone"])
+        let (host, _) = start()
+        defer { host.stop() }
+        XCTAssertEqual(host.slots(for: Self.bar.monitor).map(\.id), [ShellFailureBadge.slot])
+        bars[Self.bar]?.style.height = ShellFailureBadge.size.height.nextDown
+        host.updateBars()
+        XCTAssertEqual(host.failures.count, 1)
+        XCTAssertEqual(host.slots(for: Self.bar.monitor), [])
+    }
+
+    func testAnEntryGoesAwayWithAVersionThatDrawsNothing() async throws {
+        try place(["test"])
+        try write("""
+        function render(ctx) return ui.box{ w = \(width), h = \(width), colour = "accent" } end
+        """, to: "widgets/test/init.luau")
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { host.failures.count == 1 && slot("test", in: host) != nil }
+        try write("function render(ctx) return ui.box{ w = 0, h = 0 } end", to: "widgets/test/init.luau")
+        host.rescan()
+        await changes.wait { host.slots(for: Self.bar.monitor).isEmpty }
+    }
+
+    func testAnErrorOfAWidgetThatIsNotDrawnGoesAwayWhenItLoads() async throws {
+        try write("""
+        return { profiles = { default = { leading = {}, center = {}, trailing = {}, systemStatsWidget = "panel" } } }
+        """, to: "shell.luau")
+        try write("function render(ctx", to: "widgets/panel/init.luau")
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { host.failures.map(\.widget) == ["panel"] }
+        XCTAssertEqual(host.widgets["panel"]?.instances.count, 0)
+        try write("function render(ctx) return ui.box{ w = \(width), h = \(width) } end", to: "widgets/panel/init.luau")
+        host.rescan()
+        await changes.wait { host.failures.isEmpty }
+    }
+
+    func testAMissingShaderFileIsListedWhileABarOrAnIslandDrawsIt() async throws {
+        let names = ["home", "test"]
+        let source = "source = ctx.data.vars.shader"
+        let size = "w = \(width), h = \(width)"
+        try write("""
+        return { profiles = { default = { trailing = { "test" }, island = { root = "home", displays = "all" } } } }
+        """, to: "shell.luau")
+        for (name, shaded) in zip(
+            names,
+            ["ui.stack{ \(size), effect = { \(source) } }", "ui.shader{ \(source), \(size) }"]
+        ) {
+            try write("""
+            function render(ctx)
+                return if ctx.data.vars.shader then \(shaded) else ui.box{ \(size) }
+            end
+            """, to: "widgets/\(name)/init.luau")
+        }
+        let (host, changes) = start()
+        defer { host.stop() }
+        host.updateIslands([island(fullscreen: false)], level: .mainMenu)
+        await changes.wait { slot("test", in: host) != nil }
+        XCTAssertNotNil(host.surfaceView(widget: "test", key: Self.bar, scale: 2))
+        let island = try XCTUnwrap(host.widgets["home"]?.instances.values.first)
+        await waitForApply(to: [try XCTUnwrap(island.surface)]) { island.size.width == width }
+
+        for file in ["gone.metal", "lost.metal"] {
+            vars = ["shader": file]
+            host.updateVars()
+            await changes.wait("\(file): \(host.failures)") {
+                host.failures.map(\.widget) == names
+                    && host.failures.allSatisfy { $0.isError && $0.message.hasPrefix("\(file): ") }
+            }
+        }
+        vars = [:]
+        host.updateVars()
+        await changes.wait { host.failures.isEmpty }
+    }
+
+    func testAShaderErrorLeavesTheListWithItsDisplay() async throws {
+        let second = ShellBarKey(monitor: Monitor.ID(displayId: Self.bar.monitor.displayId + 1))
+        let name = "second"
+        try place(["test"])
+        try write("""
+        function render(ctx)
+            local shaded = ctx.data.bar.monitor == "\(name)"
+            return if shaded then ui.shader{ source = "gone.metal", w = \(width), h = \(width) }
+                else ui.box{ w = \(width), h = \(width) }
+        end
+        """, to: "widgets/test/init.luau")
+        bars[second] = ShellBarData(monitor: name)
+        let (host, changes) = start()
+        defer { host.stop() }
+        let displays = [Self.bar, second]
+        await changes.wait { displays.allSatisfy { host.widgetSlots(for: $0.monitor).count == 1 } }
+        for display in displays { XCTAssertNotNil(host.surfaceView(widget: "test", key: display, scale: 2)) }
+        await changes.wait { host.failures.map(\.widget) == ["test"] }
+        bars[second] = nil
+        host.updateBars()
+        await changes.wait { host.failures.isEmpty }
+        XCTAssertEqual(host.slots(for: Self.bar.monitor).map(\.id), ["test"])
+    }
+
+    func testASplitBarShowsTheBadgeOnItsTrailingPart() async throws {
+        try place(["gone"])
+        bars = Dictionary(uniqueKeysWithValues: [WorkspaceBarIslandSlice.active, .secondary].map {
+            (ShellBarKey(monitor: Self.bar.monitor, island: $0), ShellBarData(island: $0))
+        })
+        let (host, _) = start()
+        defer { host.stop() }
+        let slots = host.slots(for: Self.bar.monitor)
+        XCTAssertEqual(slots.map(\.id), [ShellFailureBadge.slot])
+        XCTAssertEqual(slots.map(\.island), [.secondary])
+    }
+
+    func testTheHoverTextHasAParagraphForEveryWidget() {
+        let source = root.appendingPathComponent("init.luau")
+        let failures = [("clock", "stopped"), ("volume", "a mistake (and 2 more)")].map {
+            ShellWidgetFailure(widget: $0.0, message: $0.1, source: source)
+        }
+        XCTAssertEqual(ShellFailureBadge.text(failures), "clock: stopped\n\nvolume: a mistake (and 2 more)")
     }
 
     func testAWidgetNamedInTheConfigurationThatDoesNotExistGetsABadge() async throws {
@@ -96,15 +429,13 @@ final class ShellMistakeReportTests: XCTestCase {
         let (host, changes) = start()
         defer { host.stop() }
         await changes.wait { slot("test", in: host) != nil }
-        XCTAssertEqual(host.slots(for: Self.bar.monitor).map(\.id), ["test", "gone"])
-        XCTAssertNil(slot("test", in: host)?.failure)
-        XCTAssertEqual(slot("gone", in: host)?.failure?.message, ShellWidgetHost.missingWidget("gone"))
+        XCTAssertEqual(host.slots(for: Self.bar.monitor).map(\.id), [ShellFailureBadge.slot, "test"])
+        XCTAssertEqual(host.failures.map(\.message), [ShellWidgetHost.missingWidget("gone")])
         XCTAssertEqual(host.widgetReport.problems, [ShellWidgetHost.missingWidget("gone")])
 
         try write(source, to: "widgets/gone/init.luau")
         host.scanSources()
-        await changes.wait { slot("gone", in: host)?.size.width == width }
-        XCTAssertNil(slot("gone", in: host)?.failure)
+        await changes.wait { host.failures.isEmpty && slot("gone", in: host)?.size.width == width }
         XCTAssertEqual(host.widgetReport.problems, [])
     }
 
@@ -119,12 +450,12 @@ final class ShellMistakeReportTests: XCTestCase {
         let (host, _) = start()
         defer { host.stop() }
         XCTAssertEqual(host.widgets.count, 0)
-        XCTAssertEqual(host.slots(for: Self.bar.monitor).map(\.id), [gone])
-        XCTAssertNotNil(slot(gone, in: host)?.failure)
+        XCTAssertEqual(host.slots(for: Self.bar.monitor).map(\.id), [ShellFailureBadge.slot])
+        XCTAssertEqual(host.failures.map(\.widget), [gone])
         let added = ShellBarKey(monitor: Monitor.ID(displayId: Self.bar.monitor.displayId + 1))
         bars[added] = ShellBarData()
         host.updateBars()
-        XCTAssertEqual(host.slots(for: added.monitor).map(\.id), [gone])
+        XCTAssertEqual(host.slots(for: added.monitor).map(\.id), [ShellFailureBadge.slot])
         XCTAssertEqual(host.widgetReport.problems, [ShellWidgetHost.missingWidget(gone)])
     }
 
@@ -146,7 +477,7 @@ final class ShellMistakeReportTests: XCTestCase {
         function render(ctx) return ui.box{ w = \(width), h = \(width), ui.text{ text = "\(symbol)" } } end
         """, to: "widgets/test/init.luau")
         host.rescan()
-        await changes.wait { slot("test", in: host).map { $0.failure == nil && $0.size == drawn } == true }
+        await changes.wait { host.failures.isEmpty && slot("test", in: host)?.size == drawn }
         surface.report(problem, from: old)
         XCTAssertEqual(report("test", in: host)?.problems, [])
 
@@ -154,12 +485,13 @@ final class ShellMistakeReportTests: XCTestCase {
         host.receive(missingPicture: problem, of: state)
         XCTAssertEqual(report("test", in: host)?.problems, [problem])
         state.renderedGeneration -= 1
+        state.checkedGeneration = state.renderedGeneration
         var delivery = ShellWidgetDelivery(generation: state.generation)
         delivery.epoch = state.renderedEpoch
         delivery.trees = [ShellTreeKey(bar: Self.bar, view: .bar): .init(nodes: state.instances[Self.bar]?.nodes ?? [])]
         host.receive(["test": delivery])
         XCTAssertEqual(report("test", in: host)?.problems, [])
-        XCTAssertNil(slot("test", in: host)?.failure)
+        await changes.wait { host.failures.isEmpty }
 
         let beforeComponents = surface.drawing
         host.syncComponents(of: state)
@@ -195,6 +527,8 @@ final class ShellMistakeReportTests: XCTestCase {
         XCTAssertEqual(state.generation, generation)
         XCTAssertNil(state.loadingPackage)
         XCTAssertEqual(report("home", in: host)?.problems, [problem])
+        XCTAssertEqual(host.failures.map(\.widget), ["home"])
+        XCTAssertEqual(host.slots(for: Self.bar.monitor).first?.id, ShellFailureBadge.slot)
         host.syncComponents()
         XCTAssertEqual(state.generation, generation)
         XCTAssertNil(state.loadingPackage)

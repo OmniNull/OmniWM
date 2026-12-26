@@ -269,6 +269,7 @@ final class ShellWidgetHost {
         var loadingAdmissionGeneration: UInt64 = 0
         var loadingComponents: [ShellComponentInstance]?
         var renderedGeneration = 0
+        var checkedGeneration = -1
         var renderedEpoch = 0
         var fingerprint: [String: SettingsFileAccess.Fingerprint] = [:]
         var text = ShellTextStore()
@@ -277,11 +278,7 @@ final class ShellWidgetHost {
         var failureStage = FailureStage.running
         var fallback: ShellScriptFailure?
         var failures = 0
-        private(set) var hasProblems = false
-        var problems = ShellWidgetProblems() {
-            didSet { hasProblems = problems != ShellWidgetProblems() }
-        }
-
+        var problems = ShellWidgetProblems()
         var failedDeps: UInt64 = 0
         var hasFailedTrees = false
         var failedTrees: [ShellTreeKey: ShellWidgetDelivery.FailedTree] = [:] {
@@ -410,6 +407,7 @@ final class ShellWidgetHost {
     var islandWindows: [Monitor.ID: ShellIsland] = [:]
     var islandLevel = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
     var placedSlots: [Monitor.ID: [WorkspaceBarShellWidget]] = [:]
+    var failures: [ShellWidgetFailure] = []
     var popout: ShellPopout?
     var hiddenBarMenu: ShellHiddenBarMenu?
     var hiddenBarMenuProgramKeys: Set<ShellProviderApproval.Key> = []

@@ -18,36 +18,6 @@ struct ShellWidgetSlot: View {
 }
 
 @MainActor
-private struct ShellWidgetFailureBadge: View {
-    let name: String
-    let failure: ShellWidgetFailure
-
-    var body: some View {
-        Button {
-            guard !NSWorkspace.shared.editSource(failure.source) else { return }
-            NSWorkspace.shared.activateFileViewerSelecting([failure.source])
-        } label: {
-            Image(systemName: "exclamationmark.triangle.fill")
-                .symbolRenderingMode(.multicolor)
-                .font(.system(size: 12))
-        }
-        .buttonStyle(.plain)
-        .help(Text(verbatim: "\(name): \(failure.message)"))
-    }
-
-    static let size = NSHostingView(rootView: Self(
-        name: "", failure: ShellWidgetFailure(message: "", source: URL(fileURLWithPath: "/"))
-    )).fittingSize
-}
-
-extension WorkspaceBarShellWidget {
-    @MainActor
-    var slotSize: CGSize {
-        failure == nil ? size : ShellWidgetClipView.natural(surface: size, badge: ShellWidgetFailureBadge.size)
-    }
-}
-
-@MainActor
 private struct ShellWidgetSlotHost: NSViewRepresentable {
     let widget: WorkspaceBarShellWidget
     let view: NSView?
@@ -64,29 +34,21 @@ private struct ShellWidgetSlotHost: NSViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView clip: ShellWidgetClipView, context _: Context) -> CGSize? {
         update(clip)
-        let natural = clip.natural
-        guard cuttable else { return natural }
+        guard cuttable else { return widget.size }
         return CGSize(
-            width: min(proposal.width ?? natural.width, natural.width),
-            height: min(proposal.height ?? natural.height, natural.height)
+            width: min(proposal.width ?? widget.size.width, widget.size.width),
+            height: min(proposal.height ?? widget.size.height, widget.size.height)
         )
     }
 
     private func update(_ clip: ShellWidgetClipView) {
         (view as? ShellSurfaceView)?.barAnchor = resizeAnchor
-        clip.update(
-            surface: widget.size,
-            badge: widget.failure.map { ShellWidgetFailureBadge(name: widget.id, failure: $0) },
-            keepsEnd: widget.lane == .trailing
-        )
+        clip.update(surface: widget.size, keepsEnd: widget.lane == .trailing)
     }
 }
 
 final class ShellWidgetClipView: NSView {
-    static let badgeGap: CGFloat = 4
-
     let content: NSView?
-    private var badge: NSHostingView<ShellWidgetFailureBadge>?
     private var surface = CGSize.zero
     private var keepsEnd = false
 
@@ -104,44 +66,15 @@ final class ShellWidgetClipView: NSView {
         true
     }
 
-    var badgeView: NSView? {
-        badge
-    }
-
-    var natural: CGSize {
-        badge.map { Self.natural(surface: surface, badge: $0.fittingSize) } ?? surface
-    }
-
-    static func natural(surface: CGSize, badge: CGSize) -> CGSize {
-        guard surface.width > 0, surface.height > 0 else { return badge }
-        return CGSize(width: badge.width + badgeGap + surface.width, height: max(badge.height, surface.height))
-    }
-
     var isCut: Bool {
-        let natural = natural
-        return bounds.width < natural.width || bounds.height < natural.height
+        bounds.width < surface.width || bounds.height < surface.height
     }
 
-    fileprivate func update(surface: CGSize, badge mark: ShellWidgetFailureBadge?, keepsEnd: Bool) {
-        var changed = surface != self.surface || keepsEnd != self.keepsEnd
+    fileprivate func update(surface: CGSize, keepsEnd: Bool) {
+        guard surface != self.surface || keepsEnd != self.keepsEnd else { return }
         self.surface = surface
         self.keepsEnd = keepsEnd
-        switch (badge, mark) {
-        case let (nil, mark?):
-            let host = NSHostingView(rootView: mark)
-            addSubview(host)
-            badge = host
-            changed = true
-        case let (host?, mark?):
-            host.rootView = mark
-        case let (host?, nil):
-            host.removeFromSuperview()
-            badge = nil
-            changed = true
-        case (nil, nil):
-            break
-        }
-        if changed { applyCut() }
+        applyCut()
     }
 
     override func setFrameSize(_ newSize: NSSize) {
@@ -188,25 +121,12 @@ final class ShellWidgetClipView: NSView {
 
     private func applyCut() {
         if let content, content.superview !== self { return }
-        let natural = natural
         clipsToBounds = isCut
         let scrolls = shell?.layout.scrolls(cutTo: bounds.size) == true
         let origin = keepsEnd && !scrolls
-            ? CGPoint(x: min(0, bounds.width - natural.width), y: min(0, bounds.height - natural.height))
+            ? CGPoint(x: min(0, bounds.width - surface.width), y: min(0, bounds.height - surface.height))
             : .zero
-        var x = origin.x
-        if let badge {
-            let mark = badge.fittingSize
-            badge.frame = CGRect(
-                origin: CGPoint(x: x, y: origin.y + (natural.height - mark.height) / 2),
-                size: mark
-            )
-            x += mark.width + Self.badgeGap
-        }
-        content?.frame = CGRect(
-            origin: pixelAligned(CGPoint(x: x, y: origin.y + (natural.height - surface.height) / 2)),
-            size: surface
-        )
+        content?.frame = CGRect(origin: pixelAligned(origin), size: surface)
         if let content, let shell {
             shell.placeBarContent()
             let shown = content.bounds.intersection(content.convert(bounds, from: self))
@@ -221,9 +141,7 @@ final class ShellWidgetClipView: NSView {
     func applyEdgeReach() {
         guard let view = content as? ShellSurfaceView else { return }
         let bar = window?.contentView as? WorkspaceBarHostingView
-        var reach = bar?.edgeReach(of: convert(view.frame.intersection(bounds), to: bar))
-        if badge != nil { reach?.left = 0 }
-        view.edgeReach = reach
+        view.edgeReach = bar?.edgeReach(of: convert(view.frame.intersection(bounds), to: bar))
     }
 
     private func applyFade() {

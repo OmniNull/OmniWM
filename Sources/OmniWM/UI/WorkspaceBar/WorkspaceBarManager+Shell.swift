@@ -36,6 +36,7 @@ extension WorkspaceBarManager {
     func shellSnapshot(for bar: DesiredBarSurface) -> WorkspaceBarSnapshot {
         var snapshot = bar.snapshot.replacingShellWidgets(shellHost?.slots(for: bar.monitor.id) ?? [])
         snapshot.barShader = shellHost?.config.barShader
+        snapshot.shellFailures = shellHost?.failures ?? []
         return snapshot
     }
 

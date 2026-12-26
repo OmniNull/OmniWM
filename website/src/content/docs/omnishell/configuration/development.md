@@ -79,7 +79,7 @@ Mistakes are properties that don't exist or do nothing on that element, wrong va
 
 Errors and mistakes show up in the same places:
 
-- On the bar: an orange badge in front of the widget. Hover over it to read the message, click it to open the file. An error comes before mistakes. A widget that `shell.luau` places on the bar but that is in no `widgets/` folder gets a badge in its place.
+- On the bar: one orange badge for all widgets, at the start of the `trailing` group. Hover over it to read the first message of every widget, errors before mistakes. Click it to open the file in your editor; with several widgets, choose one from the menu. The badge also names widgets that `shell.luau` uses but that are in no `widgets/` folder.
 - In **Settings > Styles & Widgets**, when you select the widget.
 - In `omniwmctl query shell-widgets`: `error` and the list `problems`. `omniwmctl shell render` prints them too.
 

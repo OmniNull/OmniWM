@@ -125,6 +125,8 @@ extension WorkspaceBarManager {
         switch action {
         case let .renameWorkspace(workspaceId):
             beginRename(workspaceId: workspaceId, monitorId: monitorId, anchor: renameAnchor)
+        case let .editShellWidget(_, .source(source)):
+            openShellSource(source)
         case let .editShellWidget(name, edit):
             editShellWidget(name, edit)
         case .openBarWidgetSettings:
@@ -136,6 +138,23 @@ extension WorkspaceBarManager {
         default:
             controller?.performWorkspaceBarMenuAction(action, barMonitorId: monitorId)
         }
+    }
+
+    func openShellFailures(at badge: CGRect, on monitorId: Monitor.ID, slice: WorkspaceBarIslandSlice) {
+        guard let bar = barsByMonitor[monitorId],
+              let view = slice == .secondary ? bar.secondary?.hostingView : bar.primary.hostingView
+        else { return }
+        let failures = bar.model.content.shellFailures
+        if failures.count == 1 { return openShellSource(failures[0].source) }
+        present(
+            failures.map { .action($0.widget, .editShellWidget($0.widget, .source($0.source))) },
+            at: CGPoint(x: badge.minX, y: badge.maxY), in: view, monitorId: monitorId, renameAnchor: badge
+        )
+    }
+
+    private func openShellSource(_ source: URL) {
+        guard !NSWorkspace.shared.editSource(source) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([source])
     }
 
     func showWidgetMenu(_ request: ShellWidgetMenuRequest) {
@@ -205,6 +224,7 @@ extension WorkspaceBarManager {
                     case .later: layout.shift(name, by: 1)
                     case let .lane(target): layout.move(name, to: target)
                     case .remove: layout.remove(name)
+                    case .source: break
                     }
                 }
             } catch is CancellationError {

@@ -20,6 +20,7 @@ extension ShellWidgetSurface {
         if let text, !effects.isEmpty { commands += effectCommands(text: text, refresh: changed) }
         guard !commands.isEmpty else { return false }
         scene.submit(commands, animated: false)
+        noteShaderFailure()
         if changed { onShapeChange?() }
         return true
     }
