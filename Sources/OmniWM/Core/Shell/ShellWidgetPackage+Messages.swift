@@ -3,8 +3,14 @@
 
 import Foundation
 import OmniWMScriptHost
+import Synchronization
 
 extension ShellWidgetPackage {
+    nonisolated func post(_ message: ShellWidgetMessage, to mailbox: AsyncStream<ShellWidgetMessage>.Continuation) {
+        mailbox.yield(message)
+        posted.add(1, ordering: .releasing)
+    }
+
     func receive(_ message: ShellWidgetMessage) async {
         if case let .capture(request) = message {
             await receiveCapture(request)
@@ -40,8 +46,8 @@ extension ShellWidgetPackage {
             interval = next
         case let .bars(bars):
             await sync(bars, in: script)
-        case let .window(context):
-            await syncWindow(context, in: script)
+        case let .window(offer):
+            await syncWindow(offer, in: script)
         case let .removeWindow(id):
             removeWindow(id, in: script)
         case let .catalog(enabled, catalog, schema):
@@ -388,8 +394,8 @@ extension ShellWidgetPackage {
         publishBackgroundDemand()
     }
 
-    private func syncWindow(_ context: ShellWindowContext, in script: ShellScript) async {
-        guard context.width.isFinite, context.height.isFinite,
+    private func syncWindow(_ offer: ShellWindowOffer, in script: ShellScript) async {
+        guard let context = offer.take(), context.width.isFinite, context.height.isFinite,
               context.width > 0, context.height > 0, ShellComponentCatalog.validName(context.viewName) else { return }
         let key = ShellInstanceKey.window(context.id)
         guard states[key]?.window != context else { return }

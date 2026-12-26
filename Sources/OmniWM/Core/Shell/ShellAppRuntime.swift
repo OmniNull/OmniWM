@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Synchronization
 
 @MainActor
 final class ShellAppRuntime {
@@ -12,6 +13,7 @@ final class ShellAppRuntime {
     final class Slot {
         let surface: ShellWidgetSurface
         var context: ShellWindowContext
+        var offer: ShellWindowOffer?
         var renderedSequence = 0
         var desktopFocus: UInt64?
         var failure: ShellScriptFailure?
@@ -77,6 +79,7 @@ final class ShellAppRuntime {
     private var snapshot: ShellAppSnapshot?
     var networkApprovalAdmissionHeld = false
     private var mailbox: AsyncStream<ShellWidgetMessage>.Continuation?
+    private var latestOffer: ShellWindowOffer?
     private var loading: Task<Void, Never>?
     private lazy var outbox = ShellWidgetOutbox { [weak self] deliveries in
         guard let self, !closed, let delivery = deliveries[definition.id],
@@ -123,12 +126,17 @@ final class ShellAppRuntime {
             var event = click.event
             event.sourceID = surface.sourceID
             if event.grantsFlexCommand { event.invocationID = ShellInvocation.next() }
-            mailbox?.yield(.invoke(
+            post(.invoke(
                 .window(rootID), .window, action: click.action,
                 sequence: click.sequence ?? surface.sequence, event: event
             ))
         }
-        mailbox?.yield(.window(slot.context))
+        post(.window(slot.context))
+    }
+
+    private func post(_ message: ShellWidgetMessage) {
+        guard let mailbox else { return }
+        package.post(message, to: mailbox)
     }
 
     func removeRoot(_ rootID: UUID) {
@@ -137,7 +145,7 @@ final class ShellAppRuntime {
         slot.surface.onUnhandledEscape = nil
         slot.surface.setVisible(false)
         desktopServices?.cancelPresentations(from: slot.surface.sourceID)
-        mailbox?.yield(.removeWindow(rootID))
+        post(.removeWindow(rootID))
     }
 
     func start() {
@@ -160,7 +168,7 @@ final class ShellAppRuntime {
                 return
             }
             mailbox = ShellWidgetHost.connect(package)
-            for slot in slots.values { mailbox?.yield(.window(slot.context)) }
+            for slot in slots.values { post(.window(slot.context)) }
         }
     }
 
@@ -175,7 +183,20 @@ final class ShellAppRuntime {
         guard !closed, let slot = slots[key], size.width.isFinite, size.height.isFinite,
               size.width > 0, size.height > 0 else { return }
         slot.surface.setRootLimit(size)
-        update(key, width: size.width, height: size.height, visible: slot.context.visible)
+        guard slot.context.width != size.width || slot.context.height != size.height else { return }
+        slot.context.width = size.width
+        slot.context.height = size.height
+        guard let mailbox else { return }
+        let posted = package.posted.load(ordering: .acquiring)
+        if let offer = slot.offer, offer.posted == posted, offer === latestOffer || !offer.withdraw() {
+            latestOffer = offer
+            if !offer.merge(size) { mailbox.yield(.window(offer)) }
+            return
+        }
+        let offer = ShellWindowOffer(slot.context, after: posted)
+        slot.offer = offer
+        latestOffer = offer
+        mailbox.yield(.window(offer))
     }
 
     func setVisible(_ visible: Bool, rootID: UUID? = nil) {
@@ -184,7 +205,9 @@ final class ShellAppRuntime {
         let hidesSurface = !visible && slot.context.visible
         slot.surface.setVisible(visible)
         if hidesSurface { desktopServices?.cancelPresentations(from: slot.surface.sourceID) }
-        update(key, width: slot.context.width, height: slot.context.height, visible: visible)
+        guard slot.context.visible != visible else { return }
+        slot.context.visible = visible
+        post(.window(slot.context))
     }
 
     func close() {
@@ -274,15 +297,5 @@ final class ShellAppRuntime {
         {
             providerApprovals[approval.key] = approval
         }
-    }
-
-    private func update(_ rootID: UUID, width: Double, height: Double, visible: Bool) {
-        guard let previous = slots[rootID]?.context else { return }
-        let next = ShellWindowContext(
-            id: rootID, width: width, height: height, visible: visible, viewName: previous.viewName
-        )
-        guard next != previous else { return }
-        slots[rootID]?.context = next
-        mailbox?.yield(.window(next))
     }
 }

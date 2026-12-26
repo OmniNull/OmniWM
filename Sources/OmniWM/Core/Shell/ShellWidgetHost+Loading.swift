@@ -224,9 +224,9 @@ extension ShellWidgetHost {
         let (messages, mailbox) = AsyncStream.makeStream(of: ShellWidgetMessage.self)
         package.capture.attach(mailbox)
         joinTraceCapture(package)
-        package.services.attachWake { mailbox.yield(.services) }
-        package.providerInbox.attachWake { mailbox.yield(.providers) }
-        package.resourceInbox.attachWake { mailbox.yield(.resources) }
+        package.services.attachWake { package.post(.services, to: mailbox) }
+        package.providerInbox.attachWake { package.post(.providers, to: mailbox) }
+        package.resourceInbox.attachWake { package.post(.resources, to: mailbox) }
         package.nativeInput.attach(mailbox)
         Task.detached(priority: .userInitiated) {
             for await message in messages {

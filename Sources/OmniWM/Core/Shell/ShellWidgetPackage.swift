@@ -67,7 +67,7 @@ enum ShellWidgetMessage: Sendable {
     case components(ShellWidgetSource)
     case catalog(enabled: Bool, catalog: [UInt8], schema: [UInt8])
     case bars([ShellBarKey: ShellBarData])
-    case window(ShellWindowContext)
+    case window(ShellWindowOffer)
     case removeWindow(UUID)
     case invoke(ShellInstanceKey, ShellWidgetView, action: UInt32, sequence: Int, event: ShellEvent)
     case gesture(ShellGestureBox.Pending)
@@ -169,6 +169,7 @@ actor ShellWidgetPackage {
     nonisolated let name: String
     nonisolated let generation: Int
     nonisolated let gestures = ShellGestureBox()
+    nonisolated let posted = Atomic<Int>(0)
     nonisolated let services: ShellServiceLedger
     nonisolated let providerInbox = ShellProviderInbox()
     nonisolated let resourceInbox = ShellResourceInbox()
@@ -409,5 +410,9 @@ extension ShellWidgetMessage {
         _ key: ShellBarKey, _ view: ShellWidgetView, action: UInt32, sequence: Int, event: ShellEvent
     ) -> ShellWidgetMessage {
         .invoke(.bar(key), view, action: action, sequence: sequence, event: event)
+    }
+
+    static func window(_ context: ShellWindowContext) -> ShellWidgetMessage {
+        .window(ShellWindowOffer(context))
     }
 }
