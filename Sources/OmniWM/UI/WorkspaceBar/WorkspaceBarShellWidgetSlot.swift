@@ -39,6 +39,17 @@ private struct ShellWidgetFailureBadge: View {
         .buttonStyle(.plain)
         .help(Text(verbatim: "\(name): \(failure.message)"))
     }
+
+    static let size = NSHostingView(rootView: Self(
+        name: "", failure: ShellWidgetFailure(message: "", source: URL(fileURLWithPath: "/"))
+    )).fittingSize
+}
+
+extension WorkspaceBarShellWidget {
+    @MainActor
+    var slotSize: CGSize {
+        failure == nil ? size : ShellWidgetClipView.natural(surface: size, badge: ShellWidgetFailureBadge.size)
+    }
 }
 
 @MainActor
@@ -103,10 +114,12 @@ final class ShellWidgetClipView: NSView {
     }
 
     var natural: CGSize {
-        guard let badge else { return surface }
-        let mark = badge.fittingSize
-        guard surface.width > 0, surface.height > 0 else { return mark }
-        return CGSize(width: mark.width + Self.badgeGap + surface.width, height: max(mark.height, surface.height))
+        badge.map { Self.natural(surface: surface, badge: $0.fittingSize) } ?? surface
+    }
+
+    static func natural(surface: CGSize, badge: CGSize) -> CGSize {
+        guard surface.width > 0, surface.height > 0 else { return badge }
+        return CGSize(width: badge.width + badgeGap + surface.width, height: max(badge.height, surface.height))
     }
 
     var isCut: Bool {

@@ -322,7 +322,7 @@ final class ShellThemeTests: XCTestCase {
             ]
         )
         let ids = { (slice: WorkspaceBarIslandSlice, lane: ShellLane) in
-            slice.shellWidgets(in: snapshot, lane: lane).map(\.id)
+            slice.shellWidgets(in: WorkspaceBarContent(snapshot, scale: 1), lane: lane).map(\.id)
         }
         XCTAssertEqual(ids(.all, .leading), ["menu"])
         XCTAssertEqual(ids(.all, .trailing), ["clock"])

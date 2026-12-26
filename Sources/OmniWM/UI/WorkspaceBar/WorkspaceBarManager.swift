@@ -184,13 +184,11 @@ final class WorkspaceBarManager {
     ) {
         guard controller != nil else { return }
 
-        let model = WorkspaceBarModel(snapshot: snapshot)
-        model.hiddenBarJoinEdge = hiddenBarJoinEdge(on: monitor.id)
-        let measurementView = NSHostingView(rootView: WorkspaceBarMeasurementView(snapshot: snapshot))
         let screen = screenProvider(monitor.displayId)
+        let model = WorkspaceBarModel(snapshot: snapshot, scale: screen?.backingScaleFactor ?? 2)
+        model.hiddenBarJoinEdge = hiddenBarJoinEdge(on: monitor.id)
         let panel = makePanel(screen: screen)
         let appearance = barAppearance(for: resolved, on: monitor)
-        measurementView.appearance = appearance
         let primary = WorkspaceBarIslandPanel(
             panel: panel,
             rootView: makeBarView(model: model, slice: .all, monitorId: monitor.id),
@@ -203,7 +201,6 @@ final class WorkspaceBarManager {
         let instance = WorkspaceBarInstance(
             monitor: monitor,
             primary: primary,
-            measurementView: measurementView,
             model: model,
             screenDisplayId: screen?.displayId
         )
@@ -226,7 +223,7 @@ final class WorkspaceBarManager {
         let screen = screenProvider(monitor.displayId)
         guard instance.updateMonitor(monitor, screen: screen) else { return false }
 
-        instance.updateSnapshot(snapshot)
+        instance.model.update(snapshot, scale: screen?.backingScaleFactor ?? 2)
         instance.applyAppearance(barAppearance(for: resolved, on: monitor))
         instance.applyPanelSettings(resolved: resolved)
         updateBarFrameAndPosition(for: monitor, resolved: resolved, snapshot: snapshot, instance: instance)
@@ -326,7 +323,7 @@ final class WorkspaceBarManager {
         } else {
             updateIslandView(instance.primary, model: instance.model, slice: .all, monitorId: instance.monitorId)
             removeSecondaryPanel(from: instance)
-            let length = resolved.fullWidth ? 0 : instance.measuredLength(for: snapshot, slice: .all)
+            let length = resolved.fullWidth ? 0 : instance.model.content.length(of: .all)
             let frame = geometry.frame(fittingLength: length, monitor: monitor, resolved: resolved)
             let zones = geometry.zones(frame: frame, monitor: monitor, resolved: resolved)
             if instance.model.zones != zones {
@@ -466,7 +463,7 @@ extension WorkspaceBarManager {
         updateIslandView(instance.primary, model: instance.model, slice: .active, monitorId: instance.monitorId)
         instance.primary.applyFrame(
             split.activeFrame,
-            fittingWidth: instance.measuredLength(for: instance.model.snapshot, slice: .active),
+            fittingWidth: instance.model.content.length(of: .active),
             using: frameApplier
         )
         if let secondaryFrame = split.secondaryFrame,
@@ -475,7 +472,7 @@ extension WorkspaceBarManager {
             updateIslandView(secondary, model: instance.model, slice: .secondary, monitorId: instance.monitorId)
             secondary.applyFrame(
                 secondaryFrame,
-                fittingWidth: instance.measuredLength(for: instance.model.snapshot, slice: .secondary),
+                fittingWidth: instance.model.content.length(of: .secondary),
                 using: frameApplier
             )
             instance.secondary = secondary

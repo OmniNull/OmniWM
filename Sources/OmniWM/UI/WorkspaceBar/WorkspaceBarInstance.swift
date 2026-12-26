@@ -2,31 +2,26 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import SwiftUI
 
 @MainActor
 final class WorkspaceBarInstance {
     let monitorId: Monitor.ID
-    private let measurementView: NSHostingView<WorkspaceBarMeasurementView>
     let model: WorkspaceBarModel
 
     var primary: WorkspaceBarIslandPanel
     var secondary: WorkspaceBarIslandPanel?
     var monitor: Monitor
-    private var measuredLengths: [WorkspaceBarIslandSlice: CGFloat] = [:]
     var screenDisplayId: CGDirectDisplayID?
 
     init(
         monitor: Monitor,
         primary: WorkspaceBarIslandPanel,
-        measurementView: NSHostingView<WorkspaceBarMeasurementView>,
         model: WorkspaceBarModel,
         screenDisplayId: CGDirectDisplayID?
     ) {
         monitorId = monitor.id
         self.monitor = monitor
         self.primary = primary
-        self.measurementView = measurementView
         self.model = model
         self.screenDisplayId = screenDisplayId
     }
@@ -67,26 +62,13 @@ final class WorkspaceBarInstance {
             return nil
         }
         return geometry.splitFrame(
-            activeWidth: measuredLength(for: snapshot, slice: .active),
+            activeWidth: model.content.length(of: .active),
             secondaryWidth: snapshot.shellWidgets.contains { $0.island == .secondary }
-                ? measuredLength(for: snapshot, slice: .secondary)
+                ? model.content.length(of: .secondary)
                 : nil,
             monitor: monitor,
             resolved: resolved
         )
-    }
-
-    func measuredLength(for snapshot: WorkspaceBarSnapshot, slice: WorkspaceBarIslandSlice) -> CGFloat {
-        if let cached = measuredLengths[slice] {
-            return cached
-        }
-        measurementView.rootView = WorkspaceBarMeasurementView(snapshot: snapshot, slice: slice)
-        measurementView.layoutSubtreeIfNeeded()
-        let length = snapshot.orientation.isVertical
-            ? measurementView.fittingSize.height
-            : measurementView.fittingSize.width
-        measuredLengths[slice] = length
-        return length
     }
 
     func applyAppearance(_ appearance: NSAppearance?) {
@@ -94,12 +76,6 @@ final class WorkspaceBarInstance {
         primary.hostingView.appearance = appearance
         secondary?.panel.appearance = appearance
         secondary?.hostingView.appearance = appearance
-        measurementView.appearance = appearance
-    }
-
-    func updateSnapshot(_ snapshot: borrowing WorkspaceBarSnapshot) {
-        guard model.updateSnapshot(snapshot) else { return }
-        measuredLengths = [:]
     }
 
     func updateMonitor(_ monitor: Monitor, screen: NSScreen?) -> Bool {

@@ -14,12 +14,12 @@ struct WorkspaceBarView: View {
     var shaderBackground: (() -> NSView?)?
 
     var body: some View {
-        if model.snapshot.orientation.isVertical, model.zones == nil {
+        if model.content.orientation.isVertical, model.zones == nil {
             ScrollView(.vertical) {
                 content.fixedSize(horizontal: false, vertical: true)
             }
             .scrollIndicators(.hidden)
-            .frame(width: model.snapshot.barHeight)
+            .frame(width: model.content.barHeight)
         } else {
             content
         }
@@ -27,7 +27,7 @@ struct WorkspaceBarView: View {
 
     private var content: some View {
         WorkspaceBarContentView(
-            snapshot: model.snapshot,
+            content: model.content,
             slice: slice,
             hiddenBarJoinEdge: slice == .secondary ? nil : model.hiddenBarJoinEdge,
             zones: model.zones,
@@ -59,19 +59,8 @@ extension WorkspaceBarView {
 }
 
 @MainActor
-struct WorkspaceBarMeasurementView: View {
-    let snapshot: WorkspaceBarSnapshot
-    var slice: WorkspaceBarIslandSlice = .all
-
-    var body: some View {
-        WorkspaceBarContentView(snapshot: snapshot, slice: slice, animationsEnabled: false)
-            .fixedSize(horizontal: !snapshot.orientation.isVertical, vertical: snapshot.orientation.isVertical)
-    }
-}
-
-@MainActor
 private struct WorkspaceBarContentView: View {
-    let snapshot: WorkspaceBarSnapshot
+    let content: WorkspaceBarContent
     var slice: WorkspaceBarIslandSlice = .all
     var hiddenBarJoinEdge: PopupAttachment.Edge?
     var zones: WorkspaceBarZones?
@@ -86,16 +75,16 @@ private struct WorkspaceBarContentView: View {
     private var barShape: UnevenRoundedRectangle {
         WorkspaceBarView.barShape(
             joinedAt: hiddenBarJoinEdge,
-            radius: zones != nil || snapshot.backgroundStyle == .solidBlack ? 0 : WorkspaceBarGeometry.cornerRadius
+            radius: zones != nil || content.backgroundStyle == .solidBlack ? 0 : WorkspaceBarGeometry.cornerRadius
         )
     }
 
     var body: some View {
-        let thickness = WorkspaceBarView.contentThickness(forBarHeight: snapshot.barHeight)
+        let thickness = WorkspaceBarView.contentThickness(forBarHeight: content.barHeight)
         widgets
             .frame(
-                width: snapshot.orientation.isVertical ? thickness : nil,
-                height: snapshot.orientation.isVertical ? nil : thickness
+                width: content.orientation.isVertical ? thickness : nil,
+                height: content.orientation.isVertical ? nil : thickness
             )
             .background { background }
             .animation(
@@ -113,25 +102,25 @@ private struct WorkspaceBarContentView: View {
     @ViewBuilder
     private var widgets: some View {
         if let zones = layoutZones {
-            WorkspaceBarZoneLayout(zones: zones, vertical: snapshot.orientation.isVertical) {
+            WorkspaceBarZoneLayout(zones: zones, vertical: content.orientation.isVertical) {
                 slots
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            snapshot.orientation.stack(spacing: 8) {
+            content.orientation.stack(spacing: WorkspaceBarZoneLayout.slotSpacing) {
                 slots
             }
-            .padding(snapshot.orientation.isVertical ? .vertical : .horizontal, WorkspaceBarZoneLayout.edgeInset)
-            .frame(maxWidth: snapshot.backgroundStyle == .solidBlack ? .infinity : nil, alignment: .leading)
+            .padding(content.orientation.isVertical ? .vertical : .horizontal, WorkspaceBarZoneLayout.edgeInset)
+            .frame(maxWidth: content.backgroundStyle == .solidBlack ? .infinity : nil, alignment: .leading)
         }
     }
 
     private var slots: some View {
         ForEach(ShellLane.allCases, id: \.self) { lane in
-            ForEach(slice.shellWidgets(in: snapshot, lane: lane)) { widget in
+            ForEach(slice.shellWidgets(in: content, lane: lane)) { widget in
                 ShellWidgetSlot(
                     widget: widget, view: shellSurface?(widget.id), cuttable: layoutZones != nil,
-                    resizeAnchor: layoutZones?.resizeAnchor(for: lane, vertical: snapshot.orientation.isVertical)
+                    resizeAnchor: layoutZones?.resizeAnchor(for: lane, vertical: content.orientation.isVertical)
                 )
                 .layoutValue(key: WorkspaceBarZoneLayout.Lane.self, value: lane)
                 .layoutValue(key: WorkspaceBarZoneLayout.Priority.self, value: widget.priority)
@@ -142,19 +131,19 @@ private struct WorkspaceBarContentView: View {
 
     @ViewBuilder
     private var background: some View {
-        let style = snapshot.backgroundStyle
+        let style = content.backgroundStyle
         let outline = style.outline(contrast: colorSchemeContrast, colorScheme: colorScheme)
         if style != .transparent {
             WorkspaceBarSurfaceFill(
                 shape: barShape,
                 backgroundStyle: style,
-                backgroundOpacity: snapshot.backgroundOpacity
+                backgroundOpacity: content.backgroundOpacity
             )
-            if style != .solidBlack, snapshot.barShader != nil, let view = shaderBackground?() {
+            if style != .solidBlack, content.barShader != nil, let view = shaderBackground?() {
                 WorkspaceBarShaderBackground(view: view)
                     .id(ObjectIdentifier(view))
                     .clipShape(barShape)
-                    .opacity(snapshot.backgroundOpacity)
+                    .opacity(content.backgroundOpacity)
             }
             if let outline, zones == nil || style != .material {
                 barShape.strokeBorder(outline.color, lineWidth: outline.width)

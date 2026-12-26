@@ -195,10 +195,10 @@ final class WorkspaceBarManagerTests: XCTestCase {
         func width(after bar: DesiredBarSurface, is expected: CGFloat) async throws -> NSRect? {
             manager.apply([bar])
             let model = try XCTUnwrap(manager.barsByMonitor[monitor.id]?.model)
-            while model.snapshot.shellWidgets.first?.size.width != expected {
+            while model.content.shellWidgets.first?.size.width != expected {
                 await withCheckedContinuation { continuation in
                     withObservationTracking {
-                        _ = model.snapshot
+                        _ = model.content
                     } onChange: {
                         continuation.resume()
                     }

@@ -1327,7 +1327,7 @@ final class ShellWidgetBarLifecycleTests: XCTestCase {
         await changes.wait(description(), file: file, line: line, arming: {
             let model = manager.barsByMonitor[monitor.id]?.model
             withObservationTracking {
-                _ = model?.snapshot
+                _ = model?.content
                 _ = model?.hiddenBarJoinEdge
             } onChange: {
                 changed.yield()
