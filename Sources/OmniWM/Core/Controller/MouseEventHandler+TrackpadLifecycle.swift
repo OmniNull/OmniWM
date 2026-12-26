@@ -61,6 +61,23 @@ extension MouseEventHandler {
         controller: WMController
     ) {
         state.workspaceSwipeSensitivity = CGFloat(controller.settings.gestures.workspaceSwipeSensitivityUntracked)
+        state.workspaceSwipeCommitTravel = workspaceSwipeTravel(
+            axis, x: metrics.cumulativeX, y: metrics.cumulativeY
+        )
+        state.workspaceSwipeCommitWasDirectional = metrics.favorsWorkspaceSwipe(
+            axis, surfaceAspectRatio: state.gestureSurfaceAspectRatio
+        )
+        if state.workspaceSwipeCommitWasDirectional {
+            state.workspaceSwipeTracker.seed(
+                SwipeEvent(
+                    delta: Double(axis == .horizontal ? metrics.rawDeltaX : metrics.rawDeltaY),
+                    timestamp: metrics.previousTimestamp
+                ),
+                endingAt: timestamp
+            )
+        } else {
+            state.workspaceSwipeTracker.seed(nil, endingAt: timestamp)
+        }
         if controller.layoutRefreshController.workspaceSwipe.begin(
             axis: axis,
             cumulative: workspaceSwipeTravel(axis, x: metrics.cumulativeX, y: metrics.cumulativeY),
@@ -293,15 +310,29 @@ extension MouseEventHandler {
             ))
         }
         guard let controller, allowFlick, !state.workspaceSwipeFired else { return }
-        let cumulative = (axis == .horizontal
+        let totalCumulative = (axis == .horizontal
             ? state.gestureLastAverageX - state.gestureStartX
             : state.gestureLastAverageY - state.gestureStartY)
             * GestureEventSnapshot.normalizedPositionToGestureUnits
-        guard let displacement = TrackpadGestureIntent.releaseFlickDisplacement(
-                  cumulativeAxisUnits: cumulative,
-                  velocity: state.workspaceSwipeTracker.velocity(atRelease: timestamp)
-                      * Double(state.workspaceSwipeSensitivity)
-              ),
+            * state.workspaceSwipeSensitivity
+        let cumulative = totalCumulative - state.workspaceSwipeCommitTravel
+        let velocity = state.workspaceSwipeTracker.velocity(atRelease: timestamp)
+            * Double(state.workspaceSwipeSensitivity)
+        let fastFlick = state.workspaceSwipeCommitWasDirectional
+            ? TrackpadGestureIntent.releaseFlickDisplacement(
+                cumulativeAxisUnits: totalCumulative, velocity: velocity
+            )
+            : nil
+        let projectedFlick: CGFloat? = if abs(cumulative) >= TrackpadGestureIntent.recognitionThreshold,
+                                          let projected = TrackpadGestureIntent.workspaceSwipeReleaseProjection(
+                                              cumulativeAxisUnits: cumulative, velocity: velocity
+                                          ), projected >= 0.5
+        {
+            totalCumulative
+        } else {
+            nil
+        }
+        guard let displacement = fastFlick ?? projectedFlick,
               let isNext = TrackpadGestureIntent.isNextWorkspace(
                   axis: axis,
                   displacement: displacement,
@@ -466,5 +497,7 @@ extension MouseEventHandler {
         state.viewportGestureSessionID = nil
         state.workspaceSwipeFired = false
         state.workspaceSwipeSensitivity = 1
+        state.workspaceSwipeCommitTravel = 0
+        state.workspaceSwipeCommitWasDirectional = false
     }
 }

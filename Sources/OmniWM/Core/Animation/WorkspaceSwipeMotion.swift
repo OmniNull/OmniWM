@@ -4,11 +4,10 @@
 import Foundation
 
 final class WorkspaceSwipeMotion {
-    static let travelUnits = 300.0
+    static let travelUnits = TrackpadGestureIntent.workspaceSwipeTravelUnits
     static let progressBounds = -0.30 ... 1.30
     private static let resistance = 0.55
     private static let stretch = 0.30
-    private static let projectionDecay = 1000 * log(0.997)
     static let springConfig = SpringConfig(
         dampingRatio: 1,
         stiffness: 1000,
@@ -70,7 +69,10 @@ final class WorkspaceSwipeMotion {
         guard spring == nil, timestamp.isFinite, timestamp >= lastTimestamp,
               animationTime.isFinite else { return false }
         let velocity = allowFlick ? tracker.velocity(atRelease: timestamp) : 0
-        let projected = trackedProgress - velocity / Self.projectionDecay
+        let projected = TrackpadGestureIntent.workspaceSwipeProjectedProgress(
+            progress: trackedProgress,
+            velocity: velocity
+        )
         let destination = allowFlick && projected >= 0.5 ? 1.0 : 0.0
         TrackpadScrollTrace.record(.workspacePresentation(
             renderer: "preview", action: "released", progress: trackedProgress, velocity: velocity,
