@@ -11,7 +11,7 @@ Declare native feedback and tracking so a widget can animate without rerendering
 
 ## Measuring text
 
-`ctx.format.measure(text, style)` returns width and height in points using the same font and rounding as `ui.text`. The optional style accepts `font`, `size`, `weight`, `maxWidth`, `lines` and `quarter`. Style-local font families work here too. Text wraps only when `lines > 1` and `maxWidth > 0`; a single line keeps its full width. Set `quarter = true` to swap width and height for text rotated by 90 degrees. Measurement runs inside the render budget.
+`ctx.format.measure(text, style)` returns width and height in points using the same font and rounding as `ui.text`. The optional style accepts `font`, `size`, `weight`, `letterSpacing`, `lineHeight`, `maxWidth`, `lines` and `quarter`. Style-local font families work here too. Text wraps only when `lines > 1` and `maxWidth > 0`; a single line keeps its full width. Set `quarter = true` to swap width and height for text rotated by 90 degrees. Measurement runs inside the render budget.
 
 ```lua
 local width, height = ctx.format.measure("12", { font = "Space Grotesk", size = 40, weight = "bold" })

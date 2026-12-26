@@ -168,7 +168,6 @@ final class ShellSettingsDrawerPreviewTests: XCTestCase {
             scale: 1, resources: ShellResources(motion: MotionPolicy(animationsEnabled: false)),
             directories: [directory]
         )
-        surface.text = text
         XCTAssertTrue(surface.layout.apply(tree.wire, text: text))
         surface.drawsRootMaterial = true
         let ordinary = paints(surface.commands(text: text))

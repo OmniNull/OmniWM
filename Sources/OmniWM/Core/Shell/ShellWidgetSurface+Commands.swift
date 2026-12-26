@@ -19,9 +19,8 @@ extension ShellWidgetSurface {
     func patchCommands(text: ShellTextStore) -> [ShellLayerCommand] {
         let revealTime = clock()
         var commands = closingReveals(at: revealTime)
-        let count = layout.patches.count
-        commands.reserveCapacity(count)
-        for index in 0 ..< count {
+        commands.reserveCapacity(layout.patches.count)
+        for index in 0 ..< layout.patches.count {
             switch layout.patches.op(at: index) {
             case let .insert(handle, parent, kind, after):
                 if kind == .input { insertTextInput(handle) }
@@ -47,6 +46,8 @@ extension ShellWidgetSurface {
                     fontSmoothing: fontSmoothing
                 )
                 commands.append(textCommand(handle, text: text, content: content))
+            case let .setShapedText(handle):
+                if let command = shapedTextCommand(handle, text: text) { commands.append(command) }
             case let .setScroll(handle, offset, vertical):
                 commands.append(.scroll(slot: handle.slot, origin: Self.scrollOrigin(offset, vertical: vertical)))
             case let .setPath(handle):

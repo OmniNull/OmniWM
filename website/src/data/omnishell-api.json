@@ -1604,7 +1604,7 @@
       "kind": "type",
       "topic": "context-data",
       "anchor": "api-format",
-      "declaration": "export type Format = {\n    measure: (text: string, style: { font: Font?, size: number?, weight: Weight?, maxWidth: number?, lines: number?, quarter: boolean? }?) -> (number, number),\n    number: (value: number, digits: number?) -> string,\n    percent: (fraction: number, digits: number?) -> string,\n    bytes: (count: number, style: (\"memory\" | \"file\")?) -> string,\n    date: (seconds: number, template: string, zone: string?) -> string?,\n    offset: (seconds: number, zone: string?) -> number?,\n}",
+      "declaration": "export type Format = {\n    measure: (text: string, style: { font: Font?, size: number?, weight: Weight?, letterSpacing: number?, lineHeight: number?, maxWidth: number?, lines: number?, quarter: boolean? }?) -> (number, number),\n    number: (value: number, digits: number?) -> string,\n    percent: (fraction: number, digits: number?) -> string,\n    bytes: (count: number, style: (\"memory\" | \"file\")?) -> string,\n    date: (seconds: number, template: string, zone: string?) -> string?,\n    offset: (seconds: number, zone: string?) -> number?,\n}",
       "fields": [
         "measure",
         "number",
@@ -2004,6 +2004,22 @@
       ]
     },
     {
+      "name": "Pad",
+      "kind": "type",
+      "topic": "layout-styling",
+      "anchor": "api-pad",
+      "declaration": "export type Pad = {\n    read x: number?, read y: number?,\n    read left: number?, read right: number?, read top: number?, read bottom: number?,\n}",
+      "fields": [
+        "x",
+        "y",
+        "left",
+        "right",
+        "top",
+        "bottom"
+      ],
+      "related": []
+    },
+    {
       "name": "ElementProps",
       "kind": "type",
       "topic": "layout-styling",
@@ -2115,12 +2131,13 @@
       "kind": "type",
       "topic": "layout-styling",
       "anchor": "api-stackprops",
-      "declaration": "export type StackProps = ElementProps & {\n    read pad: number?,\n}",
+      "declaration": "export type StackProps = ElementProps & {\n    read pad: (number | Pad)?,\n}",
       "fields": [
         "pad"
       ],
       "related": [
-        "ElementProps"
+        "ElementProps",
+        "Pad"
       ]
     },
     {
@@ -2128,10 +2145,11 @@
       "kind": "type",
       "topic": "layout-styling",
       "anchor": "api-props",
-      "declaration": "export type Props = StackProps & {\n    read gap: number?,\n    read center: boolean?,\n}",
+      "declaration": "export type Props = StackProps & {\n    read gap: number?,\n    read center: boolean?,\n    read stretch: boolean?,\n}",
       "fields": [
         "gap",
-        "center"
+        "center",
+        "stretch"
       ],
       "related": [
         "StackProps"
@@ -2156,7 +2174,7 @@
       "kind": "type",
       "topic": "ui-elements",
       "anchor": "api-textprops",
-      "declaration": "export type TextProps = ElementProps & {\n    read text: string,\n    read style: TextStyle?,\n    read font: Font?,\n    read filled: boolean?,\n    read size: number?,\n    read weight: Weight?,\n    read maxWidth: number?,\n    read lines: number?,\n    read fontSmoothing: boolean?,\n    read color: Color?,\n    read reserve: string?,\n}",
+      "declaration": "export type TextProps = ElementProps & {\n    read text: string,\n    read style: TextStyle?,\n    read font: Font?,\n    read filled: boolean?,\n    read size: number?,\n    read weight: Weight?,\n    read maxWidth: number?,\n    read lines: number?,\n    read letterSpacing: number?,\n    read lineHeight: number?,\n    read fontSmoothing: boolean?,\n    read color: Color?,\n    read reserve: string?,\n    read wrap: boolean?,\n}",
       "fields": [
         "text",
         "style",
@@ -2166,9 +2184,12 @@
         "weight",
         "maxWidth",
         "lines",
+        "letterSpacing",
+        "lineHeight",
         "fontSmoothing",
         "color",
-        "reserve"
+        "reserve",
+        "wrap"
       ],
       "related": [
         "ElementProps",
@@ -2338,7 +2359,7 @@
       "kind": "type",
       "topic": "effects-shaders",
       "anchor": "api-glassprops",
-      "declaration": "export type GlassProps = {\n    key: string?,\n    w: number?,\n    h: number?,\n    grow: number?,\n    pad: number?,\n    align: Align?,\n    dx: number?,\n    dy: number?,\n    scale: number?,\n    rotate: number?,\n    opacity: number?,\n    animate: Animate?,\n    open: number?,\n    close: number?,\n    enter: Enter?,\n    appear: Presence?,\n    exit: Presence?,\n    morph: Morph?,\n    fill: Color?,\n    blurRadius: number?,\n    saturation: number?,\n    shadow: Color?,\n    shadowRadius: number?,\n    blend: number?,\n    backdrop: boolean?,\n    rim: number?,\n    gradient: { from: Color, to: Color, angle: number? }?,\n    pulse: Pulse?,\n    light: { x: number, y: number }?,\n    shadowOffset: { x: number, y: number }?,\n    [number]: Element,\n}",
+      "declaration": "export type GlassProps = {\n    key: string?,\n    w: number?,\n    h: number?,\n    grow: number?,\n    pad: (number | Pad)?,\n    align: Align?,\n    dx: number?,\n    dy: number?,\n    scale: number?,\n    rotate: number?,\n    opacity: number?,\n    animate: Animate?,\n    open: number?,\n    close: number?,\n    enter: Enter?,\n    appear: Presence?,\n    exit: Presence?,\n    morph: Morph?,\n    fill: Color?,\n    blurRadius: number?,\n    saturation: number?,\n    shadow: Color?,\n    shadowRadius: number?,\n    blend: number?,\n    backdrop: boolean?,\n    rim: number?,\n    gradient: { from: Color, to: Color, angle: number? }?,\n    pulse: Pulse?,\n    light: { x: number, y: number }?,\n    shadowOffset: { x: number, y: number }?,\n    [number]: Element,\n}",
       "fields": [
         "key",
         "w",
@@ -2372,6 +2393,7 @@
         "shadowOffset"
       ],
       "related": [
+        "Pad",
         "Align",
         "Animate",
         "Enter",

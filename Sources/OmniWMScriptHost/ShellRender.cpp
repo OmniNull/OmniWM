@@ -35,6 +35,7 @@ enum Atom : int16_t {
     AtomGap,
     AtomPadding,
     AtomCenter,
+    AtomStretch,
     AtomFill,
     AtomBorder,
     AtomBorderWidth,
@@ -153,6 +154,8 @@ enum Atom : int16_t {
     AtomWrap,
     AtomMarquee,
     AtomFontSmoothing,
+    AtomLetterSpacing,
+    AtomLineHeight,
     AtomBlend,
     AtomLight,
     AtomShape,
@@ -170,7 +173,7 @@ struct Name {
 };
 
 const Name atomNames[AtomCount] = {
-    {"kind", 4}, {"key", 3}, {"axis", 4}, {"w", 1}, {"h", 1}, {"grow", 4}, {"gap", 3}, {"pad", 3}, {"center", 6},
+    {"kind", 4}, {"key", 3}, {"axis", 4}, {"w", 1}, {"h", 1}, {"grow", 4}, {"gap", 3}, {"pad", 3}, {"center", 6}, {"stretch", 7},
     {"fill", 4}, {"border", 6}, {"borderWidth", 11}, {"radius", 6}, {"opacity", 7}, {"text", 4}, {"reserve", 7},
     {"style", 5}, {"color", 5}, {"name", 4}, {"value", 5}, {"onClick", 7}, {"hover", 5},
     {"animate", 7}, {"app", 3}, {"popout", 6}, {"source", 6}, {"values", 6}, {"fps", 3},
@@ -192,6 +195,7 @@ const Name atomNames[AtomCount] = {
     {"shadowOffset", 12}, {"pulse", 5}, {"backdrop", 8}, {"rim", 3}, {"gradient", 8},
     {"follow", 6}, {"hit", 3}, {"followRadius", 12},
     {"editable", 8}, {"wrap", 4}, {"marquee", 7}, {"fontSmoothing", 13},
+    {"letterSpacing", 13}, {"lineHeight", 10},
     {"blend", 5}, {"light", 5}, {"shape", 5}, {"thickness", 9}, {"spectrum", 8},
     {"id", 2}, {"view", 4}, {"props", 5},
 };
@@ -245,15 +249,16 @@ constexpr AtomSet commonFields = hostFields | offsetFields | AtomSet{
     AtomCursor, AtomShadowOffset, AtomPulse,
 };
 constexpr AtomSet stackFields = commonFields | AtomSet{AtomPadding};
-constexpr AtomSet boxFields = stackFields | AtomSet{AtomGap, AtomCenter};
-constexpr AtomSet textFields{AtomText, AtomStyle, AtomFont, AtomSize, AtomWeight, AtomColor};
+constexpr AtomSet boxFields = stackFields | AtomSet{AtomGap, AtomCenter, AtomStretch};
+constexpr AtomSet textFields{AtomText, AtomStyle, AtomFont, AtomSize, AtomWeight, AtomColor, AtomWrap};
 constexpr ElementType elementTypes[] = {
     {"ui.row", boxFields | AtomSet{AtomMarquee, AtomMaxWidth}},
     {"ui.column", boxFields},
     {"ui.stack", stackFields},
     {"ui.box", boxFields},
     {"ui.text", commonFields | textFields
-        | AtomSet{AtomReserve, AtomFilled, AtomLines, AtomMaxWidth, AtomFontSmoothing}},
+        | AtomSet{AtomReserve, AtomFilled, AtomLines, AtomMaxWidth, AtomFontSmoothing, AtomLetterSpacing,
+            AtomLineHeight}},
     {"ui.symbol", commonFields | AtomSet{AtomName, AtomSize, AtomWeight, AtomColor}},
     {"ui.icon", commonFields | AtomSet{AtomApp, AtomWindow, AtomPid, AtomPlaceholder, AtomSize, AtomWeight, AtomColor}},
     {"ui.image", commonFields | AtomSet{AtomImage, AtomThumbnail, AtomPlaying, AtomSpeed}},
@@ -263,7 +268,7 @@ constexpr ElementType elementTypes[] = {
     {"ui.slider", commonFields | AtomSet{AtomValue, AtomColor, AtomOnChange}},
     {"ui.path", commonFields | AtomSet{AtomD, AtomViewBox, AtomEvenOdd, AtomMask}},
     {"ui.input", commonFields | textFields
-        | AtomSet{AtomPlaceholder, AtomMultiline, AtomEditable, AtomWrap, AtomMaxLength, AtomFocus, AtomOnChange,
+        | AtomSet{AtomPlaceholder, AtomMultiline, AtomEditable, AtomMaxLength, AtomFocus, AtomOnChange,
             AtomOnCommit, AtomOnCancel, AtomOnFocus}},
     {"ui.glass", hostFields | offsetFields | AtomSet{
         AtomKey, AtomWidth, AtomHeight, AtomGrow, AtomPadding, AtomScale, AtomRotate, AtomOpacity, AtomAnimate,
@@ -308,20 +313,20 @@ struct FieldCheck {
     }
 };
 
-static_assert(sizeof(omni_wire_node) == 448);
-static_assert(offsetof(omni_wire_node, resource_drag_ref) == 376);
-static_assert(offsetof(omni_wire_node, resource_drag_action) == 380);
-static_assert(offsetof(omni_wire_node, resource_image_ref) == 352);
-static_assert(offsetof(omni_wire_node, texture_ref) == 372);
-static_assert(offsetof(omni_wire_node, manipulation_commit) == 392);
-static_assert(offsetof(omni_wire_node, effect_ref) == 396);
-static_assert(offsetof(omni_wire_node, behavior_flags) == 400);
-static_assert(offsetof(omni_wire_node, manipulation_follow) == 404);
-static_assert(offsetof(omni_wire_node, reveal) == 408);
-static_assert(offsetof(omni_wire_node, morph) == 412);
-static_assert(offsetof(omni_wire_node, shape_follow) == 416);
-static_assert(offsetof(omni_wire_node, pulse) == 424);
-static_assert(offsetof(omni_wire_node, shadow_offset_y) == 444);
+static_assert(sizeof(omni_wire_node) == 464);
+static_assert(offsetof(omni_wire_node, resource_drag_ref) == 392);
+static_assert(offsetof(omni_wire_node, resource_drag_action) == 396);
+static_assert(offsetof(omni_wire_node, resource_image_ref) == 368);
+static_assert(offsetof(omni_wire_node, texture_ref) == 388);
+static_assert(offsetof(omni_wire_node, manipulation_commit) == 408);
+static_assert(offsetof(omni_wire_node, effect_ref) == 412);
+static_assert(offsetof(omni_wire_node, behavior_flags) == 416);
+static_assert(offsetof(omni_wire_node, manipulation_follow) == 420);
+static_assert(offsetof(omni_wire_node, reveal) == 424);
+static_assert(offsetof(omni_wire_node, morph) == 428);
+static_assert(offsetof(omni_wire_node, shape_follow) == 432);
+static_assert(offsetof(omni_wire_node, pulse) == 440);
+static_assert(offsetof(omni_wire_node, shadow_offset_y) == 460);
 
 constexpr uint32_t bodyRecipeFields = 1u << 30;
 constexpr uint32_t shapeRecipeFields = 1u << 31;
@@ -377,6 +382,9 @@ constexpr size_t maximumNodes = 4096;
 constexpr size_t maximumLogs = 32;
 constexpr double maximumExtent = 1.0e6;
 constexpr double maximumDuration = 30;
+constexpr double maximumLetterSpacing = 100;
+constexpr double minimumLineHeight = 1;
+constexpr double maximumLineHeight = 655;
 constexpr int maximumDepth = 64;
 constexpr uint32_t maximumEncodeSteps = 65536;
 constexpr int maximumValueDepth = 16;
@@ -1097,7 +1105,10 @@ void recipeFields(lua_State *L, int table, std::initializer_list<const char *> f
         bool valid = key != nullptr && std::any_of(fields.begin(), fields.end(), [&](const char *field) {
             return std::strlen(field) == length && std::memcmp(field, key, length) == 0;
         });
-        if (!valid) { luaL_error(L, "%s contains an unsupported field", name); }
+        if (!valid) {
+            const char *field = lua_tolstring(L, -2, nullptr);
+            luaL_error(L, "%s contains an unsupported field \"%s\"", name, field == nullptr ? luaL_typename(L, -2) : field);
+        }
         lua_pop(L, 2);
     }
 }
@@ -1840,6 +1851,21 @@ bool flagValue(lua_State *L, FieldCheck &check) {
     return lua_toboolean(L, -1);
 }
 
+void readPadding(lua_State *L, omni_wire_node &node, omni_instance *instance, FieldCheck &check) {
+    if (!lua_istable(L, -1)) {
+        std::fill_n(node.padding, 4, floatValue(L, -1, check));
+        return;
+    }
+    luaL_checkstack(L, 4, "pad");
+    recipeFields(L, lua_gettop(L), {"x", "y", "left", "right", "top", "bottom"}, "pad", instance);
+    const float x = inputField(L, "x", 0, -maximumExtent, maximumExtent);
+    const float y = inputField(L, "y", 0, -maximumExtent, maximumExtent);
+    node.padding[0] = inputField(L, "left", x, -maximumExtent, maximumExtent);
+    node.padding[1] = inputField(L, "top", y, -maximumExtent, maximumExtent);
+    node.padding[2] = inputField(L, "right", x, -maximumExtent, maximumExtent);
+    node.padding[3] = inputField(L, "bottom", y, -maximumExtent, maximumExtent);
+}
+
 void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *instance, FieldCheck &check) {
     switch (atom) {
     case AtomKind: node.kind = static_cast<uint8_t>(unsignedValue(L, -1, 255)); break;
@@ -1852,8 +1878,13 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
     case AtomHeight: node.height = floatValue(L, -1, check); break;
     case AtomGrow: node.grow = std::fmax(0.0f, floatValue(L, -1, check)); break;
     case AtomGap: node.gap = floatValue(L, -1, check); break;
-    case AtomPadding: node.padding = floatValue(L, -1, check); break;
+    case AtomPadding: readPadding(L, node, instance, check); break;
     case AtomCenter: node.center_cross = flagValue(L, check) ? 1 : 0; break;
+    case AtomStretch:
+        if (flagValue(L, check)) {
+            node.behavior_flags |= OMNI_NODE_BEHAVIOR_STRETCH;
+        }
+        break;
     case AtomFill: colorField(L, check, node.fill, node.fill_role); break;
     case AtomBorder: colorField(L, check, node.stroke, node.stroke_role); break;
     case AtomBorderWidth: node.stroke_width = floatValue(L, -1, check); break;
@@ -1895,6 +1926,16 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
         break;
     case AtomSize: node.text_size = static_cast<uint16_t>(std::lround(countValue(L, check, 655.35) * 100)); break;
     case AtomMaxWidth: node.max_width = std::fmax(0.0f, floatValue(L, -1, check)); break;
+    case AtomLetterSpacing:
+        node.letter_spacing = static_cast<int16_t>(std::lround(
+            std::clamp(numberValue(L, -1, check), -maximumLetterSpacing, maximumLetterSpacing) * 100
+        ));
+        break;
+    case AtomLineHeight: {
+        double height = countValue(L, check, maximumLineHeight);
+        node.line_height = height > 0 ? static_cast<uint16_t>(std::lround(std::fmax(height, minimumLineHeight) * 100)) : 0;
+        break;
+    }
     case AtomWindow:
         node.icon_ref = textField(L, instance, check);
         node.flags = static_cast<uint16_t>((node.flags & ~OMNI_NODE_ICON_MASK) | OMNI_NODE_ICON_WINDOW);
@@ -2069,7 +2110,7 @@ void readField(lua_State *L, int atom, omni_wire_node &node, omni_instance *inst
         break;
     case AtomWrap:
         if (!lua_isboolean(L, -1)) { luaL_error(L, "wrap must be a boolean"); }
-        if (!lua_toboolean(L, -1)) { node.behavior_flags |= OMNI_NODE_BEHAVIOR_INPUT_NO_WRAP; }
+        node.behavior_flags |= lua_toboolean(L, -1) ? OMNI_NODE_BEHAVIOR_WRAP : OMNI_NODE_BEHAVIOR_INPUT_NO_WRAP;
         break;
     case AtomFocus:
         if (!lua_isboolean(L, -1)) { luaL_error(L, "focus must be a boolean"); }
@@ -2402,6 +2443,9 @@ std::string unusedField(int atom) {
     if (atom == AtomMaxWidth) {
         return "\"maxWidth\" does nothing here. It works on ui.text, and on ui.row with marquee = true.";
     }
+    if (atom == AtomWrap) {
+        return "\"wrap\" does nothing here. It works on ui.input, and on ui.text without reserve or a quarter turn.";
+    }
     std::vector<std::string> owners;
     for (const ElementType &type : elementTypes) {
         if (type.fields.contains(atom)) { owners.push_back(type.name); }
@@ -2455,6 +2499,7 @@ std::string acceptedValues(int atom, const char *part, const char *text, size_t 
     case AtomD: otherwise = "Use text."; break;
     case AtomLoop: otherwise = "Use { from, to, seconds }."; break;
     case AtomCenter:
+    case AtomStretch:
     case AtomFilled:
     case AtomTrail:
     case AtomScroll:
@@ -2553,7 +2598,8 @@ void reportMistakes(lua_State *L, int index, const omni_wire_node &node, const F
     for (size_t word = 0; word < std::size(mistakes.words); word++) {
         for (uint64_t bits = mistakes.words[word]; bits != 0; bits &= bits - 1) {
             int atom = static_cast<int>(word * 64) + __builtin_ctzll(bits);
-            bool misplaced = !fields.contains(atom) || (atom == AtomMaxWidth && !check.wrong.contains(atom));
+            bool misplaced = !fields.contains(atom) || atom == AtomWrap
+                || (atom == AtomMaxWidth && !check.wrong.contains(atom));
             if (atom == AtomCount || (misplaced && leafWithChildren && boxFields.contains(atom))) { continue; }
             bool ignored = misplaced || (!placesOffsets && offsetFields.contains(atom));
             uint64_t key = mistakeKey(node, static_cast<uint64_t>(atom) + (ignored ? 0 : wrongValueHash(L, index, atom, check) * AtomCount));
@@ -2835,6 +2881,12 @@ void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int de
     }
     AtomSet mistakes = check.mistakes(elementType(node).fields, placesOffsets);
     if (node.max_width > 0 && node.kind == 0 && (node.behavior_flags & OMNI_NODE_MARQUEE) == 0) { mistakes.insert(AtomMaxWidth); }
+    if (node.kind == 2) {
+        node.behavior_flags &= ~OMNI_NODE_BEHAVIOR_INPUT_NO_WRAP;
+        if ((node.behavior_flags & OMNI_NODE_BEHAVIOR_WRAP) != 0
+            && (node.reserve != 0 || (node.style & OMNI_STYLE_QUARTER) != 0)) { mistakes.insert(AtomWrap); }
+    }
+    if (node.kind != 2 || mistakes.contains(AtomWrap)) { node.behavior_flags &= ~OMNI_NODE_BEHAVIOR_WRAP; }
     if (!mistakes.empty()) { reportMistakes(L, index, node, check, mistakes, placesOffsets, places, instance->vm->problems); }
     if ((node.behavior_flags & bodyRecipeFields) != 0 && node.kind != 11) { luaL_error(L, "backdrop, rim and gradient require ui.glass"); }
     if ((node.behavior_flags & shapeRecipeFields) != 0 && node.kind != 12) { luaL_error(L, "follow, followRadius and hit require ui.shape"); }
@@ -2872,7 +2924,7 @@ void encodeNodeContents(lua_State *L, int index, omni_instance *instance, int de
         node.input_flags |= OMNI_INPUT_FOCUSABLE;
     }
     if (node.kind != 10 && (node.behavior_flags & (OMNI_NODE_BEHAVIOR_INPUT_READ_ONLY | OMNI_NODE_BEHAVIOR_INPUT_NO_WRAP)) != 0) {
-        luaL_error(L, "editable and wrap require ui.input");
+        luaL_error(L, "editable requires ui.input, and wrap requires ui.input or ui.text");
     }
     if ((node.resource_drop_action != 0 || node.resource_hover_action != 0) && node.resource_accepts == 0) {
         luaL_error(L, "onDrop and onDropHover require accepts");
@@ -5197,9 +5249,11 @@ int measureText(lua_State *L) {
     node.lines = 1;
     if (!lua_isnoneornil(L, 2)) {
         luaL_checktype(L, 2, LUA_TTABLE);
-        recipeFields(L, 2, {"font", "size", "weight", "maxWidth", "lines", "quarter"}, "format.measure", instance);
+        recipeFields(L, 2, {"font", "size", "weight", "letterSpacing", "lineHeight", "maxWidth", "lines", "quarter"},
+                     "format.measure", instance);
         const std::pair<const char *, int> fields[] = {
             {"font", AtomFont}, {"size", AtomSize}, {"weight", AtomWeight},
+            {"letterSpacing", AtomLetterSpacing}, {"lineHeight", AtomLineHeight},
             {"maxWidth", AtomMaxWidth}, {"lines", AtomLines},
         };
         for (const auto &[name, atom] : fields) {
@@ -5219,7 +5273,8 @@ int measureText(lua_State *L) {
     omni_vm *vm = instance->vm;
     uint32_t style = static_cast<uint32_t>(node.style)
         | (static_cast<uint32_t>(node.text_size) << OMNI_STYLE_SIZE_SHIFT);
-    vm->measurer(vm->measurerContext, text, length, style, node.max_width, node.lines, &width, &height);
+    vm->measurer(vm->measurerContext, text, length, style, node.letter_spacing, node.line_height, node.max_width, node.lines,
+                 &width, &height);
     lua_pushnumber(L, width);
     lua_pushnumber(L, height);
     return 2;

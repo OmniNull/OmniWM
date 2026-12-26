@@ -244,9 +244,14 @@ final class ShellPopout {
         anchor = currentAnchor
         placedAnchor = anchor.frame
         let gap = surface.attaches ? 0 : PopupAttachment.gap
-        let attachment = fitsAroundAnchor
-            ? Self.fittedAttachment(anchor: anchor, size: size, visibleFrame: screen.visibleFrame, gap: gap)
-            : Self.attachment(anchor: anchor, edge: edge, screen: screen.frame)
+        var size = size
+        var attachment = attachment(for: size, gap: gap)
+        let room = attachment.availableSize(in: screen.visibleFrame, gap: gap).width
+        if size.width > room {
+            surface.setRootLimit(CGSize(width: room, height: CGFloat(surface.layout.core.rootLimit.height)))
+            size.height = surface.naturalSize.height
+            attachment = self.attachment(for: size, gap: gap)
+        }
         let fitted = Self.fitted(size, attachment: attachment, visibleFrame: screen.visibleFrame, gap: gap)
         surface.setRootLimit(fitted == size ? nil : fitted)
         let geometry = ShellPopoutGeometry.make(
@@ -266,6 +271,12 @@ final class ShellPopout {
             morph: morph
         )
         updatePassThrough(panel)
+    }
+
+    private func attachment(for size: CGSize, gap: CGFloat) -> PopupAttachment {
+        fitsAroundAnchor
+            ? Self.fittedAttachment(anchor: anchor, size: size, visibleFrame: screen.visibleFrame, gap: gap)
+            : Self.attachment(anchor: anchor, edge: edge, screen: screen.frame)
     }
 
     var isShaped: Bool {

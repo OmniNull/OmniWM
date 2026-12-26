@@ -65,6 +65,7 @@ final class ShellWidgetOutbox: Sendable {
         sequence: Int,
         output: UnsafeRawBufferPointer,
         textSizes: UnsafeRawBufferPointer = .init(start: nil, count: 0),
+        shaped: ShellShapedTexts? = nil,
         trace: ShellFrameTraceContext? = nil
     ) {
         let header = output.loadUnaligned(as: omni_wire_header.self)
@@ -78,6 +79,7 @@ final class ShellWidgetOutbox: Sendable {
                     delivery.trees.removeAll()
                     delivery.strings.removeAll()
                     delivery.stringCount = 0
+                    delivery.shaped = nil
                 }
                 let tree = ShellWidgetDelivery.Tree(
                     nodes: Array(output[0 ..< nodeBytes]), sequence: sequence, trace: trace
@@ -92,6 +94,7 @@ final class ShellWidgetOutbox: Sendable {
                     delivery.strings.append(contentsOf: textSizes)
                     delivery.stringCount += textSizes.count / MemoryLayout<ShellTextSize>.stride
                 }
+                delivery.add(shaped)
             }
         }
         if needsDelivery {
@@ -280,6 +283,7 @@ final class ShellWidgetOutbox: Sendable {
                 delivery.trees.removeAll()
                 delivery.strings.removeAll()
                 delivery.stringCount = 0
+                delivery.shaped = nil
             }
             for (key, tree) in next.trees {
                 if let previous = delivery.trees[key]?.trace {
@@ -289,6 +293,7 @@ final class ShellWidgetOutbox: Sendable {
             }
             delivery.strings.append(contentsOf: next.strings)
             delivery.stringCount += next.stringCount
+            delivery.add(next.shaped)
         }
         for (key, acknowledgement) in next.acknowledgements
             where acknowledgement.invocationID > (delivery.acknowledgements[key]?.invocationID ?? 0)

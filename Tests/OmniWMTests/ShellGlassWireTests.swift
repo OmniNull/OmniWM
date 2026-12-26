@@ -18,7 +18,7 @@ final class ShellGlassWireTests: XCTestCase {
         """)
         XCTAssertEqual(script.render().status, OMNI_OK, script.message)
         let (nodes, strings) = try decoded(script)
-        XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 448)
+        XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 464)
         XCTAssertEqual(nodes.map(\.kind), [11, 12, 12, 12])
         XCTAssertEqual(nodes.map(\.behavior_flags), [1, 5, 1, 3])
         XCTAssertEqual(nodes.map(\.subtree_end), [4, 2, 3, 4])

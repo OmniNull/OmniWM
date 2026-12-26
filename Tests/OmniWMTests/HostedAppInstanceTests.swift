@@ -77,6 +77,31 @@ final class HostedAppInstanceTests: XCTestCase {
         await ShellWidgetHost.flushRetiredWork()
     }
 
+    func testAWindowKeepsItsTextWhileAnotherWindowsDrawingRestartsTheTable() async throws {
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        let window = try fixture.open(.shellAppOpen(fixture.definition.id))
+        await ready(window.session)
+        let text = "Still readable after another window was drawn"
+        try await apply(text, to: window.session)
+        weak let store = window.session.surface.text
+
+        var other = ShellWidgetDelivery(generation: ShellAppRuntime.generation)
+        other.epoch += 1
+        other.trees[ShellTreeKey(instance: .window(UUID()), view: .window)] = .init()
+        window.session.receive(other)
+        XCTAssertNotNil(store)
+        let size = CGSize(
+            width: window.session.surface.size.width + 40, height: window.session.surface.size.height + 40
+        )
+        window.session.surface.setRootLimit(size)
+
+        XCTAssertTrue(window.session.surface.text === store)
+        assertContent(text, in: window.session)
+        fixture.close()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
     func testOpenSelectsMatchingMRUIncludingMinimizedFloatingWindowOnAnotherWorkspace() async throws {
         let fixture = try Fixture()
         defer { fixture.close() }

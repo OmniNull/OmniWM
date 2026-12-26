@@ -66,6 +66,8 @@ typedef enum omni_status {
 #define OMNI_NODE_BEHAVIOR_INPUT_NO_WRAP 0x200u
 #define OMNI_NODE_MARQUEE 0x400u
 #define OMNI_NODE_BEHAVIOR_NO_FONT_SMOOTHING 0x800u
+#define OMNI_NODE_BEHAVIOR_WRAP 0x1000u
+#define OMNI_NODE_BEHAVIOR_STRETCH 0x2000u
 #define OMNI_NODE_EMPTY_PLACES_SHIFT 16u
 #define OMNI_NODE_EMPTY_PLACES_MASK 0x1FFF0000u
 #define OMNI_NODE_ALIGN_SHIFT 4u
@@ -139,7 +141,9 @@ typedef struct omni_wire_node {
     float height;
     float grow;
     float gap;
-    float padding;
+    float padding[4];
+    int16_t letter_spacing;
+    uint16_t line_height;
     uint32_t fill;
     uint32_t stroke;
     float stroke_width;
@@ -279,7 +283,7 @@ typedef struct omni_wire_node {
 
 typedef size_t (*omni_formatter)(void *context, uint8_t kind, double value, int32_t digits, const char *pattern, size_t pattern_length, const char *zone, size_t zone_length, char *out, size_t capacity);
 
-typedef void (*omni_measurer)(void *context, const char *text, size_t length, uint32_t style, float max_width, uint8_t lines, float *width, float *height);
+typedef void (*omni_measurer)(void *context, const char *text, size_t length, uint32_t style, int16_t letter_spacing, uint16_t line_height, float max_width, uint8_t lines, float *width, float *height);
 
 typedef struct omni_wire_string {
     uint32_t id;

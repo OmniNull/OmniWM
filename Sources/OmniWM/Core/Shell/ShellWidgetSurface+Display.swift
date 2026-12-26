@@ -41,6 +41,10 @@ extension ShellWidgetSurface {
         var commands: [ShellLayerCommand] = []
         for handle in layout.core.elements(matching: { _ in true }) {
             let content = layout.core.content(of: handle)
+            if content.isShaped {
+                if let command = shapedTextCommand(handle, text: text, redraws: true) { commands.append(command) }
+                continue
+            }
             switch layout.core.kind(of: handle) {
             case .label,
                  .symbol,
@@ -67,5 +71,19 @@ extension ShellWidgetSurface {
             }
         }
         return commands + ownedInputCommands()
+    }
+
+    func shapedTextCommand(
+        _ handle: ElementHandle, text: ShellTextStore, redraws: Bool = false
+    ) -> ShellLayerCommand? {
+        let content = layout.core.content(of: handle)
+        let room = content.textRoom(in: content.wraps ? layout.core.layoutFrame(of: handle).width : .infinity)
+        guard let picture = text.picture(
+            layout.core.shapedText(of: handle), of: content, in: room, redraws: redraws
+        ) else { return nil }
+        return .shapedText(
+            slot: handle.slot, picture, color: palette.color(content.color, default: .foreground),
+            fontSmoothing: content.fontSmoothing, animation: animation(for: handle)
+        )
     }
 }

@@ -190,7 +190,7 @@ final class ShellScriptHostTests: XCTestCase {
         XCTAssertEqual(huge.render().status, OMNI_OK, huge.message)
         let nodes = decode(huge.output)
         XCTAssertEqual(nodes[0].layout.gap, 1e6)
-        XCTAssertEqual(nodes[0].layout.padding, 0)
+        XCTAssertEqual(nodes[0].layout.padding, Insets())
         XCTAssertEqual(nodes[2].layout.width, 1e6)
         XCTAssertEqual(nodes[2].layout.height, 1e6)
         XCTAssertEqual(nodes[4].layout.width, 1e6)

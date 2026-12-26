@@ -20,6 +20,9 @@ enum ShellLayerCommand: Sendable {
         fontSmoothing: Bool,
         animation: ShellAnimation?
     )
+    case shapedText(
+        slot: Int32, ShellTextPicture, color: CGColor, fontSmoothing: Bool, animation: ShellAnimation?
+    )
     case image(slot: Int32, image: CGImage?, animation: ShellAnimation?, frames: ShellImageFrames? = nil)
     case picture(slot: Int32, ShellPicture?, animation: ShellAnimation?)
     case value(slot: Int32, fraction: CGFloat, color: CGColor, track: CGColor?, animation: ShellAnimation?)

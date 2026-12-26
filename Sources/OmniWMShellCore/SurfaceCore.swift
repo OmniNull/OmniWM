@@ -26,6 +26,8 @@ public struct PatchBuffer: ~Copyable {
 let flagAlive: UInt8 = 1
 let flagMeasureDirty: UInt8 = 2
 let flagLayoutDirty: UInt8 = 4
+let flagWraps: UInt8 = 8
+let flagTextPending: UInt8 = 16
 let unkeyedMarker: UInt64 = 1 << 63
 
 public struct SurfaceCore: ~Copyable {
@@ -42,6 +44,10 @@ public struct SurfaceCore: ~Copyable {
     var content: Slab<Content>
     var frame: Slab<Rect>
     var measured: Slab<Size2>
+    var fitted: Slab<Size2>
+    var offered: Slab<Float>
+    var shaped: Slab<UInt32>
+    var releasedText: Slab<UInt32>
     var scrollOffset: Slab<Float>
     var scrollLimit: Slab<Float>
     var flags: Slab<UInt8>
@@ -57,12 +63,14 @@ public struct SurfaceCore: ~Copyable {
     var lisPrevious: Slab<Int32>
     var freeStack: Slab<Int32>
     var measureFunction: MeasureText?
+    var shapeFunction: ShapeText?
     var measureContext: UnsafeMutableRawPointer?
     public internal(set) var liveCount: Int
     public internal(set) var effectCount: Int
     public internal(set) var inputCount: Int
     public private(set) var rootBleed: Insets
     public private(set) var rootLimit: Size2
+    public var rootFillsLimit: Bool
 
     public init(capacity: Int) {
         generation = Slab(capacity: capacity)
@@ -78,6 +86,10 @@ public struct SurfaceCore: ~Copyable {
         content = Slab(capacity: capacity)
         frame = Slab(capacity: capacity)
         measured = Slab(capacity: capacity)
+        fitted = Slab(capacity: capacity)
+        offered = Slab(capacity: capacity)
+        shaped = Slab(capacity: capacity)
+        releasedText = Slab(capacity: 16)
         scrollOffset = Slab(capacity: capacity)
         scrollLimit = Slab(capacity: capacity)
         flags = Slab(capacity: capacity)
@@ -93,12 +105,14 @@ public struct SurfaceCore: ~Copyable {
         lisPrevious = Slab(capacity: 256)
         freeStack = Slab(capacity: 256)
         measureFunction = nil
+        shapeFunction = nil
         measureContext = nil
         liveCount = 0
         effectCount = 0
         inputCount = 0
         rootBleed = Insets()
         rootLimit = Size2(width: .infinity, height: .infinity)
+        rootFillsLimit = false
     }
 
     deinit {}
@@ -108,7 +122,9 @@ public struct SurfaceCore: ~Copyable {
     }
 
     public var rootSize: Size2 {
-        root >= 0 ? measured[Int(root)] : Size2(width: 0, height: 0)
+        root >= 0
+            ? Size2(width: measured[Int(root)].width, height: fitted[Int(root)].height)
+            : Size2(width: 0, height: 0)
     }
 
     public var rootHandle: ElementHandle {
@@ -118,10 +134,12 @@ public struct SurfaceCore: ~Copyable {
     public mutating func apply(
         _ tree: UnsafeBufferPointer<TreeNode>,
         measure measureText: MeasureText,
+        shape shapeText: ShapeText? = nil,
         context: UnsafeMutableRawPointer?,
         into patches: inout PatchBuffer
     ) {
         measureFunction = measureText
+        shapeFunction = shapeText
         measureContext = context
         if tree.isEmpty {
             if root >= 0 {
@@ -142,11 +160,22 @@ public struct SurfaceCore: ~Copyable {
             }
             root = create(at: 0, parentSlot: -1, after: -1, tree: tree, patches: &patches)
         }
-        arrange(slot: root, to: rootRect(measure(slot: root)), patches: &patches)
+        layOutRoot(into: &patches)
+    }
+
+    mutating func layOutRoot(into patches: inout PatchBuffer) {
+        let natural = measure(slot: root)
+        if flags[Int(root)] & flagWraps != 0 {
+            fit(slot: root, to: rootRect(natural).width)
+        }
+        arrange(slot: root, to: rootRect(fitted[Int(root)]), patches: &patches)
     }
 
     func rootRect(_ size: Size2) -> Rect {
-        Rect(
+        if growsWithRoot(firstChild[Int(root)]) {
+            return Rect(x: 0, y: 0, width: rootLimit.width, height: rootLimit.height)
+        }
+        return Rect(
             x: 0,
             y: 0,
             width: Swift.min(size.width, rootLimit.width),
@@ -176,6 +205,23 @@ public struct SurfaceCore: ~Copyable {
 
     public func content(of handle: ElementHandle) -> Content {
         content[Int(handle.slot)]
+    }
+
+    public func shapedText(of handle: ElementHandle) -> UInt32 {
+        shaped[Int(handle.slot)]
+    }
+
+    public mutating func forgetText() {
+        for index in 0 ..< content.count where content[index].refersToText {
+            releaseText(index)
+            content[index].text = .max
+            content[index].reserve = .max
+        }
+    }
+
+    public mutating func takeReleasedText(_ body: (UInt32) -> Void) {
+        for index in 0 ..< releasedText.count { body(releasedText[index]) }
+        releasedText.removeAll()
     }
 
     public func parent(of handle: ElementHandle) -> ElementHandle {
@@ -244,7 +290,7 @@ public struct SurfaceCore: ~Copyable {
         rootLimit = limit
         guard root >= 0 else { return }
         flags[Int(root)] |= flagLayoutDirty
-        arrange(slot: root, to: rootRect(measured[Int(root)]), patches: &patches)
+        layOutRoot(into: &patches)
     }
 
     public mutating func setRootBleed(_ bleed: Insets, into patches: inout PatchBuffer) {

@@ -80,6 +80,165 @@ final class ShellTextRasterTests: XCTestCase {
         }
     }
 
+    private func shaped(
+        _ text: String, style: UInt32 = 0, letterSpacing: Int16 = 0, lineHeight: UInt16 = 0,
+        room: Float = .infinity, limit: UInt8 = 0
+    ) -> ShellTextPicture {
+        let entry = ShellTextEntry(
+            text, font: ShellTextStyle.font(for: style),
+            key: ShellTextKey(id: 1, style: style, letterSpacing: letterSpacing, lineHeight: lineHeight),
+            room: room, limit: limit
+        )
+        return ShellTextPicture(text: entry.text, layout: entry.layout)
+    }
+
+    func testShapedTextDrawsTheSamePixelsAsOtherText() throws {
+        let family = UInt32(try ShellFontFixture.id()) << OMNI_STYLE_FONT_SHIFT
+        let samples: [(text: String, style: UInt32, width: CGFloat, lines: Int)] = [
+            ("0123456789 42%", 4, 0, 1),
+            ("👩🏽‍💻 🌈 🇨🇦", 0, 0, 1),
+            ("مرحبا بالعالم · שלום", 0, 0, 1),
+            ("An active window title that needs truncation", family, 100, 1),
+            ("Wrapped café text 👩🏽‍💻 with multiple lines and a truncated ending", 0, 90, 3),
+            ("Wrapped café text with multiple lines that all fit", family | 1, 90, 9),
+            ("مرحبا بالعالم وأهلا وسهلا بكم في هذا النص الطويل", 0, 90, 9),
+            ("First\nsecond with more words\nthird", 0, 90, 9)
+        ]
+        for scale: CGFloat in [1, 2] {
+            try ShellLayerScene.engineQueue.sync {
+                let scene = ShellLayerScene(container: CALayer(), scale: scale)
+                for (index, sample) in samples.enumerated() {
+                    let color = CGColor(srgbRed: 0.3, green: 0.7, blue: 0.9, alpha: index.isMultiple(of: 2) ? 1 : 0.4)
+                    let picture = shaped(
+                        sample.text, style: sample.style, room: sample.width > 0 ? Float(sample.width) : .infinity,
+                        limit: UInt8(sample.lines)
+                    )
+                    for smooth in [true, false] {
+                        let expected = try XCTUnwrap(scene.rasterize(
+                            sample.text, style: sample.style, color: color, maxWidth: sample.width,
+                            lines: sample.lines, fontSmoothing: smooth
+                        ))
+                        let image = try XCTUnwrap(scene.rasterize(picture, color: color, fontSmoothing: smooth))
+                        try assertImagesEqual(image, expected)
+                    }
+                    XCTAssertFalse(picture.text.typesetter === picture.text.drawingTypesetter)
+                }
+            }
+        }
+    }
+
+    func testALineHeightBelowTheFontsOwnCutsNoLetter() throws {
+        let text = "Ågjpq\nÅgjpq"
+        let font = ShellTextStyle.font(for: 0)
+        let own = CTFontGetAscent(font) + CTFontGetDescent(font)
+        let roomy = UInt16(own.rounded(.up)) * 2
+        let color = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        for scale: CGFloat in [1, 2] {
+            try ShellLayerScene.engineQueue.sync {
+                let scene = ShellLayerScene(container: CALayer(), scale: scale)
+                let whole = try XCTUnwrap(scene.rasterize(shaped("Ågjpq", lineHeight: roomy * 100), color: color))
+                XCTAssertEqual(whole.height, Int(CGFloat(roomy) * scale))
+                for lineHeight in stride(from: roomy % 2 == 0 ? 2 : 1, to: roomy, by: 2) {
+                    let image = try XCTUnwrap(scene.rasterize(
+                        shaped("Ågjpq", lineHeight: lineHeight * 100),
+                        color: color
+                    ))
+                    XCTAssertEqual(try ink(image), try ink(whole), "\(lineHeight) at \(scale)")
+                    let added = image.height - Int(CGFloat(lineHeight) * scale)
+                    XCTAssertTrue(added.isMultiple(of: 2), "the letters moved")
+                    XCTAssertEqual(added > 0, CGFloat(lineHeight) < own, "\(lineHeight) at \(scale)")
+                    let two = try XCTUnwrap(scene.rasterize(shaped(text, lineHeight: lineHeight * 100), color: color))
+                    XCTAssertEqual(two.height, image.height + Int(CGFloat(lineHeight) * scale))
+                }
+            }
+        }
+    }
+
+    func testLinesStandOneLineHeightApartWithTheirLettersInTheMiddle() throws {
+        let lineHeight: UInt16 = 31
+        let lines = 3
+        let font = ShellTextStyle.font(for: 0)
+        let below = (CGFloat(lineHeight) - CTFontGetAscent(font) + CTFontGetDescent(font)) / 2
+        let color = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        for scale: CGFloat in [1, 2] {
+            try ShellLayerScene.engineQueue.sync {
+                let scene = ShellLayerScene(container: CALayer(), scale: scale)
+                let text = Array(repeating: "HHH", count: lines).joined(separator: "\n")
+                let image = try XCTUnwrap(scene.rasterize(shaped(text, lineHeight: lineHeight * 100), color: color))
+                let bytes = try pixels(image)
+                let inked = (0 ..< image.height).filter { row in
+                    bytes[row * image.bytesPerRow ..< (row + 1) * image.bytesPerRow].contains { $0 != 0 }
+                }
+                let baseline = scene.snapsToPixels ? (below * scale).rounded() : below * scale
+                XCTAssertEqual(inked.filter { !inked.contains($0 + 1) }, (1 ... lines).map {
+                    Int((CGFloat($0) * CGFloat(lineHeight) * scale - baseline).rounded(.up)) - 1
+                })
+            }
+        }
+    }
+
+    func testSpacedLettersKeepTheirRoomAndTheLastOneIsNotCut() throws {
+        let text = "HHHH"
+        let font = ShellTextStyle.font(for: 0)
+        let natural = CTLineGetTypographicBounds(
+            CTLineCreateWithAttributedString(ShellTextMeasureTests.attributed(text, font)), nil, nil, nil
+        )
+        let color = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        try ShellLayerScene.engineQueue.sync {
+            let scene = ShellLayerScene(container: CALayer(), scale: 2)
+            let plain = try XCTUnwrap(scene.rasterize(shaped(text), color: color))
+            for spacing in [4.0, -1.0] {
+                let image = try XCTUnwrap(scene.rasterize(
+                    shaped(text, letterSpacing: Int16(spacing * 100)),
+                    color: color
+                ))
+                let width = ((natural + Double(text.count - 1) * spacing).rounded(.up) * 2).rounded(.up)
+                XCTAssertEqual(image.width, Int(width))
+                XCTAssertEqual(try ink(image), try ink(plain), "\(spacing)")
+            }
+        }
+    }
+
+    func testSpacedTextStaysInItsRoomAndIsWholeWhereItFits() throws {
+        let text = "Spaced title words"
+        let spacing: Int16 = 500
+        let color = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        let natural = ShellTextMeasurer.measure(text, style: 0, letterSpacing: spacing).width
+        try ShellLayerScene.engineQueue.sync {
+            let scale: CGFloat = 2
+            let scene = ShellLayerScene(container: CALayer(), scale: scale)
+            let whole = try XCTUnwrap(scene.rasterize(shaped(text, letterSpacing: spacing, limit: 1), color: color))
+            for less in 0 ... Int(natural / 2) {
+                let room = natural - Float(less)
+                let picture = shaped(text, letterSpacing: spacing, room: room, limit: 1)
+                let image = try XCTUnwrap(scene.rasterize(picture, color: color))
+                XCTAssertLessThanOrEqual(image.width, Int((CGFloat(room) * scale).rounded(.up)), "\(room)")
+                XCTAssertEqual(picture.layout.cut, less > 0)
+                if !picture.layout.cut { try assertImagesEqual(image, whole) }
+            }
+        }
+    }
+
+    func testATextWithLessRoomThanItsEllipsisShowsOnlyThatAndNothingWithoutRoom() throws {
+        let font = ShellTextStyle.font(for: 0)
+        let color = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+        let ellipsis = CTLineGetTypographicBounds(
+            CTLineCreateWithAttributedString(ShellTextMeasureTests.attributed("…", font)), nil, nil, nil
+        )
+        try ShellLayerScene.engineQueue.sync {
+            let scene = ShellLayerScene(container: CALayer(), scale: 2)
+            for limit: UInt8 in [1, 2] {
+                let text = "A title that has to give way"
+                let alone = try XCTUnwrap(scene.rasterize(shaped("…", limit: limit), color: color))
+                let narrow = try XCTUnwrap(scene.rasterize(
+                    shaped(text, room: Float(ellipsis / 2), limit: 1), color: color
+                ))
+                XCTAssertEqual(try ink(narrow), try ink(alone))
+                XCTAssertNil(scene.rasterize(shaped(text, room: 0, limit: limit), color: color))
+            }
+        }
+    }
+
     func testBitmapContextMatchesDimensionsAndResetsUnsavedTextState() throws {
         try ShellLayerScene.engineQueue.sync {
             let scene = ShellLayerScene(container: CALayer(), scale: 2)

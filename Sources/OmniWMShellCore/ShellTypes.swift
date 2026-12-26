@@ -57,6 +57,14 @@ public struct Insets: Equatable, Sendable, BitwiseCopyable {
         self.right = right
         self.bottom = bottom
     }
+
+    func innerWidth(_ width: Float) -> Float {
+        Swift.max(0, width - left - right)
+    }
+
+    func innerHeight(_ height: Float) -> Float {
+        Swift.max(0, height - top - bottom)
+    }
 }
 
 public struct Size2: Equatable, Sendable, BitwiseCopyable {
@@ -150,11 +158,12 @@ public struct LayoutStyle: Equatable, Sendable, BitwiseCopyable {
     public var height: Float
     public var grow: Float
     public var gap: Float
-    public var padding: Float
+    public var padding: Insets
     public var centerCross: Bool
     public var align: UInt8
     public var dx: Float
     public var dy: Float
+    public var stretch: Bool
 
     public init(
         axis: Axis = .row,
@@ -162,11 +171,12 @@ public struct LayoutStyle: Equatable, Sendable, BitwiseCopyable {
         height: Float = -1,
         grow: Float = 0,
         gap: Float = 0,
-        padding: Float = 0,
+        padding: Insets = Insets(),
         centerCross: Bool = true,
         align: UInt8 = 0,
         dx: Float = 0,
-        dy: Float = 0
+        dy: Float = 0,
+        stretch: Bool = false
     ) {
         self.axis = axis
         self.width = width
@@ -178,6 +188,7 @@ public struct LayoutStyle: Equatable, Sendable, BitwiseCopyable {
         self.align = align
         self.dx = dx
         self.dy = dy
+        self.stretch = stretch
     }
 }
 
@@ -280,6 +291,21 @@ public struct Content: Equatable, Sendable, BitwiseCopyable {
     public var glassFollowFixedRadius = false
     public var cursor: ElementCursor = .none
     public var gesture: ShellGestureConfig = ShellGestureConfig()
+    public var letterSpacing: Int16 = 0
+    public var lineHeight: UInt16 = 0
+    public var wraps: Bool = false
+
+    var refersToText: Bool {
+        text != 0 || iconRef != 0 || placeholder != 0 || resourceImageRef != 0
+    }
+
+    public var isShaped: Bool {
+        wraps || letterSpacing != 0 || lineHeight != 0
+    }
+
+    public func textRoom(in width: Float) -> Float {
+        maxWidth > 0 ? Swift.min(maxWidth, width) : width
+    }
 
     public var hasPressEffect: Bool {
         pressScaleSpecified || pressScale > 0 || pressOpacity >= 0 || pressFillSpecified
@@ -428,12 +454,26 @@ public enum PatchOp: Sendable, BitwiseCopyable {
         lines: UInt8,
         fontSmoothing: Bool
     )
+    case setShapedText(ElementHandle)
     case setValue(ElementHandle, value: UInt32, color: Color)
     case setShader(ElementHandle)
     case setPath(ElementHandle)
     case setGlass(ElementHandle)
     case setScroll(ElementHandle, offset: Float, vertical: Bool)
 }
+
+public typealias ShapeText = @convention(c) (
+    UnsafeMutableRawPointer?,
+    UnsafeMutablePointer<UInt32>?,
+    UInt32,
+    UInt32,
+    Int16,
+    UInt16,
+    Float,
+    UInt8,
+    UnsafeMutablePointer<Float>,
+    UnsafeMutablePointer<Float>
+) -> Void
 
 public typealias MeasureText = @convention(c) (
     UnsafeMutableRawPointer?,

@@ -126,25 +126,7 @@ extension ShellWidgetPackage {
                 drawn = false
             }
             if step.kind == OMNI_RENDER_ASSEMBLE, step.render.changed != 0, let state = states[key] {
-                var size = 0
-                if let bytes = omni_instance_output(instance, view.wire, &size) {
-                    let output = UnsafeRawBufferPointer(start: bytes, count: size)
-                    state.sequences[view.rawValue] += 1
-                    let sequence = state.sequences[view.rawValue]
-                    if step.render.new_strings > 0 {
-                        textSizer.sizes(ofNewTextIn: output).withUnsafeBytes { sizes in
-                            outbox.publish(
-                                name: name, generation: generation, key: tree, sequence: sequence, output: output,
-                                textSizes: sizes, trace: trace
-                            )
-                        }
-                    } else {
-                        outbox.publish(
-                            name: name, generation: generation, key: tree, sequence: sequence, output: output,
-                            trace: trace
-                        )
-                    }
-                }
+                publish(tree, of: instance, state, newText: step.render.new_strings > 0, trace: trace)
             }
             if step.done {
                 if viewFailed { reportViewFailure(of: tree) }
@@ -154,6 +136,30 @@ extension ShellWidgetPackage {
             await Task.yield()
         }
         return false
+    }
+
+    private func publish(
+        _ tree: ShellTreeKey, of instance: OpaquePointer, _ state: InstanceState, newText: Bool,
+        trace: ShellFrameTraceContext?
+    ) {
+        var size = 0
+        guard let bytes = omni_instance_output(instance, tree.view.wire, &size) else { return }
+        let output = UnsafeRawBufferPointer(start: bytes, count: size)
+        state.sequences[tree.view.rawValue] += 1
+        let sequence = state.sequences[tree.view.rawValue]
+        guard newText else {
+            outbox.publish(
+                name: name, generation: generation, key: tree, sequence: sequence, output: output, trace: trace
+            )
+            return
+        }
+        var shaped: ShellShapedTexts?
+        textSizer.sizes(ofNewTextIn: output, shaped: &shaped).withUnsafeBytes { sizes in
+            outbox.publish(
+                name: name, generation: generation, key: tree, sequence: sequence, output: output,
+                textSizes: sizes, shaped: shaped, trace: trace
+            )
+        }
     }
 
     private func noteUnitFailure(_ status: omni_status, of key: ShellInstanceKey) -> Bool {

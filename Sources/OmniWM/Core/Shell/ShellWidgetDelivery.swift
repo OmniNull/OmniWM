@@ -39,6 +39,7 @@ struct ShellWidgetDelivery: Sendable {
     var acknowledgements: [ShellTreeKey: Acknowledgement] = [:]
     var strings: [UInt8] = []
     var stringCount = 0
+    var shaped: ShellShapedTexts?
     private(set) var failures: Failures?
     var backgroundDemand: UInt64?
     var reload = false
@@ -95,6 +96,12 @@ struct ShellWidgetDelivery: Sendable {
     var effects: Effects?
     var serviceEffects: ServiceEffects? {
         effects?.services
+    }
+
+    mutating func add(_ next: ShellShapedTexts?) {
+        guard let next else { return }
+        if shaped == nil { shaped = next }
+        else { shaped!.merge(next) }
     }
 
     mutating func updateEffects(_ update: (inout Effects) -> Void) {

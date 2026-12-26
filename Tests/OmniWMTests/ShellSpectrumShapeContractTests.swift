@@ -53,7 +53,7 @@ final class ShellSpectrumShapeContractTests: XCTestCase {
         ui.glass{ui.shape{key='wave',w=20,h=120,hit=false,rotate=35,
             spectrum={band=0.75,gain=2,taper=0.8,inset=4,threshold=1,response=0.3,bounce=0.4}}}
         """)
-        XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 448)
+        XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 464)
         let node = result.nodes[1]
         let recipe = try XCTUnwrap(ShellSpectrumShapeRecipe(result.text.string(node.text)))
         XCTAssertEqual(recipe.band, 0.75)

@@ -45,6 +45,9 @@ ui.row{ gap = 8, pad = 10, radius = 12, fill = "surface",
 | `font` | `system`, or the family name of a font in the style's `fonts/` folder, for example `"Space Grotesk"`; unknown names use the system font and are logged once. `filled = true` sets the font's `FILL` axis; with Material Symbols, `text` is an icon name. |
 | `size`, `weight`, `color` | Explicit font size in points, font weight, and [color](/omnishell/reference/layout-styling/#api-color). |
 | `maxWidth`, `lines` | Bound text width and line count; without explicit limits text uses its measured size. |
+| `wrap` | `true` keeps the text to the room it has, or to `maxWidth` if that is smaller. `lines` is then the most lines it may take, and without it the text takes as many as it needs. Text that doesn’t fit ends in “…”, so `wrap = true, lines = 1` is a title that gets shorter. An element above the text needs a width, in a popout usually `w` on the outer element. Together with `reserve` or on text rotated by 90 degrees it does nothing. |
+| `letterSpacing` | Points added between letters, -100 to 100; default 0. |
+| `lineHeight` | Points from one line to the next, 1 to 655. A single line is that high too, with its letters centered in it. Without it, lines use the font’s own height. |
 | `fontSmoothing` | Whether CoreText font smoothing is enabled while rasterizing the text. Defaults to `true`; set `false` for lighter, sharper glyphs in small labels. |
 | `reserve` | Measure a stable placeholder string instead of the displayed text, for example `reserve = "00:00:00"` for a clock. |
 | `ui.symbol.name` | An SF Symbol name, with optional `size`, `weight`, and `color`. |

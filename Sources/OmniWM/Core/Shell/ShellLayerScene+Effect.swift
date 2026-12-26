@@ -57,6 +57,7 @@ extension ShellLayerScene {
              let .frame(slot, _, _),
              let .paint(slot, _, _),
              let .text(slot, _, _, _, _, _, _, _),
+             let .shapedText(slot, _, _, _, _),
              let .image(slot, _, _, _),
              let .picture(slot, _, _),
              let .value(slot, _, _, _, _),

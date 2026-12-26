@@ -784,7 +784,7 @@ export type Data = {
 }
 
 export type Format = {
-    measure: (text: string, style: { font: Font?, size: number?, weight: Weight?, maxWidth: number?, lines: number?, quarter: boolean? }?) -> (number, number),
+    measure: (text: string, style: { font: Font?, size: number?, weight: Weight?, letterSpacing: number?, lineHeight: number?, maxWidth: number?, lines: number?, quarter: boolean? }?) -> (number, number),
     number: (value: number, digits: number?) -> string,
     percent: (fraction: number, digits: number?) -> string,
     bytes: (count: number, style: ("memory" | "file")?) -> string,
@@ -955,6 +955,11 @@ export type Gesture = {
     commit: { distance: number?, velocity: number?, direction: ("any" | "left" | "right" | "up" | "down")? }?,
 }
 
+export type Pad = {
+    read x: number?, read y: number?,
+    read left: number?, read right: number?, read top: number?, read bottom: number?,
+}
+
 export type ElementProps = {
     read cursor: ("grab" | "pointer")?,
     read decorative: boolean?,
@@ -1036,12 +1041,13 @@ export type ElementProps = {
 }
 
 export type StackProps = ElementProps & {
-    read pad: number?,
+    read pad: (number | Pad)?,
 }
 
 export type Props = StackProps & {
     read gap: number?,
     read center: boolean?,
+    read stretch: boolean?,
 }
 
 export type RowProps = Props & {
@@ -1058,9 +1064,12 @@ export type TextProps = ElementProps & {
     read weight: Weight?,
     read maxWidth: number?,
     read lines: number?,
+    read letterSpacing: number?,
+    read lineHeight: number?,
     read fontSmoothing: boolean?,
     read color: Color?,
     read reserve: string?,
+    read wrap: boolean?,
 }
 
 export type TextInputProps = ElementProps & {
@@ -1138,7 +1147,7 @@ export type GlassProps = {
     w: number?,
     h: number?,
     grow: number?,
-    pad: number?,
+    pad: (number | Pad)?,
     align: Align?,
     dx: number?,
     dy: number?,

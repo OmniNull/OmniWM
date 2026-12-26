@@ -29,6 +29,7 @@ final class ShellAppRuntime {
             surface.view.autoresizingMask = [.width, .height]
             surface.view.layer?.masksToBounds = true
             window.contentView = surface.view
+            surface.layout.fillRootLimit()
             surface.setRootLimit(size)
         }
     }
@@ -244,7 +245,7 @@ final class ShellAppRuntime {
                 epoch = delivery.epoch
                 text = ShellTextStore()
             }
-            text.ingest(delivery.strings, count: delivery.stringCount)
+            text.ingest(delivery.strings, count: delivery.stringCount, shaped: delivery.shaped)
         }
         for (key, tree) in delivery.trees {
             guard key.view == .window, case let .window(rootID) = key.instance,

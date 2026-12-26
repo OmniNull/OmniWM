@@ -103,6 +103,47 @@ final class ShellGroupEffectTests: XCTestCase {
         frames.continuation.finish()
     }
 
+    func testAGroupIsCapturedAgainWhenItsShapedTextChanges() async throws {
+        let scene = ShellLayerScene(container: CALayer(), scale: 1)
+        let effect = input(try program())
+        let frame = CGRect(x: 0, y: 0, width: 40, height: 16)
+        let frames = AsyncStream.makeStream(of: ShellShaderDrawer.Frame.self)
+        var next = frames.stream.makeAsyncIterator()
+        func text(_ string: String) -> ShellLayerCommand {
+            let entry = ShellTextEntry(
+                string, font: ShellTextStyle.font(for: 0), key: ShellTextKey(id: 1, style: 0), room: .infinity, limit: 1
+            )
+            return .shapedText(
+                slot: 1, ShellTextPicture(text: entry.text, layout: entry.layout), color: CGColor(gray: 1, alpha: 1),
+                fontSmoothing: true, animation: nil
+            )
+        }
+        let group = try ShellLayerScene.engineQueue.sync {
+            scene.shaders = ShellShaderDrawer(
+                scale: 1, container: scene.container, queue: ShellLayerScene.engineQueue
+            ) { frames.continuation.yield($0) }
+            let commands: [ShellLayerCommand] = [
+                .insert(slot: 0, parent: -1, kind: .group, after: -1), .frame(slot: 0, rect: frame, animation: nil),
+                .insert(slot: 1, parent: 0, kind: .label, after: -1), .frame(slot: 1, rect: frame, animation: nil),
+                text("First"), .effect(slot: 0, input: effect)
+            ]
+            for command in commands { scene.apply(command, animated: false) }
+            scene.shaders?.redrawGroups()
+            return try XCTUnwrap(scene.effects[0])
+        }
+        let drawn = await next.next()
+        let first = try XCTUnwrap(drawn)
+        XCTAssertNil(first.failure)
+        ShellLayerScene.engineQueue.sync {
+            scene.shaders?.finish(first)
+            XCTAssertFalse(group.needsSource(at: 0))
+            scene.apply(text("Second"), animated: false)
+            XCTAssertTrue(group.needsSource(at: 0))
+            scene.apply(.effect(slot: 0, input: nil), animated: false)
+        }
+        frames.continuation.finish()
+    }
+
     func testOrientationNeutralOutputAndActualByteAdmission() async throws {
         let program = try program()
         let source = CALayer()

@@ -135,7 +135,6 @@ enum ShellSettingsPreviewRaster {
             let surface = ShellWidgetSurface(scale: scale, resources: resources, directories: tree.directories)
             surface.drawsRootMaterial = rootMaterial
             surface.assetFolders = tree.packages
-            surface.text = text
             surface.onMissingPicture = onMissingPicture
             if let limit { surface.layout.setRootLimit(Size2(width: Float(limit.width), height: Float(limit.height))) }
             guard surface.layout.apply(tree.wire, text: text) else {

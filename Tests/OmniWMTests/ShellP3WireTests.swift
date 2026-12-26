@@ -48,12 +48,12 @@ final class ShellP3WireTests: XCTestCase {
         ui.glass{key='body',backdrop=false,rim=0.55,gradient={from='#FF0000',to='accent',angle=0},
             shadowOffset={x=-2,y=7},ui.shape{key='shape',w=40,h=30}}
         """)
-        XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 448)
-        XCTAssertEqual(MemoryLayout<omni_wire_node>.offset(of: \.behavior_flags), 400)
-        XCTAssertEqual(MemoryLayout<omni_wire_node>.offset(of: \.shape_follow), 416)
-        XCTAssertEqual(MemoryLayout<omni_wire_node>.offset(of: \.pulse), 424)
-        XCTAssertEqual(MemoryLayout<omni_wire_node>.offset(of: \.gradient_from), 428)
-        XCTAssertEqual(MemoryLayout<omni_wire_node>.offset(of: \.shadow_offset_x), 440)
+        XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 464)
+        XCTAssertEqual(MemoryLayout<omni_wire_node>.offset(of: \.behavior_flags), 416)
+        XCTAssertEqual(MemoryLayout<omni_wire_node>.offset(of: \.shape_follow), 432)
+        XCTAssertEqual(MemoryLayout<omni_wire_node>.offset(of: \.pulse), 440)
+        XCTAssertEqual(MemoryLayout<omni_wire_node>.offset(of: \.gradient_from), 444)
+        XCTAssertEqual(MemoryLayout<omni_wire_node>.offset(of: \.shadow_offset_x), 456)
         let body = try XCTUnwrap(result.nodes.first)
         let paint = try XCTUnwrap(result.tree.first).paint
         XCTAssertTrue(result.text.string(body.text).contains("|optics:0.55:1:0"))

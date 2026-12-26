@@ -155,7 +155,9 @@ final class ShellWidgetSurface {
     var inputAppearances: [ElementHandle: ShellOwnedInputAppearance] = [:]
     var pinnedInput: ShellTextInput?
     var pinnedInputKey: UInt64 = 0
-    weak var text: ShellTextStore?
+    var text: ShellTextStore? {
+        layout.text
+    }
 
     struct IconKey: Hashable {
         let source: IconSource
@@ -292,6 +294,7 @@ extension ShellWidgetSurface {
         let followerExits = followerExitBindings()
         let scrollLimit = rootScroll?.limit
         let priorSize = view.barAnchor == nil ? CGSize.zero : size
+        let restartsText = self.text !== text
         guard layout.apply(output, text: text, visibleBounds: visibleBounds) else {
             acknowledgeGesture(through: gestureAcknowledgement)
             return false
@@ -302,10 +305,9 @@ extension ShellWidgetSurface {
             view.resizeBar(from: priorSize, to: size, alignment: alignment)
         }
         let anchored = anchor.flatMap(keep)
-        if self.text !== text { keyDeclaration = 0
+        if restartsText { keyDeclaration = 0
             declaredKeys = []
         }
-        self.text = text
         updateInputDeclarations()
         reconcileInput()
         updateDeclaredKeys()
@@ -439,8 +441,7 @@ extension ShellWidgetSurface {
         pinnedInput?.unbind()
         textInputs.removeAll(keepingCapacity: true)
         inputAppearances.removeAll(keepingCapacity: true)
-        self.text = text
-        layout.reset()
+        layout.reset(text: text)
         glassShapeHandles.removeAll(keepingCapacity: true)
         hasHoverHandlers = false
         gestureTrackRecipes.removeAll(keepingCapacity: true)

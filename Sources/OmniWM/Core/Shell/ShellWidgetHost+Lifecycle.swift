@@ -397,7 +397,7 @@ extension ShellWidgetHost.InstanceState {
             surface.scene.holdCommits()
             surface.reset(text: text)
         } else {
-            unmountedLayout?.reset()
+            unmountedLayout?.reset(text: text)
         }
     }
 

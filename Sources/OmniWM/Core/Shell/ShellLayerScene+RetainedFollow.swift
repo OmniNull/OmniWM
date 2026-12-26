@@ -69,6 +69,7 @@ extension ShellLayerScene {
              .frame,
              .paint,
              .text,
+             .shapedText,
              .image,
              .picture,
              .value,

@@ -21,6 +21,9 @@ extension SurfaceCore {
         content.append(Content())
         frame.append(.zero)
         measured.append(Size2(width: 0, height: 0))
+        fitted.append(Size2(width: 0, height: 0))
+        offered.append(.nan)
+        shaped.append(0)
         scrollOffset.append(0)
         scrollLimit.append(0)
         flags.append(0)
@@ -129,8 +132,21 @@ extension SurfaceCore {
             return
         }
         if changes.text {
+            emitText(slot: slot, patches: &patches)
+        }
+        if changes.value, kind[slotIndex] == .progress || kind[slotIndex] == .slider {
+            patches.ops.append(.setValue(elementHandle, value: current.value, color: current.color))
+        }
+    }
+
+    mutating func emitText(slot: Int32, patches: inout PatchBuffer) {
+        let current = content[Int(slot)]
+        if current.isShaped, current.text != 0 {
+            flags[Int(slot)] |= flagTextPending
+            markLayoutDirty(slot)
+        } else {
             patches.ops.append(.setText(
-                elementHandle,
+                handle(slot),
                 text: current.text,
                 style: current.style,
                 color: current.color,
@@ -138,9 +154,6 @@ extension SurfaceCore {
                 lines: current.lines,
                 fontSmoothing: current.fontSmoothing
             ))
-        }
-        if changes.value, kind[slotIndex] == .progress || kind[slotIndex] == .slider {
-            patches.ops.append(.setValue(elementHandle, value: current.value, color: current.color))
         }
     }
 
@@ -171,14 +184,10 @@ extension SurfaceCore {
             || old.fontSmoothing != new.fontSmoothing
             || old.textureRef != new.textureRef
             || old.resourceImageRef != new.resourceImageRef || old.thumbnail != new.thumbnail
-        let needsMeasure = old.reserve != new.reserve
-            || old.marquee != new.marquee
-            || old.style != new.style
-            || old.maxWidth != new.maxWidth
-            || old.lines != new.lines
-            || (old.text != new.text && new.reserve == 0)
-            || (kind[slotIndex] == .path && old.params != new.params)
+            || old.letterSpacing != new.letterSpacing || old.lineHeight != new.lineHeight || old.wraps != new.wraps
+        let needsMeasure = changesSize(slotIndex, from: old, to: new)
         content[slotIndex] = new
+        if !new.isShaped || new.text == 0 { releaseText(slotIndex) }
         count(old, by: -1)
         count(new, by: 1)
         if needsMeasure {
@@ -197,10 +206,36 @@ extension SurfaceCore {
         )
     }
 
+    @inline(__always) func changesSize(_ slotIndex: Int, from old: Content, to new: Content) -> Bool {
+        old.reserve != new.reserve
+            || old.marquee != new.marquee
+            || old.style != new.style
+            || old.maxWidth != new.maxWidth
+            || old.lines != new.lines
+            || old.letterSpacing != new.letterSpacing || old.lineHeight != new.lineHeight || old.wraps != new.wraps
+            || (old.text != new.text && (new.reserve == 0 || new.isShaped))
+            || (kind[slotIndex] == .path && old.params != new.params)
+            || (old.scrolls != new.scrolls && flags[slotIndex] & flagWraps != 0)
+    }
+
+    mutating func releaseText(_ slotIndex: Int) {
+        guard shaped[slotIndex] != 0 else { return }
+        releasedText.append(shaped[slotIndex])
+        shaped[slotIndex] = 0
+    }
+
     mutating func markMeasureDirty(_ slot: Int32) {
         var current = slot
         while current >= 0, flags[Int(current)] & flagMeasureDirty == 0 {
             flags[Int(current)] |= flagMeasureDirty | flagLayoutDirty
+            current = parent[Int(current)]
+        }
+    }
+
+    mutating func markLayoutDirty(_ slot: Int32) {
+        var current = slot
+        while current >= 0, flags[Int(current)] & flagLayoutDirty == 0 {
+            flags[Int(current)] |= flagLayoutDirty
             current = parent[Int(current)]
         }
     }
@@ -217,6 +252,7 @@ extension SurfaceCore {
             }
             let slotIndex = Int(current)
             count(content[slotIndex], by: -1)
+            releaseText(slotIndex)
             flags[slotIndex] = 0
             generation[slotIndex] = generation[slotIndex] &+ 1
             firstChild[slotIndex] = -1

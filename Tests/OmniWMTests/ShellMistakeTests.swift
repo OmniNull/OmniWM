@@ -48,8 +48,8 @@ final class ShellMistakeTests: XCTestCase {
     func testAPropertyThatDoesNothingOnItsElementNamesTheOnesItWorksOn() throws {
         for (element, problem) in [
             (
-                "ui.text{ key = \"title\", text = \"Hi\", wrap = true }",
-                "ui.text \"title\": \"wrap\" does nothing here. It works on ui.input."
+                "ui.text{ key = \"title\", text = \"Hi\", multiline = true }",
+                "ui.text \"title\": \"multiline\" does nothing here. It works on ui.input."
             ),
             (
                 "ui.box{ maxWidth = 40 }",
@@ -60,6 +60,10 @@ final class ShellMistakeTests: XCTestCase {
                 "ui.row: \"maxWidth\" does nothing here. It works on ui.text, and on ui.row with marquee = true."
             ),
             ("ui.stack{ gap = 8 }", "ui.stack: \"gap\" does nothing here. It works on ui.row, ui.column and ui.box."),
+            (
+                "ui.stack{ stretch = true }",
+                "ui.stack: \"stretch\" does nothing here. It works on ui.row, ui.column and ui.box."
+            ),
             ("ui.box{ thickness = 2 }", "ui.box: \"thickness\" does nothing here. It works on ui.shape."),
             (
                 "ui.glass{ center = false, ui.shape{ w = 4, h = 4 } }",
@@ -76,6 +80,26 @@ final class ShellMistakeTests: XCTestCase {
             "ui.symbol{ name = \"bell\", pad = 4, ui.text{ text = \"3\" } }",
             "ui.icon{ app = \"no.such.app\", placeholder = \"clock\", size = 24 }",
             "ui.row{ marquee = true, scroll = true, maxWidth = 40, ui.text{ text = \"Hi\" } }"
+        ] {
+            XCTAssertEqual(try problems(element), [])
+        }
+    }
+
+    func testWrapIsReportedWhereItDoesNothing() throws {
+        for (element, name) in [
+            ("ui.row{ wrap = true }", "ui.row"),
+            ("ui.text{ key = \"title\", text = \"Hi\", wrap = true, reserve = \"Hello\" }", "ui.text \"title\""),
+            ("ui.text{ text = \"Hi\", wrap = true, rotate = 90 }", "ui.text")
+        ] {
+            XCTAssertEqual(try problems(element), [
+                "\(name): \"wrap\" does nothing here. It works on ui.input, "
+                    + "and on ui.text without reserve or a quarter turn."
+            ])
+        }
+        for element in [
+            "ui.text{ text = \"Hi\", wrap = true }", "ui.text{ text = \"Hi\", wrap = true, rotate = 45 }",
+            "ui.text{ text = \"Hi\", wrap = false, reserve = \"Hello\" }",
+            "ui.input{ key = \"field\", wrap = true, rotate = 90 }"
         ] {
             XCTAssertEqual(try problems(element), [])
         }
@@ -122,6 +146,10 @@ final class ShellMistakeTests: XCTestCase {
             (
                 "ui.column{ scroll = \"false\" }", "ui.column{ scroll = true }",
                 "ui.column: \"scroll\" can't be \"false\". Use true or false."
+            ),
+            (
+                "ui.row{ stretch = \"cross\" }", "ui.row{ stretch = true }",
+                "ui.row: \"stretch\" can't be \"cross\". Use true or false."
             ),
             ("ui.text{ text = {} }", "ui.text{}", "ui.text: \"text\" has a wrong value. Use text."),
             (

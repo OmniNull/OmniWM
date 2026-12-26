@@ -16,7 +16,15 @@ final class ShellTextSizerTests: XCTestCase {
 
     private static func sizes(_ output: [UInt8]) -> [ShellTextSize] {
         var sizer = ShellTextSizer()
-        return output.withUnsafeBytes { sizer.sizes(ofNewTextIn: $0) }
+        var shaped: ShellShapedTexts?
+        return output.withUnsafeBytes { sizer.sizes(ofNewTextIn: $0, shaped: &shaped) }
+    }
+
+    private static func shaped(_ output: [UInt8]) -> ShellShapedTexts? {
+        var sizer = ShellTextSizer()
+        var shaped: ShellShapedTexts?
+        output.withUnsafeBytes { _ = sizer.sizes(ofNewTextIn: $0, shaped: &shaped) }
+        return shaped
     }
 
     private static func key(_ content: Content) -> ShellTextKey {
@@ -44,10 +52,12 @@ final class ShellTextSizerTests: XCTestCase {
         }
         for (sequence, output) in outputs.enumerated() {
             let sizes = sized ? Self.sizes(output) : []
+            let shaped = sized ? Self.shaped(output) : nil
             output.withUnsafeBytes { output in
                 sizes.withUnsafeBytes { sizes in
                     outbox.publish(
-                        name: "text", generation: 1, key: Self.key, sequence: sequence, output: output, textSizes: sizes
+                        name: "text", generation: 1, key: Self.key, sequence: sequence, output: output,
+                        textSizes: sizes, shaped: shaped
                     )
                 }
             }
@@ -58,7 +68,7 @@ final class ShellTextSizerTests: XCTestCase {
 
     private func store(_ delivery: ShellWidgetDelivery) -> ShellTextStore {
         let store = ShellTextStore()
-        store.ingest(delivery.strings, count: delivery.stringCount)
+        store.ingest(delivery.strings, count: delivery.stringCount, shaped: delivery.shaped)
         return store
     }
 
@@ -161,6 +171,71 @@ final class ShellTextSizerTests: XCTestCase {
         XCTAssertEqual(restarted.strings, ["", "Value 2"])
     }
 
+    func testShapedTextIsMadeByTheScriptQueueAndOnlyTakenByTheStore() async throws {
+        let script = try Script("""
+        function render(ctx)
+            return ui.column{
+                ui.text{ text = "Title", size = 15, letterSpacing = -0.4 },
+                ui.text{ text = "Title", size = 11, letterSpacing = -0.4 },
+                ui.text{ text = "Title", size = 11, letterSpacing = -0.4 },
+                ui.text{ text = "42%", reserve = "100%", letterSpacing = 1 },
+                ui.text{ text = "\(Self.paragraph)", maxWidth = 120, lines = 3, lineHeight = 18 },
+                ui.text{ text = "Plain" } }
+        end
+        """)
+        XCTAssertEqual(script.render(budget: 100_000_000).status, OMNI_OK, script.message)
+        let labels = labels(script.output).filter(\.isShaped)
+        let delivery = try await deliver([script.output])
+        let shaped = try XCTUnwrap(delivery.shaped)
+        XCTAssertEqual(shaped.entries.count, Set(labels.map { [$0.text, $0.style] }).count)
+        XCTAssertEqual(shaped.reserved.count, 1)
+        XCTAssertEqual(Self.sizes(script.output).count, 1)
+
+        let sent = store(delivery)
+        XCTAssertEqual(sent.wrapped, shaped.reserved)
+        let layout = ShellWidgetLayout()
+        XCTAssertTrue(layout.apply(script.output, text: sent))
+        XCTAssertEqual(sent.entries.count, labels.count)
+        for entry in sent.entries.compactMap(\.self) {
+            XCTAssertTrue(entry.text === shaped.entries[entry.key]?.text, "the main thread shaped a new text")
+        }
+        XCTAssertEqual(sent.wrapped, shaped.reserved, "the main thread measured a new reserved text")
+
+        let bare = store(try await deliver([script.output], sized: false))
+        let reference = ShellWidgetLayout()
+        XCTAssertTrue(reference.apply(script.output, text: bare))
+        XCTAssertEqual(layout.size, reference.size)
+        XCTAssertEqual(frames(layout), frames(reference))
+
+        sent.ingest([], count: 0)
+        XCTAssertNil(sent.prepared)
+    }
+
+    func testCoalescedOutputsKeepTheirShapesUntilTheStringsRestart() async throws {
+        let script = try Script("""
+        function render(ctx)
+            if ctx.data.seconds == 0 then return ui.text{ text = "Plain" } end
+            return ui.text{ text = "Value " .. ctx.data.seconds, lineHeight = 20 }
+        end
+        """)
+        var outputs: [[UInt8]] = []
+        for value in 0 ... 2 {
+            XCTAssertEqual(omni_instance_set_number(script.instance, "seconds", Double(value)), OMNI_OK)
+            XCTAssertEqual(script.render().status, OMNI_OK, script.message)
+            outputs.append(script.output)
+        }
+        XCTAssertNil(Self.shaped(outputs[0]))
+        let plain = try await deliver([outputs[0]])
+        XCTAssertNil(plain.shaped)
+        let all = try await deliver(outputs)
+        XCTAssertEqual(all.shaped?.entries.count, outputs.count - 1)
+
+        omni_vm_reset_strings(script.vm)
+        XCTAssertEqual(script.render().status, OMNI_OK, script.message)
+        let restarted = try await deliver(outputs + [script.output])
+        XCTAssertEqual(restarted.shaped?.entries.count, 1)
+    }
+
     func testAPackageSendsSizesWithItsTree() async throws {
         let (changes, changed) = boundedChanges()
         var received: ShellWidgetDelivery?
@@ -169,13 +244,18 @@ final class ShellTextSizerTests: XCTestCase {
             changed.yield()
         }
         let package = ShellWidgetPackage(name: "sized", generation: 1, outbox: outbox)
-        let failure = await package.load(source: "function render() return ui.text{ text = 'Sized', size = 14 } end")
+        let failure = await package.load(source: """
+        function render()
+            return ui.row{ ui.text{ text = 'Sized', size = 14 }, ui.text{ text = 'Shaped', letterSpacing = 1 } }
+        end
+        """)
         XCTAssertNil(failure)
         await package.receive(.bars([ShellBarKey(monitor: .fallback): ShellBarData()]))
         await changes.wait { received?.trees.isEmpty == false }
         let store = store(try XCTUnwrap(received))
         XCTAssertTrue(store.strings.contains("Sized"))
         XCTAssertEqual(store.table.pointee.count, 1)
+        XCTAssertEqual(store.prepared?.entries.count, 1)
         await package.close()
     }
 

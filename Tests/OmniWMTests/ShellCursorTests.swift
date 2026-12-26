@@ -49,7 +49,7 @@ final class ShellCursorTests: XCTestCase {
             XCTAssertEqual(nodes.map(\.content.cursor), [.none, .grab, .pointer, .none, .none, .none])
             XCTAssertTrue(nodes[3].content.decorative)
             XCTAssertEqual(nodes[5].content.glassShape, 1)
-            XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 448)
+            XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 464)
         }
     }
 

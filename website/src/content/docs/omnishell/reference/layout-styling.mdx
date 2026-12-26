@@ -15,9 +15,10 @@ Every UI element accepts `ElementProps`; containers and specialized constructors
 |---|---|
 | `key` | Stable identity under the same parent for retained handlers and motion. Use a distinct key for each logical item; native inputs require one. |
 | `w`, `h` | Explicit width/height; omitted dimensions use intrinsic layout. An unsized shader fills its stack without enlarging it. |
-| `grow` | Nonnegative weight dividing spare space along a row/column’s main axis; default 0. |
+| `grow` | Nonnegative weight dividing spare space along a row/column’s main axis; default 0. On the outer element of an app window, any weight above 0 fills the window. |
+| `stretch` | In a row, makes every child as high as the row; in a column, as wide as the column. A child with its own `h` or `w` keeps it. Symbols, images, icons, sliders, progress bars and inputs keep their size. Default false. |
 | `gap` | Space between row/column children; default 0. |
-| `pad` | Equal inset on all sides of a container; default 0. |
+| `pad` | Space between a container’s edge and its children; default 0. One number for all sides, or a table with `x`, `y`, `left`, `right`, `top` and `bottom`. A named side wins over `x` or `y`, and a side you don’t name is 0. |
 | `center` | Center children across the row/column’s cross axis; default true. False starts them at the padding. |
 | `align` | Placement inside an overlapping stack; defaults to center. Supports leading/trailing, top/bottom, and the four corners. |
 | `scroll` | Enable native scrolling in an overflowing fixed-size row or column. |
@@ -31,6 +32,8 @@ ui.row{ w = 260, pad = 12, gap = 8,
 ```
 
 <LuauDeclaration name="Align" />
+
+<LuauDeclaration name="Pad" />
 
 ## Colors and surfaces
 

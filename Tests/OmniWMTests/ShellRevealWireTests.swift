@@ -217,7 +217,7 @@ extension ShellRevealWireTests {
         let recipe = try XCTUnwrap(ShellMorphRecipe(encoded.text.string(path.morph)))
         XCTAssertEqual(recipe.track, shape.key)
         XCTAssertEqual(recipe.stops.map(\.scale), [1, 1])
-        XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 448)
+        XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 464)
         let prefix = "morph:0.5:0.5:0:0:0:0:0,1,1,1,1,1;1,1,1,1,1,1|track:"
         XCTAssertNil(ShellMorphRecipe(prefix + "0"))
         XCTAssertNil(ShellMorphRecipe(prefix + "1:2"))
