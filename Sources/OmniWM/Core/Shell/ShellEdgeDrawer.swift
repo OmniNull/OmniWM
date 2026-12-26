@@ -266,6 +266,7 @@ final class ShellEdgeDrawer {
             return
         }
         let padding = chrome ? Self.padding : 0
+        fit(visible)
         let content = visible.map(\.surface.size.width).max() ?? 0
         var y = padding
         for section in sections {
@@ -311,6 +312,35 @@ final class ShellEdgeDrawer {
 
     private func fadeDuration(_ duration: TimeInterval) -> TimeInterval? {
         resources.motion.animationsEnabled ? duration / resources.motion.animationSpeed : nil
+    }
+}
+
+extension ShellEdgeDrawer {
+    private func fit(_ visible: [Section]) {
+        let inset = chrome ? Self.margin + Self.padding : 0
+        let room = (chrome ? screen.visibleFrame : area).insetBy(dx: inset, dy: inset)
+        let limit = Self.heightLimit(
+            of: visible.map(\.surface.naturalSize.height),
+            in: room.height - Self.spacing * CGFloat(visible.count - 1)
+        )
+        for section in visible {
+            let natural = section.surface.naturalSize
+            section.surface.setRootLimit(CGSize(
+                width: natural.width > room.width ? room.width : .infinity,
+                height: natural.height > limit ? limit.rounded(.down) : .infinity
+            ))
+            section.surface.view.layer?.masksToBounds = section.surface.size != natural
+        }
+    }
+
+    private static func heightLimit(of heights: [CGFloat], in room: CGFloat) -> CGFloat {
+        var room = room
+        for (index, height) in heights.sorted().enumerated() {
+            let share = room / CGFloat(heights.count - index)
+            guard height <= share else { return share }
+            room -= height
+        }
+        return .infinity
     }
 }
 
