@@ -1354,6 +1354,21 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         XCTAssertEqual(activeWorkspace(fixture), fixture.ws2)
     }
 
+    func testReverseAfterCommitDoesNotProjectTheOriginalWorkspaceSwitch() throws {
+        let fixture = try makeFixture()
+        fixture.controller.motionPolicy.animationsEnabled = false
+
+        sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: 0.2, at: 100)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.32, at: 100.01)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.32, at: 100.10)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.30, at: 100.11)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.28, at: 100.12)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.26, at: 100.13)
+        sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: 100.14)
+
+        XCTAssertEqual(activeWorkspace(fixture), fixture.ws1)
+    }
+
     func testCommitCrossingFrameContributesExactlyOneVelocitySample() throws {
         let fixture = try makeFixture()
         var time: TimeInterval = 100
