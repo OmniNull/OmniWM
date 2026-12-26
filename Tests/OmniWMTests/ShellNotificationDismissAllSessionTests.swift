@@ -205,6 +205,41 @@ final class ShellNotificationDismissAllSessionTests: XCTestCase {
         XCTAssertEqual(outcome, .dispatched)
     }
 
+    func testNorwegianActionsPreserveTargetsAndAcceptEnglishFallback() throws {
+        let labels = ShellNotificationActionNames(languages: [Locale.Language(identifier: "nb-NO")])
+        let details = "Name:Vis detaljer\nTarget:details"
+        XCTAssertTrue(labels.matches(details, names: labels.showDetails))
+        XCTAssertTrue(labels.matches("Name:Show Details\nTarget:x", names: labels.showDetails))
+        XCTAssertFalse(labels.matches("Name:Vis detaljer senere\nTarget:x", names: labels.showDetails))
+        let close = "Name:Lukk\nTarget:close"
+        let english = "Name:Close\nTarget:close"
+        for action in [close, english] {
+            let outcome = try ShellNotificationAction.dismiss(
+                labels: labels,
+                resolve: { 1 },
+                actions: { _ in [details, action] },
+                press: { _, name in name == action }
+            )
+            XCTAssertEqual(outcome, .dispatched)
+        }
+        let ambiguous = try ShellNotificationAction.dismiss(
+            labels: labels,
+            resolve: { 1 },
+            actions: { _ in [close, english] },
+            press: { _, _ in
+                XCTFail("Ambiguous close")
+                return false
+            }
+        )
+        XCTAssertEqual(ambiguous, .ambiguous)
+        let clear = "Name:Fjern alt\nTarget:clear"
+        XCTAssertTrue(ShellNotificationAction.clearStack(
+            labels: labels,
+            actions: { [details, clear] },
+            press: { $0 == clear }
+        ))
+    }
+
     func testMissingOrAmbiguousAdvertisedCloseNeverPresses() throws {
         let close = "Name:Close\nTarget:close"
         let cases: [([String], ShellNotificationActionOutcome)] = [
