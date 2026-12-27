@@ -14,7 +14,11 @@ final class SystemActionNameTests: XCTestCase {
 
     func testEveryLocaleFindsTheNameItsAppShows() throws {
         let locales = Set(Locale.availableIdentifiers.map { Locale(identifier: $0).identifier(.bcp47) })
-        for (path, keys) in [SystemActionName.notificationCenterPath: ["Close", "Clear All", "Show Details"]] {
+        let apps = [
+            SystemActionName.notificationCenterPath: ["Close", "Clear All", "Show Details"],
+            WiFiSettingsJoiner.settingsKitPath: ["Connect"]
+        ]
+        for (path, keys) in apps {
             let bundle = try XCTUnwrap(Bundle(path: path))
             let table = try XCTUnwrap(bundle.url(forResource: "Localizable", withExtension: "loctable"))
             let names = try XCTUnwrap(NSDictionary(contentsOf: table) as? [String: [String: Any]])
@@ -33,6 +37,12 @@ final class SystemActionNameTests: XCTestCase {
         let details = advertised("Show Details")
         let actions = ["AXPress", advertised("Open"), details, advertised("Close")]
         XCTAssertEqual(SystemActionName.showNotificationDetails.match(in: actions), .one(details))
+    }
+
+    func testConnectIsFoundBesideOtherActions() {
+        let connect = advertised("Connect")
+        let actions = ["AXPress", advertised("Disconnect"), connect]
+        XCTAssertEqual(WiFiSettingsJoiner.connect.match(in: actions), .one(connect))
     }
 
     func testTheTranslatedNameWinsOverAnAppsOwnEnglishButton() {
