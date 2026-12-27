@@ -32,14 +32,20 @@ struct MonitorConfigurationHandler {
         observer.sampleNow()
     }
 
-    func applyExternalTopology(_ monitors: [Monitor]) {
-        guard let controller, Monitor.isUsableConfiguration(monitors),
-              monitors != controller.workspaceManager.monitors else { return }
+    func applyExternalTopology(_ connected: [Monitor]) {
+        guard let controller, Monitor.isUsableConfiguration(connected) else { return }
+        let monitors = controller.withoutIgnoredDisplays(connected)
+        guard monitors != controller.workspaceManager.monitors else { return }
         let old = controller.workspaceManager.monitors
         for monitor in old where !monitors.contains(where: { $0.id == monitor.id }) {
             handleMonitorDisconnect(monitorId: monitor.id)
         }
-        applyMonitorConfigurationChanged(currentMonitors: monitors)
+        commit(monitors, performPostUpdateActions: true)
+    }
+
+    func reconsiderIgnoredDisplays() {
+        guard let controller else { return }
+        applyExternalTopology(controller.ignoredDisplays.connected)
     }
 
     func handle(_ event: DisplayConfigurationObserver.DisplayEvent) {
@@ -69,8 +75,9 @@ struct MonitorConfigurationHandler {
     func refreshForServiceStart(currentMonitors: [Monitor]) -> Bool {
         guard let controller else { return false }
         guard Monitor.isUsableConfiguration(currentMonitors) else { return false }
-        guard controller.workspaceManager.monitors != currentMonitors else { return false }
-        controller.workspaceManager.applyMonitorConfigurationChange(currentMonitors)
+        let monitors = controller.withoutIgnoredDisplays(currentMonitors)
+        guard controller.workspaceManager.monitors != monitors else { return false }
+        controller.workspaceManager.applyMonitorConfigurationChange(monitors)
         return true
     }
 
@@ -86,6 +93,14 @@ struct MonitorConfigurationHandler {
             return
         }
 
+        commit(
+            controller.withoutIgnoredDisplays(currentMonitors),
+            performPostUpdateActions: performPostUpdateActions
+        )
+    }
+
+    private func commit(_ currentMonitors: [Monitor], performPostUpdateActions: Bool) {
+        guard let controller else { return }
         let topologyChanged = controller.workspaceManager.monitors != currentMonitors
         if topologyChanged {
             controller.workspaceManager.borderBoundsObservation.invalidate()

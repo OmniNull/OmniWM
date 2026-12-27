@@ -41,6 +41,12 @@ extension AXEventHandler {
     func isExternallyHeld(
         _ token: WindowToken, axRef: AXWindowRef, frame: CGRect?, fallbackAppKitFrame: CGRect? = nil
     ) -> Bool {
+        if let controller,
+           controller.ignoredDisplays.bounds.containsWindow(frame, fallbackAppKitFrame: fallbackAppKitFrame),
+           controller.workspaceManager.entry(for: token) == nil
+        {
+            return true
+        }
         guard let claims = externalAdmission else { return false }
         switch claims.windows.admission(for: token, axRef: axRef) {
         case .held: return true

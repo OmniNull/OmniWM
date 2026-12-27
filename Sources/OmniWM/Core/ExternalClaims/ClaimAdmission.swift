@@ -86,12 +86,6 @@ extension ExternalClaims {
 
     @inline(__always)
     func isOnClaimedScreen(_ frame: CGRect?, fallbackAppKitFrame: CGRect? = nil) -> Bool {
-        guard !screens.bounds.isEmpty else { return false }
-        if let fallbackAppKitFrame, WindowAdmissionGeometryEvidence.usableFrame(frame) == nil {
-            guard let usable = WindowAdmissionGeometryEvidence.usableFrame(fallbackAppKitFrame) else { return false }
-            return screens.containsCenter(of: usable, inAppKit: true)
-        }
-        guard let frame else { return false }
-        return screens.containsCenter(of: frame)
+        screens.bounds.containsWindow(frame, fallbackAppKitFrame: fallbackAppKitFrame)
     }
 }

@@ -160,7 +160,7 @@ final class ExternalClaims {
                 if controller.hasStartedServices {
                     controller.serviceLifecycleManager.monitorConfiguration.applyExternalTopology(effectiveMonitors)
                 }
-                controller.layoutRefreshController.updateParkingObstacles(screens.bounds)
+                controller.publishParkingObstacles(claimed: screens.bounds)
             }
             releaseWithdrawn(controller)
             if !transfers.isEmpty { await settle(transfers, controller: controller) }
@@ -176,9 +176,9 @@ final class ExternalClaims {
         let previousBounds = screens.bounds
         effectiveMonitors = screens.resolve(next, on: raw, outcomes: &displayOutcomes)
         if let controller {
-            controller.mouseWarpHandler.publishExternalDisplays(screens.bounds)
+            controller.publishPointerBarriers(claimed: screens.bounds)
             if previousBounds != screens.bounds, controller.hasStartedServices,
-               effectiveMonitors == controller.workspaceManager.monitors
+               controller.ignoredDisplays.managed(effectiveMonitors) == controller.workspaceManager.monitors
             {
                 controller.publishDisplayChanged()
             }
@@ -227,8 +227,8 @@ final class ExternalClaims {
 
     private func restoreDisplayRoute(_ controller: WMController) {
         if !screens.bounds.isEmpty {
-            controller.mouseWarpHandler.publishExternalDisplays([])
-            controller.layoutRefreshController.updateParkingObstacles([])
+            controller.publishPointerBarriers(claimed: [])
+            controller.publishParkingObstacles(claimed: [])
         }
         screens = ClaimedScreens()
         displayOutcomes = ClaimOutcomes()

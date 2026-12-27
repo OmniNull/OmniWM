@@ -20,6 +20,7 @@ final class ServiceLifecycleManager {
     let topologyInventory: NativeSpaceInventoryController
     var monitorConfiguration: MonitorConfigurationHandler
     var externalClaims: ExternalClaims?
+    var ignoredDisplays = IgnoredDisplays()
     var claimsTransition: Task<Void, Never>?
 
     private var workspaceObservation = WorkspaceEventObservation()
