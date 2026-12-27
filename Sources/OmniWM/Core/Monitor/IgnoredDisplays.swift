@@ -7,6 +7,7 @@ import Foundation
 struct IgnoredDisplays {
     private(set) var connected: [Monitor] = []
     private(set) var bounds: [ExternalDisplayBounds] = []
+    private(set) var placementContexts: [HiddenPlacementMonitorContext] = []
     private var ids: Set<Monitor.ID> = []
     var claimedPointerBounds: [ExternalDisplayBounds] = []
     var claimedParkingBounds: [ExternalDisplayBounds] = []
@@ -24,6 +25,11 @@ struct IgnoredDisplays {
     mutating func update(connected monitors: [Monitor], ignoring ignored: [Monitor]) {
         connected = monitors
         ids = Set(ignored.map(\.id))
+        placementContexts = ignored.map {
+            HiddenPlacementMonitorContext(
+                id: $0.id, frame: $0.frame, visibleFrame: $0.visibleFrame, canHostParkedWindows: false
+            )
+        }
         bounds = ignored.map {
             ExternalDisplayBounds(appKit: $0.frame, windowServer: ScreenCoordinateSpace.toWindowServer(rect: $0.frame))
         }
@@ -31,5 +37,11 @@ struct IgnoredDisplays {
 
     func managed(_ monitors: [Monitor]) -> [Monitor] {
         ids.isEmpty ? monitors : monitors.filter { !ids.contains($0.id) }
+    }
+}
+
+extension NiriLayoutEngine {
+    var placementContexts: [HiddenPlacementMonitorContext] {
+        monitors.values.map(HiddenPlacementMonitorContext.init) + withheldDisplays
     }
 }

@@ -80,6 +80,31 @@ final class VirtualDisplayTests: XCTestCase {
         XCTAssertEqual(controller.layoutRefreshController.parkingObstacles.map(\.appKit), [agent.frame])
     }
 
+    func testScrolledOffColumnsAreNotParkedOntoAVirtualDisplay() throws {
+        let left = Self.monitor(id: 970_004, x: -1600, name: "Agent Left", isVirtual: true)
+        let controller = makeController()
+        controller.enableNiriLayout()
+        connect([main, left], to: controller)
+        controller.syncMonitorsToNiriEngine()
+        let engine = try XCTUnwrap(controller.niriEngine)
+        let workspace = try XCTUnwrap(controller.workspaceManager.workspaceId(named: "1"))
+        var last: NiriWindow?
+        for window in 0 ..< 4 {
+            last = engine.addWindow(
+                token: WindowToken(pid: 4242, windowId: 970_200 + window), to: workspace, afterSelection: last?.id
+            )
+        }
+        var state = ViewportState()
+        state.activeColumnIndex = 3
+
+        let layout = engine.calculateCombinedLayoutUsingPools(
+            in: workspace, monitor: main, gaps: LayoutGaps(horizontal: 8, vertical: 8), state: state
+        )
+
+        XCTAssertFalse(layout.hiddenHandles.isEmpty)
+        XCTAssertEqual(layout.frames.values.filter { $0.intersects(left.frame) }, [])
+    }
+
     func testOnlyVirtualDeviceInfoOutsideAirPlayIsVirtual() {
         XCTAssertTrue(VirtualDisplayDetector.isVirtual(info: ["kCGDisplayIsVirtualDevice": true]))
         XCTAssertFalse(VirtualDisplayDetector.isVirtual(info: [

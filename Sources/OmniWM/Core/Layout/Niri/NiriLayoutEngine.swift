@@ -19,6 +19,7 @@ final class NiriLayoutEngine {
     private static let presetMatchTolerance: CGFloat = 0.001
 
     var monitors: [Monitor.ID: NiriMonitor] = [:]
+    var withheldDisplays: [HiddenPlacementMonitorContext] = []
 
     var states: [WorkspaceDescriptor.ID: NiriWorkspaceState] = [:]
 
