@@ -14,9 +14,14 @@ struct ConnectedDisplay: Equatable, Sendable {
 
 struct DisplayPositioning: Sendable {
     let connected: @Sendable () -> [ConnectedDisplay]
-    let move: @Sendable ([CGDirectDisplayID: CGPoint]) async -> CGError
+    let saved: @Sendable ([ConnectedDisplay]) -> SavedArrangement?
+    var watchSaved: @MainActor (@escaping @MainActor () -> Void) -> AnyObject? = { _ in nil }
+    let move: @Sendable ([CGDirectDisplayID: CGPoint], CGConfigureOption) async -> CGError
 
-    static let live = DisplayPositioning(connected: { connectedDisplays() }, move: { await moveForThisLaunch($0) })
+    static let live = DisplayPositioning(
+        connected: { connectedDisplays() }, saved: { SavedArrangement.forDisplays($0) },
+        watchSaved: { SavedArrangementWatch(onChange: $0) }, move: { await moveOffMain($0, $1) }
+    )
 
     private static let queue = DispatchQueue(label: "OmniWM.DisplayArrangement", qos: .userInitiated)
 
@@ -33,13 +38,15 @@ struct DisplayPositioning: Sendable {
         }
     }
 
-    private static func moveForThisLaunch(_ origins: [CGDirectDisplayID: CGPoint]) async -> CGError {
+    private static func moveOffMain(
+        _ origins: [CGDirectDisplayID: CGPoint], _ option: CGConfigureOption
+    ) async -> CGError {
         await withCheckedContinuation { continuation in
-            queue.async { continuation.resume(returning: commit(origins)) }
+            queue.async { continuation.resume(returning: commit(origins, option)) }
         }
     }
 
-    private static func commit(_ origins: [CGDirectDisplayID: CGPoint]) -> CGError {
+    private static func commit(_ origins: [CGDirectDisplayID: CGPoint], _ option: CGConfigureOption) -> CGError {
         var configuration: CGDisplayConfigRef?
         let begun = CGBeginDisplayConfiguration(&configuration)
         guard begun == .success, let configuration else { return begun == .success ? .failure : begun }
@@ -50,6 +57,6 @@ struct DisplayPositioning: Sendable {
                 return configured
             }
         }
-        return CGCompleteDisplayConfiguration(configuration, .forAppOnly)
+        return CGCompleteDisplayConfiguration(configuration, option)
     }
 }

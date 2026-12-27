@@ -20,11 +20,9 @@ enum DisplayStaircase {
         scrollingVertically: Set<String>
     ) -> [DisplayPosition]? {
         guard letsWindowsCross(desk, scrollingVertically: scrollingVertically) else { return nil }
-        var corner: CGPoint?
         var steps = desk.sorted(by: standsBefore)
-        for index in steps.indices {
-            steps[index].origin = corner.map { CGPoint(x: $0.x, y: $0.y - steps[index].size.height) } ?? .zero
-            corner = CGPoint(x: steps[index].frame.maxX, y: steps[index].frame.minY)
+        for index in steps.indices.dropFirst() {
+            steps[index].origin = corner(beyond: steps[index - 1], for: steps[index].size)
         }
         guard let main = steps.first(where: { $0.displayUUID == mainUUID }) else { return nil }
         for index in steps.indices {
@@ -32,6 +30,27 @@ enum DisplayStaircase {
             steps[index].origin.y -= main.origin.y
         }
         return steps
+    }
+
+    static func settled(_ arranged: [DisplayPosition], among displays: [DisplayPosition]) -> [DisplayPosition] {
+        var steps: [DisplayPosition] = []
+        for step in arranged.sorted(by: { $0.origin.x < $1.origin.x }) {
+            guard let size = displays.first(where: { $0.displayUUID == step.displayUUID })?.size else { continue }
+            var display = DisplayPosition(displayUUID: step.displayUUID, origin: step.origin, size: size)
+            if let last = steps.last, !touch(last.frame, display.frame) {
+                display.origin = corner(beyond: last, for: size)
+            }
+            steps.append(display)
+        }
+        return steps
+    }
+
+    private static func corner(beyond display: DisplayPosition, for size: CGSize) -> CGPoint {
+        CGPoint(x: display.frame.maxX, y: display.frame.minY - size.height)
+    }
+
+    private static func touch(_ lhs: CGRect, _ rhs: CGRect) -> Bool {
+        lhs.minX <= rhs.maxX && rhs.minX <= lhs.maxX && lhs.minY <= rhs.maxY && rhs.minY <= lhs.maxY
     }
 
     private static func letsWindowsCross(_ desk: [DisplayPosition], scrollingVertically: Set<String>) -> Bool {

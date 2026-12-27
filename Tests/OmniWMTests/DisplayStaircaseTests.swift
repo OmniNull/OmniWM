@@ -46,6 +46,29 @@ final class DisplayStaircaseTests: XCTestCase {
         XCTAssertEqual(steps["wide"], CGRect(origin: CGPoint(x: -wide.width, y: narrow.height), size: wide))
     }
 
+    func testMacOSPullsTheOthersAlongWhenADisplayShrinksAndKeepsEveryPlaceWhenItGrows() throws {
+        let small = CGSize(width: 1280, height: 720)
+        let last = CGSize(width: 1440, height: 900)
+        let desk = [
+            display("main", wide, at: .zero),
+            display("side", narrow, at: CGPoint(x: wide.width, y: 0)),
+            display("last", last, at: CGPoint(x: -last.width, y: 0))
+        ]
+        let shrunk = [desk[0], display("side", small, at: desk[1].origin), desk[2]]
+        let staircase = try XCTUnwrap(DisplayStaircase.positions(for: desk, main: "main", scrollingVertically: []))
+
+        let pulled = DisplayStaircase.settled(staircase, among: shrunk)
+        XCTAssertEqual(pulled.origins, [
+            "main": .zero, "side": CGPoint(x: wide.width, y: -small.height),
+            "last": CGPoint(x: wide.width + small.width, y: -small.height - last.height)
+        ])
+        XCTAssertEqual(DisplayStaircase.settled(pulled, among: desk).origins, pulled.origins)
+        XCTAssertEqual(
+            DisplayStaircase.settled(staircase, among: Array(desk.dropFirst())).map(\.displayUUID),
+            ["side", "last"]
+        )
+    }
+
     func testDisplaysOfOneWidthKeepTheDesksOrder() throws {
         let desk = [
             display("right", narrow, at: CGPoint(x: narrow.width, y: 0)),

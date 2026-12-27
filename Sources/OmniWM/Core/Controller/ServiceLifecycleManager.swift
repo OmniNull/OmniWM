@@ -21,6 +21,8 @@ final class ServiceLifecycleManager {
     var monitorConfiguration: MonitorConfigurationHandler
     var displayArranger: DisplayArranger
     var isObservingDisplayArrangementSettings = false
+    var showsDisplaySettings = false
+    var focusSeenByDisplayArrangement = NativeFocusOwner.none
     var externalClaims: ExternalClaims?
     var withheldDisplays = WithheldDisplays()
     var claimsTransition: Task<Void, Never>?

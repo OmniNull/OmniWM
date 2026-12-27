@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import ApplicationServices
 import CoreGraphics
 @testable import OmniWM
 import XCTest
@@ -112,6 +113,104 @@ final class DisplayArrangementLifecycleTests: XCTestCase {
         XCTAssertEqual(controller.serviceLifecycleManager.displayArranger.status, .changedElsewhere)
         XCTAssertEqual(controller.workspaceManager.monitors, system.monitors)
         XCTAssertEqual(controller.workspaceManager.monitors.map(\.deskFrame), system.monitors.map(\.frame))
+    }
+
+    func testTheDeskIsBackWhileTheDisplaysPageIsInFront() async throws {
+        let displaysPage = "Displays"
+        let system = FakeDisplays()
+        let controller = makeController(system)
+        let manager = controller.workspaceManager
+        let arranger = controller.serviceLifecycleManager.displayArranger
+        let workspace = try XCTUnwrap(manager.workspaces.first?.id)
+        let desk = system.displays
+        var title = "Sound"
+        let settings = addWindow(pid: 473_001, to: controller, in: workspace)
+        let sheet = settings.windowId + 100
+        controller.axEventHandler.windowTitleProvider = { $0 == UInt32(settings.windowId) ? title : "" }
+        let other = addWindow(pid: 473_002, to: controller, in: workspace)
+        AppAXContextRegistry.systemSettingsPid = settings.pid
+        addTeardownBlock { @MainActor in AppAXContextRegistry.systemSettingsPid = nil }
+        func show(_ page: String) {
+            title = page
+            controller.axEventHandler.handleWindowTitleChanged(windowId: UInt32(settings.windowId), pid: settings.pid)
+        }
+        await arrange(controller)
+        let staircase = system.displays
+
+        let steps: [(@MainActor () -> Void, DisplayArranger.Status)] = [
+            ({ _ = manager.setManagedFocus(settings, in: workspace) }, .arranged),
+            ({ show(displaysPage) }, .displaySettingsOpen),
+            ({ show("Sound") }, .arranged),
+            ({ show(displaysPage) }, .displaySettingsOpen),
+            ({ _ = manager.setManagedFocus(other, in: workspace) }, .arranged),
+            ({ _ = manager.setManagedFocus(settings, in: workspace) }, .displaySettingsOpen),
+            ({ show("") }, .displaySettingsOpen),
+            ({ _ = manager.recordExternalFocus(pid: settings.pid) }, .displaySettingsOpen),
+            ({ _ = manager.recordExternalFocus(pid: other.pid) }, .arranged),
+            ({ show(displaysPage) }, .arranged),
+            ({ _ = manager.recordExternalFocus(pid: settings.pid, windowId: settings.windowId) }, .displaySettingsOpen),
+            ({ _ = manager.recordOwnedSurfaceFocus() }, .arranged),
+            ({ _ = manager.recordExternalFocus(pid: settings.pid, windowId: sheet) }, .displaySettingsOpen),
+            ({ show("Sound") }, .arranged),
+            ({ _ = manager.recordExternalFocus(pid: other.pid) }, .arranged),
+            ({ _ = manager.recordExternalFocus(pid: settings.pid, windowId: sheet) }, .arranged),
+            ({ show(displaysPage) }, .displaySettingsOpen),
+            ({ _ = manager.clearNativeFocusOwner() }, .arranged),
+            ({ _ = manager.setManagedFocus(settings, in: workspace) }, .displaySettingsOpen),
+            ({ _ = manager.removeWindow(pid: settings.pid, windowId: settings.windowId) }, .arranged)
+        ]
+        for (index, (step, status)) in steps.enumerated() {
+            step()
+            await arranger.waitUntilSettled()
+            XCTAssertEqual(arranger.status, status, "step \(index)")
+            XCTAssertEqual(system.displays, status == .arranged ? staircase : desk, "step \(index)")
+        }
+    }
+
+    func testAnArrangementMadeOnTheDisplaysPageIsTheNewDesk() async {
+        let system = FakeDisplays()
+        let controller = makeController(system)
+        let lifecycle = controller.serviceLifecycleManager
+        await arrange(controller)
+        lifecycle.showsDisplaySettings = true
+        lifecycle.reconcileDisplayArrangement()
+        await lifecycle.displayArranger.waitUntilSettled()
+
+        system.place(FakeDisplays.side.id, at: CGPoint(x: FakeDisplays.main.frame.maxX, y: 0))
+        let desk = system.displays
+        lifecycle.reconcileDisplayArrangement()
+        await lifecycle.displayArranger.waitUntilSettled()
+        XCTAssertEqual(system.displays, desk)
+
+        lifecycle.showsDisplaySettings = false
+        await arrange(controller)
+        XCTAssertEqual(lifecycle.displayArranger.arrangement?.desk.map(\.frame), desk.map(\.frame))
+    }
+
+    func testTheDisplaysPageIsKnownInEveryLanguageOfMacOS() throws {
+        let table = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).loctable")
+        addTeardownBlock { try? FileManager.default.removeItem(at: table) }
+        try PropertyListSerialization.data(
+            fromPropertyList: [
+                "en": ["CFBundleDisplayName": "Displays"], "fr": ["CFBundleDisplayName": "Moniteurs"],
+                "LocProvenance": 1
+            ],
+            format: .binary, options: 0
+        ).write(to: table)
+
+        XCTAssertEqual(DisplaySettingsPage.names(in: table), ["Displays", "Moniteurs"])
+        XCTAssertEqual(DisplaySettingsPage.names(in: table.appendingPathExtension("missing")), [])
+        XCTAssertTrue(DisplaySettingsPage.isTitle("Displays"))
+        XCTAssertFalse(DisplaySettingsPage.isTitle("Sound"))
+    }
+
+    private func addWindow(
+        pid: pid_t, to controller: WMController, in workspace: WorkspaceDescriptor.ID
+    ) -> WindowToken {
+        controller.workspaceManager.addWindow(
+            AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: Int(pid)),
+            pid: pid, windowId: Int(pid), to: workspace, mode: .floating
+        )
     }
 
     func testNothingRunsWithTheSwitchOff() {

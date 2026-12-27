@@ -6,9 +6,19 @@ import CoreGraphics
 import Synchronization
 
 final class FakeDisplays: Sendable {
+    private final class Watch: Sendable {}
+
     private struct State {
         var displays: [ConnectedDisplay]
+        var origins: [String: CGPoint] {
+            Dictionary(uniqueKeysWithValues: displays.map { ($0.uuid ?? "", $0.frame.origin) })
+        }
+
         var moves: [[CGDirectDisplayID: CGPoint]] = []
+        var options: [CGConfigureOption] = []
+        var saved: [String: CGPoint]? = [:]
+        var isSavedWatched: @Sendable () -> Bool = { false }
+        var hasSavedModes = true
         var result = CGError.success
         var adjustment = CGPoint.zero
         var changesDuringMove: [CGDirectDisplayID: CGPoint] = [:]
@@ -23,6 +33,10 @@ final class FakeDisplays: Sendable {
     static let side = ConnectedDisplay(
         id: 2, uuid: "00000000-0000-0000-0000-00000000000B",
         frame: CGRect(x: 2560, y: 360, width: 1920, height: 1080), isMain: false, isMirrored: false
+    )
+    static let third = ConnectedDisplay(
+        id: 7, uuid: "00000000-0000-0000-0000-00000000000C",
+        frame: CGRect(x: -1440, y: 0, width: 1440, height: 900), isMain: false, isMirrored: false
     )
     static let corner = CGPoint(x: main.frame.maxX, y: main.frame.minY - side.frame.height)
 
@@ -57,12 +71,34 @@ final class FakeDisplays: Sendable {
         set { state.withLock { $0.missesReadsAfterMove = newValue } }
     }
 
+    var saved: SavedArrangement? {
+        state.withLock { state in
+            state.saved.map { SavedArrangement(origins: $0, hasModesOnScreen: state.hasSavedModes) }
+        }
+    }
+
+    var isSavedWatched: Bool {
+        state.withLock(\.isSavedWatched)()
+    }
+
     var moves: [[CGDirectDisplayID: CGPoint]] {
         state.withLock { $0.moves }
     }
 
+    var options: [CGConfigureOption] {
+        state.withLock { $0.options }
+    }
+
     var positioning: DisplayPositioning {
-        DisplayPositioning(connected: { self.read() }, move: { self.move($0) })
+        DisplayPositioning(
+            connected: { self.read() }, saved: { _ in self.saved },
+            watchSaved: { _ in
+                let watch = Watch()
+                self.state.withLock { $0.isSavedWatched = { [weak watch] in watch != nil } }
+                return watch
+            },
+            move: { self.move($0, $1) }
+        )
     }
 
     var monitors: [Monitor] {
@@ -85,6 +121,19 @@ final class FakeDisplays: Sendable {
         displays = displays.map { $0.id == id ? $0.moved(to: origin) : $0 }
     }
 
+    var hasSavedModes: Bool {
+        get { state.withLock { $0.hasSavedModes } }
+        set { state.withLock { $0.hasSavedModes = newValue } }
+    }
+
+    func saveWhatIsOnScreen() {
+        state.withLock { $0.saved = $0.origins }
+    }
+
+    func makeSavedUnreadable() {
+        state.withLock { $0.saved = nil }
+    }
+
     private func read() -> [ConnectedDisplay] {
         state.withLock { state in
             defer { state.isReadable = true }
@@ -92,10 +141,11 @@ final class FakeDisplays: Sendable {
         }
     }
 
-    private func move(_ origins: [CGDirectDisplayID: CGPoint]) -> CGError {
+    private func move(_ origins: [CGDirectDisplayID: CGPoint], _ option: CGConfigureOption) -> CGError {
         state.withLock { state in
             defer { state.isReadable = !state.missesReadsAfterMove }
             state.moves.append(origins)
+            state.options.append(option)
             for (id, origin) in state.changesDuringMove {
                 state.displays = state.displays.map { $0.id == id ? $0.moved(to: origin) : $0 }
             }
@@ -106,6 +156,7 @@ final class FakeDisplays: Sendable {
                 guard let origin = origins[display.id], !display.isMain else { return display }
                 return display.moved(to: CGPoint(x: origin.x + miss.x, y: origin.y + miss.y))
             }
+            if option == .permanently { state.saved = state.origins }
             return .success
         }
     }
@@ -116,5 +167,51 @@ extension ConnectedDisplay {
         ConnectedDisplay(
             id: id, uuid: uuid, frame: CGRect(origin: origin, size: frame.size), isMain: isMain, isMirrored: isMirrored
         )
+    }
+}
+
+@MainActor
+final class DisplayArrangerFixture {
+    let system: FakeDisplays
+    var conditions = DisplayArranger.Conditions()
+    var isStopping = false
+    var stopsAfterMove = false
+    var instant = ContinuousClock.now
+    var desksWhenSettled: [CGRect] = []
+    lazy var arranger = makeArranger()
+
+    init(_ displays: [ConnectedDisplay] = [FakeDisplays.main, FakeDisplays.side]) {
+        system = FakeDisplays(displays)
+    }
+
+    func makeArranger() -> DisplayArranger {
+        let positioning = system.positioning
+        return DisplayArranger(
+            system: DisplayPositioning(
+                connected: positioning.connected,
+                saved: positioning.saved,
+                watchSaved: positioning.watchSaved,
+                move: { [weak self] origins, option in
+                    let result = await positioning.move(origins, option)
+                    await self?.finishMove()
+                    return result
+                }
+            ),
+            now: { [unowned self] in instant },
+            conditions: { [unowned self] in isStopping ? nil : conditions },
+            deskSettled: { [unowned self] in
+                desksWhenSettled.append(DisplayDesk.frame(of: FakeDisplays.side.id, actual: .zero, mainHeight: 0))
+            }
+        )
+    }
+
+    private func finishMove() {
+        if stopsAfterMove { isStopping = true }
+    }
+
+    func settle(_ arranger: DisplayArranger? = nil) async {
+        let arranger = arranger ?? self.arranger
+        arranger.reconcile()
+        await arranger.waitUntilSettled()
     }
 }

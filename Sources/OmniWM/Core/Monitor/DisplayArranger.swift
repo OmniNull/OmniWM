@@ -19,21 +19,18 @@ final class DisplayArranger {
         case off
         case notNeeded
         case arranged
+        case displaySettingsOpen
         case changedElsewhere
         case refused(Refusal)
     }
 
     struct Conditions: Equatable {
         var isWanted = true
+        var showsDisplaySettings = false
         var warpsPointer = true
         var managesEveryDisplay = true
         var reachesEveryDisplay = true
         var scrollingVertically: Set<String> = []
-    }
-
-    struct Arrangement: Equatable {
-        let desk: [DisplayPosition]
-        let arranged: [DisplayPosition]
     }
 
     private struct Goal {
@@ -42,9 +39,9 @@ final class DisplayArranger {
     }
 
     private struct Attempt {
-        let desk: [DisplayPosition]
-        let start: [DisplayPosition]
+        let start: DisplayArrangement
         let goal: Goal
+        let repairs: Bool
         let succeeded: Bool
     }
 
@@ -53,35 +50,47 @@ final class DisplayArranger {
         let status: Status
     }
 
+    static let disturbanceMemory = Duration.seconds(60)
+    static let toleratedDisturbances = 2
+
     var isIdle: Bool {
-        pass == nil && arrangement == nil && unverified == nil && status == .off
+        pass == nil && !isHolding && status == .off
+    }
+
+    private var isHolding: Bool {
+        arrangement != nil || unverified != nil
     }
 
     private(set) var status = Status.off
-    private(set) var arrangement: Arrangement?
+    private(set) var arrangement: DisplayArrangement?
     private let system: DisplayPositioning
+    private let now: () -> ContinuousClock.Instant
     private let conditions: () -> Conditions?
     private let deskSettled: () -> Void
     private var isWanted = false
     private var unverified: Attempt?
     private var leftAlone: LeftAlone?
+    private var disturbances: [ContinuousClock.Instant] = []
+    private var savedWatch: AnyObject?
     private var pass: Task<Void, Never>?
     private var needsAnotherPass = false
     private var whenSettled: (() -> Void)?
 
     init(
         system: DisplayPositioning,
+        now: @escaping () -> ContinuousClock.Instant = { .now },
         conditions: @escaping () -> Conditions?,
         deskSettled: @escaping () -> Void
     ) {
         self.system = system
+        self.now = now
         self.conditions = conditions
         self.deskSettled = deskSettled
     }
 
     func isSettled(otherwise resume: @escaping () -> Void) -> Bool {
         if pass == nil {
-            guard arrangement != nil || unverified != nil || conditions()?.isWanted == true else { return true }
+            guard isHolding || conditions()?.isWanted == true else { return true }
             reconcile()
         }
         whenSettled = resume
@@ -103,6 +112,17 @@ final class DisplayArranger {
         while let pass { await pass.value }
     }
 
+    func leaveTheDeskSaved() async {
+        await waitUntilSettled()
+        guard isHolding else { return }
+        let displays = system.connected()
+        guard let positions = [DisplayPosition](displays) else { return }
+        let saved = system.saved(displays)
+        takeNote(of: positions, saved: saved)
+        guard let arrangement, canRepair(arrangement, saved: saved) else { return }
+        _ = await system.move(arrangement.desk.origins(on: displays), arrangement.kept)
+    }
+
     private func finishPass() {
         pass = nil
         if needsAnotherPass {
@@ -110,6 +130,7 @@ final class DisplayArranger {
             reconcile()
             return
         }
+        savedWatch = isHolding ? savedWatch ?? system.watchSaved { [weak self] in self?.reconcile() } : nil
         deskSettled()
         let resume = whenSettled
         whenSettled = nil
@@ -118,61 +139,70 @@ final class DisplayArranger {
 
     private func settle() async {
         guard let conditions = conditions() else { return }
-        isWanted = conditions.isWanted
+        isWanted = conditions.isWanted && !conditions.showsDisplaySettings
         if !isWanted { leftAlone = nil }
         let displays = system.connected()
-        guard let positions = Self.positions(of: displays) else {
-            if arrangement == nil, unverified == nil { status = isWanted ? .refused(.unidentifiedDisplay) : .off }
+        guard let positions = [DisplayPosition](displays) else {
+            if !isHolding {
+                status = conditions.isWanted ? .refused(.unidentifiedDisplay) : .off
+            }
             return
         }
-        takeNote(of: positions)
-        let desk = arrangement?.desk ?? positions
-        let goal = goal(from: desk, on: displays, conditions)
-        guard goal.positions != positions else {
-            if goal.positions == desk { release() }
+        let saved = system.saved(displays)
+        takeNote(of: positions, saved: saved)
+        let start = arrangement ?? DisplayArrangement(desk: positions, arranged: positions, saved: saved?.origins)
+        let repairs = canRepair(start, saved: saved)
+        var goal = goal(from: start.desk, on: displays, conditions)
+        if repairs { goal = Goal(positions: start.desk, status: goal.status) }
+        DisplayDesk.publish(start.desk.origins(on: displays))
+        guard goal.positions != positions || repairs else {
+            if goal.positions == start.desk, start.kept == .forAppOnly { release() }
             return status = goal.status
         }
-        DisplayDesk.publish(Self.origins(desk, on: displays))
-        let result = await system.move(Self.origins(goal.positions, on: displays))
-        let attempt = Attempt(desk: desk, start: positions, goal: goal, succeeded: result == .success)
-        if let reached = Self.positions(of: system.connected()) {
+        let result = await system.move(goal.positions.origins(on: displays), repairs ? start.kept : .forAppOnly)
+        let attempt = Attempt(start: start, goal: goal, repairs: repairs, succeeded: result == .success)
+        if let reached = [DisplayPosition](system.connected()) {
             conclude(attempt, at: reached, rightAway: true)
         } else {
             unverified = attempt
         }
     }
 
-    private func takeNote(of positions: [DisplayPosition]) {
-        if let unverified { conclude(unverified, at: positions, rightAway: false) }
-        if let arrangement, positions != arrangement.arranged {
-            if status == .arranged, Self.areSameDisplays(positions, arrangement.arranged) {
-                leaveAlone(positions, as: .changedElsewhere)
-            }
-            release()
-        }
-        if let leftAlone, !Self.areSameDisplays(positions, leftAlone.displays) { self.leftAlone = nil }
-    }
-
     private func conclude(_ attempt: Attempt, at positions: [DisplayPosition], rightAway: Bool) {
         unverified = nil
-        let isSameSet = Self.areSameDisplays(positions, attempt.desk)
-        if positions == attempt.start {
+        let (start, goal) = (attempt.start, attempt.goal)
+        let isSameDisplays = positions.isSameDisplays(as: start.desk)
+        if attempt.repairs, attempt.succeeded, isSameDisplays,
+           positions != start.arranged || start.desk == start.arranged
+        {
+            release()
+            needsAnotherPass = true
+        } else if positions == start.arranged {
             if arrangement == nil { release() }
             status = .refused(attempt.succeeded ? .movedElsewhere : .refusedByMacOS)
-            if attempt.succeeded, attempt.goal.positions != attempt.desk { leaveAlone(positions, as: status) }
-        } else if attempt.succeeded, positions == attempt.goal.positions || rightAway && isSameSet {
-            arrangement = Arrangement(desk: attempt.desk, arranged: positions)
-            if positions == attempt.desk { release() }
-            guard positions != attempt.goal.positions else { return status = attempt.goal.status }
-            status = .refused(.movedElsewhere)
-            guard attempt.goal.positions != attempt.desk else { return }
-            leaveAlone(positions, as: status)
-            needsAnotherPass = true
+            if attempt.succeeded, goal.positions != start.desk { leaveAlone(positions, as: status) }
+        } else if attempt.succeeded, positions == goal.positions || rightAway && isSameDisplays {
+            finish(attempt, at: positions)
         } else {
             release()
-            if isSameSet, positions != attempt.desk { leaveAlone(positions, as: .changedElsewhere) }
+            if isSameDisplays, positions != start.desk { leaveAlone(positions, as: .changedElsewhere) }
             needsAnotherPass = true
         }
+    }
+
+    private func finish(_ attempt: Attempt, at positions: [DisplayPosition]) {
+        let (start, goal) = (attempt.start, attempt.goal)
+        arrangement = DisplayArrangement(
+            desk: start.desk, arranged: positions,
+            ours: start.ours + (positions == start.desk ? [] : [positions.origins]), saved: start.saved,
+            kept: start.kept
+        )
+        if positions == start.desk, start.kept == .forAppOnly { release() }
+        guard positions != goal.positions else { return status = goal.status }
+        status = .refused(.movedElsewhere)
+        guard goal.positions != start.desk else { return }
+        leaveAlone(positions, as: status)
+        needsAnotherPass = true
     }
 
     private func leaveAlone(_ displays: [DisplayPosition], as status: Status) {
@@ -183,11 +213,61 @@ final class DisplayArranger {
         arrangement = nil
         DisplayDesk.publish([:])
     }
+}
+
+extension DisplayArranger {
+    private func takeNote(of positions: [DisplayPosition], saved: SavedArrangement?) {
+        if let unverified { conclude(unverified, at: positions, rightAway: false) }
+        if let arrangement, positions != arrangement.arranged { follow(positions, saved: saved, from: arrangement) }
+        if let arrangement, let saved {
+            self.arrangement?.saved = saved.origins
+            if !arrangement.ours.contains(saved.origins) {
+                if arrangement.kept == .permanently { self.arrangement?.kept = .forAppOnly }
+            } else if let before = arrangement.saved, before != saved.origins {
+                self.arrangement?.kept = .permanently
+                if isDisturbedTooOften() { leaveAlone(positions, as: .changedElsewhere) }
+            }
+        }
+        if let leftAlone, !positions.isSameDisplays(as: leftAlone.displays) { self.leftAlone = nil }
+    }
+
+    private func follow(_ positions: [DisplayPosition], saved: SavedArrangement?, from last: DisplayArrangement) {
+        let isSameSet = positions.isSameSet(as: last.arranged)
+        let isSameDisplays = positions.isSameDisplays(as: last.arranged)
+        if !isSameDisplays { disturbances = [] }
+        let known = isSameSet ? last.saved : saved?.origins
+        let isSavedOne = last.kept != .permanently && saved?.hasModesOnScreen == true
+            && saved?.origins == positions.origins && known == positions.origins
+        let carried = isSavedOne ? nil : last.carriedDesk(to: positions)
+        if status == .arranged, isSameDisplays, carried?.isUntouched != true,
+           !(isSavedOne || positions == last.desk) || isDisturbedTooOften()
+        {
+            leaveAlone(positions, as: .changedElsewhere)
+        }
+        guard let carried else { return release() }
+        arrangement = DisplayArrangement(
+            desk: carried.desk, arranged: positions,
+            ours: (isSameSet ? last.ours : []) + (carried.isUntouched ? [positions.origins] : []), saved: known,
+            kept: isSameSet ? last.kept : .forSession
+        )
+    }
+
+    private func canRepair(_ arrangement: DisplayArrangement, saved: SavedArrangement?) -> Bool {
+        arrangement.kept == .forSession || arrangement.kept == .permanently && saved?.hasModesOnScreen == true
+    }
+
+    private func isDisturbedTooOften() -> Bool {
+        let now = now()
+        disturbances.removeAll { $0.duration(to: now) >= Self.disturbanceMemory }
+        disturbances.append(now)
+        return disturbances.count > Self.toleratedDisturbances
+    }
 
     private func goal(
         from desk: [DisplayPosition], on displays: [ConnectedDisplay], _ conditions: Conditions
     ) -> Goal {
         guard conditions.isWanted else { return Goal(positions: desk, status: .off) }
+        guard !conditions.showsDisplaySettings else { return Goal(positions: desk, status: .displaySettingsOpen) }
         if let leftAlone { return Goal(positions: desk, status: leftAlone.status) }
         guard displays.count > 1 else { return Goal(positions: desk, status: .notNeeded) }
         if let refusal = refusal(displays, conditions) { return Goal(positions: desk, status: .refused(refusal)) }
@@ -196,7 +276,7 @@ final class DisplayArranger {
                   for: desk, main: main, scrollingVertically: conditions.scrollingVertically
               )
         else { return Goal(positions: desk, status: .notNeeded) }
-        return Goal(positions: Self.ordered(staircase), status: .arranged)
+        return Goal(positions: staircase.inOrder, status: .arranged)
     }
 
     private func refusal(_ displays: [ConnectedDisplay], _ conditions: Conditions) -> Refusal? {
@@ -205,33 +285,5 @@ final class DisplayArranger {
         if !conditions.warpsPointer { return .mouseWarpOff }
         if !conditions.reachesEveryDisplay { return .unreachableDisplay }
         return nil
-    }
-
-    private static func positions(of displays: [ConnectedDisplay]) -> [DisplayPosition]? {
-        guard !displays.isEmpty else { return nil }
-        var positions: [DisplayPosition] = []
-        for display in displays {
-            guard let uuid = display.uuid, !positions.contains(where: { $0.displayUUID == uuid }) else { return nil }
-            positions.append(DisplayPosition(displayUUID: uuid, origin: display.frame.origin, size: display.frame.size))
-        }
-        return ordered(positions)
-    }
-
-    private static func ordered(_ positions: [DisplayPosition]) -> [DisplayPosition] {
-        positions.sorted { $0.displayUUID < $1.displayUUID }
-    }
-
-    private static func areSameDisplays(_ lhs: [DisplayPosition], _ rhs: [DisplayPosition]) -> Bool {
-        lhs.elementsEqual(rhs) { $0.displayUUID == $1.displayUUID && $0.size == $1.size }
-    }
-
-    private static func origins(
-        _ positions: [DisplayPosition], on displays: [ConnectedDisplay]
-    ) -> [CGDirectDisplayID: CGPoint] {
-        var origins: [CGDirectDisplayID: CGPoint] = [:]
-        for display in displays {
-            origins[display.id] = positions.first { $0.displayUUID == display.uuid }?.origin
-        }
-        return origins
     }
 }

@@ -7,45 +7,6 @@ import XCTest
 
 @MainActor
 final class DisplayArrangerTests: XCTestCase {
-    @MainActor
-    private final class Fixture {
-        let system: FakeDisplays
-        var conditions = DisplayArranger.Conditions()
-        var isStopping = false
-        var stopsAfterMove = false
-        var desksWhenSettled: [CGRect] = []
-        lazy var arranger = makeArranger()
-
-        init(_ displays: [ConnectedDisplay] = [FakeDisplays.main, FakeDisplays.side]) {
-            system = FakeDisplays(displays)
-        }
-
-        func makeArranger() -> DisplayArranger {
-            let positioning = system.positioning
-            return DisplayArranger(
-                system: DisplayPositioning(connected: positioning.connected, move: { [weak self] origins in
-                    let result = await positioning.move(origins)
-                    await self?.finishMove()
-                    return result
-                }),
-                conditions: { [unowned self] in isStopping ? nil : conditions },
-                deskSettled: { [unowned self] in
-                    desksWhenSettled.append(DisplayDesk.frame(of: FakeDisplays.side.id, actual: .zero, mainHeight: 0))
-                }
-            )
-        }
-
-        private func finishMove() {
-            if stopsAfterMove { isStopping = true }
-        }
-
-        func settle(_ arranger: DisplayArranger? = nil) async {
-            let arranger = arranger ?? self.arranger
-            arranger.reconcile()
-            await arranger.waitUntilSettled()
-        }
-    }
-
     private let main = FakeDisplays.main
     private let side = FakeDisplays.side
     private let corner = FakeDisplays.corner
@@ -59,7 +20,7 @@ final class DisplayArrangerTests: XCTestCase {
     }
 
     func testDisplaysThatShareAnEdgeGetArrangedAndTheDeskIsKept() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
 
         await fixture.settle()
 
@@ -75,7 +36,7 @@ final class DisplayArrangerTests: XCTestCase {
     }
 
     func testASettledArrangementIsLeftAlone() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         await fixture.settle()
 
         await fixture.settle()
@@ -85,16 +46,16 @@ final class DisplayArrangerTests: XCTestCase {
     }
 
     func testNothingMovesWithoutTheSwitchOrWithoutASharedEdge() async {
-        let off = Fixture()
+        let off = DisplayArrangerFixture()
         off.conditions.isWanted = false
         await off.settle()
         XCTAssertEqual(off.arranger.status, .off)
 
-        let corners = Fixture([main, side.moved(to: corner)])
+        let corners = DisplayArrangerFixture([main, side.moved(to: corner)])
         await corners.settle()
         XCTAssertEqual(corners.arranger.status, .notNeeded)
 
-        let alone = Fixture([main])
+        let alone = DisplayArrangerFixture([main])
         alone.conditions.warpsPointer = false
         await alone.settle()
         XCTAssertEqual(alone.arranger.status, .notNeeded)
@@ -103,7 +64,7 @@ final class DisplayArrangerTests: XCTestCase {
     }
 
     func testEveryRefusalLeavesTheDisplaysAlone() async {
-        typealias Change = @MainActor (Fixture) -> Void
+        typealias Change = @MainActor (DisplayArrangerFixture) -> Void
         let mirrored = ConnectedDisplay(
             id: side.id, uuid: side.uuid, frame: side.frame, isMain: false, isMirrored: true
         )
@@ -120,7 +81,7 @@ final class DisplayArrangerTests: XCTestCase {
             (.unidentifiedDisplay, { [main] in $0.system.displays = [main, twin] })
         ]
         for (refusal, change) in changes {
-            let fixture = Fixture()
+            let fixture = DisplayArrangerFixture()
             change(fixture)
 
             await fixture.settle()
@@ -134,7 +95,7 @@ final class DisplayArrangerTests: XCTestCase {
 
 extension DisplayArrangerTests {
     func testARefusalByMacOSKeepsTheDesk() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         fixture.system.result = .failure
 
         await fixture.settle()
@@ -146,7 +107,7 @@ extension DisplayArrangerTests {
     }
 
     func testAPositionMacOSAdjustedGoesBackToTheDesk() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         fixture.system.nextMoveMisses = CGPoint(x: 0, y: 1)
 
         await fixture.settle()
@@ -163,7 +124,7 @@ extension DisplayArrangerTests {
     }
 
     func testAChangeMadeDuringARejectedMoveStays() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         let elsewhere = CGPoint(x: side.frame.minX, y: main.frame.minY)
         fixture.system.result = .failure
         fixture.system.changesDuringMove = [side.id: elsewhere]
@@ -182,7 +143,7 @@ extension DisplayArrangerTests {
     }
 
     func testAStaircaseMacOSUndoesAtOnceIsNotTriedAgain() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         fixture.system.nextMoveMisses = CGPoint(
             x: side.frame.minX - corner.x, y: side.frame.minY - corner.y
         )
@@ -196,7 +157,7 @@ extension DisplayArrangerTests {
     }
 
     func testStoppingAfterAnAdjustedMoveLeavesTheDeskForLater() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         fixture.system.nextMoveMisses = CGPoint(x: 0, y: 1)
         fixture.stopsAfterMove = true
 
@@ -215,7 +176,7 @@ extension DisplayArrangerTests {
     }
 
     func testADeskMacOSRestoresElsewhereIsNotForgotten() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         await fixture.settle()
         fixture.system.nextMoveMisses = CGPoint(x: 0, y: 1)
         fixture.conditions.isWanted = false
@@ -233,7 +194,7 @@ extension DisplayArrangerTests {
     }
 
     func testDisplaysThatCannotBeReadKeepTheDesk() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         await fixture.settle()
         let displays = fixture.system.displays
         fixture.conditions.isWanted = false
@@ -265,7 +226,7 @@ extension DisplayArrangerTests {
     }
 
     func testNothingIsDecidedWhileOmniWMStops() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         await fixture.settle()
         fixture.isStopping = true
         fixture.conditions.isWanted = false
@@ -282,13 +243,13 @@ extension DisplayArrangerTests {
     }
 
     func testLosingAConditionPutsTheDeskBack() async {
-        let changes: [@MainActor (Fixture) -> Void] = [
+        let changes: [@MainActor (DisplayArrangerFixture) -> Void] = [
             { $0.conditions.isWanted = false },
             { $0.conditions.warpsPointer = false },
             { $0.conditions.reachesEveryDisplay = false }
         ]
         for change in changes {
-            let fixture = Fixture()
+            let fixture = DisplayArrangerFixture()
             await fixture.settle()
 
             change(fixture)
@@ -302,7 +263,7 @@ extension DisplayArrangerTests {
 
     func testStackedDisplaysGoBackWhenNoneScrollsUpAndDownAnymore() async throws {
         let above = side.moved(to: CGPoint(x: 0, y: -side.frame.height))
-        let fixture = Fixture([main, above])
+        let fixture = DisplayArrangerFixture([main, above])
         fixture.conditions.scrollingVertically = try [XCTUnwrap(above.uuid)]
         await fixture.settle()
         XCTAssertEqual(fixture.system.displays.last?.frame.origin, corner)
@@ -315,7 +276,7 @@ extension DisplayArrangerTests {
     }
 
     func testADeskMacOSWouldNotRestoreIsTriedAgain() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         await fixture.settle()
         fixture.system.result = .failure
         fixture.conditions.isWanted = false
@@ -334,7 +295,7 @@ extension DisplayArrangerTests {
     }
 
     func testTurningItOnAgainAfterAFailedRestoreKeepsTheRealDesk() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         await fixture.settle()
         fixture.system.result = .failure
         fixture.conditions.isWanted = false
@@ -349,7 +310,7 @@ extension DisplayArrangerTests {
     }
 
     func testAChangeMadeElsewhereWinsUntilTurnedOffAndOnAgain() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         await fixture.settle()
 
         for offset in [CGFloat(1), 2] {
@@ -372,7 +333,7 @@ extension DisplayArrangerTests {
     }
 
     func testAnotherSetOfDisplaysIsArrangedFromItsOwnDesk() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         await fixture.settle()
         let other = ConnectedDisplay(
             id: 3, uuid: "00000000-0000-0000-0000-00000000000C",
@@ -388,7 +349,7 @@ extension DisplayArrangerTests {
     }
 
     func testAStaircaseSomeoneBuiltByHandIsTheirDesk() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         await fixture.settle()
         fixture.conditions.isWanted = false
         await fixture.settle()
@@ -405,7 +366,7 @@ extension DisplayArrangerTests {
     }
 
     func testALaunchWhileMacOSStillPutsTheDisplaysBackArrangesThemAfterwards() async {
-        let fixture = Fixture([main, side.moved(to: corner)])
+        let fixture = DisplayArrangerFixture([main, side.moved(to: corner)])
         await fixture.settle()
         XCTAssertEqual(fixture.arranger.status, .notNeeded)
 
@@ -417,7 +378,7 @@ extension DisplayArrangerTests {
     }
 
     func testStartWaitsForOnePassAndNoLonger() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         var starts = 0
 
         XCTAssertFalse(fixture.arranger.isSettled { starts += 1 })
@@ -431,14 +392,14 @@ extension DisplayArrangerTests {
     }
 
     func testStartDoesNotWaitWithTheSwitchOff() {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
         fixture.conditions.isWanted = false
 
         XCTAssertTrue(fixture.arranger.isSettled { XCTFail("nothing to wait for") })
     }
 
     func testAChangeDuringAPassGetsItsOwnPass() async {
-        let fixture = Fixture()
+        let fixture = DisplayArrangerFixture()
 
         fixture.arranger.reconcile()
         fixture.conditions.isWanted = false

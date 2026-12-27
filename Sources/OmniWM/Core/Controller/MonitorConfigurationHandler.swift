@@ -29,6 +29,9 @@ struct MonitorConfigurationHandler {
         observer.setEventHandler { event in
             EventIntake.post(.display(event))
         }
+        observer.onSampleWithoutChange = { [weak controller] in
+            controller?.serviceLifecycleManager.reconcileDisplayArrangement()
+        }
         displayObserver = observer
         observer.sampleNow()
     }

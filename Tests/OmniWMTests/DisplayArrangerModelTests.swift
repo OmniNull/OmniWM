@@ -134,7 +134,8 @@ private final class ModelDisplays: Sendable {
                     return state.isReadable ? state.displays : []
                 }
             },
-            move: { origins in self.state.withLock { $0.move(to: origins) } }
+            saved: { _ in nil },
+            move: { origins, _ in self.state.withLock { $0.move(to: origins) } }
         )
     }
 
