@@ -89,7 +89,7 @@ final class FakeDisplays: Sendable {
         state.withLock { $0.options }
     }
 
-    var positioning: DisplayPositioning {
+    func positioning(afterMove: @escaping @MainActor () -> Void) -> DisplayPositioning {
         DisplayPositioning(
             connected: { self.read() }, saved: { _ in self.saved },
             watchSaved: { _ in
@@ -97,7 +97,11 @@ final class FakeDisplays: Sendable {
                 self.state.withLock { $0.isSavedWatched = { [weak watch] in watch != nil } }
                 return watch
             },
-            move: { self.move($0, $1) }
+            move: { origins, option in
+                let result = self.move(origins, option)
+                await afterMove()
+                return result
+            }
         )
     }
 
@@ -124,6 +128,14 @@ final class FakeDisplays: Sendable {
     var hasSavedModes: Bool {
         get { state.withLock { $0.hasSavedModes } }
         set { state.withLock { $0.hasSavedModes = newValue } }
+    }
+
+    func mirror(_ id: CGDirectDisplayID) {
+        displays = displays.map {
+            ConnectedDisplay(
+                id: $0.id, uuid: $0.uuid, frame: $0.frame, isMain: $0.isMain, isMirrored: $0.isMirrored || $0.id == id
+            )
+        }
     }
 
     func saveWhatIsOnScreen() {
@@ -185,18 +197,8 @@ final class DisplayArrangerFixture {
     }
 
     func makeArranger() -> DisplayArranger {
-        let positioning = system.positioning
-        return DisplayArranger(
-            system: DisplayPositioning(
-                connected: positioning.connected,
-                saved: positioning.saved,
-                watchSaved: positioning.watchSaved,
-                move: { [weak self] origins, option in
-                    let result = await positioning.move(origins, option)
-                    await self?.finishMove()
-                    return result
-                }
-            ),
+        DisplayArranger(
+            system: system.positioning(afterMove: { [weak self] in self?.finishMove() }),
             now: { [unowned self] in instant },
             conditions: { [unowned self] in isStopping ? nil : conditions },
             deskSettled: { [unowned self] in

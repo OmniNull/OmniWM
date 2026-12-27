@@ -107,15 +107,13 @@ final class MonitorConfigurationSettings {
 }
 
 extension SettingsStore {
-    func applyMonitorSetup(
-        routingSettings: [MonitorRoutingSettings],
-        monitors: [Monitor],
-        mouseWarpEnabled: Bool,
-        workspaceConfigurations: [WorkspaceConfiguration]
-    ) {
-        self.monitors.storeRoutingLayout(routingSettings, for: monitors)
-        self.monitors.routingMode = .custom
-        self.pointer.enabled = mouseWarpEnabled
+    var warpsPointer: Bool {
+        pointer.enabled || monitors.arrangesAutomatically
+    }
+
+    func applyMonitorSetup(arrangesDisplays: Bool, workspaceConfigurations: [WorkspaceConfiguration]) {
+        monitors.routingMode = .macOS
+        monitors.arrangesAutomatically = arrangesDisplays
         if workspaces.configurations != workspaceConfigurations {
             workspaces.configurations = workspaceConfigurations
         }

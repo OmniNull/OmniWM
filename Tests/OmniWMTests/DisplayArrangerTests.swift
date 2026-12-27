@@ -56,7 +56,6 @@ final class DisplayArrangerTests: XCTestCase {
         XCTAssertEqual(corners.arranger.status, .notNeeded)
 
         let alone = DisplayArrangerFixture([main])
-        alone.conditions.warpsPointer = false
         await alone.settle()
         XCTAssertEqual(alone.arranger.status, .notNeeded)
 
@@ -73,7 +72,6 @@ final class DisplayArrangerTests: XCTestCase {
             id: side.id, uuid: main.uuid, frame: side.frame, isMain: false, isMirrored: false
         )
         let changes: [(DisplayArranger.Refusal, Change)] = [
-            (.mouseWarpOff, { $0.conditions.warpsPointer = false }),
             (.withheldDisplay, { $0.conditions.managesEveryDisplay = false }),
             (.unreachableDisplay, { $0.conditions.reachesEveryDisplay = false }),
             (.mirroredDisplay, { [main] in $0.system.displays = [main, mirrored] }),
@@ -245,7 +243,7 @@ extension DisplayArrangerTests {
     func testLosingAConditionPutsTheDeskBack() async {
         let changes: [@MainActor (DisplayArrangerFixture) -> Void] = [
             { $0.conditions.isWanted = false },
-            { $0.conditions.warpsPointer = false },
+            { $0.conditions.managesEveryDisplay = false },
             { $0.conditions.reachesEveryDisplay = false }
         ]
         for change in changes {

@@ -8,7 +8,7 @@ import XCTest
 
 private enum Step: CaseIterable {
     case switchedOffOrOn
-    case mouseWarpSwitchedOffOrOn
+    case displayClaimedOrReturned
     case movedBySomeoneElse
     case displaySwapped
     case stoppedOrStarted
@@ -143,7 +143,7 @@ private final class ModelDisplays: Sendable {
         state.withLock { state in
             switch step {
             case .switchedOffOrOn: state.conditions.isWanted.toggle()
-            case .mouseWarpSwitchedOffOrOn: state.conditions.warpsPointer.toggle()
+            case .displayClaimedOrReturned: state.conditions.managesEveryDisplay.toggle()
             case .movedBySomeoneElse: state.othersMoveTheDisplay()
             case .displaySwapped: state.swapTheDisplay()
             case .stoppedOrStarted: state.isStopping.toggle()
@@ -194,7 +194,7 @@ private final class ModelRun {
         let (before, canSee, conditions) = model.state.withLock { state in
             if !state.isStopping {
                 if !state.conditions.isWanted { state.othersDecided = false }
-                if !state.conditions.isWanted || !state.conditions.warpsPointer { state.isArranged = false }
+                if !state.conditions.isWanted || !state.conditions.managesEveryDisplay { state.isArranged = false }
             }
             return (state.moves, !state.isStopping && state.isReadable, state.conditions)
         }
@@ -203,7 +203,7 @@ private final class ModelRun {
         model.state.withLock { state in
             if state.moves - before > Self.movesPerEvent { problems.append("kept moving") }
             guard canSee else { return }
-            state.isArranged = conditions.isWanted && conditions.warpsPointer
+            state.isArranged = conditions.isWanted && conditions.managesEveryDisplay
                 && ModelDisplays.origins(of: state.displays) == state.staircase
         }
     }

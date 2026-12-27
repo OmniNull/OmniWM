@@ -184,9 +184,10 @@ final class StatusMenuModel {
             ToggleTileSpec(
                 control: .mouseWarpEnabled,
                 isOn: Binding(
-                    get: { settings.pointer.enabled },
+                    get: { settings.warpsPointer },
                     set: { settings.pointer.enabled = $0 }
-                )
+                ),
+                isHeldOn: settings.monitors.arrangesAutomatically
             )
         ]
         if controller?.isHiddenBarHidingAvailable == true {

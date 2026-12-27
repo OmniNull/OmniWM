@@ -93,6 +93,10 @@ final class WorkspaceSettings {
         rows.insert(row, at: index)
     }
 
+    var usesNiri: Bool {
+        configurations.contains { layoutType(for: $0.name) != .dwindle }
+    }
+
     func layoutType(for workspaceName: String) -> LayoutType {
         let layout = Self.layout(for: workspaceName, in: configurations)
         return layout == .defaultLayout ? defaultLayoutType : layout

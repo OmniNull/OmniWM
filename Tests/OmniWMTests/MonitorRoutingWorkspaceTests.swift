@@ -327,3 +327,41 @@ final class MonitorRoutingWorkspaceTests: XCTestCase {
         XCTAssertEqual(restarted.adjacentMonitor(from: laptop.id, direction: .right), work)
     }
 }
+
+extension MonitorRoutingWorkspaceTests {
+    func testTheFirstMapReachesDisplaysThatAreNotAlignedAtTheirMiddle() {
+        let main = makeMonitor(1, "Main", CGRect(x: 0, y: 0, width: 2560, height: 1440))
+        let beside = makeMonitor(2, "Beside", CGRect(x: 2560, y: 0, width: 1920, height: 1080))
+        let below = makeMonitor(3, "Below", CGRect(x: 300, y: -982, width: 1512, height: 982))
+        let monitors = [main, beside, below]
+        let layout = MonitorRouting.seedLayout(from: monitors)
+
+        for (direction, neighbor) in [(Direction.right, beside), (.down, below)] {
+            XCTAssertEqual(
+                MonitorRouting.gridAdjacent(
+                    from: main, direction: direction, layout: layout, monitors: monitors, wrapAround: false
+                ),
+                .monitor(neighbor)
+            )
+        }
+    }
+
+    func testTheFirstMapReachesEveryDisplayOnAnyDesk() {
+        let size = CGSize(width: 1920, height: 1080)
+        for step in [CGFloat(0), 600, size.height] {
+            let monitors = (0 ..< 3).map { index in
+                makeMonitor(CGDirectDisplayID(index + 1), "\(index)", CGRect(
+                    origin: CGPoint(x: size.width * CGFloat(index), y: step * CGFloat(index)), size: size
+                ))
+            }
+            let layout = MonitorRouting.seedLayout(from: monitors)
+
+            XCTAssertTrue(MonitorRouting.reachesEveryDisplay(monitors) { monitor, direction in
+                guard case let .monitor(next) = MonitorRouting.gridAdjacent(
+                    from: monitor, direction: direction, layout: layout, monitors: monitors, wrapAround: false
+                ) else { return nil }
+                return next
+            }, "\(step)")
+        }
+    }
+}

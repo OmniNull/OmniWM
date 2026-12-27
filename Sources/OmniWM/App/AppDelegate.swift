@@ -55,7 +55,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updateCoordinator: (any AppUpdateCoordinating)?
     private var runtimeStateStore: RuntimeStateStore?
     private var launchOverlayController: LaunchOverlayController?
-    private var settingsConfigNoticeController: SettingsConfigNoticeController?
+    private(set) var settingsConfigNoticeController: SettingsConfigNoticeController?
     private(set) var monitorSetupScreenObserver: NSObjectProtocol?
     private(set) var monitorSetupEvaluationTask: Task<Void, Never>?
     private var launchOverlayFinished = false
@@ -407,11 +407,13 @@ extension AppDelegate {
     private func refreshConfigNotice() {
         guard launchOverlayFinished else { return }
         settingsConfigNoticeController?.refresh()
+        AppDelegate.sharedBootstrap?.controller?.serviceLifecycleManager.reconcileDisplayArrangement()
     }
 
     func launchOverlayDidFinish(runtimeState: RuntimeStateStore, controller: WMController) {
         launchOverlayFinished = true
         settingsConfigNoticeController?.refresh()
+        startOfferingDisplayArrangement(controller: controller)
         presentWelcomeIfNeeded(runtimeState: runtimeState, controller: controller)
     }
 

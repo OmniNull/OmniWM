@@ -29,6 +29,16 @@ enum MonitorSettingsTabModel {
         case exact
         case inherited
         case macOS
+
+        var explanation: String {
+            switch self {
+            case .exact: "This map is saved for the connected displays. Changes update only this map."
+            case .inherited:
+                "This map was saved with more displays connected. Editing or resetting it saves one of its own for the displays connected now."
+            case .macOS:
+                "No saved map covers the connected displays, so this shows your desk. Moving a display saves a map for them."
+            }
+        }
     }
 
     struct RoutingEditorLayout {

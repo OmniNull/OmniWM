@@ -9,11 +9,12 @@ struct MonitorArrangementCanvas: View {
     var selected: Monitor.ID?
     var onSelect: ((Monitor.ID) -> Void)?
     var height: CGFloat = 170
+    var showsNumbers = false
 
     var body: some View {
         GeometryReader { proxy in
             let rects = MonitorArrangementGeometry.canvasRects(
-                forFramesYUp: monitors.map(\.frame),
+                forFramesYUp: monitors.map(\.deskFrame),
                 in: proxy.size,
                 padding: 12
             )
@@ -24,7 +25,8 @@ struct MonitorArrangementCanvas: View {
                             displayLabel: displayLabels[monitor.id],
                             fallbackName: monitor.name,
                             isMain: monitor.isMain,
-                            isSelected: monitor.id == selected
+                            isSelected: monitor.id == selected,
+                            identifierNumber: showsNumbers ? index + 1 : nil
                         )
                         .frame(width: rects[index].width, height: rects[index].height)
                         .offset(x: rects[index].minX, y: rects[index].minY)

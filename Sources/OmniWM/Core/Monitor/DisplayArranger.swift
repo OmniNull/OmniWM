@@ -2,11 +2,11 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import CoreGraphics
+import Observation
 
-@MainActor
+@MainActor @Observable
 final class DisplayArranger {
     enum Refusal: Equatable {
-        case mouseWarpOff
         case mirroredDisplay
         case withheldDisplay
         case unidentifiedDisplay
@@ -27,7 +27,6 @@ final class DisplayArranger {
     struct Conditions: Equatable {
         var isWanted = true
         var showsDisplaySettings = false
-        var warpsPointer = true
         var managesEveryDisplay = true
         var reachesEveryDisplay = true
         var scrollingVertically: Set<String> = []
@@ -61,20 +60,25 @@ final class DisplayArranger {
         arrangement != nil || unverified != nil
     }
 
+    var hasMovedDisplays: Bool {
+        guard let arrangement else { return unverified != nil }
+        return arrangement.arranged != arrangement.desk
+    }
+
     private(set) var status = Status.off
-    private(set) var arrangement: DisplayArrangement?
+    @ObservationIgnored private(set) var arrangement: DisplayArrangement?
     private let system: DisplayPositioning
     private let now: () -> ContinuousClock.Instant
     private let conditions: () -> Conditions?
     private let deskSettled: () -> Void
-    private var isWanted = false
-    private var unverified: Attempt?
-    private var leftAlone: LeftAlone?
-    private var disturbances: [ContinuousClock.Instant] = []
-    private var savedWatch: AnyObject?
-    private var pass: Task<Void, Never>?
-    private var needsAnotherPass = false
-    private var whenSettled: (() -> Void)?
+    @ObservationIgnored private var isWanted = false
+    @ObservationIgnored private var unverified: Attempt?
+    @ObservationIgnored private var leftAlone: LeftAlone?
+    @ObservationIgnored private var disturbances: [ContinuousClock.Instant] = []
+    @ObservationIgnored private var savedWatch: AnyObject?
+    @ObservationIgnored private var pass: Task<Void, Never>?
+    @ObservationIgnored private var needsAnotherPass = false
+    @ObservationIgnored private var whenSettled: (() -> Void)?
 
     init(
         system: DisplayPositioning,
@@ -106,6 +110,21 @@ final class DisplayArranger {
             await self?.settle()
             self?.finishPass()
         }
+    }
+
+    func resume() {
+        leftAlone = nil
+        disturbances = []
+        reconcile()
+    }
+
+    func deskWorthArranging() -> [DisplayPosition]? {
+        guard pass == nil, arrangement == nil, let conditions = conditions() else { return nil }
+        let displays = system.connected()
+        guard let desk = [DisplayPosition](displays), displays.count > 1,
+              refusal(displays, conditions) == nil, staircase(for: desk, on: displays, conditions) != nil
+        else { return nil }
+        return desk
     }
 
     func waitUntilSettled() async {
@@ -271,18 +290,25 @@ extension DisplayArranger {
         if let leftAlone { return Goal(positions: desk, status: leftAlone.status) }
         guard displays.count > 1 else { return Goal(positions: desk, status: .notNeeded) }
         if let refusal = refusal(displays, conditions) { return Goal(positions: desk, status: .refused(refusal)) }
-        guard let main = displays.first(where: \.isMain)?.uuid,
-              let staircase = DisplayStaircase.positions(
-                  for: desk, main: main, scrollingVertically: conditions.scrollingVertically
-              )
-        else { return Goal(positions: desk, status: .notNeeded) }
-        return Goal(positions: staircase.inOrder, status: .arranged)
+        guard let staircase = staircase(for: desk, on: displays, conditions) else {
+            return Goal(positions: desk, status: .notNeeded)
+        }
+        return Goal(positions: staircase, status: .arranged)
+    }
+
+    private func staircase(
+        for desk: [DisplayPosition], on displays: [ConnectedDisplay], _ conditions: Conditions
+    ) -> [DisplayPosition]? {
+        displays.first(where: \.isMain)?.uuid.flatMap { main in
+            DisplayStaircase.positions(
+                for: desk, main: main, scrollingVertically: conditions.scrollingVertically
+            )?.inOrder
+        }
     }
 
     private func refusal(_ displays: [ConnectedDisplay], _ conditions: Conditions) -> Refusal? {
         if displays.contains(where: \.isMirrored) { return .mirroredDisplay }
         if !conditions.managesEveryDisplay { return .withheldDisplay }
-        if !conditions.warpsPointer { return .mouseWarpOff }
         if !conditions.reachesEveryDisplay { return .unreachableDisplay }
         return nil
     }

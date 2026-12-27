@@ -88,7 +88,7 @@ final class MouseWarpHandler: NSObject {
         guard let controller else { return }
         guard !state.isWarping else { return }
         guard controller.isEnabled else { return }
-        guard controller.settings.pointer.enabled else { return }
+        guard controller.warpsPointer else { return }
 
         let monitors = controller.workspaceManager.monitors
         guard monitors.count > 1 else { return }
@@ -334,7 +334,7 @@ final class MouseWarpHandler: NSObject {
         state.isWarping = false
         guard let controller else { return }
         guard controller.isEnabled else { return }
-        guard controller.settings.pointer.enabled else { return }
+        guard controller.warpsPointer else { return }
         let monitors = controller.workspaceManager.monitors
         guard monitors.count > 1 else { return }
         let margin = CGFloat(controller.settings.pointer.margin)

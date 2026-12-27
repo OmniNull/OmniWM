@@ -55,6 +55,13 @@ extension [DisplayPosition] {
         sorted { $0.displayUUID < $1.displayUUID }
     }
 
+    var signature: String {
+        map { display in
+            let (origin, size) = (display.origin, display.size)
+            return "\(display.displayUUID) \(Int(origin.x)),\(Int(origin.y)) \(Int(size.width))x\(Int(size.height))"
+        }.joined(separator: " ")
+    }
+
     var origins: [String: CGPoint] {
         Dictionary(uniqueKeysWithValues: map { ($0.displayUUID, $0.origin) })
     }

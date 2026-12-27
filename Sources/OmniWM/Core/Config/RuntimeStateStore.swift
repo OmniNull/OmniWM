@@ -75,6 +75,7 @@ struct RuntimeState: Codable, Equatable, Sendable {
     var welcomePresented: Bool?
     var screenRecordingPromptDeclined: Bool?
     var monitorSetupStatus: MonitorSetupStatus?
+    var answeredDisplayArrangements: [String]?
     var launchOverlayPlayedVersion: String?
     var appVolumes: [String: AppVolumeSetting]?
     var menuBarHideHold: MenuBarHideHold?
@@ -476,6 +477,21 @@ extension RuntimeStateStore {
     func clearUnifiedSearchPickHistory() {
         guard state.unifiedSearchPickHistory != nil else { return }
         state.unifiedSearchPickHistory = nil
+        scheduleSave()
+    }
+}
+
+extension RuntimeStateStore {
+    nonisolated static let answeredDisplayArrangementLimit = 50
+
+    func hasAnsweredDisplayArrangement(_ desk: String) -> Bool {
+        state.answeredDisplayArrangements?.contains(desk) == true
+    }
+
+    func answerDisplayArrangement(_ desk: String) {
+        guard !hasAnsweredDisplayArrangement(desk) else { return }
+        let answered = (state.answeredDisplayArrangements ?? []) + [desk]
+        state.answeredDisplayArrangements = answered.suffix(Self.answeredDisplayArrangementLimit)
         scheduleSave()
     }
 }

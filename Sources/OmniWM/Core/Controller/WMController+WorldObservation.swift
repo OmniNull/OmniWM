@@ -22,7 +22,7 @@ extension WMController {
             windowSwitcherControllerStorage?.refreshWindows()
         }
         let changeSet = focusNotificationDispatcher.notifyFocusChangesIfNeeded()
-        serviceLifecycleManager.noteFocusForDisplaySettings()
+        noteFocusForDisplaySettings()
         let selectionChanged = changeSet.workspaceChanged || changeSet.monitorChanged
         if selectionChanged {
             mouseEventHandler.cancelModifierMouseResize(settles: false)

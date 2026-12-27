@@ -8,7 +8,9 @@ import XCTest
 
 @MainActor
 final class DisplayArrangementLifecycleTests: XCTestCase {
-    private func makeController(_ system: FakeDisplays) -> WMController {
+    private func makeController(
+        _ system: FakeDisplays, afterMove: (@MainActor (WMController) -> Void)? = nil
+    ) -> WMController {
         let controller = WindowAdmissionTestSupport.controller(prefix: "DisplayArrangementLifecycleTests")
         let lifecycle = controller.serviceLifecycleManager
         controller.settings.monitors.arrangesAutomatically = true
@@ -17,7 +19,9 @@ final class DisplayArrangementLifecycleTests: XCTestCase {
         lifecycle.topologyInventory.sampleProvider = { nil }
         lifecycle.monitorConfiguration.currentMonitorsProvider = { system.monitors }
         lifecycle.displayArranger = ServiceLifecycleManager.makeDisplayArranger(
-            for: controller, moving: system.positioning
+            for: controller, moving: system.positioning(afterMove: { [weak controller] in
+                if let controller { afterMove?(controller) }
+            })
         )
         controller.workspaceManager.applyMonitorConfigurationChange(system.monitors)
         addTeardownBlock { @MainActor in
@@ -172,7 +176,7 @@ final class DisplayArrangementLifecycleTests: XCTestCase {
         let controller = makeController(system)
         let lifecycle = controller.serviceLifecycleManager
         await arrange(controller)
-        lifecycle.showsDisplaySettings = true
+        controller.displayArranging.showsSettingsPage = true
         lifecycle.reconcileDisplayArrangement()
         await lifecycle.displayArranger.waitUntilSettled()
 
@@ -182,7 +186,7 @@ final class DisplayArrangementLifecycleTests: XCTestCase {
         await lifecycle.displayArranger.waitUntilSettled()
         XCTAssertEqual(system.displays, desk)
 
-        lifecycle.showsDisplaySettings = false
+        controller.displayArranging.showsSettingsPage = false
         await arrange(controller)
         XCTAssertEqual(lifecycle.displayArranger.arrangement?.desk.map(\.frame), desk.map(\.frame))
     }
@@ -222,5 +226,202 @@ final class DisplayArrangementLifecycleTests: XCTestCase {
 
         XCTAssertTrue(controller.serviceLifecycleManager.displayArranger.isIdle)
         XCTAssertEqual(system.moves, [])
+    }
+}
+
+extension DisplayArrangementLifecycleTests {
+    func testArrangingIsOfferedOnlyWhereItWouldHelp() {
+        typealias Change = @MainActor (WMController, FakeDisplays) -> Void
+        let changes: [(String?, Change)] = [
+            (nil, { _, _ in }),
+            ("no shared edge", { $1.place(FakeDisplays.side.id, at: FakeDisplays.corner) }),
+            ("one display", { $1.displays = [FakeDisplays.main] }),
+            ("mirrored", { $1.mirror(FakeDisplays.side.id) }),
+            ("only Dwindle", { controller, _ in
+                controller.settings.workspaces.configurations = [WorkspaceConfiguration(
+                    name: "1",
+                    layoutType: .dwindle
+                )]
+            }),
+            ("previews at shared edges", { controller, _ in controller.settings.niri.showSharedEdgePreviews = true }),
+            ("setup never offered", { controller, _ in controller.settings.monitorSetupStatus = .notPresented }),
+            ("setup open", { controller, _ in controller.serviceLifecycleManager.isMonitorSetupOpen = true }),
+            ("Displays page open", { controller, _ in controller.displayArranging.showsSettingsPage = true }),
+            ("paused", { controller, _ in controller.isEnabled = false }),
+            ("not started", { controller, _ in controller.hasStartedServices = false })
+        ]
+        for (obstacle, change) in changes {
+            let system = FakeDisplays()
+            let controller = makeController(system)
+            var offers: [[DisplayPosition]?] = []
+            controller.settings.monitors.arrangesAutomatically = false
+            controller.settings.monitorSetupStatus = .dismissed
+            controller.hasStartedServices = true
+            controller.serviceLifecycleManager.offerDisplayArrangement = { offers.append($0) }
+            change(controller, system)
+
+            controller.serviceLifecycleManager.reconcileDisplayArrangement()
+
+            XCTAssertEqual(offers, [obstacle == nil ? [DisplayPosition](system.displays) : nil], obstacle ?? "free")
+            XCTAssertEqual(system.moves, [], obstacle ?? "free")
+        }
+    }
+
+    func testSwitchingItOffOnADeskItArrangedAsksNoQuestions() async {
+        let system = FakeDisplays()
+        let controller = makeController(system)
+        let settings = controller.settings
+        let notice = DisplayArrangementNoticeController(
+            settings: settings, ownedWindowRegistry: OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
+        )
+        settings.monitorSetupStatus = .dismissed
+        controller.hasStartedServices = true
+        controller.serviceLifecycleManager.offerDisplayArrangement = { notice.offer(for: $0) }
+        await arrange(controller)
+        XCTAssertNil(notice.desk)
+
+        settings.monitors.arrangesAutomatically = false
+        controller.serviceLifecycleManager.displayArrangementSettingsChanged(wasOn: true)
+        await controller.serviceLifecycleManager.displayArranger.waitUntilSettled()
+        controller.serviceLifecycleManager.reconcileDisplayArrangement()
+        XCTAssertNil(notice.desk)
+
+        system.place(FakeDisplays.side.id, at: CGPoint(x: FakeDisplays.main.frame.maxX, y: 0))
+        controller.serviceLifecycleManager.reconcileDisplayArrangement()
+        XCTAssertEqual(notice.desk, [DisplayPosition](system.displays))
+        controller.serviceLifecycleManager.setMonitorSetupOpen(true)
+        XCTAssertNil(notice.desk)
+    }
+
+    func testMouseWarpStaysOnUntilTheDeskIsBack() async {
+        let system = FakeDisplays()
+        let controller = makeController(system)
+        let settings = controller.settings
+        settings.pointer.enabled = false
+        await arrange(controller)
+
+        settings.monitors.arrangesAutomatically = false
+        system.result = .failure
+        controller.serviceLifecycleManager.displayArrangementSettingsChanged(wasOn: true)
+        await controller.serviceLifecycleManager.displayArranger.waitUntilSettled()
+        XCTAssertEqual(controller.serviceLifecycleManager.displayArranger.status, .refused(.refusedByMacOS))
+        XCTAssertTrue(controller.mouseWarpOwnsPointerEdgeTap)
+
+        system.result = .success
+        controller.serviceLifecycleManager.displayArranger.resume()
+        await controller.serviceLifecycleManager.displayArranger.waitUntilSettled()
+        XCTAssertEqual(system.displays, [FakeDisplays.main, FakeDisplays.side])
+        XCTAssertFalse(controller.mouseWarpOwnsPointerEdgeTap)
+    }
+
+    func testMouseWarpEndsAtTheDeskWhileARepairStillWaits() async {
+        let system = FakeDisplays()
+        let controller = makeController(system)
+        let settings = controller.settings
+        settings.pointer.enabled = false
+        await arrange(controller)
+        system.saveWhatIsOnScreen()
+        system.hasSavedModes = false
+
+        settings.monitors.arrangesAutomatically = false
+        controller.serviceLifecycleManager.displayArrangementSettingsChanged(wasOn: true)
+        await controller.serviceLifecycleManager.displayArranger.waitUntilSettled()
+
+        XCTAssertEqual(system.displays, [FakeDisplays.main, FakeDisplays.side])
+        XCTAssertNotNil(controller.serviceLifecycleManager.displayArranger.arrangement)
+        XCTAssertFalse(controller.mouseWarpOwnsPointerEdgeTap)
+    }
+
+    func testThePointerIsLetGoWhenMacOSReportsTheDeskFirst() async {
+        let system = FakeDisplays()
+        let controller = makeController(system) { controller in
+            system.monitors
+                .forEach { controller.serviceLifecycleManager.monitorConfiguration.handle(.reconfigured($0)) }
+        }
+        controller.settings.pointer.enabled = false
+        controller.hasStartedServices = true
+        await arrange(controller)
+        XCTAssertTrue(controller.pointerEdgeBarrier.isStarted)
+
+        controller.settings.monitors.arrangesAutomatically = false
+        controller.serviceLifecycleManager.displayArrangementSettingsChanged(wasOn: true)
+        XCTAssertTrue(controller.pointerEdgeBarrier.isStarted)
+        await controller.serviceLifecycleManager.displayArranger.waitUntilSettled()
+
+        XCTAssertEqual(system.displays, [FakeDisplays.main, FakeDisplays.side])
+        XCTAssertFalse(controller.pointerEdgeBarrier.isStarted)
+    }
+
+    func testThePointerFollowsAnEditedCustomMapAtOnce() async throws {
+        let controller = makeController(FakeDisplays())
+        let settings = controller.settings.monitors
+        let monitors = controller.workspaceManager.monitors
+        let main = try XCTUnwrap(monitors.first { $0.displayId == FakeDisplays.main.id })
+        let side = try XCTUnwrap(monitors.first { $0.displayId == FakeDisplays.side.id })
+        controller.hasStartedServices = true
+        settings.routingMode = .custom
+
+        for (direction, column, row) in [(Direction.right, 1, 1), (.up, 0, 0)] {
+            settings.storeRoutingLayout([
+                .init(monitorName: main.name, monitorDisplayUUID: main.displayUUID, gridColumn: 0, gridRow: 1),
+                .init(monitorName: side.name, monitorDisplayUUID: side.displayUUID, gridColumn: column, gridRow: row)
+            ], for: monitors)
+            controller.serviceLifecycleManager.displayArrangementSettingsChanged(wasOn: true)
+
+            let ways = controller.pointerEdgeBarrier.topology.edges.filter { $0.key.monitorId == main.id }
+            XCTAssertEqual(ways.map(\.key.direction), [direction])
+            XCTAssertEqual(ways.first?.value.target, side)
+        }
+        await controller.serviceLifecycleManager.displayArranger.waitUntilSettled()
+    }
+
+    func testSwitchingItOffOnTheDisplaysPageIsAnAnswerToo() async {
+        let system = FakeDisplays()
+        let controller = makeController(system)
+        let lifecycle = controller.serviceLifecycleManager
+        var offers: [[DisplayPosition]?] = []
+        controller.settings.monitorSetupStatus = .dismissed
+        controller.hasStartedServices = true
+        await arrange(controller)
+        controller.displayArranging.showsSettingsPage = true
+        lifecycle.reconcileDisplayArrangement()
+        await lifecycle.displayArranger.waitUntilSettled()
+        let desk = [DisplayPosition](system.displays) ?? []
+
+        controller.settings.monitors.arrangesAutomatically = false
+        lifecycle.displayArrangementSettingsChanged(wasOn: true)
+        await lifecycle.displayArranger.waitUntilSettled()
+        lifecycle.offerDisplayArrangement = { offers.append($0) }
+        controller.displayArranging.showsSettingsPage = false
+        lifecycle.reconcileDisplayArrangement()
+
+        XCTAssertEqual(offers, [desk])
+        XCTAssertTrue(controller.settings.hasAnsweredDisplayArrangement(for: desk))
+    }
+
+    func testMouseWarpStaysOnWhileDisplaysAreArranged() {
+        let controller = makeController(FakeDisplays())
+        let settings = controller.settings
+        settings.pointer.enabled = false
+
+        for isOn in [true, false] {
+            settings.monitors.arrangesAutomatically = isOn
+            controller.serviceLifecycleManager.displayArrangementSettingsChanged(wasOn: !isOn)
+            XCTAssertEqual(controller.mouseWarpOwnsPointerEdgeTap, isOn)
+            let tile = StatusMenuModel(settings: settings, controller: controller).toggleTiles
+                .first { $0.control == .mouseWarpEnabled }
+            XCTAssertEqual(tile?.isOn.wrappedValue, isOn)
+            XCTAssertEqual(tile?.isHeldOn, isOn)
+        }
+        XCTAssertFalse(settings.pointer.enabled)
+    }
+
+    func testTheShortcutTurnsArrangingOnAndOff() {
+        let controller = makeController(FakeDisplays())
+
+        for isOn in [false, true] {
+            XCTAssertEqual(controller.commandHandler.performCommand(.toggleDisplayArranging), .executed)
+            XCTAssertEqual(controller.settings.monitors.arrangesAutomatically, isOn)
+        }
     }
 }

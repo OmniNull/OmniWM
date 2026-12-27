@@ -168,9 +168,6 @@ final class MonitorRankingIntegrationTests: XCTestCase {
         let monitors = makeMonitors()
         var draft = MonitorSetupDraft(
             monitors: monitors,
-            routingMode: .macOS,
-            arrangements: [],
-            mouseWarpEnabled: false,
             workspaceConfigurations: [
                 WorkspaceConfiguration(name: "1", monitorAssignment: .main, layoutType: .niri),
                 WorkspaceConfiguration(name: "2", monitorAssignment: .tertiary, layoutType: .niri)

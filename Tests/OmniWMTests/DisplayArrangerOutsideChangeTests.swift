@@ -36,6 +36,21 @@ final class DisplayArrangerOutsideChangeTests: XCTestCase {
         XCTAssertEqual(fixture.system.moves.count, moves)
     }
 
+    func testResumeArrangesAgainAfterStandingBack() async {
+        let fixture = DisplayArrangerFixture()
+        await fixture.settle()
+        let elsewhere = CGPoint(x: side.frame.minX, y: main.frame.minY)
+        fixture.system.place(side.id, at: elsewhere)
+        await fixture.settle()
+        XCTAssertEqual(fixture.arranger.status, .changedElsewhere)
+
+        fixture.arranger.resume()
+        await fixture.arranger.waitUntilSettled()
+
+        XCTAssertEqual(fixture.arranger.status, .arranged)
+        XCTAssertEqual(fixture.arranger.arrangement?.desk.map(\.frame), [main.frame, side.moved(to: elsewhere).frame])
+    }
+
     func testAStaircaseSavedByAnotherAppIsReplacedByTheDeskUntilThatHappensTooOften() async {
         let fixture = DisplayArrangerFixture()
         fixture.system.saveWhatIsOnScreen()

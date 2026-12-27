@@ -57,8 +57,8 @@ final class WMController {
     @ObservationIgnored var scriptLifecycleObservers = ConfigScriptLifecycleObservers()
     @ObservationIgnored var scriptModeObserver: ConfigScriptEventObservers?
     @ObservationIgnored var scriptLayoutObserver: ConfigScriptEventObservers?
-    @ObservationIgnored
-    var userActions = UserActionCounter()
+    @ObservationIgnored var userActions = UserActionCounter()
+    @ObservationIgnored var displayArranging = DisplayArrangingState()
     let secureInputMonitor = SecureInputMonitor()
     let secureInputIndicator = SecureInputIndicatorController()
     let lockScreenObserver = LockScreenObserver()
@@ -472,7 +472,7 @@ extension WMController {
     func syncMouseWarpPolicy(for monitors: [Monitor]? = nil) -> Bool {
         let effectiveMonitors = monitors ?? workspaceManager.monitors
         let shouldEnable = shouldUseMouseWarp(for: effectiveMonitors)
-        if shouldEnable, hasStartedServices, settings.pointer.enabled {
+        if shouldEnable, hasStartedServices, warpsPointer {
             pointerEdgeBarrier.start()
         } else {
             pointerEdgeBarrier.stop()
