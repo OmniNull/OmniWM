@@ -274,18 +274,28 @@ extension CommandPaletteController {
         row.icon.bitmap = id
     }
 
-    func finishShellFileIconDemand(_ rows: [ShellCommandPaletteData.Row], points: CGFloat = shellIconPoints) {
-        let scale = presentation.panel?.backingScaleFactor ?? 1
-        shellFileIconRequests.removeAll { request in
-            guard request.scale != scale || request.points != points || !Self.draws(request.id, in: rows) else {
-                return false
-            }
+    func finishShellFileIconDemand(
+        _ rows: [ShellCommandPaletteData.Row],
+        points: CGFloat = shellIconPoints,
+        cancel: (CommandPaletteShellFileIconRequest) -> Void = { request in
             LauncherIconStore.shared.cancelFileThumbnail(
                 for: request.item,
                 points: request.points,
                 scale: request.scale
             )
-            return true
+        }
+    ) {
+        let scale = presentation.panel?.backingScaleFactor ?? 1
+        let requests = shellFileIconRequests
+        shellFileIconRequests = requests.filter {
+            $0.scale == scale && $0.points == points && Self.draws($0.id, in: rows)
+        }
+        let activeFiles = Set(shellFileIconRequests.map(\.item.id))
+        for request in requests {
+            // The thumbnail store shares requests by file and pixel size, including across theme rows.
+            let sharesVisibleThumbnail = Int(request.points * request.scale) == Int(points * scale)
+                && activeFiles.contains(request.item.id)
+            if !sharesVisibleThumbnail { cancel(request) }
         }
     }
 
