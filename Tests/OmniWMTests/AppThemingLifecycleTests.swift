@@ -116,6 +116,35 @@ final class AppThemingLifecycleTests: XCTestCase {
     }
 
     @MainActor
+    func testCommandPaletteKeepsThemeForegroundWithGlobalAndProfileBarColors() throws {
+        let controller = makeController()
+        let manager = controller.workspaceBarManager
+        controller.settings.workspaceBar.enabled = false
+        controller.settings.island.enabled = false
+        manager.setup(controller: controller, settings: controller.settings)
+        manager.commandPaletteResources = ShellResources(motion: MotionPolicy(animationsEnabled: false))
+        let white = SettingsColor(red: 1, green: 1, blue: 1, alpha: 1)
+        let accent = SettingsColor(red: 1, green: 0, blue: 0, alpha: 1)
+        controller.settings.workspaceBar.textColor = white
+        controller.settings.workspaceBar.accentColor = accent
+        var config = ShellConfig()
+        let expected = ShellWidgetHost.paletteTheme(config: config, accent: accent, foreground: nil)
+        manager.commandPaletteConfigCache = config
+        manager.refreshCommandPaletteAppearance()
+        XCTAssertEqual(manager.commandPaletteTheme, expected)
+
+        config.barOverride = WorkspaceBarProfileOverride(
+            profile: "test",
+            settings: MonitorBarSettings(monitorName: "Main", monitorDisplayId: 7),
+            accentColor: accent,
+            textColor: white
+        )
+        manager.commandPaletteConfigCache = config
+        manager.refreshCommandPaletteAppearance()
+        XCTAssertEqual(manager.commandPaletteTheme, expected)
+    }
+
+    @MainActor
     func testBarColorChangesRefreshTheCachedPaletteWithTheShellOff() throws {
         let controller = makeController()
         controller.settings.workspaceBar.enabled = false
