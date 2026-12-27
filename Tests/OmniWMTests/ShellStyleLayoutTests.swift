@@ -4036,7 +4036,6 @@ final class ShellStyleLayoutTests: XCTestCase {
                 return {
                     profiles = { default = { widgets = { scratchpads = { shownWindows = \(value) } } } },
                 }
-
                 """.utf8
             )
             .write(to: shell.appendingPathComponent("shell.luau"))
@@ -4991,7 +4990,12 @@ final class ShellStyleLayoutTests: XCTestCase {
             palette.selected = palette.rows[1].id
             if mode == .files {
                 palette.preview = .init(
-                    id: entries[0].id, state: "file", text: nil, image: nil, title: entries[0].title, symbol: "doc.fill",
+                    id: entries[0].id,
+                    state: "file",
+                    text: nil,
+                    image: nil,
+                    title: entries[0].title,
+                    symbol: "doc.fill",
                     details: [.init(label: "Kind", value: "Plain Text"), .init(label: "Size", value: "2 KB")]
                 )
             }
