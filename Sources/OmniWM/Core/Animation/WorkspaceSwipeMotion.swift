@@ -4,10 +4,13 @@
 import Foundation
 
 final class WorkspaceSwipeMotion {
-    static let travelUnits = TrackpadGestureIntent.workspaceSwipeTravelUnits
+    static let travelUnits = 300.0
+    static let releaseHistory: TimeInterval = 0.150
+    static let commitProgress = 0.5
     static let progressBounds = -0.30 ... 1.30
     private static let resistance = 0.55
     private static let stretch = 0.30
+    private static let projectionDecay = 1000 * log(0.997)
     static let springConfig = SpringConfig(
         dampingRatio: 1,
         stiffness: 1000,
@@ -15,7 +18,7 @@ final class WorkspaceSwipeMotion {
         velocityEpsilon: 0.01
     )
 
-    private let tracker = SwipeTracker(historyLimit: 0.150)
+    private let tracker = SwipeTracker(historyLimit: releaseHistory)
     private var originUnits: Double
     private var baselineProgress = 0.0
     private var trackedProgress = 0.0
@@ -29,6 +32,10 @@ final class WorkspaceSwipeMotion {
         tracker.seed(recognitionMovement.map {
             SwipeEvent(delta: $0.delta / Self.travelUnits, timestamp: $0.timestamp)
         }, endingAt: lastTimestamp)
+    }
+
+    static func projectedProgress(from progress: Double, velocity: Double) -> Double {
+        progress - velocity / projectionDecay
     }
 
     func progress(at timestamp: TimeInterval) -> Double {
@@ -69,11 +76,8 @@ final class WorkspaceSwipeMotion {
         guard spring == nil, timestamp.isFinite, timestamp >= lastTimestamp,
               animationTime.isFinite else { return false }
         let velocity = allowFlick ? tracker.velocity(atRelease: timestamp) : 0
-        let projected = TrackpadGestureIntent.workspaceSwipeProjectedProgress(
-            progress: trackedProgress,
-            velocity: velocity
-        )
-        let destination = allowFlick && projected >= 0.5 ? 1.0 : 0.0
+        let projected = Self.projectedProgress(from: trackedProgress, velocity: velocity)
+        let destination = allowFlick && projected >= Self.commitProgress ? 1.0 : 0.0
         TrackpadScrollTrace.record(.workspacePresentation(
             renderer: "preview", action: "released", progress: trackedProgress, velocity: velocity,
             projectedProgress: projected, target: destination, allowFlick: allowFlick

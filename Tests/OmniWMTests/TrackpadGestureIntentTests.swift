@@ -404,49 +404,6 @@ final class TrackpadGestureIntentTests: XCTestCase {
         XCTAssertNil(TrackpadGestureIntent.isNextWorkspace(axis: .vertical, displacement: 0, naturalDirection: true))
     }
 
-    func testReleaseFlickFiresWhenVelocityExceedsFloor() {
-        XCTAssertEqual(
-            TrackpadGestureIntent.releaseFlickDisplacement(cumulativeAxisUnits: 60, velocity: 900),
-            CGFloat(900)
-        )
-    }
-
-    func testReleaseFlickRejectedBelowVelocityFloor() {
-        XCTAssertNil(TrackpadGestureIntent.releaseFlickDisplacement(cumulativeAxisUnits: 60, velocity: 700))
-    }
-
-    func testReleaseFlickRejectedWhenVelocityOpposesCumulativeTravel() {
-        XCTAssertNil(TrackpadGestureIntent.releaseFlickDisplacement(cumulativeAxisUnits: 60, velocity: -900))
-    }
-
-    func testReleaseFlickAllowedWithZeroCumulativeTravel() {
-        XCTAssertEqual(
-            TrackpadGestureIntent.releaseFlickDisplacement(cumulativeAxisUnits: 0, velocity: -900),
-            CGFloat(-900)
-        )
-    }
-
-    func testWorkspaceSwipeReleaseProjectionUsesThePreviewThreshold() throws {
-        let projected = try XCTUnwrap(TrackpadGestureIntent.workspaceSwipeReleaseProjection(
-            cumulativeAxisUnits: 50,
-            velocity: 420
-        ))
-        XCTAssertGreaterThan(projected, 0.5)
-        XCTAssertLessThan(
-            try XCTUnwrap(TrackpadGestureIntent.workspaceSwipeReleaseProjection(
-                cumulativeAxisUnits: 22,
-                velocity: 260
-            )),
-            0.5
-        )
-        XCTAssertNil(
-            TrackpadGestureIntent.workspaceSwipeReleaseProjection(
-                cumulativeAxisUnits: 50,
-                velocity: -420
-            )
-        )
-    }
-
     func testDisabledWindowGesturesNeverClaimTheirFingerCount() {
         var config = makeConfig(columnEnabled: false, workspaceEnabled: false)
         config.windowMoveFingerCount = 4

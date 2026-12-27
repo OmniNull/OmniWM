@@ -310,7 +310,8 @@ extension MouseEventHandler {
         )
 
         if let axis = lockedContext.workspaceAxis,
-           tapInputs.gesturePhase == .armed || state.activeGestureMode == .workspaceSwitch(axis: axis)
+           tapInputs.gesturePhase == .armed ||
+           state.activeGestureMode == .workspaceSwitch(axis: axis) && !state.workspaceSwipeFired
         {
             state.workspaceSwipeTracker.push(
                 delta: Double(axis == .horizontal ? metrics.rawDeltaX : metrics.rawDeltaY),

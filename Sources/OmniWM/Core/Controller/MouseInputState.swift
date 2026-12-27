@@ -227,8 +227,7 @@ struct MouseInputState {
     var workspaceSwipeFired = false
     var workspaceSwipeSensitivity: CGFloat = 1
     var workspaceSwipeCommitTravel: CGFloat = 0
-    var workspaceSwipeCommitWasDirectional = false
-    let workspaceSwipeTracker = SwipeTracker()
+    let workspaceSwipeTracker = SwipeTracker(historyLimit: WorkspaceSwipeMotion.releaseHistory)
     var suppressGestureStartUntilAllTouchesLift = false {
         didSet { droppedGestureContext = nil }
     }

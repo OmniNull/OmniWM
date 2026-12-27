@@ -2053,6 +2053,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             let fingers = gestures.workspaceSwipeFingerCount.rawValue
             let center = CGPoint(x: 0.5, y: 0.5)
             let samplesPerSecond: TimeInterval = 120
+            let rounding = Double(units * units) * .ulpOfOne
             var timestamp: TimeInterval = 1
             func frame(_ phase: NSEvent.Phase, travel: CGFloat = 0) {
                 let touch = MouseEventHandler.GestureTouchSample(
@@ -2078,6 +2079,19 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
             XCTAssertEqual(manager.activeWorkspaceOrFirst(on: fixture.monitor.id)?.id, source)
             if !cancelled {
                 XCTAssertTrue(fixture.preview.presentedSourceSnapshot as AnyObject? === image)
+                let recognized = TrackpadGestureIntent.recognitionThreshold * 2
+                let taken = TrackpadGestureIntent.workspaceSwipeTriggerUnits * 5 / 8
+                let followed = TrackpadGestureIntent.workspaceSwipeTriggerUnits * 3 / 4
+                let releaseTracker = controller.mouseEventHandler.state.workspaceSwipeTracker
+                frame(.changed, travel: taken)
+                XCTAssertEqual(releaseTracker.position, Double(taken), accuracy: rounding)
+                frame(.changed, travel: followed)
+                XCTAssertEqual(releaseTracker.position, Double(taken), accuracy: rounding)
+                XCTAssertEqual(
+                    try XCTUnwrap(fixture.swipe.flight).progress,
+                    Double(followed - recognized) / WorkspaceSwipeMotion.travelUnits,
+                    accuracy: rounding
+                )
                 frame(.cancelled)
             }
         }
