@@ -87,6 +87,7 @@ extension ShellNotificationAccessibility {
         let app: AXUIElement
         let menu: AXUIElement
         let notificationPID: pid_t
+        let menuPID: pid_t
         let menuBarAccess: MenuBarAccess
         var holdsMenuBarAccess = false
         var clearedBundles = Set<String>()
@@ -105,6 +106,7 @@ extension ShellNotificationAccessibility {
         ) {
             self.request = request
             self.notificationPID = notificationPID
+            self.menuPID = menuPID
             self.menuBarAccess = menuBarAccess
             app = AXUIElementCreateApplication(notificationPID)
             menu = AXUIElementCreateApplication(menuPID)

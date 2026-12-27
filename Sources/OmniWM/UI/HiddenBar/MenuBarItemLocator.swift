@@ -265,13 +265,11 @@ enum MenuBarItemLocator {
         let identity = semanticIdentity(includesHelp: items.count > 1) {
             job.isCancelled ? nil : stringAttribute($0, of: element)
         }
-        guard identity == target.semanticIdentity, !job.isCancelled else { return false }
-        let systemWide = AXUIElementCreateSystemWide()
-        let point = item.frame.center
+        guard identity == target.semanticIdentity, !job.isCancelled,
+              let routing = SkyLightWindowRouting.live, let menuBarAgent
+        else { return false }
         func isHit() -> Bool {
-            var hit: AXUIElement?
-            return AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &hit) == .success
-                && hit.map { CFEqual($0, item.element) } == true
+            receivesClick(target.pid, in: menuBarAgent, receivers: routing.receivers(at: item.frame.center))
         }
         guard let deadline else { return isHit() }
         while !job.isCancelled, ContinuousClock.now < deadline {

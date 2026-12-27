@@ -265,8 +265,9 @@ final class HiddenBarClickForwarder {
         at point: CGPoint,
         holding panels: inout [ShellFocusPanel]
     ) async -> Bool {
+        let covered = !panels.isEmpty
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(250))
-        let hit = await itemService.isHitTarget(target, before: deadline, retrying: !panels.isEmpty)
+        let hit = await itemService.isHitTarget(target, before: deadline, retrying: covered)
         MouseTrace.record("menu.right first hit=\(hit) panels=\(panels.count) pid=\(target.pid)")
         if hit { return true }
         guard !Task.isCancelled else { return false }
@@ -274,7 +275,7 @@ final class HiddenBarClickForwarder {
             at: point, includingTransparentContent: true, excluding: panels
         )
         panels += framing
-        guard !framing.isEmpty else {
+        guard !covered || !framing.isEmpty else {
             MouseTrace.record("menu.right noMorePanels pid=\(target.pid)")
             return false
         }

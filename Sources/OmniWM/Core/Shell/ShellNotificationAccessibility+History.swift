@@ -130,7 +130,7 @@ extension ShellNotificationAccessibility.Session {
         let hit = try waitForClock(clock, at: point, within: passThrough == nil ? 0 : 0.25)
         trace("native.clock.first", fields: "hit=\(hit)")
         if hit { return true }
-        if ownWindowMayBeAtPoint(point) {
+        if route(to: clock, at: point) == .undecided {
             let held = passThrough
             let expanded = DispatchQueue.main.sync {
                 ClockPassThrough.begin(at: point, includingTransparentContent: true, extending: held)
@@ -156,7 +156,7 @@ extension ShellNotificationAccessibility.Session {
         // WindowServer can take a moment to update the hit target after changing a panel's mouse routing.
         let hitDeadline = ProcessInfo.processInfo.systemUptime + duration
         return try waitUntil {
-            if self.clockIsAtPoint(clock, point: point) { return true }
+            if self.route(to: clock, at: point) == .clock { return true }
             return ProcessInfo.processInfo.systemUptime >= hitDeadline ? false : nil
         }
     }
@@ -179,31 +179,31 @@ extension ShellNotificationAccessibility.Session {
         trace("native.menuBar.release", fields: "restored=\(restored)")
     }
 
-    private func ownWindowMayBeAtPoint(_ point: CGPoint) -> Bool {
-        var pid: pid_t = 0
-        guard let hit = Self.clockHit(at: point), AXUIElementGetPid(hit, &pid) == .success
-        else { return true }
-        return pid == getpid()
+    enum ClockRoute {
+        case clock
+        case elsewhere
+        case undecided
     }
 
-    private func clockIsAtPoint(_ clock: AXUIElement, point: CGPoint) -> Bool {
-        guard let hit = Self.clockHit(at: point) else { return false }
-        return CFEqual(hit, clock)
+    func route(to clock: AXUIElement, at point: CGPoint) -> ClockRoute {
+        guard let routing = SkyLightWindowRouting.live else { return .undecided }
+        return Self.route(through: routing.receivers(at: point), menuBarAgent: menuPID) {
+            var hit: AXUIElement?
+            return AXUIElementCopyElementAtPosition(menu, Float(point.x), Float(point.y), &hit) == .success
+                && hit == clock
+        }
     }
 
-    static func clockHit(
-        at point: CGPoint,
-        using lookup: @Sendable (CGPoint) -> AXUIElement? = systemHit
-    ) -> AXUIElement? {
-        if Thread.isMainThread { return lookup(point) }
-        return DispatchQueue.main.sync { lookup(point) }
-    }
-
-    private static func systemHit(at point: CGPoint) -> AXUIElement? {
-        var hit: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(), Float(point.x), Float(point.y), &hit)
-            == .success else { return nil }
-        return hit
+    static func route(
+        through receivers: some Sequence<pid_t?>, menuBarAgent: pid_t, showsClock: () -> Bool
+    ) -> ClockRoute {
+        var route = ClockRoute.undecided
+        for pid in receivers {
+            if pid == menuBarAgent { return showsClock() ? .clock : .undecided }
+            guard let pid, pid != getpid() else { break }
+            route = .elsewhere
+        }
+        return route
     }
 }
 
