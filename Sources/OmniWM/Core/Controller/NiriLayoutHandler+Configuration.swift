@@ -19,6 +19,7 @@ extension NiriLayoutHandler {
         engine.renderStyle.tabIndicatorEdge = tabRailStyle.edge
         engine.animationClock = controller.animationClock
         engine.edgePicturesAvailable = ScreenCapturePermissionMonitor.shared.isGranted
+        engine.withheldDisplays = controller.layoutRefreshController.parkingObstacles
         controller.niriEngine = engine
 
         syncMonitorsToNiriEngine()
@@ -42,7 +43,6 @@ extension NiriLayoutHandler {
             }
         controller.workspaceManager.withEngineMutationScope {
             engine.updateMonitors(currentMonitors, orientations: orientations)
-            engine.withheldDisplays = controller.ignoredDisplays.placementContexts
         }
         refreshResolvedMonitorSettings()
         controller.workspaceManager.withEngineMutationScope {

@@ -129,7 +129,7 @@ extension IPCAutomationManifest {
                 .init(name: .display, summary: "Filter by display name or display id."),
                 .init(name: .main, summary: "Only include the main display."),
                 .init(name: .current, summary: "Only include the interaction display."),
-                .init(name: .managed, summary: "Leave out displays another tool has claimed.")
+                .init(name: .managed, summary: "Leave out displays that are turned off or claimed by another tool.")
             ],
             fields: displayFieldCatalog
         ),

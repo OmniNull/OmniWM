@@ -21,8 +21,9 @@ struct MonitorConfigurationHandler {
 
     mutating func startObserving() {
         guard let controller else { return }
+        let connected = controller.serviceLifecycleManager.withheldDisplays.connected
         let observer = DisplayConfigurationObserver(
-            initialMonitors: controller.workspaceManager.monitors,
+            initialMonitors: connected.isEmpty ? controller.workspaceManager.monitors : connected,
             monitorSampler: currentMonitorsProvider
         )
         observer.setEventHandler { event in
@@ -32,20 +33,21 @@ struct MonitorConfigurationHandler {
         observer.sampleNow()
     }
 
-    func applyExternalTopology(_ connected: [Monitor]) {
-        guard let controller, Monitor.isUsableConfiguration(connected) else { return }
-        let monitors = controller.withoutIgnoredDisplays(connected)
-        guard monitors != controller.workspaceManager.monitors else { return }
+    @discardableResult
+    func applyExternalTopology(_ connected: [Monitor]) -> Bool {
+        guard let controller else { return false }
         let old = controller.workspaceManager.monitors
+        let monitors = Monitor.isUsableConfiguration(connected)
+            ? controller.withholdUnmanagedDisplays(from: connected) : old
+        guard monitors != old else {
+            controller.publishParkingObstacles()
+            return false
+        }
         for monitor in old where !monitors.contains(where: { $0.id == monitor.id }) {
             handleMonitorDisconnect(monitorId: monitor.id)
         }
         commit(monitors, performPostUpdateActions: true)
-    }
-
-    func reconsiderIgnoredDisplays() {
-        guard let controller else { return }
-        applyExternalTopology(controller.ignoredDisplays.connected)
+        return true
     }
 
     func handle(_ event: DisplayConfigurationObserver.DisplayEvent) {
@@ -75,10 +77,11 @@ struct MonitorConfigurationHandler {
     func refreshForServiceStart(currentMonitors: [Monitor]) -> Bool {
         guard let controller else { return false }
         guard Monitor.isUsableConfiguration(currentMonitors) else { return false }
-        let monitors = controller.withoutIgnoredDisplays(currentMonitors)
-        guard controller.workspaceManager.monitors != monitors else { return false }
-        controller.workspaceManager.applyMonitorConfigurationChange(monitors)
-        return true
+        let monitors = controller.withholdUnmanagedDisplays(from: currentMonitors)
+        let topologyChanged = controller.workspaceManager.monitors != monitors
+        if topologyChanged { controller.workspaceManager.applyMonitorConfigurationChange(monitors) }
+        controller.publishParkingObstacles()
+        return topologyChanged
     }
 
     func applyMonitorConfigurationChanged(
@@ -94,7 +97,7 @@ struct MonitorConfigurationHandler {
         }
 
         commit(
-            controller.withoutIgnoredDisplays(currentMonitors),
+            controller.withholdUnmanagedDisplays(from: currentMonitors),
             performPostUpdateActions: performPostUpdateActions
         )
     }
@@ -107,6 +110,7 @@ struct MonitorConfigurationHandler {
             controller.axEventHandler.frameObservations.parkedWindowGeometryRevision &+= 1
         }
         controller.workspaceManager.applyMonitorConfigurationChange(currentMonitors)
+        controller.publishParkingObstacles()
         controller.resetMouseWarpTransientState()
         controller.syncMouseWarpPolicy(for: controller.workspaceManager.monitors)
         if topologyChanged {

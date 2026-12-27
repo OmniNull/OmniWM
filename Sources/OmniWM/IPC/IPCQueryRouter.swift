@@ -215,13 +215,18 @@ final class IPCQueryRouter {
             .map { monitor in
                 displaySnapshot(from: monitor, currentMonitorId: currentMonitorId, fields: fieldSet)
             }
-        if request.selectors.managed != true, let claims = controller.serviceLifecycleManager.externalClaims {
-            for monitor in Monitor.sortedByPosition(claims.claimedMonitors)
-                where matchesDisplayQuery(monitor, selectors: request.selectors, currentMonitorId: currentMonitorId)
-            {
-                displays.append(displaySnapshot(
-                    from: monitor, currentMonitorId: nil, fields: fieldSet, externallyClaimed: true
-                ))
+        if request.selectors.managed != true {
+            let lifecycle = controller.serviceLifecycleManager
+            let claimed = lifecycle.externalClaims?.claimedMonitors ?? []
+            let withheld = [(claimed, true), (lifecycle.withheldDisplays.unmanaged, false)]
+            for (monitors, isClaimed) in withheld {
+                for monitor in Monitor.sortedByPosition(monitors)
+                    where matchesDisplayQuery(monitor, selectors: request.selectors, currentMonitorId: currentMonitorId)
+                {
+                    displays.append(displaySnapshot(
+                        from: monitor, currentMonitorId: nil, fields: fieldSet, externallyClaimed: isClaimed
+                    ))
+                }
             }
         }
 

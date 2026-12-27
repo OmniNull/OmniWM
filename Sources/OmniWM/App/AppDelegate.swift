@@ -289,7 +289,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         else { return }
         let shouldPresent = MonitorSetupPresentationPolicy.shouldAutomaticallyPresent(
             status: settings.monitorSetupStatus,
-            monitors: controller.managedDisplays(monitors),
+            monitors: settings.monitors.managedDisplays(in: monitors),
             launchOverlayFinished: launchOverlayFinished
         )
         guard shouldPresent, !welcomeWindowController.isVisible else {

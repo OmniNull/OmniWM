@@ -52,6 +52,10 @@ A **specific display** home follows that display's UUID, not its name. macOS ass
 Tertiary needs three connected displays, counting the built-in one, and a workspace pinned past the last role has no home until another display is attached.
 :::
 
+## Leave a display alone
+
+Some displays aren't meant for your windows, such as a virtual display an automation tool creates. Without a change, it can become Secondary and take those workspaces. In **Settings > Displays > Behavior**, choose the display and turn off **Manage This Display**. OmniWM moves its workspaces and windows to your other displays and leaves that display alone from then on. To cover every display with one name, even ones a tool creates later, add a name-only row to [`monitors.unmanaged`](/config/settings-reference/#unmanaged-displays).
+
 ## Workspaces and their home monitor
 
 Every workspace has a **Home Monitor**, and every connected display needs at least one workspace assigned to it for cross-display window moves to have a destination. The `Move Workspace to Monitor on Left / Right / Above / Below` actions target the active workspace and intentionally use the same temporary runtime override as `omniwmctl workspace move-to-monitor --force` — they do not rewrite the workspace's Home Monitor or swap workspaces, and unsafe fullscreen, hidden-app, scratchpad, or focus states still block the move. See the [CLI reference](/reference/cli/overview/) for the scripted equivalent.

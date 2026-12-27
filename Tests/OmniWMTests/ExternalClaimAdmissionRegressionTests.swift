@@ -76,6 +76,18 @@ final class ExternalClaimAdmissionRegressionTests: XCTestCase {
         await current.value
     }
 
+    func testNewWindowWithoutAServerSizeIsHeldOnAClaimedDisplay() async throws {
+        let fixture = try NiriInitialPlacementFixture()
+        defer { fixture.stop() }
+        let runtime = try await install(fixture, display: fixture.secondary)
+        let window = fixture.window(on: fixture.secondary).reporting(serverFrame: .zero)
+        fixture.beginCreate(window)
+        await fixture.finishCreates()
+        XCTAssertNil(fixture.manager.entry(for: window.token))
+        XCTAssertNotNil(runtime.windows.bindings[window.token])
+        await runtime.stop()
+    }
+
     func testReplacementCannotInheritAnExactWindowClaim() async throws {
         let fixture = try NiriInitialPlacementFixture()
         defer { fixture.stop() }

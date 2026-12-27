@@ -101,7 +101,8 @@ enum SettingsListIdentity {
             return displayUUID(row["monitorDisplayUUID"]) ?? row["monitorDisplayId"] ?? row["monitorName"] ?? row
         }
         switch path {
-        case ["monitors", "ranking"]:
+        case ["monitors", "ranking"],
+             ["monitors", "unmanaged"]:
             if let uuid = displayUUID(row["displayUUID"]) { return uuid }
             return .list([row["displayId"], row["name"]].compactMap { $0 })
         case ["shellPermissions", "widgets"]:

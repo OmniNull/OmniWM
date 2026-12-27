@@ -86,6 +86,23 @@ final class QuakeTerminalScreenSelectionTests: XCTestCase {
         XCTAssertEqual(monitorSnapshotCalls, 2)
     }
 
+    func testMainMonitorSkipsARankedDisplayThatIsOff() {
+        let builtIn = Screen(frame: CGRect(x: 0, y: 0, width: 1440, height: 900))
+        let dell = Screen(frame: CGRect(x: 1440, y: 0, width: 3440, height: 1440))
+        let monitors = [
+            makeMonitor(id: 1, frame: builtIn.frame, name: "Built-in Retina Display", isMain: true),
+            makeMonitor(id: 2, frame: dell.frame, name: "DELL U3423WE", isMain: false)
+        ]
+        let ranking = monitors.reversed().map(OutputId.init(from:))
+
+        for (unmanaged, target) in [([], dell), ([OutputId(from: monitors[1])], builtIn)] {
+            let controller = makeController(ranking: ranking, unmanaged: unmanaged)
+            XCTAssertTrue(
+                controller.targetScreen(screens: [builtIn, dell], mainScreen: builtIn, monitors: monitors) === target
+            )
+        }
+    }
+
     func testMainMonitorFallsBackToFirstScreenWhenNoRankedMonitorIsConnected() {
         let builtIn = Screen(frame: CGRect(x: 0, y: 0, width: 1440, height: 900))
         let monitors = [makeMonitor(id: 1, frame: builtIn.frame, name: "Built-in Retina Display")]
@@ -132,20 +149,24 @@ final class QuakeTerminalScreenSelectionTests: XCTestCase {
         }
     }
 
-    private func makeMonitor(id: CGDirectDisplayID, frame: CGRect, name: String) -> Monitor {
+    private func makeMonitor(
+        id: CGDirectDisplayID, frame: CGRect, name: String, isMain: Bool? = nil
+    ) -> Monitor {
         return Monitor(
             id: Monitor.ID(displayId: id),
             displayId: id,
             frame: frame,
             visibleFrame: frame,
             hasNotch: false,
-            name: name
+            name: name,
+            isMain: isMain
         )
     }
 
     private func makeController(
         mode: QuakeTerminalMonitorMode = .mainMonitor,
         ranking: [OutputId] = [],
+        unmanaged: [OutputId] = [],
         focusedWindowScreenProvider: @escaping @MainActor () -> NSScreen? = { nil }
     ) -> QuakeTerminalController {
         let root = FileManager.default.temporaryDirectory
@@ -169,6 +190,7 @@ final class QuakeTerminalScreenSelectionTests: XCTestCase {
         )
         settings.quakeTerminal.monitorMode = mode
         settings.monitors.ranking = ranking
+        settings.monitors.unmanaged = unmanaged
         return QuakeTerminalController(
             settings: settings,
             motionPolicy: MotionPolicy(),

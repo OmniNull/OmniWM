@@ -128,11 +128,12 @@ For no saved arrangements, use `arrangements = {}` inside `routing`. The example
 
 ## monitors
 
-Optional table that ranks displays for OmniWM's monitor roles. Omit it to keep the default roles: **Main** is the display with the macOS menu bar, and **Secondary** and **Tertiary** are the next displays in arrangement order.
+Optional table that ranks displays for OmniWM's monitor roles and lists displays OmniWM leaves alone. Without a `ranking`, OmniWM keeps the default roles: **Main** is the display with the macOS menu bar, and **Secondary** and **Tertiary** are the next displays in arrangement order.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `ranking` | array of tables | unset | Displays in preference order, written as `monitors.ranking` rows. The highest-ranked connected display is Main, the next connected one is Secondary, the third is Tertiary, and unranked displays follow in the default order. |
+| `unmanaged` | array of tables | unset | Displays OmniWM leaves alone, written as `monitors.unmanaged` rows. See [Unmanaged displays](#unmanaged-displays). |
 
 Each row requires `name`; `displayUUID` and `displayId` are optional identity fields that Settings records automatically. A row with a `displayUUID` matches only that display. A row without one falls back to the display-ID/name pair, and then to a case-insensitive name match when it identifies exactly one connected display. A row whose display is disconnected is skipped, so a docked external display can outrank the built-in display while the built-in display becomes Main again when undocked.
 
@@ -155,9 +156,25 @@ return {
 
 Workspaces whose home is Main, Secondary, or Tertiary follow this ranking, and so does the Quake terminal's `mainMonitor` mode. The `is-main` field and selector in `omniwmctl` keep reporting the macOS main display.
 
-### Virtual displays
+### Unmanaged displays
 
-OmniWM leaves software-created virtual displays alone, such as the private display of an automation tool. Such a display gets no role, workspaces, or bar, and windows opened on it are not tiled. To manage one, assign a workspace to it in **Settings > Workspaces**, or add it to `ranking` below your main display. A ranking with only the virtual display makes it **Main**. A virtual display that is the macOS main display is always managed, and AirPlay and Sidecar displays are treated as ordinary ones. Some display drivers, possibly including DisplayLink, may present a real monitor as a virtual display. If OmniWM leaves a monitor you use alone, rank it or assign a workspace to it.
+OmniWM manages every connected display until you turn one off, for example a virtual display that an automation tool creates. Turn off **Settings > Displays > Behavior > Manage This Display**, or add a row to `unmanaged`:
+
+```lua
+return {
+    monitors = {
+        unmanaged = {
+            { name = "Agent Desktop" },
+        },
+    },
+}
+```
+
+- A display that is off gets no role, workspaces, bar or tiling, even if it is ranked or a workspace names it. Its workspaces and their windows move to your other displays, and they return when you turn it on again.
+- Rows use the same fields as `ranking`. A row with a `displayUUID` or `displayId` covers only that display. A row with only a `name` covers every display with that name, so it also works when a tool creates its display again or creates several. Settings records the display's UUID when it has one. Turning on one of several displays a name covers replaces that row with one for each of the others.
+- The display with the macOS menu bar is always managed.
+- Windows opened on a display that is off are left alone. OmniWM takes one over when you move it to a managed display and focus it, or at the next full scan of open windows. A window OmniWM already tiles is pulled back if something moves it there.
+- OmniWM parks hidden windows away from these displays where it can. With displays that are off on both sides of a managed one, a parked window can still cover part of one of them.
 
 ## gaps
 

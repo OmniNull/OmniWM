@@ -8,7 +8,7 @@ extension SettingsStore {
             focus: focus.export(),
             mouseWarp: pointer.export(),
             routing: monitors.export(),
-            monitorRanking: monitors.ranking,
+            monitorRanking: monitors.ranking, unmanagedMonitors: monitors.unmanaged,
             gaps: gaps.export(),
             niri: niri.export(),
             workspaceConfigurations: workspaces.configurations,

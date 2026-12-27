@@ -125,8 +125,9 @@ extension ExternalClaims {
             if controller.hasStartedServices { controller.axEventHandler.requestTargetedFullRescan(for: [token.pid]) }
             return
         }
-        if installed, binding.state != .reserved, info.frame.isEmpty || isOnClaimedScreen(info.frame)
-            || controller.ignoredDisplays.bounds.containsWindow(info.frame, fallbackAppKitFrame: nil)
+        let canWait = installed && binding.state != .reserved
+        if canWait, info.frame.isEmpty || isOnClaimedScreen(info.frame)
+            || controller.axEventHandler.unmanagedDisplays.contains(info.frame, fallbackAppKitFrame: nil)
         {
             windows.bindings[token]?.state = .returning
             return
@@ -150,6 +151,10 @@ extension ExternalClaims {
             if binding.state != .reserved || !installed { retire(token) }
         } else if case .pending = outcome {
             handler.requestTargetedFullRescan(for: [token.pid])
+        } else if canWait, case .ignored(_, .externallyHeld) = outcome {
+            windows.released[token] = nil
+            windows.bindings[token] = binding
+            windows.bindings[token]?.state = .returning
         }
     }
 }

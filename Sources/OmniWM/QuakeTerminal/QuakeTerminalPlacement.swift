@@ -63,7 +63,7 @@ struct QuakeTerminalPlacement {
             if !settings.monitors.ranking.isEmpty,
                let monitor = MonitorRanking.roleOrder(
                    ranking: settings.monitors.ranking,
-                   sortedMonitors: Monitor.sortedByPosition(monitors())
+                   sortedMonitors: Monitor.sortedByPosition(settings.monitors.managedDisplays(in: monitors()))
                ).first,
                let screen = screens.first(where: { $0.frame == monitor.frame })
                ?? screens.first(where: { $0.displayId == monitor.displayId })

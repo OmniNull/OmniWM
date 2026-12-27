@@ -78,7 +78,6 @@ struct Monitor: Identifiable, Hashable {
 
     let name: String
     let displayUUID: String?
-    let isVirtual: Bool
 
     init(
         id: ID,
@@ -92,8 +91,7 @@ struct Monitor: Identifiable, Hashable {
         physicalSize: CGSize? = nil,
         name: String,
         displayUUID: String? = nil,
-        isMain: Bool? = nil,
-        isVirtual: Bool = false
+        isMain: Bool? = nil
     ) {
         self.id = id
         self.displayId = displayId
@@ -107,7 +105,6 @@ struct Monitor: Identifiable, Hashable {
         self.name = name
         self.displayUUID = DisplayUUID.canonical(displayUUID)
         self.isMain = isMain ?? Self.isMain(displayId: displayId, frame: frame, mainDisplayId: Self.mainDisplayId())
-        self.isVirtual = isVirtual
     }
 
     static func current() -> [Monitor] {
@@ -142,8 +139,7 @@ struct Monitor: Identifiable, Hashable {
                 physicalSize: physicalSize(reported: CGDisplayScreenSize(displayId), logical: screen.frame.size),
                 name: screen.localizedName,
                 displayUUID: SkyLight.displayUUID(for: displayId),
-                isMain: isMain(displayId: displayId, frame: screen.frame, mainDisplayId: mainDisplayId),
-                isVirtual: VirtualDisplayDetector.isVirtual(displayId)
+                isMain: isMain(displayId: displayId, frame: screen.frame, mainDisplayId: mainDisplayId)
             )
         }
         return preserveAmbiguousUUIDs ? monitors : discardingAmbiguousDisplayUUIDs(in: monitors)
@@ -202,8 +198,7 @@ struct Monitor: Identifiable, Hashable {
                 backingScale: monitor.backingScale,
                 physicalSize: monitor.physicalSize,
                 name: monitor.name,
-                isMain: monitor.isMain,
-                isVirtual: monitor.isVirtual
+                isMain: monitor.isMain
             )
         }
     }

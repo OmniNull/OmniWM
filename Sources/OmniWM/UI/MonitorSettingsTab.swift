@@ -14,7 +14,11 @@ struct MonitorSettingsTab: View {
     @State private var isMonitorSetupPresented = false
 
     private var sortedMonitors: [Monitor] {
-        MonitorSettingsTabModel.sortedMonitors(controller.managedDisplays(connectedMonitors))
+        MonitorSettingsTabModel.sortedMonitors(connectedMonitors)
+    }
+
+    private var managedMonitors: [Monitor] {
+        settings.monitors.managedDisplays(in: sortedMonitors)
     }
 
     private var displayLabels: [Monitor.ID: MonitorDisplayLabel] {
@@ -33,7 +37,7 @@ struct MonitorSettingsTab: View {
     private var routingEditorLayout: MonitorSettingsTabModel.RoutingEditorLayout {
         MonitorSettingsTabModel.routingEditorLayout(
             arrangements: settings.monitors.arrangements,
-            monitors: sortedMonitors
+            monitors: managedMonitors
         )
     }
 
@@ -41,7 +45,7 @@ struct MonitorSettingsTab: View {
         layout: [MonitorRoutingSettings],
         labels: [Monitor.ID: MonitorDisplayLabel]
     ) -> [RoutingArrangementCanvas.Tile] {
-        zip(sortedMonitors, layout).map { monitor, entry in
+        zip(managedMonitors, layout).map { monitor, entry in
             RoutingArrangementCanvas.Tile(
                 monitor: monitor,
                 column: entry.gridColumn,
@@ -52,7 +56,7 @@ struct MonitorSettingsTab: View {
     }
 
     private func routingRows(labels: [Monitor.ID: MonitorDisplayLabel]) -> [RoutingAccessibleEditor.Row] {
-        sortedMonitors.map { monitor in
+        managedMonitors.map { monitor in
             RoutingAccessibleEditor.Row(
                 id: monitor.id,
                 name: labels[monitor.id]?.accessibilityName ?? monitor.name
@@ -89,6 +93,12 @@ struct MonitorSettingsTab: View {
                             }
                         }
                         .id("Configure Display")
+                        if let monitor = selectedConnectedMonitor {
+                            MonitorManagementToggle(
+                                settings: settings.monitors, monitor: monitor, connectedMonitors: connectedMonitors,
+                                onChange: controller.updateWorkspaceConfig
+                            )
+                        }
                     }
                     .id("Display")
                     behaviorSections
@@ -179,7 +189,7 @@ struct MonitorSettingsTab: View {
                     .settingsField(.routingArrangements, row: row, leaf: "monitors")
 
                     let neighbors = layout.neighborPreview(
-                        from: effectiveSelectedMonitorID, monitors: sortedMonitors, labels: labels
+                        from: effectiveSelectedMonitorID, monitors: managedMonitors, labels: labels
                     )
                     ForEach(neighbors, id: \.direction) { entry in
                         LabeledContent(entry.direction) {
@@ -226,6 +236,7 @@ struct MonitorSettingsTab: View {
         MonitorRolesSection(
             settings: settings.monitors,
             connectedMonitors: connectedMonitors,
+            managedMonitors: managedMonitors,
             displayLabels: labels,
             onRankingChanged: controller.updateWorkspaceConfig
         )
@@ -313,17 +324,17 @@ extension MonitorSettingsTab {
         guard settings.monitors.routingMode == .custom else { return }
         guard MonitorSettingsTabModel.shouldSeedRouting(
             arrangements: settings.monitors.arrangements,
-            monitors: sortedMonitors
+            monitors: managedMonitors
         ) else { return }
         seedFromMacOS()
     }
 
     private func seedFromMacOS() {
-        settings.monitors.storeRoutingLayout(MonitorRouting.seedLayout(from: sortedMonitors), for: sortedMonitors)
+        settings.monitors.storeRoutingLayout(MonitorRouting.seedLayout(from: managedMonitors), for: managedMonitors)
     }
 
     private func placeRouting(_ monitorID: Monitor.ID, column: Int, row: Int) {
-        let monitors = sortedMonitors
+        let monitors = managedMonitors
         let layout = routingEditorLayout.settings
         var cells: [Monitor.ID: MonitorSetupDraft.Cell] = [:]
         for (monitor, entry) in zip(monitors, layout) {
@@ -342,7 +353,7 @@ extension MonitorSettingsTab {
     }
 
     private func moveRouting(_ monitorID: Monitor.ID, _ direction: Direction) {
-        let monitors = sortedMonitors
+        let monitors = managedMonitors
         let layout = routingEditorLayout.settings
         guard let index = monitors.firstIndex(where: { $0.id == monitorID }),
               layout.indices.contains(index)

@@ -41,12 +41,7 @@ extension AXEventHandler {
     func isExternallyHeld(
         _ token: WindowToken, axRef: AXWindowRef, frame: CGRect?, fallbackAppKitFrame: CGRect? = nil
     ) -> Bool {
-        if !ignoredDisplayBounds.isEmpty,
-           ignoredDisplayBounds.containsWindow(frame, fallbackAppKitFrame: fallbackAppKitFrame),
-           controller?.workspaceManager.entry(for: token) == nil
-        {
-            return true
-        }
+        if unmanagedDisplays.contains(frame, fallbackAppKitFrame: fallbackAppKitFrame) { return true }
         guard let claims = externalAdmission else { return false }
         switch claims.windows.admission(for: token, axRef: axRef) {
         case .held: return true
@@ -55,6 +50,15 @@ extension AXEventHandler {
         case .evaluate: break
         }
         return claims.withhold(token, axRef: axRef, frame: frame, fallbackAppKitFrame: fallbackAppKitFrame)
+    }
+
+    func isExternallyHeld(
+        _ token: WindowToken, axRef: AXWindowRef, serverFrame: CGRect?, admission: WindowAdmission
+    ) -> Bool {
+        guard WindowAdmissionGeometryEvidence.usableFrame(serverFrame) == nil,
+              let resolvedFrame = admission.geometry?.frame
+        else { return false }
+        return isExternallyHeld(token, axRef: axRef, frame: nil, fallbackAppKitFrame: resolvedFrame)
     }
 
     func isAdmissionQuarantined(windowId: Int, axRef: AXWindowRef) -> Bool {

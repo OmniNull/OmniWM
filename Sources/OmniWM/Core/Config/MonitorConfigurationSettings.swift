@@ -30,6 +30,17 @@ final class MonitorConfigurationSettings {
         }
     }
 
+    var unmanaged: [OutputId] = [] {
+        didSet {
+            let normalized = MonitorRanking.normalized(unmanaged)
+            if normalized != unmanaged {
+                unmanaged = normalized
+                return
+            }
+            onChange?()
+        }
+    }
+
     var orientationOverrides: [MonitorOrientationSettings] = [] {
         didSet { onChange?() }
     }
@@ -39,6 +50,24 @@ final class MonitorConfigurationSettings {
             mode: routingMode,
             arrangements: arrangements
         )
+    }
+
+    func managedDisplays(in connected: [Monitor]) -> [Monitor] {
+        guard !unmanaged.isEmpty else { return connected }
+        let excluded = Set(unmanaged.flatMap { $0.displays(in: connected) }.map(\.id))
+        return connected.filter { $0.isMain || !excluded.contains($0.id) }
+    }
+
+    func setManaged(_ managed: Bool, for monitor: Monitor, among connected: [Monitor]) {
+        guard managed else {
+            unmanaged.append(OutputId(from: monitor))
+            return
+        }
+        unmanaged = unmanaged.flatMap { entry in
+            let covered = entry.displays(in: connected)
+            guard covered.contains(where: { $0.id == monitor.id }) else { return [entry] }
+            return covered.filter { $0.id != monitor.id }.map(OutputId.init(from:))
+        }
     }
 
     func orientationSettings(for monitor: Monitor) -> MonitorOrientationSettings? {

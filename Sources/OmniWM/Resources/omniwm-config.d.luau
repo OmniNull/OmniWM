@@ -357,7 +357,12 @@ export type OmniWMSettings = {
             displayId: number?,
             displayUUID: string?,
             name: string,
-        } },
+        } }?,
+        unmanaged: { {
+            displayId: number?,
+            displayUUID: string?,
+            name: string,
+        } }?,
     }?,
     mouseWarp: {
         constrainToArrangement: boolean?,

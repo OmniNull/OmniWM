@@ -214,6 +214,7 @@ extension SettingsSearchIndex {
             section: .monitors,
             anchor: "Reset Custom Arrangement to macOS Layout"
         ),
+        setting("Manage This Display", section: .monitors, tab: "behavior", anchor: "Manage This Display"),
         setting("Cross-Monitor Behavior", section: .monitors, tab: "behavior", anchor: "Cross-Monitor Behavior"),
         setting(
             "Focus Across Monitor at Edge",

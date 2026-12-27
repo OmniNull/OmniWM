@@ -45,13 +45,21 @@ struct HiddenPlacementMonitorContext {
     let id: Monitor.ID
     let frame: CGRect
     let visibleFrame: CGRect
-    let canHostParkedWindows: Bool
 
-    init(id: Monitor.ID, frame: CGRect, visibleFrame: CGRect, canHostParkedWindows: Bool = true) {
+    var canHostParkedWindows: Bool {
+        id.displayId != kCGNullDirectDisplay
+    }
+
+    init(id: Monitor.ID, frame: CGRect, visibleFrame: CGRect) {
         self.id = id
         self.frame = frame
         self.visibleFrame = visibleFrame
-        self.canHostParkedWindows = canHostParkedWindows
+    }
+
+    init(withheld display: ExternalDisplayBounds) {
+        self.init(
+            id: Monitor.ID(displayId: kCGNullDirectDisplay), frame: display.appKit, visibleFrame: display.appKit
+        )
     }
 
     init(_ monitor: Monitor) {

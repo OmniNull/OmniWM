@@ -926,7 +926,10 @@ final class PointerEdgeBarrierTests: XCTestCase {
         barrier.publish(route)
         XCTAssertEqual(barrier.requestedPlacement, .headInsertEventTap)
         let frame = CGRect(x: viewer.minX, y: route.flipY - viewer.maxY, width: viewer.width, height: viewer.height)
-        barrier.publishExternalDisplays([.init(appKit: frame, windowServer: viewer)])
+        let external = [ExternalDisplayBounds(appKit: frame, windowServer: viewer)]
+        barrier.publishExternalDisplays(external, claimed: false)
+        XCTAssertEqual(barrier.requestedPlacement, .headInsertEventTap)
+        barrier.publishExternalDisplays(external, claimed: true)
         XCTAssertEqual(barrier.requestedPlacement, .tailAppendEventTap)
         let origin = CGPoint(x: main.frame.midX, y: route.flipY - main.frame.midY)
         for target in [viewer.center, viewer.origin] {
@@ -942,7 +945,7 @@ final class PointerEdgeBarrierTests: XCTestCase {
         let edge = try moveEvent(CGPoint(x: main.frame.maxX - route.margin, y: origin.y))
         XCTAssertNil(barrier.handleTapEvent(.mouseMoved, edge))
         XCTAssertEqual(warps.all.count, 1)
-        barrier.publishExternalDisplays([])
+        barrier.publishExternalDisplays([], claimed: false)
         XCTAssertEqual(barrier.requestedPlacement, .headInsertEventTap)
     }
 
@@ -950,12 +953,12 @@ final class PointerEdgeBarrierTests: XCTestCase {
         let warps = PointRecorder()
         let barrier = liveDragBarrier(staircase, warps: warps)
         let display = adjoining.frame
-        barrier.publishExternalDisplays([.init(appKit: display, windowServer: display)])
+        barrier.publishExternalDisplays([.init(appKit: display, windowServer: display)], claimed: true)
         barrier.publishResizeHold(.init(maximum: main.frame.midX))
         let point = CGPoint(x: display.minX, y: display.midY)
         XCTAssertEqual(try drag(barrier, point, dx: LiveDragHold.flickDistance), point)
         XCTAssertTrue(warps.all.isEmpty)
-        barrier.publishExternalDisplays([])
+        barrier.publishExternalDisplays([], claimed: false)
         XCTAssertEqual(try drag(barrier, point, dx: 0).x, main.frame.midX)
     }
 

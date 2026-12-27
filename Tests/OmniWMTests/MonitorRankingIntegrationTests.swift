@@ -28,6 +28,25 @@ final class MonitorRankingIntegrationTests: XCTestCase {
         XCTAssertNil(try SettingsLuauFixture.fields(settings.toExport())["monitors"])
     }
 
+    func testUnmanagedDisplaysRoundTripWithoutARanking() throws {
+        let settings = makeSettings()
+        let unmanaged = [OutputId(name: "Agent Desktop"), OutputId(from: makeMonitors()[0])]
+        settings.monitors.unmanaged = unmanaged
+        let fields = try XCTUnwrap(SettingsLuauFixture.fields(settings.toExport())["monitors"])
+        XCTAssertNil(fields["ranking"])
+        let export = try SettingsLuauFixture.decode(SettingsLuauDocument.initialSource(settings.toExport()))
+        settings.monitors.unmanaged = []
+        settings.applyExport(export)
+
+        XCTAssertEqual(settings.monitors.unmanaged, unmanaged)
+        XCTAssertTrue(settings.monitors.ranking.isEmpty)
+
+        settings.applyExport(.defaults())
+
+        XCTAssertTrue(settings.monitors.unmanaged.isEmpty)
+        XCTAssertNil(try SettingsLuauFixture.fields(settings.toExport())["monitors"])
+    }
+
     func testWorkspaceHomesFollowRankingAcrossReorderDisconnectAndReconnect() throws {
         let settings = makeSettings()
         let monitors = makeMonitors()

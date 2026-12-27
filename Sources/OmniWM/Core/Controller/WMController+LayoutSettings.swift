@@ -58,10 +58,9 @@ extension WMController {
     }
 
     func updateWorkspaceConfig() {
-        serviceLifecycleManager.monitorConfiguration.reconsiderIgnoredDisplays()
         workspaceManager.applySettings()
+        if !updateManagedDisplays() { syncMonitorsToNiriEngine() }
         refreshStatusBar()
-        syncMonitorsToNiriEngine()
         layoutRefreshController.requestRelayout(reason: .workspaceConfigChanged)
     }
 

@@ -64,7 +64,14 @@ struct SettingsFileModel: Codable, Equatable {
     }
 
     struct Monitors: Codable, Equatable {
-        var ranking: [OutputId]
+        var ranking: [OutputId]?
+        var unmanaged: [OutputId]?
+
+        init?(ranking: [OutputId], unmanaged: [OutputId]) {
+            guard !ranking.isEmpty || !unmanaged.isEmpty else { return nil }
+            self.ranking = ranking.isEmpty ? nil : ranking
+            self.unmanaged = unmanaged.isEmpty ? nil : unmanaged
+        }
     }
 
     struct Appearance: Codable, Equatable {
@@ -192,7 +199,7 @@ extension SettingsFileModel {
         focus.edgeNavigationInterval = FocusSettings.normalizedEdgeNavigationInterval(focus.edgeNavigationInterval)
         mouseWarp = export.mouseWarp
         routing = export.routing
-        monitors = export.monitorRanking.isEmpty ? nil : Monitors(ranking: export.monitorRanking)
+        monitors = Monitors(ranking: export.monitorRanking, unmanaged: export.unmanagedMonitors)
         gaps = export.gaps
         niri = export.niri
         dwindle = export.dwindle
@@ -235,7 +242,7 @@ extension SettingsFileModel {
             focus: focus,
             mouseWarp: mouseWarp,
             routing: routing,
-            monitorRanking: monitors?.ranking ?? [],
+            monitorRanking: monitors?.ranking ?? [], unmanagedMonitors: monitors?.unmanaged ?? [],
             gaps: gaps,
             niri: niri,
             workspaceConfigurations: workspaces,

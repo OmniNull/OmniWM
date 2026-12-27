@@ -134,6 +134,7 @@ enum SettingsFieldID: String, CaseIterable {
     case launcherShellExecutable = "launcher.shellExecutable"
     case launcherTerminal = "launcher.terminal"
     case monitorsRanking = "monitors.ranking"
+    case monitorsUnmanaged = "monitors.unmanaged"
     case mouseWarpConstrainToArrangement = "mouseWarp.constrainToArrangement"
     case mouseWarpCrossingAlignment = "mouseWarp.crossingAlignment"
     case mouseWarpEnabled = "mouseWarp.enabled"

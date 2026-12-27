@@ -163,6 +163,7 @@ final class SettingsControlCoverageTests: XCTestCase {
                 .contains(member) { return "The monitor picker selects the hardware identity." }
         case .workspaces where member == "name": return "The workspace ID is displayed as read-only."
         case .monitorsRanking: return "Monitor Roles reorders complete display identities and marks the ranking."
+        case .monitorsUnmanaged: return "Manage This Display adds and removes complete display identities and marks the list."
         case .shellPermissionsPrograms: return "Allow, Deny, and Reset replace the complete program approval and mark the row."
         case .shellPermissionsLinks: return "Allow, Revoke, and Reset replace the complete link decision and mark the row."
         case .shellPermissionsWidgets where ["role", "name", "source"].contains(member): return "These fields identify the requesting widget."

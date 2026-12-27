@@ -77,10 +77,6 @@ struct ClaimedScreens: ~Copyable {
         return displays
     }
 
-    borrowing func containsCenter(of window: CGRect, inAppKit: Bool = false) -> Bool {
-        bounds.containsCenter(of: window, inAppKit: inAppKit)
-    }
-
     mutating func resolve(
         _ snapshot: ClaimSnapshot, on screens: [ClaimDisplay], outcomes: inout ClaimOutcomes
     ) -> [Monitor] {

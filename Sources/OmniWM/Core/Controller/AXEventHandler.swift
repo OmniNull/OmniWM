@@ -33,7 +33,7 @@ final class AXEventHandler {
     var terminalFrameFailureStateByWindowId: [Int: TerminalFrameFailureState] = [:]
     var admissionQuarantineByWindowId: [Int: AdmissionQuarantine] = [:]
     var externalAdmission: ExternalClaims?
-    var ignoredDisplayBounds: [ExternalDisplayBounds] = []
+    var unmanagedDisplays = UnmanagedDisplayBounds()
     var identityAliasesByWindowId: [Int: WindowIdentityAliasHistory] = [:]
     var focusLossRescans = FocusLossRescans()
     private var windowCloseFocusRecoveryContext: WindowCloseFocusRecoveryContext?
@@ -63,7 +63,6 @@ final class AXEventHandler {
         ((AXManagedWindowIdentity, AXManagedWindowIdentity) async -> Bool)?
     var managedWindowIdentityRebindTargetIsAliveProvider: ((pid_t) -> Bool)?
     var frontmostApplicationPIDProvider: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
-
     var applicationIsHiddenProvider: @MainActor (pid_t) -> Bool = AXEventHandler.nativeApplicationIsHidden
     var applicationIsTerminatedProvider: (pid_t) -> Bool = { pid in
         if AppAXContextRegistry.contexts[pid]?.nsApp.isTerminated == true {
