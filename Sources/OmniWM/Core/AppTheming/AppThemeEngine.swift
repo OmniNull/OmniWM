@@ -18,6 +18,7 @@ enum AppThemeEngineError: Error, Equatable, LocalizedError {
     case blockedGhosttySelection([String])
 
     static func preservedCopies(from error: any Error) -> [RecoveryCopy] {
+        if let recovery = error as? AppThemeRecoveryError { return recovery.copies }
         guard let failure = error as? Self, case let .recoveryCopies(copies) = failure else { return [] }
         return copies
     }
@@ -46,12 +47,33 @@ enum AppThemeEngineError: Error, Equatable, LocalizedError {
 
 struct AppThemeCancelled: Error {}
 
+struct AppThemeRecoveryError: LocalizedError {
+    let cause: any Error
+    let copies: [AppThemeEngineError.RecoveryCopy]
+
+    static func cause(of error: any Error) -> any Error {
+        (error as? Self)?.cause ?? error
+    }
+
+    static func adding(_ copies: [AppThemeEngineError.RecoveryCopy], to error: any Error) -> any Error {
+        guard !copies.isEmpty else { return error }
+        return Self(cause: cause(of: error), copies: AppThemeEngineError.preservedCopies(from: error) + copies)
+    }
+
+    var errorDescription: String? {
+        let paths = AppThemeEngineError.recoveryCopies(copies).localizedDescription
+        if !AppThemeEngineError.preservedCopies(from: cause).isEmpty { return paths }
+        return cause.localizedDescription + "\n" + paths
+    }
+}
+
 struct AppThemeEngine: Sendable {
     var policy: AppThemeOutputPolicy
     let store: AppThemeStateStore
     let environment: AppThemeEnvironment
     var now: @Sendable () -> Date = { Date() }
     var willReplace: @Sendable (URL) -> Void = { _ in }
+    var replacementCheckpoint: @Sendable (URL, AppThemeFileWriter.Checkpoint) -> Void = { _, _ in }
     var willLock: @Sendable () -> Void = {}
 
     static var live: AppThemeEngine {
@@ -122,28 +144,32 @@ struct AppThemeEngine: Sendable {
                         ? "Already up to date"
                         : "Wrote \(names.joined(separator: ", "))"
                 )
-            } catch is AppThemeCancelled {
-                continue
-            } catch let AppThemeEngineError.changedOutsideOmniWM(paths) {
-                if wasApproved(target, job: job, roots: roots) { report.reviewAgain.append(target.id) }
-                report.results[target.id] = AppThemeResult(
-                    date: now(),
-                    outcome: .conflict,
-                    message: AppThemeEngineError.changedOutsideOmniWM(paths).localizedDescription,
-                    conflictPaths: paths
-                )
             } catch {
-                report.results[target.id] = AppThemeResult(
-                    date: now(),
-                    outcome: .failed,
-                    message: error.localizedDescription
-                )
+                recordFailure(error, target: target, job: job, roots: roots, report: &report)
             }
         }
         reload(job, changed: changed, created: created, state: &state, report: &report)
         state.results.merge(report.results) { $1 }
         try? store.save(state)
         return report
+    }
+
+    private func recordFailure(
+        _ error: any Error, target: AppThemeTarget, job: AppThemeJob, roots: AppThemeOutputPolicy.Roots,
+        report: inout AppThemeRunReport
+    ) {
+        if error is AppThemeCancelled { return }
+        let cause = AppThemeRecoveryError.cause(of: error)
+        if let failure = cause as? AppThemeEngineError, case let .changedOutsideOmniWM(paths) = failure {
+            if wasApproved(target, job: job, roots: roots) { report.reviewAgain.append(target.id) }
+            report.results[target.id] = AppThemeResult(
+                date: now(), outcome: .conflict, message: error.localizedDescription, conflictPaths: paths
+            )
+        } else {
+            report.results[target.id] = AppThemeResult(
+                date: now(), outcome: .failed, message: error.localizedDescription
+            )
+        }
     }
 
     private func wasApproved(_ target: AppThemeTarget, job: AppThemeJob, roots: AppThemeOutputPolicy.Roots) -> Bool {
@@ -309,10 +335,9 @@ extension AppThemeEngine {
                 try write(item, of: target, job: job, state: &state, transaction: &transaction)
             }
         } catch {
-            let copies = AppThemeEngineError.preservedCopies(from: error) + rollback(transaction, state: &state)
+            let copies = rollback(transaction, state: &state)
             try? store.save(state)
-            if !copies.isEmpty { throw AppThemeEngineError.recoveryCopies(copies) }
-            throw error
+            throw AppThemeRecoveryError.adding(copies, to: error)
         }
         return (transaction.replaced.map { $0.item.url.lastPathComponent }, rendered.contains { $0.before == nil })
     }

@@ -55,9 +55,16 @@ enum ChatGPTLiveAppearance {
         try session.checkFocus()
         let colors = try expectedColors(in: text)
         guard session.field() == nil, session.button("Import theme") == nil else { throw Failure.openImport }
-        try await session.selectSystemAppearance()
-        let input = try await session.submit(text)
-        try await session.confirmImport(input, text: text, colors: colors)
+        var priorMode: String?
+        var importField: AXUIElement?
+        do {
+            try await session.selectSystemAppearance { priorMode = $0 }
+            let input = try await session.submit(text) { importField = $0 }
+            try await session.confirmImport(input, text: text, colors: colors)
+        } catch {
+            if let priorMode { await session.restoreAppearance(priorMode, input: importField, text: text) }
+            throw error
+        }
     }
 
     private static func settingsWindow(_ controls: ChatGPTSettingsControls, pid: pid_t) async throws -> AXUIElement {
@@ -97,13 +104,18 @@ enum ChatGPTLiveAppearance {
             controls.find(label, roles: ["AXButton", "AXPopUpButton", "AXLink"], in: window)
         }
 
-        func field() -> AXUIElement? {
-            controls.find(variant + " theme share string", roles: ["AXTextArea", "AXTextField"], in: window)
+        func field(restoring: Bool = false) -> AXUIElement? {
+            controls.find(
+                variant + " theme share string", roles: ["AXTextArea", "AXTextField"], in: window, restoring: restoring
+            )
         }
 
-        func selectSystemAppearance() async throws {
-            let systemMode = { controls.find("System", roles: ["AXRadioButton"], in: window) }
-            if systemMode() == nil && button(trigger) == nil {
+        private func radio(_ label: String, restoring: Bool = false) -> AXUIElement? {
+            controls.find(label, roles: ["AXRadioButton"], in: window, restoring: restoring)
+        }
+
+        func selectSystemAppearance(recordingPriorMode: (String) -> Void) async throws {
+            if radio("System") == nil && button(trigger) == nil {
                 let appearance = try await ChatGPTLiveAppearance.wait(.settings) {
                     try checkFocus()
                     return button("Appearance")
@@ -113,7 +125,7 @@ enum ChatGPTLiveAppearance {
                 do {
                     _ = try await ChatGPTLiveAppearance.wait(.settings, timeout: .milliseconds(350)) {
                         try checkFocus()
-                        return systemMode()
+                        return radio("System")
                     }
                 } catch Failure.settings {
                     try checkFocus()
@@ -122,24 +134,46 @@ enum ChatGPTLiveAppearance {
             }
             let system = try await ChatGPTLiveAppearance.wait(.settings) {
                 try checkFocus()
-                return systemMode()
+                return radio("System")
             }
-            let followsSystem = controls.isSelected(system)
-            if followsSystem == false || (followsSystem == nil && button(trigger) == nil) {
+            guard controls.isSelected(system) != true else { return }
+            guard let prior = ["Light", "Dark"].first(where: { label in
+                radio(label).flatMap(controls.isSelected) == true
+            }) else {
+                // Some builds don’t expose radio state. Import directly if the matching control is visible.
+                guard button(trigger) != nil else { throw Failure.settings }
+                return
+            }
+            try checkFocus()
+            recordingPriorMode(prior)
+            try controls.press(system)
+            _ = try await ChatGPTLiveAppearance.wait(.settings) {
                 try checkFocus()
-                try controls.press(system)
-                // Some ChatGPT builds expose empty AXValues for all three appearance radios.
-                // For those builds the matching variant’s Import control is the observable next step.
-                if followsSystem == false {
-                    _ = try await ChatGPTLiveAppearance.wait(.settings) {
-                        try checkFocus()
-                        return systemMode().flatMap { controls.isSelected($0) == true ? true : nil }
-                    }
-                }
+                return radio("System").flatMap { controls.isSelected($0) == true ? true : nil }
             }
         }
 
-        func submit(_ text: String) async throws -> AXUIElement {
+        func restoreAppearance(_ prior: String, input: AXUIElement?, text: String) async {
+            guard ChatGPTLiveAppearance.isFrontmost(pid), controls.isFocused(window) else { return }
+            if let field = field(restoring: true) {
+                guard let input, CFEqual(input, field), controls.cancelImport(input, text: text, in: window)
+                else { return }
+                let deadline = ContinuousClock.now + .milliseconds(350)
+                while self.field(restoring: true) != nil {
+                    guard .now < deadline, ChatGPTLiveAppearance.isFrontmost(pid), controls.isFocused(window)
+                    else { return }
+                    // Cleanup also runs after the import task is cancelled.
+                    await Task.detached { try? await Task.sleep(for: .milliseconds(50)) }.value
+                }
+            }
+            guard let system = radio("System", restoring: true), controls.isSelected(system) == true,
+                  let original = radio(prior, restoring: true), ChatGPTLiveAppearance.isFrontmost(pid),
+                  controls.isFocused(window)
+            else { return }
+            try? controls.press(original)
+        }
+
+        func submit(_ text: String, recordingInput: (AXUIElement) -> Void) async throws -> AXUIElement {
             let importButton = try await ChatGPTLiveAppearance.wait(.openImport) {
                 try checkFocus()
                 return button(trigger)
@@ -159,6 +193,7 @@ enum ChatGPTLiveAppearance {
                     return field()
                 }
             }
+            recordingInput(input)
             do { try await controls.fillImportField(input, text: text, dark: dark, in: window) } catch {
                 throw Failure.enterTheme
             }

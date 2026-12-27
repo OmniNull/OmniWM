@@ -245,6 +245,29 @@ final class ChatGPTSettingsControls {
         throw Failure.unavailable
     }
 
+    func cancelImport(_ input: AXUIElement, text: String, in window: AXUIElement) -> Bool {
+        guard isFrontmost(), isFocused(window), belongsToApp(input), let current = value(input),
+              current.isEmpty || current == text else { return false }
+        var ancestor = input
+        for _ in 0 ..< 12 {
+            guard let parent = AXUIElement.from(attribute(ancestor, kAXParentAttribute)), belongsToApp(parent)
+            else { return false }
+            ancestor = parent
+            let role = attribute(parent, kAXRoleAttribute) as? String
+            let subrole = attribute(parent, kAXSubroleAttribute) as? String
+            guard role == "AXDialog" || role == "AXSheet" || subrole == "AXApplicationDialog" else { continue }
+            let cancel = search(parent, attributes: ["AXRole", "AXTitle", "AXChildren"], restoring: true) {
+                _, role, fields in role == "AXButton" && (fields[1] as? String) == "Cancel"
+            }
+            guard let cancel, isFrontmost(), isFocused(window) else { return false }
+            do {
+                try press(cancel)
+                return true
+            } catch { return false }
+        }
+        return false
+    }
+
     func closeSettings(_ window: AXUIElement) {
         guard enteredSettings, isFrontmost(), isFocused(window),
               let current = settingsWindow(restoring: true), CFEqual(current, window) else { return }

@@ -11,9 +11,12 @@ extension AppThemeEngine {
             report.backups += try commit(job.selection) { job.enabled.contains(ghostty) }
         } catch is AppThemeCancelled {
             return
-        } catch AppThemeEngineError.changedOutsideOmniWM {
-            report.reviewAgain.append(AppThemeService.ghosttySelectionReview)
         } catch {
+            let cause = AppThemeRecoveryError.cause(of: error)
+            if let failure = cause as? AppThemeEngineError, case .changedOutsideOmniWM = failure {
+                report.reviewAgain.append(AppThemeService.ghosttySelectionReview)
+                if AppThemeEngineError.preservedCopies(from: error).isEmpty { return }
+            }
             report.selectionProblem = error.localizedDescription
         }
     }
@@ -45,9 +48,7 @@ extension AppThemeEngine {
                 replaced.append((change, current))
             }
         } catch {
-            let copies = AppThemeEngineError.preservedCopies(from: error) + rollbackSelection(replaced)
-            if !copies.isEmpty { throw AppThemeEngineError.recoveryCopies(copies) }
-            throw error
+            throw AppThemeRecoveryError.adding(rollbackSelection(replaced), to: error)
         }
         return backups
     }
@@ -68,7 +69,10 @@ extension AppThemeEngine {
 
     func restore(_ url: URL, display: String, to before: Data?, from after: Data) throws {
         guard let before else {
-            try AppThemeFileWriter.removeIfUnchanged(url, expecting: after, display: display)
+            try AppThemeFileWriter.removeIfUnchanged(
+                url, expecting: after, display: display, strictParents: policy.strictRoots,
+                checkpoint: { replacementCheckpoint(url, $0) }
+            )
             return
         }
         try replace(url, with: before, expecting: after, display: display) { true }
@@ -81,12 +85,13 @@ extension AppThemeEngine {
         display: String,
         isCurrent: () -> Bool
     ) throws {
-        try AppThemeFileWriter.writeAtomically(data, to: url, replacing: .init(expected: current, display: display)) {
-            willReplace(url)
-            guard isCurrent() else { throw AppThemeCancelled() }
-            guard try AppThemeFileWriter.read(url, display: display) == current else {
-                throw AppThemeEngineError.changedOutsideOmniWM([display])
-            }
-        }
+        try AppThemeFileWriter.writeAtomically(
+            data, to: url, replacing: .init(expected: current, display: display), strictParents: policy.strictRoots,
+            beforeReplace: {
+                willReplace(url)
+                guard isCurrent() else { throw AppThemeCancelled() }
+            },
+            checkpoint: { replacementCheckpoint(url, $0) }
+        )
     }
 }

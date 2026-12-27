@@ -157,6 +157,31 @@ final class DesktopLatticeThemeTests: XCTestCase {
         XCTAssertEqual(try decode(XCTUnwrap(sandbox.read(settingsPath)))["unrelated"] as? String, "concurrent edit")
     }
 
+    func testThemeWriteDoesNotFollowAParentReplacedAfterValidation() throws {
+        let sandbox = try AppThemeSandbox()
+        defer { sandbox.remove() }
+        let palette = AppThemeFixtures.palette
+        let engine = sandbox.engine(AppThemeFakeEnvironment())
+        let (target, scoped) = try DesktopLatticeTheme.plan(palette: palette, engine: engine)
+        let output = URL(fileURLWithPath: try XCTUnwrap(target.outputs.first).path)
+        let themes = output.deletingLastPathComponent()
+        let moved = themes.deletingLastPathComponent().appendingPathComponent("previous-themes")
+        let outside = sandbox.path("outside-lattice")
+        try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
+        var writer = scoped
+        writer.replacementCheckpoint = { url, checkpoint in
+            guard url.path == output.path, checkpoint == .beforeRename else { return }
+            do {
+                try FileManager.default.moveItem(at: themes, to: moved)
+                try FileManager.default.createSymbolicLink(at: themes, withDestinationURL: outside)
+            } catch { XCTFail("Could not replace the test directory: \(error)") }
+        }
+        let report = writer.run(AppThemeJob(palette: palette, dark: false, targets: [target]))
+        XCTAssertEqual(report.results[target.id]?.outcome, .conflict)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: outside.path).isEmpty)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: moved.path).isEmpty)
+    }
+
     func testUsesTheNativeBundleIdentifierRatherThanTheDataFolderName() {
         XCTAssertEqual(DesktopThemeApp.lattice.bundleID, "app.leo1oel.researchwriter")
         XCTAssertEqual(

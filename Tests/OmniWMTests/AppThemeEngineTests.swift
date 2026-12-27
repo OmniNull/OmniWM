@@ -90,8 +90,13 @@ final class AppThemeEngineTests: XCTestCase {
         let next = Data("theme settings".utf8)
         try AppThemeFileWriter.writeAtomically(original, to: url)
         XCTAssertThrowsError(try AppThemeFileWriter.writeAtomically(
-            next, to: url, replacing: .init(expected: original, display: url.lastPathComponent)
-        ) { try concurrent.write(to: url, options: .atomic) }) {
+            next, to: url, replacing: .init(expected: original, display: url.lastPathComponent),
+            checkpoint: {
+                guard $0 == .beforeRename else { return }
+                do { try concurrent.write(to: url, options: .atomic) }
+                catch { XCTFail("Could not arrange a concurrent save: \(error)") }
+            }
+        )) {
             XCTAssertEqual($0 as? AppThemeEngineError, .changedOutsideOmniWM([url.lastPathComponent]))
         }
         XCTAssertEqual(try Data(contentsOf: url), concurrent)
@@ -102,8 +107,13 @@ final class AppThemeEngineTests: XCTestCase {
         let url = sandbox.path(".config/scratch/settings.json")
         let concurrent = Data("concurrent settings".utf8)
         XCTAssertThrowsError(try AppThemeFileWriter.writeAtomically(
-            Data("theme settings".utf8), to: url, replacing: .init(expected: nil, display: url.lastPathComponent)
-        ) { try concurrent.write(to: url, options: .atomic) }) {
+            Data("theme settings".utf8), to: url, replacing: .init(expected: nil, display: url.lastPathComponent),
+            checkpoint: {
+                guard $0 == .beforeRename else { return }
+                do { try concurrent.write(to: url, options: .atomic) }
+                catch { XCTFail("Could not arrange a concurrent save: \(error)") }
+            }
+        )) {
             XCTAssertEqual($0 as? AppThemeEngineError, .changedOutsideOmniWM([url.lastPathComponent]))
         }
         XCTAssertEqual(try Data(contentsOf: url), concurrent)
