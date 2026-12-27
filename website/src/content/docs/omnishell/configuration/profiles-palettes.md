@@ -99,7 +99,7 @@ The bar lane, widget and drawer keys are described in [Bars, popouts, and drawer
 
 ## Palettes and wallpaper colors
 
-Default includes AMOLED, Catppuccin, Cozy, Dracula, Everforest, Flexoki, Gavino, Gruvbox, Kanagawa, Michigan Hackers, Monolith, Nord, Ristretto, Rosé Pine, Solarized, Tokyo Night, UMich, and Winter. A style’s own palettes are offered while that style is selected or previewed.
+Default includes AMOLED, Catppuccin, Cozy, Dracula, Everforest, Flexoki, Gavino, Gruvbox, Kanagawa, Monolith, Nord, Ristretto, Rosé Pine, Solarized, Tokyo Night, and Winter. A style’s own palettes are offered while that style is selected or previewed.
 
 A theme in `themes/<name>.luau` sets palette roles under `light` and `dark` (for example `accent = "#FF9500"`) and may set the bar's look under its own `workspaceBar`.
 

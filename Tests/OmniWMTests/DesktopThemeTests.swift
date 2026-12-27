@@ -33,21 +33,7 @@ final class DesktopThemeTests: XCTestCase {
             let night = BorderConfig.resolvedGradient(gradient, isDark: true)
             XCTAssertNotEqual(day.start, day.end, context)
             XCTAssertNotEqual(night.start, night.end, context)
-            if name == "umich" {
-                for appearance in ["light", "dark"] {
-                    guard case let .list(colors)? = stops[appearance] else {
-                        XCTFail("Missing \(appearance) UMich gradient stops")
-                        continue
-                    }
-                    XCTAssertEqual(colors.compactMap { entry -> String? in
-                        guard case let .string(hex) = entry else { return nil }
-                        return hex
-                    }, ["#FFCB05", "#00274C"], context)
-                }
-                XCTAssertEqual(day, night, context)
-            } else {
-                XCTAssertNotEqual(day, night, context)
-            }
+            XCTAssertNotEqual(day, night, context)
         }
     }
 
@@ -58,9 +44,8 @@ final class DesktopThemeTests: XCTestCase {
         ).filter { $0.pathExtension == "luau" }
         let names = Set(urls.map { $0.deletingPathExtension().lastPathComponent })
         XCTAssertEqual(names, [
-            "amoled", "catppuccin", "cozy", "dracula", "everforest", "flexoki", "gavino", "gruvbox", "hackers",
-            "kanagawa",
-            "monolith", "nord", "ristretto", "rose-pine", "solarized", "tokyo-night", "umich", "winter"
+            "amoled", "catppuccin", "cozy", "dracula", "everforest", "flexoki", "gavino", "gruvbox", "kanagawa",
+            "monolith", "nord", "ristretto", "rose-pine", "solarized", "tokyo-night", "winter"
         ])
         let withWallpapers: Set<String> = [
             "catppuccin", "dracula", "everforest", "flexoki", "gruvbox", "kanagawa",
@@ -101,7 +86,6 @@ final class DesktopThemeTests: XCTestCase {
             ("flexoki", "#fffcf0", "#100f0f"),
             ("ristretto", "#fdf6ee", "#2c2525"),
             ("solarized", "#fdf6e3", "#002b36"),
-            ("umich", "#faf8f0", "#001a33"),
             ("winter", "#f4f8fa", "#101b29")
         ] {
             let entries = ShellProfiles.themes(of: ShellConfig.resolve(shellDirectory: shell))
