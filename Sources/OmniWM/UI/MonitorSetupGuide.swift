@@ -51,7 +51,7 @@ struct MonitorSetupGuide: View {
         onFinish: @escaping () -> Void,
         onSkip: @escaping () -> Void
     ) {
-        let sortedMonitors = MonitorSettingsTabModel.sortedMonitors(monitors)
+        let sortedMonitors = MonitorSettingsTabModel.sortedMonitors(controller.managedDisplays(monitors))
         self.settings = settings
         self.controller = controller
         self.onFinish = onFinish
@@ -232,7 +232,7 @@ struct MonitorSetupGuide: View {
     }
 
     private func refreshLiveMonitors() {
-        let monitors = MonitorSettingsTabModel.sortedMonitors(Monitor.current())
+        let monitors = MonitorSettingsTabModel.sortedMonitors(controller.managedDisplays(Monitor.current()))
         liveMonitors = monitors
         if draft.readiness(for: monitors) == .monitorConfigurationChanged {
             identificationOverlayController.hide()

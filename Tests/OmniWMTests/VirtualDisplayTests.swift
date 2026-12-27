@@ -121,6 +121,16 @@ final class VirtualDisplayTests: XCTestCase {
         XCTAssertTrue(VirtualDisplayDetector.isVirtual(info: info, vendor: 0))
     }
 
+    func testSettingsAndSetupOfferOnlyManagedDisplays() {
+        let controller = makeController()
+
+        XCTAssertEqual(controller.managedDisplays([main, agent]).map(\.id), [main.id])
+
+        controller.settings.monitors.ranking = [OutputId(from: agent)]
+
+        XCTAssertEqual(controller.managedDisplays([main, agent]).map(\.id), [main.id, agent.id])
+    }
+
     private func makeController() -> WMController {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }

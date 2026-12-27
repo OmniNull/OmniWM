@@ -9,15 +9,13 @@ extension WMController {
         set { serviceLifecycleManager.ignoredDisplays = newValue }
     }
 
+    func managedDisplays(_ connected: [Monitor]) -> [Monitor] {
+        let ignored = displaysToIgnore(in: connected)
+        return connected.filter { !ignored.contains($0) }
+    }
+
     func withoutIgnoredDisplays(_ connected: [Monitor]) -> [Monitor] {
-        ignoredDisplays.update(
-            connected: connected,
-            ignoring: IgnoredDisplays.select(
-                in: connected,
-                ranking: settings.monitors.ranking,
-                assignments: settings.workspaces.configurations.lazy.map { $0.monitorAssignment.toMonitorDescription() }
-            )
-        )
+        ignoredDisplays.update(connected: connected, ignoring: displaysToIgnore(in: connected))
         publishPointerBarriers(claimed: ignoredDisplays.claimedPointerBounds)
         publishParkingObstacles(claimed: ignoredDisplays.claimedParkingBounds)
         return ignoredDisplays.managed(connected)
@@ -31,5 +29,13 @@ extension WMController {
     func publishParkingObstacles(claimed: [ExternalDisplayBounds]) {
         ignoredDisplays.claimedParkingBounds = claimed
         layoutRefreshController.updateParkingObstacles(claimed + ignoredDisplays.bounds)
+    }
+
+    private func displaysToIgnore(in connected: [Monitor]) -> [Monitor] {
+        IgnoredDisplays.select(
+            in: connected,
+            ranking: settings.monitors.ranking,
+            assignments: settings.workspaces.configurations.lazy.map { $0.monitorAssignment.toMonitorDescription() }
+        )
     }
 }
