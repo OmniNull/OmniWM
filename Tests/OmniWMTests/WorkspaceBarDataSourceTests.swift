@@ -522,6 +522,27 @@ final class WorkspaceBarDataSourceTests: XCTestCase {
         XCTAssertTrue(item.allWindows[1].handle === fixture.workspaceManager.handle(for: hidden))
     }
 
+    func testMinimizedWindowKeepsItsIdentityInIndividualAndGroupedItems() throws {
+        let fixture = try makeFixture()
+        let visible = addWindow(
+            pid: 49_203, windowId: 49_303, bundleId: "com.example.mixed", mode: .tiling, to: fixture
+        )
+        let minimized = addWindow(
+            pid: 49_203, windowId: 49_304, bundleId: "com.example.mixed", mode: .tiling, to: fixture
+        )
+        fixture.workspaceManager.setWindowMinimized(true, token: minimized)
+
+        for deduplicate in [false, true] {
+            let projection = project(fixture, deduplicate: deduplicate, excludedBundleIDs: [])
+            let workspace = try XCTUnwrap(projection.items.first { $0.id == fixture.workspaceId })
+            XCTAssertEqual(workspace.tiledWindows.count, deduplicate ? 1 : 2)
+            let windows = workspace.tiledWindows.flatMap(\.allWindows)
+            XCTAssertEqual(windows.filter(\.isMinimized).map(\.id), [minimized])
+            XCTAssertEqual(windows.filter { !$0.isMinimized }.map(\.id), [visible])
+            XCTAssertFalse(windows.contains(where: \.isAppHidden))
+        }
+    }
+
     func testOverrideAppliesToTiledFloatingAndScratchpadItems() throws {
         let overrideImage = NSImage(size: NSSize(width: 32, height: 32))
         let fixture = try makeFixture { _ in overrideImage }

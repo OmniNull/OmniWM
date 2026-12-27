@@ -72,6 +72,7 @@ export type BarWindow = {
     title: string,
     focused: boolean,
     hidden: boolean,
+    minimized: boolean,
 }
 
 export type BarItem = {
@@ -81,6 +82,7 @@ export type BarItem = {
     focused: boolean,
     count: number,
     hidden: number,
+    minimized: number,
     badge: string,
     floating: boolean,
     column: number?,

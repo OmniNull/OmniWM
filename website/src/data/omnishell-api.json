@@ -367,12 +367,13 @@
       "kind": "type",
       "topic": "context-data",
       "anchor": "api-barwindow",
-      "declaration": "export type BarWindow = {\n    id: string,\n    title: string,\n    focused: boolean,\n    hidden: boolean,\n}",
+      "declaration": "export type BarWindow = {\n    id: string,\n    title: string,\n    focused: boolean,\n    hidden: boolean,\n    minimized: boolean,\n}",
       "fields": [
         "id",
         "title",
         "focused",
-        "hidden"
+        "hidden",
+        "minimized"
       ],
       "related": []
     },
@@ -381,7 +382,7 @@
       "kind": "type",
       "topic": "context-data",
       "anchor": "api-baritem",
-      "declaration": "export type BarItem = {\n    id: string,\n    bundle: string,\n    name: string,\n    focused: boolean,\n    count: number,\n    hidden: number,\n    badge: string,\n    floating: boolean,\n    column: number?,\n    activeTab: boolean?,\n    windows: { BarWindow },\n}",
+      "declaration": "export type BarItem = {\n    id: string,\n    bundle: string,\n    name: string,\n    focused: boolean,\n    count: number,\n    hidden: number,\n    minimized: number,\n    badge: string,\n    floating: boolean,\n    column: number?,\n    activeTab: boolean?,\n    windows: { BarWindow },\n}",
       "fields": [
         "id",
         "bundle",
@@ -389,6 +390,7 @@
         "focused",
         "count",
         "hidden",
+        "minimized",
         "badge",
         "floating",
         "column",
