@@ -9,6 +9,10 @@ import XCTest
 final class CommandPaletteKeyboardLossTests: XCTestCase {
     private static let subtypeField: UInt32 = 64
 
+    private func sessionGivesWindowsTheKeyboard() throws -> Bool {
+        try !XCTUnwrap(LockScreenObserver.currentSessionScreenIsLocked())
+    }
+
     private func deliverKeyboardLoss(at time: TimeInterval) throws {
         let record = try XCTUnwrap(CGEvent(source: nil))
         record.type = try XCTUnwrap(CGEventType(rawValue: UInt32(CommandPaletteController.processNotification)))
@@ -21,6 +25,7 @@ final class CommandPaletteKeyboardLossTests: XCTestCase {
     }
 
     func testAKeyboardLossFromBeforeItOpenedLeavesThePaletteOpen() throws {
+        let hasKeyboard = try sessionGivesWindowsTheKeyboard()
         let fixture = CommandPaletteFocusFixture()
         defer { fixture.cleanup() }
         _ = try fixture.show()
@@ -29,13 +34,14 @@ final class CommandPaletteKeyboardLossTests: XCTestCase {
         XCTAssertFalse(fixture.palette.isVisible)
 
         let panel = try fixture.show()
-        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertEqual(panel.isKeyWindow, hasKeyboard)
         try deliverKeyboardLoss(at: taken)
         XCTAssertTrue(fixture.palette.isVisible)
-        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertEqual(panel.isKeyWindow, hasKeyboard)
     }
 
     func testAKeyboardLossFromBeforeAPromptEndedLeavesThePaletteOpen() throws {
+        let hasKeyboard = try sessionGivesWindowsTheKeyboard()
         let fixture = CommandPaletteFocusFixture()
         defer { fixture.cleanup() }
         let panel = try fixture.show()
@@ -43,16 +49,17 @@ final class CommandPaletteKeyboardLossTests: XCTestCase {
         fixture.palette.restoreKeyWindowAfterModalPrompt()
         try deliverKeyboardLoss(at: asked)
         XCTAssertTrue(fixture.palette.isVisible)
-        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertEqual(panel.isKeyWindow, hasKeyboard)
     }
 
     func testAKeyboardLossWhileItIsOpenClosesThePalette() throws {
+        let hasKeyboard = try sessionGivesWindowsTheKeyboard()
         let fixture = CommandPaletteFocusFixture()
         defer { fixture.cleanup() }
         let panel = try fixture.show()
-        XCTAssertTrue(panel.isKeyWindow)
+        XCTAssertEqual(panel.isKeyWindow, hasKeyboard)
         try deliverKeyboardLoss(at: ProcessInfo.processInfo.systemUptime)
-        XCTAssertFalse(fixture.palette.isVisible)
+        XCTAssertEqual(fixture.palette.isVisible, !hasKeyboard)
         XCTAssertFalse(panel.isKeyWindow)
     }
 }

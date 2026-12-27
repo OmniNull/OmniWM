@@ -19,6 +19,9 @@ TEST_TARGETS = ("OmniWMTests", "OmniWMCatalogTests")
 SHARDS = 4
 UNLOCKED_GROUP = "unlocked desktop"
 UNLOCKED_TESTS = (
+    "OmniWMTests.CommandPaletteKeyboardLossTests/testAKeyboardLossFromBeforeAPromptEndedLeavesThePaletteOpen",
+    "OmniWMTests.CommandPaletteKeyboardLossTests/testAKeyboardLossFromBeforeItOpenedLeavesThePaletteOpen",
+    "OmniWMTests.CommandPaletteKeyboardLossTests/testAKeyboardLossWhileItIsOpenClosesThePalette",
     "OmniWMTests.ShellSurfaceDesktopTests/testHiddenMenuDesktopActionsReachItsOwnPopoutAndStore",
     "OmniWMTests.StatusMenuPanelTests/testHardwareArrowKeyMovesMenuFocus",
     "OmniWMTests.StatusMenuPanelTests/testPointerFocusSwitchesLevelsWithoutMovingKeyStatus",
