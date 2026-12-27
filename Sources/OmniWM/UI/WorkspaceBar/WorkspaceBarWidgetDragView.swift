@@ -4,7 +4,7 @@
 import AppKit
 
 @MainActor
-final class WorkspaceBarWidgetDragView: WorkspaceBarHostingView, NSDraggingSource {
+final class WorkspaceBarWidgetDragView: WorkspaceBarHostingView {
     static let widgetType = NSPasteboard.PasteboardType("com.omniwm.bar-widget")
 
     private struct Press {
@@ -20,7 +20,7 @@ final class WorkspaceBarWidgetDragView: WorkspaceBarHostingView, NSDraggingSourc
     }
 
     private var pressed: Press?
-    private var draggedWidget: (name: String, profile: String)?
+    private var dragSource: WorkspaceBarWidgetDragSource?
     private let insertionMark = CALayer()
 
     private var panel: WorkspaceBarPanel? {
@@ -73,14 +73,18 @@ final class WorkspaceBarWidgetDragView: WorkspaceBarHostingView, NSDraggingSourc
         payload.setString(slot.widgetName, forType: Self.widgetType)
         let item = NSDraggingItem(pasteboardWriter: payload)
         item.setDraggingFrame(convert(rect, from: slot), contents: image)
-        draggedWidget = (slot.widgetName, pressed.profile)
+        let source = WorkspaceBarWidgetDragSource(name: slot.widgetName, profile: pressed.profile) { [weak self] in
+            self?.dragSource = nil
+            self?.insertionMark.removeFromSuperlayer()
+        }
+        dragSource = source
         self.pressed = nil
-        beginDraggingSession(with: [item], event: event, source: self)
+        beginDraggingSession(with: [item], event: event, source: source)
     }
 
     private func destination(_ sender: any NSDraggingInfo) -> DropTarget? {
-        guard let source = sender.draggingSource as? WorkspaceBarWidgetDragView,
-              let drag = source.draggedWidget, drag.profile == panel?.widgetProfile?() else { return nil }
+        guard let drag = sender.draggingSource as? WorkspaceBarWidgetDragSource,
+              drag.profile == panel?.widgetProfile?() else { return nil }
         return destination(at: convert(sender.draggingLocation, from: nil), moving: drag.name)
     }
 
@@ -144,10 +148,23 @@ final class WorkspaceBarWidgetDragView: WorkspaceBarHostingView, NSDraggingSourc
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         insertionMark.removeFromSuperlayer()
-        guard let source = sender.draggingSource as? WorkspaceBarWidgetDragView, let drag = source.draggedWidget,
+        guard let drag = sender.draggingSource as? WorkspaceBarWidgetDragSource,
               let target = destination(sender), let move = panel?.moveWidget else { return false }
         move(drag.profile, drag.name, target.name, target.after)
         return true
+    }
+}
+
+@MainActor
+private final class WorkspaceBarWidgetDragSource: NSObject, NSDraggingSource {
+    let name: String
+    let profile: String
+    private let onEnd: () -> Void
+
+    init(name: String, profile: String, onEnd: @escaping () -> Void) {
+        self.name = name
+        self.profile = profile
+        self.onEnd = onEnd
     }
 
     func draggingSession(
@@ -161,8 +178,7 @@ final class WorkspaceBarWidgetDragView: WorkspaceBarHostingView, NSDraggingSourc
     }
 
     func draggingSession(_: NSDraggingSession, endedAt _: NSPoint, operation _: NSDragOperation) {
-        draggedWidget = nil
-        insertionMark.removeFromSuperlayer()
+        onEnd()
     }
 }
 
