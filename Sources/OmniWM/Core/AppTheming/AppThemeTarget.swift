@@ -65,6 +65,7 @@ struct AppThemeJob: Sendable {
     let dark: Bool
     let targets: [AppThemeTarget]
     var takeOver: [String: String] = [:]
+    var reviewedOutputs: [String: String] = [:]
     var forceReload: Set<String> = []
     var enabled = AppThemeEnabledTargets.all
     var selection: [AppThemeChange] = []

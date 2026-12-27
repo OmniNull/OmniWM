@@ -5,6 +5,7 @@ import Foundation
 
 enum AppThemeEngineError: Error, Equatable, LocalizedError {
     case changedOutsideOmniWM([String])
+    case recoveryCopy(path: String, copy: String)
     case unreadableTemplate(String)
     case notText(String)
     case sharedOutput(path: String, owner: String)
@@ -15,6 +16,8 @@ enum AppThemeEngineError: Error, Equatable, LocalizedError {
         switch self {
         case let .changedOutsideOmniWM(paths):
             "\(paths.joined(separator: ", ")) has changes OmniWM didn’t make. Review and replace it to continue."
+        case let .recoveryCopy(path, copy):
+            "\(path) changed during the theme update. OmniWM saved a copy of the displaced file at \(copy)."
         case let .unreadableTemplate(path):
             "The template \(path) can’t be read"
         case let .notText(path):
@@ -30,11 +33,6 @@ enum AppThemeEngineError: Error, Equatable, LocalizedError {
 }
 
 struct AppThemeCancelled: Error {}
-
-enum FileWrite {
-    case unchanged
-    case replaced(previousOwner: String?, previousPending: String?)
-}
 
 struct AppThemeEngine: Sendable {
     var policy: AppThemeOutputPolicy
@@ -196,7 +194,9 @@ struct AppThemeEngine: Sendable {
 
     private static func isReviewed(_ item: Rendered, _ job: AppThemeJob) -> Bool {
         guard let before = item.before, let reviewed = job.takeOver[item.url.path] else { return false }
-        return AppThemeFileWriter.digest(before) == reviewed
+        guard AppThemeFileWriter.digest(before) == reviewed else { return false }
+        if let after = job.reviewedOutputs[item.url.path] { return AppThemeFileWriter.digest(item.after) == after }
+        return true
     }
 
     func render(
@@ -264,6 +264,11 @@ extension AppThemeEngine {
         let pending: String?
     }
 
+    private struct Transaction {
+        var replaced: [Replaced] = []
+        var backups: [URL] = []
+    }
+
     private func write(
         _ target: AppThemeTarget,
         job: AppThemeJob,
@@ -279,25 +284,26 @@ extension AppThemeEngine {
             return !owned && !Self.isReviewed(item, job)
         }
         guard conflicts.isEmpty else { throw AppThemeEngineError.changedOutsideOmniWM(conflicts.map(\.display)) }
-        var written: [String] = []
-        var replaced: [Replaced] = []
+        var transaction = Transaction()
+        defer { backups += transaction.backups }
         do {
             for item in rendered {
-                if case let .replaced(owner, pending) = try write(
-                    item, of: target, job: job, state: &state, backups: &backups
-                ) {
-                    replaced.append(Replaced(item: item, owned: owner, pending: pending))
-                    written.append(item.url.lastPathComponent)
-                }
+                try write(item, of: target, job: job, state: &state, transaction: &transaction)
             }
         } catch {
-            for previous in replaced.reversed() {
-                restore(previous.item, owned: previous.owned, pending: previous.pending, state: &state)
+            if let failure = error as? AppThemeEngineError, case .recoveryCopy = failure { throw error }
+            for previous in transaction.replaced.reversed() {
+                // Keep dependencies when a later file still refers to them.
+                do { try restore(previous, state: &state) }
+                catch let rollback as AppThemeEngineError {
+                    if case .recoveryCopy = rollback { throw rollback }
+                    break
+                } catch { break }
             }
             try? store.save(state)
             throw error
         }
-        return (written, rendered.contains { $0.before == nil })
+        return (transaction.replaced.map { $0.item.url.lastPathComponent }, rendered.contains { $0.before == nil })
     }
 
     private func write(
@@ -305,8 +311,8 @@ extension AppThemeEngine {
         of target: AppThemeTarget,
         job: AppThemeJob,
         state: inout AppThemeState,
-        backups: inout [URL]
-    ) throws -> FileWrite {
+        transaction: inout Transaction
+    ) throws {
         let digest = AppThemeFileWriter.digest(item.ownedBytes)
         let path = item.url.path
         if item.before == item.after {
@@ -315,7 +321,7 @@ extension AppThemeEngine {
                 state.pending[path] = nil
                 try store.save(state)
             }
-            return .unchanged
+            return
         }
         let previous = state.owned[path]
         let previousPending = state.pending[path]
@@ -332,24 +338,20 @@ extension AppThemeEngine {
         } catch {
             if let backup { try? FileManager.default.removeItem(at: backup) }
             state.pending[path] = previousPending
-            try store.save(state)
+            try? store.save(state)
             throw error
         }
-        if let backup { backups.append(backup) }
+        if let backup { transaction.backups.append(backup) }
+        transaction.replaced.append(Replaced(item: item, owned: previous, pending: previousPending))
         state.owned[path] = digest
         state.pending[path] = nil
-        do {
-            try store.save(state)
-        } catch {
-            restore(item, owned: previous, pending: previousPending, state: &state)
-            throw error
-        }
-        return .replaced(previousOwner: previous, previousPending: previousPending)
+        try store.save(state)
     }
 
-    private func restore(_ item: Rendered, owned: String?, pending: String?, state: inout AppThemeState) {
-        guard (try? restore(item.url, display: item.display, to: item.before, from: item.after)) != nil else { return }
-        state.owned[item.url.path] = owned
-        state.pending[item.url.path] = pending
+    private func restore(_ previous: Replaced, state: inout AppThemeState) throws {
+        let item = previous.item
+        try restore(item.url, display: item.display, to: item.before, from: item.after)
+        state.owned[item.url.path] = previous.owned
+        state.pending[item.url.path] = previous.pending
     }
 }

@@ -96,6 +96,26 @@ extension DesktopThemeApps {
                 .filter { !$0.isTerminated }
         }
 
+        static func home(for engine: AppThemeEngine?) -> URL {
+            if let path = engine?.environment.variables["CODEX_HOME"], path.hasPrefix("/") {
+                return URL(fileURLWithPath: path)
+            }
+            return (engine?.policy.home ?? FileManager.default.homeDirectoryForCurrentUser)
+                .appendingPathComponent(".codex")
+        }
+
+        func apply(
+            _ selection: DesktopThemeSelection, home: URL, bundle: URL, store: AppThemeStateStore, replaceColors: Bool
+        ) async throws {
+            let result = try await DesktopChatGPTConfig.apply(
+                selection, home: home, chatGPTBundle: bundle,
+                expectedManagedDigest: defaults.string(forKey: Self.managedDigestKey),
+                receipts: .init(directory: store.directory, home: home), replacingColors: replaceColors
+            )
+            defaults.set(result.managedDigest, forKey: Self.managedDigestKey)
+            if result.changed { defaults.set(Date(), forKey: Self.lastWriteKey) }
+        }
+
         var importTheme: (NSRunningApplication, Bool, String) async throws -> Void = ChatGPTLiveAppearance.apply
     }
 }

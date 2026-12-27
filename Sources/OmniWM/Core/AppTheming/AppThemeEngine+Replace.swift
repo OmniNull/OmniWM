@@ -55,10 +55,7 @@ extension AppThemeEngine {
 
     func restore(_ url: URL, display: String, to before: Data?, from after: Data) throws {
         guard let before else {
-            guard try AppThemeFileWriter.read(url, display: display) == after else {
-                throw AppThemeEngineError.changedOutsideOmniWM([display])
-            }
-            guard unlink(url.path) == 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            try AppThemeFileWriter.removeIfUnchanged(url, expecting: after, display: display)
             return
         }
         try replace(url, with: before, expecting: after, display: display) { true }
@@ -71,7 +68,7 @@ extension AppThemeEngine {
         display: String,
         isCurrent: () -> Bool
     ) throws {
-        try AppThemeFileWriter.writeAtomically(data, to: url) {
+        try AppThemeFileWriter.writeAtomically(data, to: url, replacing: .init(expected: current, display: display)) {
             willReplace(url)
             guard isCurrent() else { throw AppThemeCancelled() }
             guard try AppThemeFileWriter.read(url, display: display) == current else {

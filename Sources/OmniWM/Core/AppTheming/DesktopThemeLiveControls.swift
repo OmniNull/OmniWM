@@ -30,6 +30,21 @@ final class DesktopThemeLiveControls {
         AXUIElement.from(attribute(app, kAXFocusedUIElementAttribute))
     }
 
+    func browserTabs(in window: AXUIElement, restoring: Bool = false) -> [AXUIElement]? {
+        guard let strip = find(window, restoring: restoring, where: { _, role in role == "AXTabGroup" })
+        else { return nil }
+        if let tabs = attribute(strip, kAXTabsAttribute) as? [AXUIElement], !tabs.isEmpty { return tabs }
+        return (attribute(strip, kAXChildrenAttribute) as? [AXUIElement])?.filter {
+            text($0, kAXRoleAttribute) == "AXRadioButton"
+        }
+    }
+
+    func isSelectedTab(_ tab: AXUIElement) -> Bool {
+        let selected = attribute(tab, kAXSelectedAttribute) as? NSNumber
+            ?? (attribute(tab, kAXValueAttribute) as? NSNumber)
+        return selected?.boolValue == true
+    }
+
     func attribute(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
         var result: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, key as CFString, &result) == .success else { return nil }

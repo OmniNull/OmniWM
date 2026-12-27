@@ -83,6 +83,33 @@ final class AppThemeEngineTests: XCTestCase {
         XCTAssertEqual(names, ["omniwm.conf"])
     }
 
+    func testConditionalWriteKeepsAFileSavedAtTheReplacementBoundary() throws {
+        let url = sandbox.path(".config/scratch/settings.json")
+        let original = Data("original settings".utf8)
+        let concurrent = Data("concurrent settings".utf8)
+        let next = Data("theme settings".utf8)
+        try AppThemeFileWriter.writeAtomically(original, to: url)
+        XCTAssertThrowsError(try AppThemeFileWriter.writeAtomically(
+            next, to: url, replacing: .init(expected: original, display: url.lastPathComponent)
+        ) { try concurrent.write(to: url, options: .atomic) }) {
+            XCTAssertEqual($0 as? AppThemeEngineError, .changedOutsideOmniWM([url.lastPathComponent]))
+        }
+        XCTAssertEqual(try Data(contentsOf: url), concurrent)
+        XCTAssertEqual(AppThemeSeen.leftovers(beside: url), [])
+    }
+
+    func testConditionalCreateKeepsAFileCreatedAtTheReplacementBoundary() throws {
+        let url = sandbox.path(".config/scratch/settings.json")
+        let concurrent = Data("concurrent settings".utf8)
+        XCTAssertThrowsError(try AppThemeFileWriter.writeAtomically(
+            Data("theme settings".utf8), to: url, replacing: .init(expected: nil, display: url.lastPathComponent)
+        ) { try concurrent.write(to: url, options: .atomic) }) {
+            XCTAssertEqual($0 as? AppThemeEngineError, .changedOutsideOmniWM([url.lastPathComponent]))
+        }
+        XCTAssertEqual(try Data(contentsOf: url), concurrent)
+        XCTAssertEqual(AppThemeSeen.leftovers(beside: url), [])
+    }
+
     func testAtomicWriteKeepsThePermissionsOfTheReplacedFile() throws {
         try sandbox.write("x\n", to: ".config/scratch/private.conf")
         let url = sandbox.path(".config/scratch/private.conf")

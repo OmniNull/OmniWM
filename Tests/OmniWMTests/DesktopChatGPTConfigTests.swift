@@ -65,17 +65,21 @@ final class DesktopChatGPTConfigTests: XCTestCase {
         snapshot 4 v2 dark
         """#
         let bundle = try fixtureServer(script, in: sandbox)
+        let receipts = DesktopChatGPTReceipts(directory: sandbox.store.directory, home: sandbox.home)
         do {
             _ = try await DesktopChatGPTConfig.apply(
                 selection,
                 home: sandbox.home,
                 chatGPTBundle: bundle,
-                expectedManagedDigest: nil
+                expectedManagedDigest: nil, receipts: receipts
             )
             XCTFail("A concurrent appearance change must be preserved")
         } catch {
             XCTAssertEqual(error as? DesktopChatGPTConfig.Failure, .conflict)
         }
+        let saved = try XCTUnwrap(receipts.load())
+        XCTAssertNil(saved.committed)
+        XCTAssertNotNil(saved.pending)
     }
 
     private func savedThemeFixture() throws -> (digest: String, lines: [String]) {
@@ -85,6 +89,40 @@ final class DesktopChatGPTConfigTests: XCTestCase {
             try "\(edit.keyPath) = " + String(decoding: JSONEncoder().encode(edit.value), as: UTF8.self)
         }
         return (seed.digest, lines)
+    }
+
+    func testInterruptedCommitRecoversOnlyMatchingAppearance() async throws {
+        let sandbox = try AppThemeSandbox()
+        defer { sandbox.remove() }
+        let receipts = DesktopChatGPTReceipts(directory: sandbox.store.directory, home: sandbox.home)
+        let file = sandbox.path("config.toml")
+        let absentBundle = sandbox.root.appendingPathComponent("Absent.app")
+        let seed = try savedThemeFixture()
+        let matched = seed.lines.joined(separator: "\n")
+        let edited = matched.replacingOccurrences(
+            of: "appearanceDarkChromeTheme.surface = \"#2e3440\"",
+            with: "appearanceDarkChromeTheme.surface = \"#123456\""
+        )
+        XCTAssertNotEqual(edited, matched)
+        let interrupted = DesktopChatGPTReceipts.Pending(before: "v2:previous", after: seed.digest)
+
+        for prior in [nil, "v2:previous"] {
+            try receipts.save(.init(committed: prior, pending: interrupted))
+            try edited.write(to: file, atomically: true, encoding: .utf8)
+            let stored = try XCTUnwrap(ChatGPTDesktopTheme.appearance(in: sandbox.home))
+            let pending = try XCTUnwrap(receipts.load()?.pending)
+            XCTAssertThrowsError(try DesktopChatGPTConfig.plan(
+                selection, stored: stored, expectedManagedDigest: prior, pending: pending
+            )) { XCTAssertEqual($0 as? DesktopChatGPTConfig.Failure, .conflict) }
+            try matched.write(to: file, atomically: true, encoding: .utf8)
+            let recovered = try await DesktopChatGPTConfig.apply(
+                selection, home: sandbox.home, chatGPTBundle: absentBundle,
+                expectedManagedDigest: prior, receipts: receipts
+            )
+            XCTAssertEqual(recovered.managedDigest, seed.digest)
+            XCTAssertFalse(recovered.changed)
+            XCTAssertEqual(try receipts.load(), .init(committed: seed.digest))
+        }
     }
 
     func testImportTextReflectsTheSavedSlotAndRejectsStaleSelections() throws {

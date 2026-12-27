@@ -31,7 +31,7 @@ actor DesktopChatGPTConfigSession {
     }
 
     func apply(
-        _ selection: DesktopThemeSelection, home: URL, executable: URL, expectedManagedDigest: String?
+        _ selection: DesktopThemeSelection, home: URL, executable: URL, ownership: DesktopChatGPTConfig.Ownership
     ) throws -> DesktopChatGPTConfig.Result {
         try Task.checkCancellation()
         let key = Key(home: AppThemeOutputPolicy.resolve(home), executable: AppThemeOutputPolicy.resolve(executable))
@@ -39,8 +39,7 @@ actor DesktopChatGPTConfigSession {
         do {
             let initial = try read(key, deadline: deadline)
             let result = try DesktopChatGPTConfig.update(
-                selection, home: key.home, expectedManagedDigest: expectedManagedDigest,
-                initial: initial, deadline: deadline
+                selection, home: key.home, ownership: ownership, initial: initial, deadline: deadline
             )
             retainUntilIdle()
             return result

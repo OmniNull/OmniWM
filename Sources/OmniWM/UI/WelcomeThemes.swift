@@ -36,6 +36,7 @@ struct WelcomeThemes: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .disabled(busy)
         .onAppear(perform: refreshChoices)
+        .onReceive(NotificationCenter.default.publisher(for: .shellConfigDidChange)) { _ in refreshChoices() }
         .alert(
             "Apply theme without saving?",
             isPresented: Binding(get: { themeToConfirm != nil }, set: { if !$0 { themeToConfirm = nil } }),

@@ -121,6 +121,38 @@ final class DesktopLatticeThemeTests: XCTestCase {
         XCTAssertEqual(sandbox.read(unrelated), "{}")
     }
 
+    func testRollbackKeepsThemeFileWhenAConcurrentSaveRetainsItsSelection() throws {
+        let sandbox = try AppThemeSandbox()
+        defer { sandbox.remove() }
+        let engine = sandbox.engine(AppThemeFakeEnvironment())
+        let palette = AppThemeFixtures.palette
+        let (target, scoped) = try DesktopLatticeTheme.plan(palette: palette, engine: engine)
+        let themeFile = try XCTUnwrap(target.outputs.first).path
+        let settings = try XCTUnwrap(target.outputs.last).path
+        let lastOutput = URL(fileURLWithPath: settings).deletingLastPathComponent().appendingPathComponent("last.json")
+        let extendedTarget = AppThemeTarget(id: target.id, name: target.name, outputs: target.outputs + [
+            AppThemeOutput(path: lastOutput.path, template: .text("{}"))
+        ], reload: nil)
+        var writer = scoped
+        writer.willReplace = { url in
+            guard url == lastOutput else { return }
+            let settingsURL = URL(fileURLWithPath: settings)
+            if let data = try? Data(contentsOf: settingsURL),
+               var current = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            {
+                current["unrelated"] = "concurrent edit"
+                try? JSONSerialization.data(withJSONObject: current).write(to: settingsURL, options: .atomic)
+            }
+            try? Data("external output".utf8).write(to: url)
+        }
+        let job = AppThemeJob(palette: palette, dark: false, targets: [extendedTarget])
+        XCTAssertEqual(writer.run(job).results[target.id]?.outcome, .conflict)
+        let selected = try selectedTheme(in: sandbox)
+        XCTAssertTrue(themeFile.hasSuffix("/\(selected).json"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: themeFile))
+        XCTAssertEqual(try decode(XCTUnwrap(sandbox.read(settingsPath)))["unrelated"] as? String, "concurrent edit")
+    }
+
     func testUsesTheNativeBundleIdentifierRatherThanTheDataFolderName() {
         XCTAssertEqual(DesktopThemeApp.lattice.bundleID, "app.leo1oel.researchwriter")
         XCTAssertEqual(

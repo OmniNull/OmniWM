@@ -184,10 +184,34 @@ enum DesktopThemeLiveAppearance {
                 role == "AXWebArea" && (controls.attribute(element, kAXURLAttribute) as? URL)?.absoluteString == page
             }
         }
+        let originalTabs = controls.browserTabs(in: window).flatMap { tabs in
+            tabs.filter(controls.isSelectedTab).count == 1 ? Set(tabs) : nil
+        }
+        var sentNewTab = false
+        var openedTab: AXUIElement?
+        var openedPage: AXUIElement?
+        defer {
+            if sentNewTab, controls.isFrontmost, let current = controls.window, CFEqual(window, current),
+               controls.filePanel(in: window, restoring: true) == nil
+            {
+                let sameTab = openedTab.map(controls.isSelectedTab) ?? (
+                    Self.newChromeTab(in: window, original: originalTabs, controls: controls, restoring: true) != nil
+                )
+                let samePage = originalTabs == nil && openedPage.map { page in
+                    extensionsPage(restoring: true).map { CFEqual(page, $0) } == true
+                } == true
+                if sameTab || samePage { try? controls.key(13, flags: .maskCommand, restoring: true) }
+            }
+        }
         try controls.key(17, flags: .maskCommand)
+        sentNewTab = true
         let address: AXUIElement = try await controls.wait(.controls) {
             guard let field = controls.focusedElement, controls.matches(field, "Address and search bar"),
                   let current = controls.window, CFEqual(window, current) else { return nil }
+            if originalTabs != nil {
+                guard let tab = newChromeTab(in: window, original: originalTabs, controls: controls) else { return nil }
+                openedTab = tab
+            }
             return field
         }
         try controls.fill(address, with: page)
@@ -198,13 +222,25 @@ enum DesktopThemeLiveAppearance {
         }
         try controls.key(36)
         let webArea = try await controls.wait(.controls) { extensionsPage() }
-        defer {
-            if controls.isFrontmost, controls.filePanel(in: window, restoring: true) == nil,
-               let active = extensionsPage(restoring: true), CFEqual(active, webArea)
-            {
-                try? controls.key(13, flags: .maskCommand, restoring: true)
-            }
-        }
+        openedPage = webArea
+        try await importChromeTheme(folder, in: webArea, window: window, controls: controls)
+    }
+
+    private static func newChromeTab(
+        in window: AXUIElement, original: Set<AXUIElement>?, controls: DesktopThemeLiveControls,
+        restoring: Bool = false
+    ) -> AXUIElement? {
+        guard let original, !original.isEmpty,
+              let tabs = controls.browserTabs(in: window, restoring: restoring), original.isSubset(of: Set(tabs))
+        else { return nil }
+        let added = tabs.filter { !original.contains($0) }
+        guard added.count == 1, let tab = added.first, controls.isSelectedTab(tab) else { return nil }
+        return tab
+    }
+
+    private static func importChromeTheme(
+        _ folder: URL, in webArea: AXUIElement, window: AXUIElement, controls: DesktopThemeLiveControls
+    ) async throws {
         let load = try await controls.wait(.developerMode) { controls.button("Load unpacked", in: webArea) }
         let cache = folder.appendingPathComponent("Cached Theme.pak")
         let previous = try? cache.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate

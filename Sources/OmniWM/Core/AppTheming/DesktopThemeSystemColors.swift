@@ -45,7 +45,7 @@ final class DesktopThemeSystemColors {
     private(set) var results: [Control: Status] = [:]
     @ObservationIgnored private var requested: [Control: Request] = [:]
     @ObservationIgnored private var attempted: [Control: Request] = [:]
-    @ObservationIgnored private var applying = false
+    @ObservationIgnored private var worker: Task<Void, Never>?
     @ObservationIgnored private var active: (control: Control, expiry: LauncherExpiry)?
     @ObservationIgnored private let apply: Apply
 
@@ -68,9 +68,8 @@ final class DesktopThemeSystemColors {
         if let active, next[active.control] == nil { cancelActive() }
         attempted = attempted.filter { next[$0.key] != nil }
         results = results.filter { next[$0.key] != nil && next[$0.key] == attempted[$0.key] }
-        guard !applying, !next.isEmpty else { return }
-        applying = true
-        Task { await applyPending() }
+        guard worker == nil, !next.isEmpty else { return }
+        worker = Task { await applyPending() }
     }
 
     func stop() {
@@ -80,6 +79,10 @@ final class DesktopThemeSystemColors {
         cancelActive()
     }
 
+    func flush() async {
+        await worker?.value
+    }
+
     private func cancelActive() {
         active?.expiry.fire()
         active = nil
@@ -87,7 +90,7 @@ final class DesktopThemeSystemColors {
 
     // Serialize platform calls so a delayed Automation prompt cannot apply an older theme last.
     private func applyPending() async {
-        defer { applying = false }
+        defer { worker = nil }
         while let control = Control.allCases.first(where: { requested[$0] != nil && requested[$0] != attempted[$0] }),
               let request = requested[control]
         {

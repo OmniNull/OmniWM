@@ -5,9 +5,14 @@ import AppKit
 
 @MainActor
 enum DesktopThemeFileIntegration {
+    struct Approval {
+        let before: String
+        let after: String
+    }
+
     struct WriteApproval {
         let gate: AppThemeEnabledTargets
-        let approvals: [String: String]
+        let approvals: [String: Approval]
     }
 
     static func plan(
@@ -85,13 +90,22 @@ enum DesktopThemeFileIntegration {
     }
 
     static func review(
-        _ app: DesktopThemeApp, target: AppThemeTarget, preview: AppThemePreview, paths: [String],
-        apply: @escaping ([String: String]) -> Void
+        _ app: DesktopThemeApp, selection: DesktopThemeSelection, engine: AppThemeEngine,
+        context: (vault: String?, paths: [String]),
+        apply: @escaping ([String: Approval]) -> Void
     ) throws -> AppThemingReview? {
-        let changes = try preview.changes(for: target, onlyExisting: true).filter { paths.contains($0.display) }
+        guard let bundle = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID),
+              let (target, scopedEngine) = try plan(
+                  app, bundle: bundle, selection: selection, engine: engine, obsidianVault: context.vault
+              ) else { return nil }
+        let preview = AppThemePreview(engine: scopedEngine, dark: selection.dark) { selection.palette }
+        let changes = try preview.changes(for: target, onlyExisting: true).filter { context.paths.contains($0.display) }
         guard !changes.isEmpty else { return nil }
         let approvals = Dictionary(uniqueKeysWithValues: changes.compactMap { change in
-            change.beforeDigest.map { (change.url.path, $0) }
+            change.beforeDigest.map { (
+                change.url.path,
+                Approval(before: $0, after: AppThemeFileWriter.digest(change.after))
+            ) }
         })
         let message = switch app {
         case .iTerm2: String(localized: "The existing profile will be backed up before replacement.")

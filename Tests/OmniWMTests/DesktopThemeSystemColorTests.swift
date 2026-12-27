@@ -117,6 +117,7 @@ final class DesktopThemeSystemColorTests: XCTestCase {
             }
             await fulfillment(of: [expired], timeout: failureBound)
             pending?.resume()
+            await system.flush()
             XCTAssertNil(system.results[.highlight])
         }
     }

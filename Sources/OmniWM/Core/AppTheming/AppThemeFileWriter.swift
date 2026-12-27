@@ -6,6 +6,11 @@ import Darwin
 import Foundation
 
 enum AppThemeFileWriter {
+    struct Replacement {
+        let expected: Data?
+        let display: String
+    }
+
     static func digest(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
@@ -16,9 +21,10 @@ enum AppThemeFileWriter {
 
     private static let readChunk = 65536
 
-    static func read(_ url: URL, display: String? = nil) throws -> Data? {
+    static func read(_ url: URL, display: String? = nil, followsLinks: Bool = true) throws -> Data? {
         let name = display ?? url.path
-        let descriptor = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        let flags = O_RDONLY | O_NONBLOCK | O_CLOEXEC | (followsLinks ? 0 : O_NOFOLLOW)
+        let descriptor = open(url.path, flags)
         guard descriptor >= 0 else {
             let error = errno
             var entry = stat()
@@ -49,6 +55,7 @@ enum AppThemeFileWriter {
         _ data: Data,
         to url: URL,
         mode requested: mode_t? = nil,
+        replacing replacement: Replacement? = nil,
         beforeReplace: () throws -> Void = {}
     ) throws {
         let folder = url.deletingLastPathComponent()
@@ -59,7 +66,7 @@ enum AppThemeFileWriter {
             mode = info.st_mode & 0o777
         }
         if let requested { mode = requested }
-        let temporary = folder.appendingPathComponent(".\(url.lastPathComponent).omniwm-\(UUID().uuidString).tmp")
+        let temporary = temporaryFile(beside: url)
         let descriptor = open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode)
         guard descriptor >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
         do {
@@ -79,11 +86,64 @@ enum AppThemeFileWriter {
             unlink(temporary.path)
             throw error
         }
+        if let replacement {
+            try install(temporary, at: url, data: data, replacement: replacement)
+            return
+        }
         guard rename(temporary.path, url.path) == 0 else {
             let failure = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
             unlink(temporary.path)
             throw failure
         }
+    }
+
+    private static func temporaryFile(beside url: URL) -> URL {
+        url.deletingLastPathComponent().appendingPathComponent(
+            ".\(url.lastPathComponent).omniwm-\(UUID().uuidString).tmp"
+        )
+    }
+
+    private static func install(_ temporary: URL, at url: URL, data: Data, replacement: Replacement) throws {
+        let conflict = AppThemeEngineError.changedOutsideOmniWM([replacement.display])
+        let flags = replacement.expected == nil ? UInt32(RENAME_EXCL) : UInt32(RENAME_SWAP)
+        guard renamex_np(temporary.path, url.path, flags) == 0 else {
+            let error = errno
+            unlink(temporary.path)
+            if error == EEXIST || error == ENOENT { throw conflict }
+            throw POSIXError(POSIXErrorCode(rawValue: error) ?? .EIO)
+        }
+        guard let expected = replacement.expected else { return }
+        // A swap retains the actual file we displaced, including any save after the last read.
+        if (try? read(temporary, followsLinks: false)) == expected {
+            unlink(temporary.path)
+            return
+        }
+        if (try? read(url, followsLinks: false)) == data,
+           renamex_np(temporary.path, url.path, UInt32(RENAME_SWAP)) == 0,
+           (try? read(temporary, followsLinks: false)) == data
+        {
+            unlink(temporary.path)
+            throw conflict
+        }
+        throw AppThemeEngineError.recoveryCopy(path: replacement.display, copy: temporary.path)
+    }
+
+    static func removeIfUnchanged(_ url: URL, expecting expected: Data, display: String) throws {
+        let conflict = AppThemeEngineError.changedOutsideOmniWM([display])
+        guard try read(url, display: display, followsLinks: false) == expected else { throw conflict }
+        let temporary = temporaryFile(beside: url)
+        guard renamex_np(url.path, temporary.path, UInt32(RENAME_EXCL)) == 0 else {
+            if errno == ENOENT { throw conflict }
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+        if (try? read(temporary, followsLinks: false)) == expected {
+            unlink(temporary.path)
+            return
+        }
+        guard renamex_np(temporary.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
+            throw AppThemeEngineError.recoveryCopy(path: display, copy: temporary.path)
+        }
+        throw conflict
     }
 
     private static func write(_ data: Data, to descriptor: Int32) throws {

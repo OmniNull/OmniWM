@@ -179,7 +179,10 @@ final class DesktopThemeApps {
 }
 
 extension DesktopThemeApps {
-    func apply(_ app: DesktopThemeApp, approvals: [String: String] = [:], replaceChatGPTColors: Bool = false) {
+    func apply(
+        _ app: DesktopThemeApp, approvals: [String: DesktopThemeFileIntegration.Approval] = [:],
+        replaceChatGPTColors: Bool = false
+    ) {
         guard enabled.contains(app), let selection, let engine else { return }
         let previous = tasks[app]
         previous?.cancel()
@@ -217,7 +220,12 @@ extension DesktopThemeApps {
                 case .appleTerminal:
                     try await applyAppleTerminal(selection, engine: engine)
                 case .chatGPT:
-                    try await applyChatGPT(selection, bundle: bundle, replaceColors: replaceChatGPTColors)
+                    try await applyChatGPT(
+                        selection,
+                        bundle: bundle,
+                        store: engine.store,
+                        replaceColors: replaceChatGPTColors
+                    )
                 }
             } catch is CancellationError {
                 return
@@ -260,7 +268,8 @@ extension DesktopThemeApps {
             dark: selection.dark,
             targets: [target]
         )
-        job.takeOver = write.approvals
+        job.takeOver = write.approvals.mapValues(\.before)
+        job.reviewedOutputs = write.approvals.mapValues(\.after)
         job.enabled = write.gate
         let result = await Task.detached { [job] in engine.run(job).results[target.id] }.value
         try Task.checkCancellation()
@@ -328,18 +337,17 @@ extension DesktopThemeApps {
     private func applyChatGPT(
         _ selection: DesktopThemeSelection,
         bundle: URL,
+        store: AppThemeStateStore,
         replaceColors: Bool
     ) async throws {
-        let defaults = chatGPT.defaults
-        let expected = replaceColors ? nil : defaults.string(forKey: ChatGPTAccess.managedDigestKey)
-        let result: DesktopChatGPTConfig.Result
         do {
-            result = try await DesktopChatGPTConfig.apply(
-                selection, home: chatGPTHome, chatGPTBundle: bundle, expectedManagedDigest: expected
+            try await chatGPT.apply(
+                selection,
+                home: chatGPTHome,
+                bundle: bundle,
+                store: store,
+                replaceColors: replaceColors
             )
-            // A newer selection waits for this task. Record committed writes even when it has been superseded.
-            defaults.set(result.managedDigest, forKey: ChatGPTAccess.managedDigestKey)
-            if result.changed { defaults.set(Date(), forKey: ChatGPTAccess.lastWriteKey) }
         } catch DesktopChatGPTConfig.Failure.conflict {
             try Task.checkCancellation()
             chatGPTConflict = true
@@ -476,24 +484,15 @@ extension DesktopThemeApps {
     }
 
     private var chatGPTHome: URL {
-        if let path = engine?.environment.variables["CODEX_HOME"],
-           path.hasPrefix("/") { return URL(fileURLWithPath: path) }
-        return (engine?.policy.home ?? FileManager.default.homeDirectoryForCurrentUser).appendingPathComponent(".codex")
+        ChatGPTAccess.home(for: engine)
     }
 
     func fileReview(_ app: DesktopThemeApp) throws -> AppThemingReview? {
-        guard let engine, let selection, enabled.contains(app), let paths = fileConflicts[app],
-              let bundle = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID),
-              let (target, fileEngine) = try DesktopThemeFileIntegration.plan(
-                  app, bundle: bundle, selection: selection, engine: engine, obsidianVault: obsidianVault
-              )
-        else {
-            return nil
+        guard let engine, let selection, enabled.contains(app), let paths = fileConflicts[app] else { return nil }
+        return try DesktopThemeFileIntegration.review(
+            app, selection: selection, engine: engine, context: (obsidianVault, paths)
+        ) { [weak self] in
+            if self?.selection == selection { self?.apply(app, approvals: $0) }
         }
-        let preview = AppThemePreview(engine: fileEngine, dark: selection.dark) { selection.palette }
-        return try DesktopThemeFileIntegration
-            .review(app, target: target, preview: preview, paths: paths) { [weak self] in
-                if self?.selection == selection { self?.apply(app, approvals: $0) }
-            }
     }
 }

@@ -119,6 +119,15 @@ final class DesktopCodeEditorThemeTests: XCTestCase {
 
         let url = try engine.policy.destination(for: settingsPath)
         job.takeOver[url.path] = AppThemeFileWriter.digest(existing)
+        let reviewed = try engine.render(XCTUnwrap(target.outputs.first), job: job)
+        job.reviewedOutputs[url.path] = AppThemeFileWriter.digest(reviewed.after)
+        let shifted = try DesktopCodeEditorTheme.target(app: .vsCode, path: settingsPath, scheme: palette.light)
+        let changedOutput = AppThemeJob(
+            palette: palette, dark: false, targets: [shifted], takeOver: job.takeOver,
+            reviewedOutputs: job.reviewedOutputs
+        )
+        XCTAssertEqual(engine.run(changedOutput).results[target.id]?.outcome, .conflict)
+        XCTAssertEqual(sandbox.read(path), existing)
         let report = engine.run(job)
         XCTAssertEqual(report.results[target.id]?.outcome, .updated)
         let backup = try XCTUnwrap(report.backups.first)

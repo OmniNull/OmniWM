@@ -10,6 +10,12 @@ enum DesktopChatGPTConfig {
         let changed: Bool
     }
 
+    struct Ownership: Sendable {
+        let expected: String?
+        let pending: DesktopChatGPTReceipts.Pending?
+        let receipts: DesktopChatGPTReceipts?
+    }
+
     enum Failure: LocalizedError {
         case conflict, unavailable, writeFailed, versionConflict
 
@@ -37,14 +43,20 @@ enum DesktopChatGPTConfig {
     }
 
     static func plan(
-        _ selection: DesktopThemeSelection, stored: ChatGPTDesktopTheme.Stored, expectedManagedDigest: String?
+        _ selection: DesktopThemeSelection, stored: ChatGPTDesktopTheme.Stored, expectedManagedDigest: String?,
+        pending: DesktopChatGPTReceipts.Pending? = nil
     ) throws -> Plan {
         var desktop = stored.desktop ?? .init()
         let previous = ChatGPTDesktopTheme.managedDigest(stored)
         let mode = desktop.appearanceTheme ?? "system"
-        if let expectedManagedDigest,
-           expectedManagedDigest != receipt(mode: mode, colors: previous),
-           !(mode == "system" && expectedManagedDigest == previous) { throw Failure.conflict }
+        let current = receipt(mode: mode, colors: previous)
+        if let pending {
+            guard current == pending.before || current == pending.after else { throw Failure.conflict }
+        } else if let expectedManagedDigest, expectedManagedDigest != current,
+                  !(mode == "system" && expectedManagedDigest == previous)
+        {
+            throw Failure.conflict
+        }
 
         var edits: [Edit] = []
         if desktop.appearanceTheme != "system" {
@@ -115,31 +127,35 @@ enum DesktopChatGPTConfig {
 
     @concurrent static func apply(
         _ selection: DesktopThemeSelection, home: URL, chatGPTBundle: URL, expectedManagedDigest: String?,
+        receipts: DesktopChatGPTReceipts? = nil, replacingColors: Bool = false,
         session: DesktopChatGPTConfigSession = .shared
     ) async throws -> Result {
         try Task.checkCancellation()
+        let saved = replacingColors ? nil : try receipts?.load()
+        let expected = replacingColors ? nil : saved?.committed ?? expectedManagedDigest
+        let pending = saved?.pending
         if let stored = try? ChatGPTDesktopTheme.appearance(in: home),
-           let matching = try? plan(selection, stored: stored, expectedManagedDigest: expectedManagedDigest),
+           let matching = try? plan(selection, stored: stored, expectedManagedDigest: expected, pending: pending),
            matching.edits.isEmpty
         {
             try Task.checkCancellation()
+            try receipts?.commit(matching.digest)
             return Result(managedDigest: matching.digest, changed: false)
         }
         let executable = chatGPTBundle
             .appendingPathComponent("Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")
         try Task.checkCancellation()
         guard FileManager.default.isExecutableFile(atPath: executable.path) else { throw Failure.unavailable }
-        return try await session.apply(
-            selection, home: home, executable: executable, expectedManagedDigest: expectedManagedDigest
-        )
+        let ownership = Ownership(expected: expected, pending: pending, receipts: receipts)
+        return try await session.apply(selection, home: home, executable: executable, ownership: ownership)
     }
 
     static func update(
-        _ selection: DesktopThemeSelection, home: URL, expectedManagedDigest: String?,
+        _ selection: DesktopThemeSelection, home: URL, ownership: Ownership,
         initial: (server: ChatGPTConfigServer, snapshot: ChatGPTConfigServer.Read), deadline: ContinuousClock.Instant
     ) throws -> Result {
         let file = AppThemeOutputPolicy.resolve(home.appendingPathComponent("config.toml"))
-        var expected = expectedManagedDigest
+        var expected = ownership.expected
         for attempt in 0 ..< 3 {
             let snapshot = attempt == 0 ? initial.snapshot : try initial.server.read(deadline: deadline)
             guard let user = snapshot.layers.first(where: { layer in
@@ -147,22 +163,31 @@ enum DesktopChatGPTConfig {
                     layer.name.file
                     .map { AppThemeOutputPolicy.resolve(URL(fileURLWithPath: $0)).path == file.path } == true
             }) else { throw Failure.unavailable }
-            let plan = try plan(selection, stored: user.config, expectedManagedDigest: expected)
-            guard !plan.edits.isEmpty else { return Result(managedDigest: plan.digest, changed: false) }
-            // On first opt-in or explicit adoption, protect edits made after this initial read too.
-            if expected == nil {
-                expected = receipt(
-                    mode: user.config.desktop?.appearanceTheme ?? "system",
-                    colors: ChatGPTDesktopTheme.managedDigest(user.config)
-                )
+            let plan = try plan(
+                selection, stored: user.config, expectedManagedDigest: expected,
+                pending: attempt == 0 ? ownership.pending : nil
+            )
+            guard !plan.edits.isEmpty else {
+                try ownership.receipts?.commit(plan.digest)
+                return Result(managedDigest: plan.digest, changed: false)
             }
+            let before = receipt(
+                mode: user.config.desktop?.appearanceTheme ?? "system",
+                colors: ChatGPTDesktopTheme.managedDigest(user.config)
+            )
+            expected = before
             let edits = try JSONSerialization.jsonObject(with: JSONEncoder().encode(plan.edits))
+            try ownership.receipts?.save(.init(
+                committed: ownership.expected,
+                pending: .init(before: before, after: plan.digest)
+            ))
             do {
                 // Once dispatched, finish receiving the commit receipt even if a new theme is selected.
                 let write: ChatGPTConfigServer.Write = try initial.server.request("config/batchWrite", params: [
                     "expectedVersion": user.version, "edits": edits, "reloadUserConfig": false
                 ], deadline: deadline, waitForCommit: true)
                 guard write.status == "ok" else { throw Failure.writeFailed }
+                try ownership.receipts?.commit(plan.digest)
                 return Result(managedDigest: plan.digest, changed: true)
             } catch Failure.versionConflict { continue }
         }
