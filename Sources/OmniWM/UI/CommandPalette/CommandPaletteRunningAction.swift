@@ -12,6 +12,7 @@ protocol PaletteRunningApplication: AnyObject {
     var isTerminated: Bool { get }
     func hide() -> Bool
     func terminate() -> Bool
+    func forceTerminate() -> Bool
     func observeTermination(_ onExit: @escaping @MainActor @Sendable () -> Void) -> () -> Void
 }
 
@@ -30,6 +31,7 @@ enum CommandPaletteRunningAction: CaseIterable {
     case hide
     case quit
     case restart
+    case forceQuit
 
     static func target(
         for item: LauncherApplicationResult, selection: CommandPaletteSelectionID?,
@@ -51,7 +53,7 @@ enum CommandPaletteRunningAction: CaseIterable {
         environment: CommandPaletteEnvironment
     ) -> Bool {
         guard !app.isTerminated, app.processIdentifier > 0, app.processIdentifier != environment.ownProcessIdentifier(),
-              app.activationPolicy == .regular, let url = app.bundleURL, url.isFileURL, item.bundleURL.isFileURL
+              app.activationPolicy != .prohibited, let url = app.bundleURL, url.isFileURL, item.bundleURL.isFileURL
         else { return false }
         if let identifier = app.bundleIdentifier,
            identifier == environment.ownBundleIdentifier() || identifier == "com.apple.finder" { return false }
@@ -60,12 +62,20 @@ enum CommandPaletteRunningAction: CaseIterable {
             && (url == item.bundleURL || url.standardizedFileURL.resolvingSymlinksInPath() == target)
     }
 
+    func isAvailable(for app: some PaletteRunningApplication) -> Bool {
+        self != .hide || app.activationPolicy == .regular
+    }
+
+    static func availableActions(for app: some PaletteRunningApplication) -> [Self] {
+        allCases.filter { $0.isAvailable(for: app) }
+    }
+
     @discardableResult
     func perform(
         on item: LauncherApplicationResult, app: some PaletteRunningApplication, environment: CommandPaletteEnvironment
     ) -> Restart? {
         let failure = environment.presentCommandFailure
-        guard Self.eligible(app, for: item, environment: environment) else {
+        guard Self.eligible(app, for: item, environment: environment), isAvailable(for: app) else {
             failure("The application is no longer available for this action.")
             return nil
         }
@@ -89,6 +99,9 @@ enum CommandPaletteRunningAction: CaseIterable {
             }
             restart.waitForExit(alreadyExited: app.isTerminated)
             return restart
+        case .forceQuit:
+            guard environment.confirmForceQuit(item.displayName) else { return nil }
+            if !app.forceTerminate() { failure("Could not force quit \(item.displayName).") }
         }
         return nil
     }

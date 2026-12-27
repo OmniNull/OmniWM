@@ -19,6 +19,7 @@ struct CommandPaletteApplicationActions {
             case .running(.hide): "Hide"
             case .running(.quit): "Quit"
             case .running(.restart): "Restart"
+            case .running(.forceQuit): "Force Quit"
             }
         }
 
@@ -33,6 +34,7 @@ struct CommandPaletteApplicationActions {
             case .running(.hide): "app-action-Hide"
             case .running(.quit): "app-action-Quit"
             case .running(.restart): "app-action-Restart"
+            case .running(.forceQuit): "app-action-Force-Quit"
             }
         }
 
@@ -47,6 +49,7 @@ struct CommandPaletteApplicationActions {
             case .running(.hide): "eye.slash"
             case .running(.quit): "power"
             case .running(.restart): "arrow.clockwise"
+            case .running(.forceQuit): "bolt.fill"
             }
         }
     }
@@ -76,10 +79,9 @@ struct CommandPaletteApplicationActions {
         )
         var actions: [Action] = [.open, .reveal, .copy, .copyPath, .copyName]
         if item.bundleIdentifier?.isEmpty == false { actions.append(.copyIdentifier) }
-        if runningApplication != nil {
-            for action in CommandPaletteRunningAction.allCases {
-                actions.append(.running(action))
-            }
+        if let runningApplication {
+            let running = CommandPaletteRunningAction.availableActions(for: runningApplication)
+            actions.append(contentsOf: running.map(Action.running))
         }
         self.actions = actions
         filtered.reserveCapacity(actions.count)

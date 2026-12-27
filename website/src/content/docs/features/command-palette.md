@@ -91,7 +91,9 @@ Select an app in Launcher or unified search and press `Cmd + K`. In unified sear
 
 Type to filter actions, move with the result keys, then press `Return` or click an action. `Escape` or `Cmd + K` takes you back to the same search and selection.
 
-You can open the app, show it in Finder, copy the app itself, or copy its path, name or bundle identifier when available. Running apps also offer **Hide**, **Quit** and **Restart**. OmniWM excludes itself and protected system apps from these controls. Restart asks the app to quit normally. OmniWM reopens it when macOS reports that the selected app has exited. If it stays open for 30 seconds, the restart request expires.
+You can open the app, show it in Finder, copy the app itself, or copy its path, name or bundle identifier when available. Running apps also offer **Hide**, **Quit**, **Restart** and **Force Quit**. An app that runs from the menu bar without a Dock icon offers **Quit**, **Restart** and **Force Quit**. OmniWM excludes itself and protected system apps from these controls. Restart asks the app to quit normally. OmniWM reopens it when macOS reports that the selected app has exited. If it stays open for 30 seconds, the restart request expires.
+
+**Force Quit** stops an app that no longer responds. It asks you to confirm first, because the app loses unsaved changes.
 
 To change the shortcut, edit **Application Actions** in **Settings > Keyboard Shortcuts > Command Palette**.
 
