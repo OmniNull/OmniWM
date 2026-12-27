@@ -145,6 +145,10 @@ extension MouseEventHandler {
 
     func isTitleBarDoubleClick(on token: WindowToken, at location: CGPoint) -> Bool {
         guard let controller else { return false }
+        if let window = controller.shellAppWindowManager.windows[token] {
+            return mouseWindowIdProvider(location) == token.windowId
+                && TitleBarHitTest.isTitleBar(of: window, at: location)
+        }
         let window = controller.workspaceManager.withEntry(token) { $0.axRef?.element } ?? nil
         return TitleBarHitTest.isTitleBar(titleBarHitProvider((token.pid, window), location))
     }

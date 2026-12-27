@@ -5,30 +5,35 @@ import AppKit
 @testable import OmniWM
 import XCTest
 
-private let titleBarInset: CGFloat = 10
+let titleBarInset: CGFloat = 10
 
 private final class DragClock {
     var now: TimeInterval = 0
 }
 
 @MainActor
-private final class WindowServerFrames {
+final class WindowServerFrames {
     var unreported: [WindowToken: CGRect] = [:]
 }
 
 @MainActor
 final class HostedMouseDragTests: XCTestCase {
-    private struct Grip {
+    struct Grip {
         let instance: HostedManagementInstance
         let start: CGRect
         let grab: CGPoint
     }
 
     @MainActor
-    private struct Drag {
+    struct Drag {
         let hosted: HostedManagementFixture
-        let instances: [HostedManagementInstance]
+        var instances: [HostedManagementInstance]
         let server: WindowServerFrames
+
+        func mouseReaches(_ windowId: Int) {
+            handler.mouseWindowIdProvider = { _ in windowId }
+            handler.topmostWindowIdProvider = { _ in windowId }
+        }
 
         var controller: WMController {
             hosted.controller
@@ -159,7 +164,7 @@ final class HostedMouseDragTests: XCTestCase {
         }
     }
 
-    private func makeDrag(_ layout: LayoutType, windows: Int = 3) async throws -> Drag {
+    func makeDrag(_ layout: LayoutType, windows: Int = 3) async throws -> Drag {
         let hosted = try HostedManagementFixture(layout: layout)
         let server = WindowServerFrames()
         addTeardownBlock { @MainActor in

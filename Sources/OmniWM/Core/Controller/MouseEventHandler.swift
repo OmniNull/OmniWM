@@ -61,6 +61,10 @@ final class MouseEventHandler {
         }
     }
 
+    var mouseWindowIdProvider: @MainActor (CGPoint) -> Int = {
+        NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: 0)
+    }
+
     init(controller: WMController) {
         self.controller = controller
         eventIntake = controller.eventIntake
