@@ -28,17 +28,14 @@ struct SingleWindowFitControls: View {
         }
     }
 
+    private var fitBinding: Binding<SingleWindowFit> {
+        Binding(get: { fit }, set: { onChange($0) })
+    }
+
     private var modePicker: some View {
         LabeledContent(label) {
             HStack {
-                let picker = Picker(label, selection: Binding(
-                    get: { fit.mode },
-                    set: { mode in
-                        var updated = fit
-                        updated.mode = mode
-                        onChange(updated)
-                    }
-                )) {
+                let picker = Picker(label, selection: fitBinding.mode) {
                     ForEach(modes) { mode in
                         Text(mode.localizedDisplayName).tag(mode)
                     }
@@ -64,7 +61,11 @@ struct SingleWindowFitControls: View {
             label: "Single Window Percentage",
             value: Binding(
                 get: { Double(fit.percentage) },
-                set: { onChange(SingleWindowFit(mode: .percentage, percentage: Int($0))) }
+                set: { value in
+                    onChange(SingleWindowFit(
+                        mode: .percentage, width: fit.width, height: fit.height, percentage: Int(value)
+                    ))
+                }
             ),
             range: Double(SingleWindowFit.percentageRange.lowerBound) ...
                 Double(SingleWindowFit.percentageRange.upperBound),
@@ -76,20 +77,14 @@ struct SingleWindowFitControls: View {
     private var sizeEditor: some View {
         LabeledContent("Window Size") {
             HStack(spacing: 6) {
-                TextField("Width", value: Binding(
-                    get: { fit.width },
-                    set: { onChange(SingleWindowFit(mode: .custom, width: $0, height: fit.height)) }
-                ), format: .number)
+                TextField("Width", value: fitBinding.width, format: .number)
                     .frame(width: 70)
                     .multilineTextAlignment(.trailing)
                     .accessibilityLabel("\(label) width")
 
                 Text("×").foregroundStyle(.secondary)
 
-                TextField("Height", value: Binding(
-                    get: { fit.height },
-                    set: { onChange(SingleWindowFit(mode: .custom, width: fit.width, height: $0)) }
-                ), format: .number)
+                TextField("Height", value: fitBinding.height, format: .number)
                     .frame(width: 70)
                     .multilineTextAlignment(.trailing)
                     .accessibilityLabel("\(label) height")

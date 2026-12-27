@@ -198,7 +198,7 @@ Options for the scrolling (Niri) layout.
 | `moveWindowStacksIntoColumn` *(optional)* | boolean | `true` | Moving a lone window left or right stacks it into the adjacent column, or swaps the two columns when the windows' minimum sizes don't fit in one. `false` swaps its column with the adjacent one instead, unless the adjacent column is tabbed: then the window joins its tabs. A window that shares a column still moves out into its own column. With `false`, Move Window to Monitor gives the window its own column on the destination display. |
 | `edgePeekPercent` *(optional)* | float | `0.0` | Peripheral Vision: keeps a strip of the next column showing at each screen edge that has more columns beyond it, as a percentage of the display's width for horizontal strips or height for vertical strips, clamped to 0–10. `0` shows none. Columns are laid out no larger along the strip than the display minus these strips, unless a window's minimum size or the size it is known to settle at needs more; the strip is then smaller or absent. An edge shared with another display shows none. A display can set its own value with `edgePeekPercent` in its monitor Niri settings. |
 
-To give a lone window 75% of the available width and new columns 50% each, use these settings.
+On a horizontal strip, these settings give a lone window 75% of the available width and new columns 50% each. On a vertical strip, the percentages apply to height.
 
 ```lua
 return {
@@ -210,6 +210,8 @@ return {
 ```
 
 You can set `singleWindowFit` in a [`monitorNiriOverrides`](#per-monitor-overrides) row for one display. Omit it to use the global fit.
+
+Older versions cannot read percentage values. Before switching back, replace each percentage in `singleWindowFit` with `"fill"` or another supported fit, including any display overrides.
 
 The resize increment defaults to 5% instead of the previous fixed 10%.
 
