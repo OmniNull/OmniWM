@@ -106,12 +106,19 @@ final class VirtualDisplayTests: XCTestCase {
     }
 
     func testOnlyVirtualDeviceInfoOutsideAirPlayIsVirtual() {
-        XCTAssertTrue(VirtualDisplayDetector.isVirtual(info: ["kCGDisplayIsVirtualDevice": true]))
+        XCTAssertTrue(VirtualDisplayDetector.isVirtual(info: ["kCGDisplayIsVirtualDevice": true], vendor: 0))
         XCTAssertFalse(VirtualDisplayDetector.isVirtual(info: [
             "kCGDisplayIsVirtualDevice": true, "kCGDisplayIsAirPlay": true
-        ]))
-        XCTAssertFalse(VirtualDisplayDetector.isVirtual(info: ["kCGDisplayIsVirtualDevice": false]))
-        XCTAssertFalse(VirtualDisplayDetector.isVirtual(info: [:]))
+        ], vendor: 0))
+        XCTAssertFalse(VirtualDisplayDetector.isVirtual(info: ["kCGDisplayIsVirtualDevice": false], vendor: 0))
+        XCTAssertFalse(VirtualDisplayDetector.isVirtual(info: [:], vendor: 0))
+    }
+
+    func testSidecarIsNotAVirtualDisplay() {
+        let info: [String: Any] = ["kCGDisplayIsVirtualDevice": true, "kCGDisplayIsAirPlay": false]
+
+        XCTAssertFalse(VirtualDisplayDetector.isVirtual(info: info, vendor: 0x6161_706C))
+        XCTAssertTrue(VirtualDisplayDetector.isVirtual(info: info, vendor: 0))
     }
 
     private func makeController() -> WMController {
