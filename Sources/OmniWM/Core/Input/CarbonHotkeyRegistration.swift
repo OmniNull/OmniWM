@@ -49,9 +49,8 @@ final class CarbonHotkeyRegistration {
     }
 
     func hasBinding(keyCode: UInt32, rawFlags: UInt64) -> Bool {
-        idToRegistration.values.contains {
-            CommandHotkeyTapMatcher.matches($0.binding, keyCode: keyCode, rawFlags: rawFlags)
-        }
+        let modifiers = ModifierFlagMask.carbonModifiers(independent: rawFlags)
+        return activeByBinding[KeyBinding(keyCode: keyCode, modifiers: modifiers)] != nil
     }
 
     func installEventHandler(center: HotkeyCenter) {

@@ -48,27 +48,22 @@ extension HotkeyCenter {
 
     func handleWindowSwitcherEvent(type: CGEventType, event: CGEvent, source: WindowSwitcherInput.Source) -> Bool {
         let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
-        let canBegin = isRunning && windowSwitcherEnabled && !commandHotkeysSuspended
-            && keyboardModeInput.kind == .normal
-            && !hasRegisteredReverseSwitcherBinding(type: type, keyCode: keyCode, flags: event.flags, source: source)
+        let flags = event.flags
         let decision = windowSwitcherInput.handle(
             type: type,
             keyCode: keyCode,
-            flags: event.flags,
+            flags: flags,
             isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
-            canBegin: canBegin,
+            canBegin: isRunning && windowSwitcherEnabled && !commandHotkeysSuspended
+                && keyboardModeInput.kind == .normal && !hasRegisteredReverseSwitcherBinding(flags),
             source: source
         )
         if let action = decision.action { onWindowSwitcherAction?(action, windowSwitcherInput.generation) }
         return decision.consumed
     }
 
-    private func hasRegisteredReverseSwitcherBinding(
-        type: CGEventType, keyCode: Int, flags: CGEventFlags, source: WindowSwitcherInput.Source
-    ) -> Bool {
-        guard source == .shortcut, !windowSwitcherInput.isActive, type == .keyDown, keyCode == kVK_Tab,
-              flags.contains(.maskShift)
-        else { return false }
+    private func hasRegisteredReverseSwitcherBinding(_ flags: CGEventFlags) -> Bool {
+        guard flags.contains(.maskShift) else { return false }
         let keyCode = UInt32(kVK_Tab)
         return carbonRegistrations.hasBinding(keyCode: keyCode, rawFlags: flags.rawValue)
             || CommandHotkeyTapMatcher.firstMatch(
