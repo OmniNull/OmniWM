@@ -190,7 +190,13 @@ extension ShellWidgetSurface {
         timestamp: TimeInterval = CACurrentMediaTime()
     ) -> Bool {
         let momentum = momentum || event.momentum != .none
+        if event.phase == .began { scrollOwner = nil }
+        defer { if event.phase == .cancelled || event.momentum == .ended { scrollOwner = nil } }
         if !momentum, scrollGesture(at: point, event: event, timestamp: timestamp) { return true }
+        if momentum || event.phase != nil, let scrollOwner {
+            scroll(scrollOwner, at: point, event: event, content: delta, momentum: momentum)
+            return true
+        }
         let target = element(at: point) { $0.scrollAction != 0 }
         if target.slot < 0 {
             if !momentum, event.phase == nil, !event.hasModifiers, abs(event.dy) > abs(event.dx),
@@ -206,13 +212,12 @@ extension ShellWidgetSurface {
             {
                 return true
             }
-            return scrollContent(at: point, by: delta)
+            let list = element(at: point) { $0.scrolls }
+            guard list.slot >= 0 else { return false }
+            scroll((list, true), at: point, event: event, content: delta, momentum: momentum)
+            return true
         }
-        let content = layout.core.content(of: target)
-        guard !momentum || content.scrollMomentum else { return true }
-        var event = event
-        event.kind = .scroll
-        emit(content.scrollAction, capture: capture(target), point: point, event: event)
+        scroll((target, false), at: point, event: event, content: delta, momentum: momentum)
         return true
     }
 
@@ -242,14 +247,11 @@ extension ShellWidgetSurface {
         ))
     }
 
-    private func scrollContent(at point: CGPoint, by delta: CGPoint) -> Bool {
-        let container = element(at: point) { $0.scrolls }
-        guard container.slot >= 0 else { return false }
-        guard !layout.core.content(of: container).marquee else { return true }
+    func scrollContent(_ container: ElementHandle, by delta: CGPoint) {
+        guard !layout.core.content(of: container).marquee else { return }
         let vertical = layout.core.layoutStyle(of: container).axis == .column
-        guard let offset = layout.scroll(container, by: Float(vertical ? delta.y : delta.x)) else { return true }
+        guard let offset = layout.scroll(container, by: Float(vertical ? delta.y : delta.x)) else { return }
         submitScroll(container, offset: offset, vertical: vertical)
-        return true
     }
 
     func reveal(key: String, within containerKey: String) {

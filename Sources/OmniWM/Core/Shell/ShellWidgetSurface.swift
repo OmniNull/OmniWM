@@ -148,6 +148,7 @@ final class ShellWidgetSurface {
 
     var gesturePosition = CGPoint.zero
     var gesturePointer = CGPoint.zero
+    var scrollOwner: (handle: ElementHandle, isList: Bool)?
     var sliding = ElementHandle.none
     var dragStart: (handle: ElementHandle, point: CGPoint)?
     var dragging = false

@@ -64,7 +64,7 @@ Axes are `x`, `y`, `free` and `auto` (default); sources are `pointer` (default),
 
 Events use `began`, `ended` and `cancelled`. Set `gestureEvents = "all"` to also receive coalesced `changed` events; `dx/dy` are cumulative translation in points and `vx/vy` are velocity in points per second. By default, continuous changes stay native. `committed` is true at the end when an enabled distance **or** velocity threshold passes in the declared direction. Zero disables a criterion, and no enabled criteria means no commit. Directions are `any` (default), `left`, `right`, `up` and `down`.
 
-`onScroll` preserves physical scroll phase and `event.momentum` (`none`, `began`, `changed` or `ended`). `scrollMomentum = "consume"` is the default; use `"deliver"` to receive momentum. Phase-less wheel events are delivered through `onScroll`; they do not synthesize an end using an idle timer. Gesture-driven visual tracking is separate from these logical gesture events.
+`onScroll` preserves physical scroll phase and `event.momentum` (`none`, `began`, `changed` or `ended`). `scrollMomentum = "consume"` is the default; use `"deliver"` to receive momentum. The element or list that takes the first event of a swipe gets the rest of it, including the momentum, even when something else slides under the pointer. Phase-less wheel events are delivered through `onScroll`; they do not synthesize an end using an idle timer. Gesture-driven visual tracking is separate from these logical gesture events.
 
 #### Declared keyboard input and outside presses
 
