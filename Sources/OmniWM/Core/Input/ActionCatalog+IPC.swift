@@ -22,6 +22,7 @@ extension ActionCatalog {
         case let .inactiveDimming(command): .inactiveDimming(command.name)
         case let .media(command): .media(command)
         case let .keyboardMode(command): .keyboardMode(command)
+        case let .system(command): .system(command)
         case .configFunction,
              .namedKeyMode,
              .runProgram,

@@ -18,6 +18,10 @@ final class CommandHandler {
     var chooseWindowMarkNameToRemove: ([String]) -> String? = {
         CommandPaletteMarkRemovalPrompt.requestName(from: $0)
     }
+    var confirmEmptyTrash: () -> Bool = { SystemCommandPrompt.confirmEmptyTrash() }
+    var emptyTrash: () -> String? = { TrashEmptying.empty() }
+    var runSessionCommand: (ShellSessionCommand) -> Void = { ShellSession.perform($0) }
+    var reportSystemCommandFailure: ((String) -> Void)?
 
     init(controller: WMController) {
         self.controller = controller
@@ -139,6 +143,7 @@ final class CommandHandler {
         case let .inactiveDimming(command): return controller.performInactiveDimming(command)
         case let .media(action): handler.perform(action, controller: controller)
         case let .keyboardMode(command): return controller.performKeyboardModeCommand(command)
+        case let .system(command): return handler.performSystemCommand(command)
         case let .shellToggle(name): return controller.workspaceBarManager.toggleShell(name) ? .executed : .notFound
         case let .shellAppOpen(appID): return controller.shellAppWindowManager.open(appID) ? .executed : .notFound
         case let .shellAppNewWindow(appID):

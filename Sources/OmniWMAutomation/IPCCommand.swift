@@ -28,6 +28,7 @@ public enum IPCCommand: Equatable, Sendable {
     case openSettings
     case shellAppOpen(appID: String)
     case shellAppNewWindow(appID: String)
+    case system(IPCSystemCommand)
 
     public var name: IPCCommandName {
         switch self {
@@ -83,6 +84,8 @@ public enum IPCCommand: Equatable, Sendable {
             .shellAppOpen
         case .shellAppNewWindow:
             .shellAppNewWindow
+        case let .system(command):
+            .system(command)
         }
     }
 
@@ -138,6 +141,8 @@ public enum IPCCommand: Equatable, Sendable {
             self = try .shellAppOpen(appID: arguments.appID())
         case .shellAppNewWindow:
             self = try .shellAppNewWindow(appID: arguments.appID())
+        case let .system(name):
+            self = try .system(arguments.requireNoArguments(name))
         }
     }
 }

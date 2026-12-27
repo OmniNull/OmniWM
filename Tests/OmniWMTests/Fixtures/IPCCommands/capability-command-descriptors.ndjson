@@ -112,3 +112,9 @@
 {"arguments":[],"commandWords":["exit-keyboard-mode"],"layoutCompatibility":"shared","name":"exit-keyboard-mode","path":"command exit-keyboard-mode","summary":"Leave Pause, Prefix, or Window mode."}
 {"arguments":[{"kind":"app-id","summary":"Hosted OmniShell app identifier."}],"commandWords":["app-open"],"layoutCompatibility":"shared","name":"app-open","path":"command app-open <app-id>","summary":"Open or focus a hosted OmniShell app window."}
 {"arguments":[{"kind":"app-id","summary":"Hosted OmniShell app identifier."}],"commandWords":["app-new-window"],"layoutCompatibility":"shared","name":"app-new-window","path":"command app-new-window <app-id>","summary":"Create a new hosted OmniShell app window."}
+{"arguments":[],"commandWords":["empty-trash"],"layoutCompatibility":"shared","name":"empty-trash","path":"command empty-trash","summary":"Empty the Trash after OmniWM asks you to confirm."}
+{"arguments":[],"commandWords":["lock-screen"],"layoutCompatibility":"shared","name":"lock-screen","path":"command lock-screen","summary":"Lock the screen immediately."}
+{"arguments":[],"commandWords":["sleep"],"layoutCompatibility":"shared","name":"sleep","path":"command sleep","summary":"Put the Mac to sleep."}
+{"arguments":[],"commandWords":["log-out"],"layoutCompatibility":"shared","name":"log-out","path":"command log-out","summary":"Ask macOS to log out; macOS shows its usual confirmation."}
+{"arguments":[],"commandWords":["restart"],"layoutCompatibility":"shared","name":"restart","path":"command restart","summary":"Ask macOS to restart; macOS shows its usual confirmation."}
+{"arguments":[],"commandWords":["shut-down"],"layoutCompatibility":"shared","name":"shut-down","path":"command shut-down","summary":"Ask macOS to shut down; macOS shows its usual confirmation."}

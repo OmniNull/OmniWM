@@ -52,7 +52,8 @@ extension IPCCommandRequest: Codable {
              .keyboardMode,
              .windowState,
              .openMenuAnywhere,
-             .openSettings:
+             .openSettings,
+             .system:
             break
         }
     }

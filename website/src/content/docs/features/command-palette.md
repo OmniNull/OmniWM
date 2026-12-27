@@ -67,6 +67,8 @@ You can skip letters or words in a command name. For example, `center column` fi
 
 Select a compatible command and press `Enter` to run it. Commands that require a different layout remain visible with a dimmed row and cannot be run until that layout is active.
 
+The **System** category holds **Empty Trash**, **Lock Screen**, **Sleep**, **Log Out**, **Restart** and **Shut Down**. They start without a shortcut, so assign one in Settings or run them from here. **Empty Trash** asks you to confirm, then deletes everything in your Trash folder for good. **Log Out**, **Restart** and **Shut Down** open the usual macOS confirmation, and macOS asks once for permission to control loginwindow.
+
 ## Launcher
 
 Launcher combines applications and saved commands or scripts. Its filters are **All**, **Apps**, **Saved**, and **CLI Tools**. All searches apps and saved entries together; automatically discovered CLI tools appear only in CLI Tools. Apps has the existing grid/list view and category filters.

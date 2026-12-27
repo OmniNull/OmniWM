@@ -271,6 +271,19 @@ See [keyboard modes](/guides/keyboard-shortcuts/#keyboard-modes).
 
 These are also available as hotkey actions in Settings.
 
+### System
+
+| Command | Arguments | Layout | Description |
+|---------|-----------|--------|-------------|
+| `command empty-trash` | — | shared | Ask for confirmation, then delete everything in your Trash for good; returns `no_change` when you cancel and `window_action_failed` when OmniWM cannot read the Trash or some items remain |
+| `command lock-screen` | — | shared | Lock the screen immediately |
+| `command sleep` | — | shared | Put the Mac to sleep |
+| `command log-out` | — | shared | Log out; macOS shows its usual confirmation |
+| `command restart` | — | shared | Restart; macOS shows its usual confirmation |
+| `command shut-down` | — | shared | Shut down; macOS shows its usual confirmation |
+
+All five report success even when the action fails; the reason is in the OmniWM log. `log-out`, `restart` and `shut-down` return before macOS shows its dialog, and they send an Apple Event to loginwindow, so macOS asks once for permission to control it.
+
 Overview is modal with respect to external commands. While it is open every IPC/external command except `toggle-overview` returns `ignored_overview`; `omniwmctl command toggle-overview` closes it onto the current selection, exactly like Escape, Enter, backdrop dismissal, or the configured physical Overview toggle.
 
 **Layout compatibility:**

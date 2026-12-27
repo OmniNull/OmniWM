@@ -465,6 +465,7 @@ extension CommandPaletteActionExecutor {
              (.noChange, _),
              (.notFound, .workspace),
              (.notFound, .monitorFocus),
+             (.windowActionFailed, .system(.emptyTrash)),
              (.workspaceStateConflict, .workspace(.moveToSlot)):
             return
         case (.notFound, .configFunction):

@@ -71,6 +71,7 @@ enum HotkeyCommand: Equatable, Hashable {
     case inactiveDimming(IPCInactiveDimmingCommand)
     case media(IPCMediaCommand)
     case keyboardMode(IPCKeyboardModeCommand)
+    case system(IPCSystemCommand)
     case shellToggle(String)
     case shellAppOpen(String)
     case shellAppNewWindow(String)

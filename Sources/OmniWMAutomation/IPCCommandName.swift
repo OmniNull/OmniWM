@@ -28,6 +28,7 @@ public enum IPCCommandName: RawRepresentable, CaseIterable, Hashable, Sendable {
     case openSettings
     case shellAppOpen
     case shellAppNewWindow
+    case system(IPCSystemCommand)
 
     public var rawValue: String {
         switch self {
@@ -83,6 +84,8 @@ public enum IPCCommandName: RawRepresentable, CaseIterable, Hashable, Sendable {
             "app-open"
         case .shellAppNewWindow:
             "app-new-window"
+        case let .system(name):
+            name.rawValue
         }
     }
 
@@ -126,6 +129,7 @@ public enum IPCCommandName: RawRepresentable, CaseIterable, Hashable, Sendable {
             name = name ?? IPCKeyboardModeCommand(rawValue: rawValue).map(Self.keyboardMode)
             name = name ?? IPCWindowStateCommand(rawValue: rawValue).map(Self.windowState)
             name = name ?? IPCScratchpadCommandName(rawValue: rawValue).map(Self.scratchpad)
+            name = name ?? IPCSystemCommand(rawValue: rawValue).map(Self.system)
             guard let name else { return nil }
             self = name
         }
@@ -159,6 +163,7 @@ public enum IPCCommandName: RawRepresentable, CaseIterable, Hashable, Sendable {
         names.append(.openSettings)
         names.append(.shellAppOpen)
         names.append(.shellAppNewWindow)
+        names.append(contentsOf: IPCSystemCommand.allCases.map(Self.system))
         return names
     }
 }
