@@ -281,7 +281,9 @@ extension ShellWidgetSurface {
         return ShellPopoutChrome(
             glass: paint.material == OMNI_MATERIAL_GLASS,
             clear: paint.material == OMNI_MATERIAL_CLEAR,
-            radius: paint.cornerRadius > 0 ? CGFloat(paint.cornerRadius) : ShellPopoutChrome().radius
+            radius: ShellLayerScene.cut(
+                paint.cornerRadius > 0 ? CGFloat(paint.cornerRadius) : ShellPopoutChrome().radius, to: size
+            )
         )
     }
 

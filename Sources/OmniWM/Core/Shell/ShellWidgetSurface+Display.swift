@@ -41,6 +41,8 @@ extension ShellWidgetSurface {
         var commands: [ShellLayerCommand] = []
         for handle in layout.core.elements(matching: { _ in true }) {
             let content = layout.core.content(of: handle)
+            let paint = interactionPaint(handle)
+            if paint.stroke.isVisible, paint.strokeWidth > 0 { commands.append(paintCommand(handle, paint)) }
             if content.isShaped {
                 if let command = shapedTextCommand(handle, text: text, redraws: true) { commands.append(command) }
                 continue

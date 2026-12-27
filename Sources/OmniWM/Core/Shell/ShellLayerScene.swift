@@ -129,6 +129,7 @@ final class ShellLayerScene: @unchecked Sendable {
     var scales: [Int32: CGFloat] = [:]
     var rotations: [Int32: CGFloat] = [:]
     var quarters: Set<Int32> = []
+    var radii: [Int32: CGFloat] = [:]
     var loops: [Int32: (loop: ShellLoop, size: CGSize)] = [:]
     var marqueeSlots: [Int32] = []
     var marquees: [Int32: ShellMarquee] = [:]
@@ -381,6 +382,7 @@ extension ShellLayerScene {
         scales.removeValue(forKey: slot)
         rotations.removeValue(forKey: slot)
         quarters.remove(slot)
+        radii.removeValue(forKey: slot)
         loops.removeValue(forKey: slot)
         imageFrames.removeValue(forKey: slot)
         pictures.slots.removeValue(forKey: slot)

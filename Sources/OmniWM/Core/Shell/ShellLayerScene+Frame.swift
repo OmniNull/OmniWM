@@ -24,6 +24,7 @@ extension ShellLayerScene {
                 animateFrame(of: layer, to: rect, bounds: bounds, animation: animation)
             }
         }
+        if let asked = radii[slot] { round(layer, by: asked, to: bounds.size, animation: entering ? nil : animation) }
         layer.position = rect.origin
         layer.bounds = bounds
         recordContentFrame(slot, CGRect(origin: rect.origin, size: bounds.size))
