@@ -33,7 +33,7 @@ extension ShellWidgetSurface {
             return
         }
         shownTooltip = (help, location)
-        onTooltip?(ShellTooltipEvent(text: label, location: location))
+        onTooltip?(ShellTooltipEvent(text: label, location: location, level: view.window?.level ?? .popUpMenu))
     }
 
     func hideTooltip() {
