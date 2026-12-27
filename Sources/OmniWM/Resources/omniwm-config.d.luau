@@ -22,6 +22,21 @@ export type OmniWMSettings = {
         titleSubstring: string?,
     } }?,
     appTheming: {
+        antigravity: {
+            enabled: boolean?,
+        }?,
+        appleTerminal: {
+            enabled: boolean?,
+        }?,
+        chatGPT: {
+            enabled: boolean?,
+        }?,
+        chrome: {
+            enabled: boolean?,
+        }?,
+        cursor: {
+            enabled: boolean?,
+        }?,
         custom: { {
             darkTemplate: string?,
             enabled: boolean?,
@@ -34,13 +49,40 @@ export type OmniWMSettings = {
         ghostty: {
             enabled: boolean?,
         }?,
+        iTerm2: {
+            enabled: boolean?,
+        }?,
         kitty: {
             enabled: boolean?,
         }?,
+        lattice: {
+            enabled: boolean?,
+        }?,
+        liveChrome: boolean?,
+        liveXcode: boolean?,
         neovim: {
             enabled: boolean?,
         }?,
+        obsidian: {
+            enabled: boolean?,
+        }?,
+        obsidianVault: string?,
+        systemColors: {
+            accent: boolean?,
+            highlight: boolean?,
+            iconStyle: ("tinted" | "untinted")?,
+            icons: boolean?,
+        }?,
         terminalColors: ("palette" | "standard")?,
+        vsCode: {
+            enabled: boolean?,
+        }?,
+        xcode: {
+            enabled: boolean?,
+        }?,
+        zed: {
+            enabled: boolean?,
+        }?,
     }?,
     appearance: {
         tabRailAppIcons: boolean?,
@@ -136,9 +178,9 @@ export type OmniWMSettings = {
         maxTotalBytes: number?,
     }?,
     commandPalette: {
-        disabledModes: { "windows" | "menu" | "clipboard" | "commands" | "applications" | "files" }?,
+        disabledModes: { "windows" | "menu" | "clipboard" | "commands" | "applications" | "files" | "themes" }?,
         openExpanded: boolean?,
-        searchedModes: { "windows" | "menu" | "clipboard" | "commands" | "applications" | "files" }?,
+        searchedModes: { "windows" | "menu" | "clipboard" | "commands" | "applications" | "files" | "themes" }?,
         unifiedSearch: boolean?,
     }?,
     dwindle: {
@@ -880,7 +922,7 @@ export type ConfigCommands = {
     read moveWindowUp: () -> ConfigAction,
     read moveWindowUpOrToWorkspaceUp: () -> ConfigAction,
     read openCommandPalette: (() -> ConfigAction)
-        & ((palette_mode: "windows" | "menu" | "clipboard" | "commands" | "applications" | "files") -> ConfigAction),
+        & ((palette_mode: "windows" | "menu" | "clipboard" | "commands" | "applications" | "files" | "themes") -> ConfigAction),
     read openMenuAnywhere: () -> ConfigAction,
     read openSettings: () -> ConfigAction,
     read preselect: ((word2: "clear") -> ConfigAction)

@@ -23,6 +23,7 @@ struct DesktopThemeAppsSection: View {
                         get: { settings.values[keyPath: app.setting].enabled },
                         set: { settings.values[keyPath: app.setting].enabled = $0 }
                     ))
+                    .settingsField(appField(app))
                     description(app)
                     if settings.values[keyPath: app.setting].enabled {
                         liveSyncSetting(app)
@@ -46,6 +47,22 @@ struct DesktopThemeAppsSection: View {
         .onChange(of: apps.canCopyChatGPTTheme) { copiedChatGPTVariant = nil }
     }
 
+    private func appField(_ app: DesktopThemeApp) -> SettingsFieldID {
+        switch app {
+        case .antigravity: SettingsFieldID.appThemingAntigravityEnabled
+        case .appleTerminal: SettingsFieldID.appThemingAppleTerminalEnabled
+        case .chatGPT: SettingsFieldID.appThemingChatGPTEnabled
+        case .chrome: SettingsFieldID.appThemingChromeEnabled
+        case .cursor: SettingsFieldID.appThemingCursorEnabled
+        case .iTerm2: SettingsFieldID.appThemingITerm2Enabled
+        case .lattice: SettingsFieldID.appThemingLatticeEnabled
+        case .obsidian: SettingsFieldID.appThemingObsidianEnabled
+        case .vsCode: SettingsFieldID.appThemingVsCodeEnabled
+        case .xcode: SettingsFieldID.appThemingXcodeEnabled
+        case .zed: SettingsFieldID.appThemingZedEnabled
+        }
+    }
+
     @ViewBuilder private func liveSyncSetting(_ app: DesktopThemeApp) -> some View {
         if app == .xcode || app == .chrome {
             let keyPath = app == .xcode ? \SettingsExport.AppTheming.liveXcode : \.liveChrome
@@ -53,6 +70,7 @@ struct DesktopThemeAppsSection: View {
                 get: { settings.values[keyPath: keyPath] },
                 set: { settings.values[keyPath: keyPath] = $0 }
             ))
+            .settingsField(app == .xcode ? .appThemingLiveXcode : .appThemingLiveChrome)
             if settings.values[keyPath: keyPath] {
                 SettingsCaption(
                     "Live sync briefly opens the app’s theme controls. It uses Accessibility access."
@@ -135,6 +153,7 @@ struct DesktopThemeAppsSection: View {
             applyButton(app)
             if app == .obsidian {
                 Button("Choose Vault…") { chooseObsidianVault() }
+                    .settingsField(.appThemingObsidianVault)
                 if let vault = settings.values.obsidianVault {
                     Text(verbatim: (vault as NSString).abbreviatingWithTildeInPath)
                         .font(.caption).textSelection(.enabled)

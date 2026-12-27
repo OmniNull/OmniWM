@@ -883,15 +883,13 @@ final class ShellProfileTests: XCTestCase {
 
         let bundled = try String(contentsOf: XCTUnwrap(ShellDefaults.bundledFile("shell.luau")), encoding: .utf8)
         try write(bundled, to: "default/shell.luau")
-        let bundledThemes = try FileManager.default.contentsOfDirectory(
-            atPath: XCTUnwrap(ShellDefaults.bundled).appendingPathComponent("themes").path
-        )
+        let bundledThemes = try ShellStyleFixture.themeFiles(in: XCTUnwrap(ShellDefaults.bundled))
         XCTAssertEqual(
-            Set(bundledThemes),
+            Set(bundledThemes.map(\.lastPathComponent)),
             Set(try ShellStyleFixture.themeFiles(in: ShellStyleFixture.defaults).map(\.lastPathComponent))
         )
         XCTAssertFalse(bundledThemes.isEmpty)
-        for theme in bundledThemes.map({ String($0.dropLast(5)) }) {
+        for theme in bundledThemes.map({ $0.deletingPathExtension().lastPathComponent }) {
             try write("return { profiles = { default = { theme = \"\(theme)\" } } }\n", to: "shell.luau")
             problems = []
             XCTAssertEqual(ShellConfig.load(shellDirectory: root, problems: &problems)?.themeName, theme)

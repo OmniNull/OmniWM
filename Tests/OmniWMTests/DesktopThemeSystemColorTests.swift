@@ -6,6 +6,8 @@ import XCTest
 
 @MainActor
 final class DesktopThemeSystemColorTests: XCTestCase {
+    private let failureBound: TimeInterval = 2
+
     func testSystemControlsDecodeDisabledUnlessExplicitlyEnabled() throws {
         let partial = try JSONDecoder().decode(
             DesktopThemeSystemColorSettings.self, from: Data(#"{"highlight":true}"#.utf8)
@@ -76,11 +78,11 @@ final class DesktopThemeSystemColorTests: XCTestCase {
         var options = DesktopThemeSystemColorSettings()
         options.highlight = true
         system.update(settings: options, accent: .black, highlight: .black)
-        await fulfillment(of: [entered], timeout: 2)
+        await fulfillment(of: [entered], timeout: failureBound)
         options.icons = true
         system.update(settings: options, accent: .white, highlight: .white)
         pending?.resume()
-        await fulfillment(of: [finished], timeout: 2)
+        await fulfillment(of: [finished], timeout: failureBound)
         XCTAssertEqual(highlights, [.black, .white])
         XCTAssertEqual(system.results[.icons], .applied)
         XCTAssertEqual(system.results[.highlight], .failed("Denied"))
@@ -106,14 +108,14 @@ final class DesktopThemeSystemColorTests: XCTestCase {
             options.highlight = true
             options.accent = keepsAccent
             system.update(settings: options, accent: .black, highlight: .white)
-            await fulfillment(of: [entered], timeout: 2)
+            await fulfillment(of: [entered], timeout: failureBound)
             if keepsAccent {
                 options.highlight = false
                 system.update(settings: options, accent: .black, highlight: .white)
             } else {
                 system.stop()
             }
-            await fulfillment(of: [expired], timeout: 2)
+            await fulfillment(of: [expired], timeout: failureBound)
             pending?.resume()
             XCTAssertNil(system.results[.highlight])
         }
@@ -137,7 +139,7 @@ final class DesktopThemeSystemColorTests: XCTestCase {
         var options = DesktopThemeSystemColorSettings()
         options.managedIconStyle = .untinted
         system.update(settings: options, accent: nil, highlight: nil)
-        await fulfillment(of: [untinted], timeout: 2)
+        await fulfillment(of: [untinted], timeout: failureBound)
         system.update(settings: options, accent: .black, highlight: .black)
         system.update(settings: options, accent: .white, highlight: .white)
         XCTAssertEqual(system.results[.icons], .applied)
@@ -145,10 +147,10 @@ final class DesktopThemeSystemColorTests: XCTestCase {
         system.update(settings: options, accent: nil, highlight: nil)
         XCTAssertNil(system.results[.icons])
         system.update(settings: options, accent: .white, highlight: .white)
-        await fulfillment(of: [tinted], timeout: 2)
+        await fulfillment(of: [tinted], timeout: failureBound)
         options.managedIconStyle = .untinted
         system.update(settings: options, accent: .white, highlight: .white)
-        await fulfillment(of: [restored], timeout: 2)
+        await fulfillment(of: [restored], timeout: failureBound)
         options.managedIconStyle = nil
         system.update(settings: options, accent: .white, highlight: .white)
         XCTAssertNil(system.results[.icons])

@@ -144,7 +144,7 @@ final class CommandPaletteFocusTests: XCTestCase {
         XCTAssertFalse(fixture.palette.isExpanded, "an empty unified search without windows opened blank")
     }
 
-    func testDefaultOpenExpandsOnlyLauncherModes() throws {
+    func testDefaultOpenExpandsOnlyLauncherAndThemeModes() throws {
         let fixture = CommandPaletteFocusFixture()
         defer { fixture.cleanup() }
         XCTAssertFalse(fixture.controller.settings.commandPalette.openExpanded)
@@ -153,7 +153,7 @@ final class CommandPaletteFocusTests: XCTestCase {
             fixture.controller.settings.commandPaletteLastMode = mode
             _ = try fixture.show()
             XCTAssertEqual(fixture.palette.selectedMode, mode)
-            XCTAssertEqual(fixture.palette.isExpanded, mode == .applications || mode == .files, "\(mode)")
+            XCTAssertEqual(fixture.palette.isExpanded, [.applications, .files, .themes].contains(mode), "\(mode)")
             fixture.palette.toggle(wmController: fixture.controller)
         }
 

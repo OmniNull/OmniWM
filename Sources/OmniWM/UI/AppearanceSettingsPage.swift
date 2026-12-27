@@ -38,6 +38,7 @@ struct AppearanceSettingsPage: View {
                 Text("Untinted").tag(Style.untinted as Style?)
             }
             .id("Icon style")
+            .settingsField(.appThemingSystemColorsIconStyle, .appThemingSystemColorsIcons)
             SettingsCaption(
                 "Tinted uses the selected desktop theme’s accent. Untinted uses light icons in Light mode and dark icons in Dark mode."
             )

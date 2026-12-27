@@ -40,21 +40,22 @@ final class DesktopThemeTests: XCTestCase {
     func testSavedNamedThemeKeepsBothWallpaperVariantsAndCredits() throws {
         let shell = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: shell) }
-        let winter = ShellConfig().previewPalette(named: "winter")
+        let nord = ShellConfig().previewPalette(named: "nord")
         let snapshot = SavedDesktopAppearance(
-            theme: winter.theme,
-            wallpapers: winter.themeWallpapers,
+            theme: nord.theme,
+            wallpapers: nord.themeWallpapers,
             currentWallpaper: nil
         )
-        let name = try snapshot.save(named: "Saved Winter", in: shell)
+        let name = try snapshot.save(named: "Saved Nord", in: shell)
         let saved = ShellConfig.resolve(shellDirectory: shell).previewPalette(named: name)
 
         for dark in [false, true] {
-            let from = try XCTUnwrap(winter.themeWallpapers.url(isDark: dark))
+            let from = try XCTUnwrap(nord.themeWallpapers.url(isDark: dark))
             let to = try XCTUnwrap(saved.themeWallpapers.url(isDark: dark))
             XCTAssertNotEqual(from, to)
             XCTAssertEqual(try Data(contentsOf: from), try Data(contentsOf: to))
-            XCTAssertEqual(saved.themeWallpapers.artist(isDark: dark), winter.themeWallpapers.artist(isDark: dark))
+            let artist = try XCTUnwrap(nord.themeWallpapers.artist(isDark: dark))
+            XCTAssertEqual(saved.themeWallpapers.artist(isDark: dark), artist)
         }
         XCTAssertNotEqual(saved.themeWallpapers.light, saved.themeWallpapers.dark)
     }

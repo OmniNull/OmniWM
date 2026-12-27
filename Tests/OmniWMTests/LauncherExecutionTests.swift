@@ -114,20 +114,20 @@ final class LauncherExecutionTests: XCTestCase {
         XCTAssertEqual(String(decoding: failure.output, as: UTF8.self), "failure")
     }
 
-    func testProcessDeadlineReportsFailure() async throws {
-        let fifo = FileManager.default.temporaryDirectory.appendingPathComponent("launcher-blocked-\(UUID())")
-        XCTAssertEqual(mkfifo(fifo.path, 0o600), 0)
-        defer { try? FileManager.default.removeItem(at: fifo) }
+    func testExpiredProcessDoesNotLaunch() async throws {
+        let marker = FileManager.default.temporaryDirectory.appendingPathComponent("launcher-expired-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: marker) }
         let expiry = LauncherExpiry()
         expiry.fire()
         do {
             _ = try await LauncherProcess.run(
-                executable: "/bin/cat", arguments: [fifo.path], environment: [:], expiry: expiry
+                executable: "/usr/bin/touch", arguments: [marker.path], environment: [:], expiry: expiry
             )
-            XCTFail("An unfinished process must not succeed")
+            XCTFail("An expired process must not succeed")
         } catch {
-            XCTAssertTrue(error.localizedDescription.contains("in time"))
+            XCTAssertEqual(error.localizedDescription, "The command expired before it could start.")
         }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
     }
 
     func testDetachedChildDoesNotKeepParentRunOpen() async throws {

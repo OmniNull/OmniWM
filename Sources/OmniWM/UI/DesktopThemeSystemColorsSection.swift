@@ -9,9 +9,9 @@ struct DesktopThemeSystemColorsSection: View {
 
     var body: some View {
         Section {
-            row("Control Accent", .accent, \.accent)
-            row("Text Highlight", .highlight, \.highlight)
-            row("Manage Icon, Widget and Folder Style", .icons, \.icons)
+            row("Control Accent", .accent, \.accent, field: .appThemingSystemColorsAccent)
+            row("Text Highlight", .highlight, \.highlight, field: .appThemingSystemColorsHighlight)
+            row("Manage Icon, Widget and Folder Style", .icons, \.icons, field: .appThemingSystemColorsIcons)
             if controller.desktopThemeSystemColors.results.values.contains(where: {
                 if case .failed = $0 { return true }
                 return false
@@ -30,12 +30,13 @@ struct DesktopThemeSystemColorsSection: View {
     @ViewBuilder
     private func row(
         _ title: LocalizedStringKey, _ control: DesktopThemeSystemColors.Control,
-        _ path: WritableKeyPath<DesktopThemeSystemColorSettings, Bool>
+        _ path: WritableKeyPath<DesktopThemeSystemColorSettings, Bool>, field: SettingsFieldID
     ) -> some View {
         Toggle(title, isOn: Binding(
             get: { settings.appTheming.values.systemColors[keyPath: path] },
             set: { settings.appTheming.values.systemColors[keyPath: path] = $0 }
         ))
+        .settingsField(field)
         if settings.appTheming.values.systemColors[keyPath: path] {
             switch controller.desktopThemeSystemColors.results[control] {
             case let .failed(message): SettingsCaption(message)

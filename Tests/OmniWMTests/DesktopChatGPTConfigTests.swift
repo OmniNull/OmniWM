@@ -257,55 +257,56 @@ final class DesktopChatGPTConfigTests: XCTestCase {
         }
     }
 
-    func testBundledServerWritesOnlyAppearanceAndRepeatsWithoutEditing() async throws {
-        let path = ProcessInfo.processInfo.environment["OMNIWM_TEST_CHATGPT_BUNDLE"] ?? "/Applications/ChatGPT.app"
-        let bundle = URL(fileURLWithPath: path, isDirectory: true)
-        let server = bundle.appendingPathComponent("Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")
-        try XCTSkipUnless(
-            FileManager.default.isExecutableFile(atPath: server.path),
-            "The bundled app-server is required."
-        )
-        let sandbox = try AppThemeSandbox()
-        defer { sandbox.remove() }
-        let file = sandbox.home.appendingPathComponent("config.toml")
-        let keep = "unrelated = 'unchanged' # keep spelling and comment"
-        let font = "fonts = { ui = 'Inter' } # custom font"
-        try """
-        # keep header
-        [desktop] # keep section
-        \(keep)
-        appearanceTheme = "light" # keep inline
+    #if OMNIWM_LIVE_CHECKS
+        func testBundledServerWritesOnlyAppearanceAndRepeatsWithoutEditing() async throws {
+            let path = ProcessInfo.processInfo.environment["OMNIWM_TEST_CHATGPT_BUNDLE"] ?? "/Applications/ChatGPT.app"
+            let bundle = URL(fileURLWithPath: path, isDirectory: true)
+            let server = bundle.appendingPathComponent("Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")
+            guard FileManager.default.isExecutableFile(atPath: server.path) else {
+                throw MissingTestPrerequisite("The bundled ChatGPT app-server is required.")
+            }
+            let sandbox = try AppThemeSandbox()
+            defer { sandbox.remove() }
+            let file = sandbox.home.appendingPathComponent("config.toml")
+            let keep = "unrelated = 'unchanged' # keep spelling and comment"
+            let font = "fonts = { ui = 'Inter' } # custom font"
+            try """
+            # keep header
+            [desktop] # keep section
+            \(keep)
+            appearanceTheme = "light" # keep inline
 
-        [desktop.appearanceDarkChromeTheme]
-        \(font)
+            [desktop.appearanceDarkChromeTheme]
+            \(font)
 
-        [other]
-        number = 12 # keep trailing section
-        """.write(to: file, atomically: true, encoding: .utf8)
-        let result = try await DesktopChatGPTConfig.apply(
-            selection,
-            home: sandbox.home,
-            chatGPTBundle: bundle,
-            expectedManagedDigest: nil
-        )
-        XCTAssertTrue(result.changed)
-        let written = try String(contentsOf: file, encoding: .utf8)
-        for token in [
-            "# keep header",
-            "[desktop] # keep section",
-            keep,
-            font,
-            "# keep inline",
-            "number = 12 # keep trailing section"
-        ] {
-            XCTAssertTrue(written.contains(token))
+            [other]
+            number = 12 # keep trailing section
+            """.write(to: file, atomically: true, encoding: .utf8)
+            let result = try await DesktopChatGPTConfig.apply(
+                selection,
+                home: sandbox.home,
+                chatGPTBundle: bundle,
+                expectedManagedDigest: nil
+            )
+            XCTAssertTrue(result.changed)
+            let written = try String(contentsOf: file, encoding: .utf8)
+            for token in [
+                "# keep header",
+                "[desktop] # keep section",
+                keep,
+                font,
+                "# keep inline",
+                "number = 12 # keep trailing section"
+            ] {
+                XCTAssertTrue(written.contains(token))
+            }
+            let absentBundle = sandbox.root.appendingPathComponent("Absent.app")
+            let same = try await DesktopChatGPTConfig.apply(
+                selection, home: sandbox.home, chatGPTBundle: absentBundle, expectedManagedDigest: result.managedDigest
+            )
+            XCTAssertFalse(same.changed)
+            XCTAssertEqual(same.managedDigest, result.managedDigest)
+            XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), written)
         }
-        let absentBundle = sandbox.root.appendingPathComponent("Absent.app")
-        let same = try await DesktopChatGPTConfig.apply(
-            selection, home: sandbox.home, chatGPTBundle: absentBundle, expectedManagedDigest: result.managedDigest
-        )
-        XCTAssertFalse(same.changed)
-        XCTAssertEqual(same.managedDigest, result.managedDigest)
-        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), written)
-    }
+    #endif
 }

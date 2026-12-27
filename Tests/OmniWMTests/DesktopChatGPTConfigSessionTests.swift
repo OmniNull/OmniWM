@@ -44,42 +44,47 @@ final class DesktopChatGPTConfigSessionTests: XCTestCase {
         withExtendedLifetime(session) {}
     }
 
-    func testWarmBundledHelperPreservesIndependentEditsAndDetectsColorConflicts() async throws {
-        let bundle = URL(
-            fileURLWithPath: ProcessInfo.processInfo.environment["OMNIWM_TEST_CHATGPT_BUNDLE"]
-                ?? "/Applications/ChatGPT.app"
-        )
-        let executable = bundle.appendingPathComponent("Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")
-        try XCTSkipUnless(FileManager.default.isExecutableFile(atPath: executable.path))
-        let sandbox = try AppThemeSandbox()
-        defer { sandbox.remove() }
-        try sandbox.write("[desktop]\nappearanceTheme = \"light\"\n", to: "config.toml")
-        let session = DesktopChatGPTConfigSession()
-        func apply(_ name: String, receipt: String?) async throws -> DesktopChatGPTConfig.Result {
-            try await DesktopChatGPTConfig.apply(
-                theme(name), home: sandbox.home, chatGPTBundle: bundle,
-                expectedManagedDigest: receipt, session: session
+    #if OMNIWM_LIVE_CHECKS
+        func testWarmBundledHelperPreservesIndependentEditsAndDetectsColorConflicts() async throws {
+            let bundle = URL(
+                fileURLWithPath: ProcessInfo.processInfo.environment["OMNIWM_TEST_CHATGPT_BUNDLE"]
+                    ?? "/Applications/ChatGPT.app"
             )
+            let executable = bundle
+                .appendingPathComponent("Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")
+            guard FileManager.default.isExecutableFile(atPath: executable.path) else {
+                throw MissingTestPrerequisite("The bundled ChatGPT app-server is required.")
+            }
+            let sandbox = try AppThemeSandbox()
+            defer { sandbox.remove() }
+            try sandbox.write("[desktop]\nappearanceTheme = \"light\"\n", to: "config.toml")
+            let session = DesktopChatGPTConfigSession()
+            func apply(_ name: String, receipt: String?) async throws -> DesktopChatGPTConfig.Result {
+                try await DesktopChatGPTConfig.apply(
+                    theme(name), home: sandbox.home, chatGPTBundle: bundle,
+                    expectedManagedDigest: receipt, session: session
+                )
+            }
+            let first = try await apply("Everforest", receipt: nil)
+            let independent = "\n[test_fixture]\npersonal = 'keep me' # separate editor\n"
+            let saved = try XCTUnwrap(sandbox.read("config.toml"))
+            try sandbox.write(saved + independent, to: "config.toml")
+            let second = try await apply("Nord", receipt: first.managedDigest)
+            XCTAssertTrue(second.changed)
+            let nord = try XCTUnwrap(sandbox.read("config.toml"))
+            XCTAssertTrue(nord.contains(independent))
+            let edited = nord.replacingOccurrences(of: "#88c0d0", with: "#be0045", options: .caseInsensitive)
+            XCTAssertNotEqual(edited, nord)
+            try sandbox.write(edited, to: "config.toml")
+            do {
+                _ = try await apply("Everforest", receipt: second.managedDigest)
+                XCTFail("An external change to Nord’s managed accent must be preserved")
+            } catch {
+                XCTAssertEqual(error as? DesktopChatGPTConfig.Failure, .conflict)
+            }
+            XCTAssertEqual(sandbox.read("config.toml"), edited)
         }
-        let first = try await apply("Everforest", receipt: nil)
-        let independent = "\n[test_fixture]\npersonal = 'keep me' # separate editor\n"
-        let saved = try XCTUnwrap(sandbox.read("config.toml"))
-        try sandbox.write(saved + independent, to: "config.toml")
-        let second = try await apply("Nord", receipt: first.managedDigest)
-        XCTAssertTrue(second.changed)
-        let nord = try XCTUnwrap(sandbox.read("config.toml"))
-        XCTAssertTrue(nord.contains(independent))
-        let edited = nord.replacingOccurrences(of: "#88c0d0", with: "#be0045", options: .caseInsensitive)
-        XCTAssertNotEqual(edited, nord)
-        try sandbox.write(edited, to: "config.toml")
-        do {
-            _ = try await apply("Everforest", receipt: second.managedDigest)
-            XCTFail("An external change to Nord’s managed accent must be preserved")
-        } catch {
-            XCTAssertEqual(error as? DesktopChatGPTConfig.Failure, .conflict)
-        }
-        XCTAssertEqual(sandbox.read("config.toml"), edited)
-    }
+    #endif
 
     private func theme(_ name: String) -> DesktopThemeSelection {
         DesktopThemeSelection(name: name, palette: AppThemeFixtures.palette, dark: true)
