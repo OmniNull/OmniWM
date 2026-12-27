@@ -245,11 +245,9 @@ enum MenuBarItemLocator {
         return .unavailable
     }
 
-    private static let hitTargetRetryInterval: TimeInterval = 0.05
-
     static func isHitTarget(
         _ target: ResolvedMenuBarItem,
-        retryingUntil deadline: ContinuousClock.Instant?,
+        retryingUntil deadline: ContinuousClock.Instant,
         job: RunLoopJob
     ) -> Bool {
         let hosted = HostedItemIndex(expired: { job.isCancelled })
@@ -268,13 +266,11 @@ enum MenuBarItemLocator {
         guard identity == target.semanticIdentity, !job.isCancelled,
               let routing = SkyLightWindowRouting.live, let menuBarAgent
         else { return false }
-        func isHit() -> Bool {
-            receivesClick(target.pid, in: menuBarAgent, receivers: routing.receivers(at: item.frame.center))
-        }
-        guard let deadline else { return isHit() }
         while !job.isCancelled, ContinuousClock.now < deadline {
-            if isHit() { return true }
-            Thread.sleep(forTimeInterval: hitTargetRetryInterval)
+            if receivesClick(target.pid, in: menuBarAgent, receivers: routing.receivers(at: item.frame.center)) {
+                return true
+            }
+            Thread.sleep(forTimeInterval: SkyLightWindowRouting.retryInterval)
         }
         return false
     }

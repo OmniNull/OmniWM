@@ -23,6 +23,8 @@ struct SkyLightWindowRouting: Sendable {
         )
     }()
 
+    static let retryInterval: TimeInterval = 0.008
+
     let mainConnectionID: SkyLightConnectionFunctions.MainConnectionIDFunc
     let copyRecords: CopyRecordsFunc
     let connectionPID: ConnectionPIDFunc

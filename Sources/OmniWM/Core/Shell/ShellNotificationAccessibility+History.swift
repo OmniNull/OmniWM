@@ -77,12 +77,9 @@ extension ShellNotificationAccessibility.Session {
               frame.midX.isFinite, frame.midY.isFinite
         else { throw ShellNotificationAccessibility.ActionFailure(outcome: .unavailable) }
         let point = frame.center
-        var passThrough = DispatchQueue.main.sync { ClockPassThrough.begin(at: point) }
-        defer {
-            if let passThrough { DispatchQueue.main.sync { passThrough.end(reason: "completion") } }
-        }
-        let clockReady = try uncoverClock(clock, at: point, passThrough: &passThrough)
-        guard clockReady,
+        let passThrough = DispatchQueue.main.sync { MousePassThrough(at: point) }
+        defer { DispatchQueue.main.sync { passThrough.end() } }
+        guard try clockIsReady(clock, at: point),
               !CGEventSource.buttonState(.combinedSessionState, button: .left),
               let source = CGEventSource(stateID: .hidSystemState),
               let down = CGEvent(
@@ -107,11 +104,7 @@ extension ShellNotificationAccessibility.Session {
         post(down, up, from: source)
         didDispatchHistoryOpen = true
         trace("native.clock.click")
-        if let passThrough {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-                passThrough.end(reason: "deadline")
-            }
-        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { passThrough.end() }
         return try waitForOpenedHistory()
     }
 
@@ -124,25 +117,10 @@ extension ShellNotificationAccessibility.Session {
         }
     }
 
-    private func uncoverClock(
-        _ clock: AXUIElement, at point: CGPoint, passThrough: inout ClockPassThrough?
-    ) throws -> Bool {
-        let hit = try waitForClock(clock, at: point, within: passThrough == nil ? 0 : 0.25)
-        trace("native.clock.first", fields: "hit=\(hit)")
-        if hit { return true }
-        if route(to: clock, at: point) == .undecided {
-            let held = passThrough
-            let expanded = DispatchQueue.main.sync {
-                ClockPassThrough.begin(at: point, includingTransparentContent: true, extending: held)
-            }
-            if let expanded {
-                passThrough = expanded
-                let uncovered = try waitForClock(clock, at: point, within: 0.25)
-                trace("native.clock.expanded", fields: "hit=\(uncovered)")
-                if uncovered { return true }
-            }
-        }
-        return try revealMenuBar(clock, at: point)
+    private func clockIsReady(_ clock: AXUIElement, at point: CGPoint) throws -> Bool {
+        let first = try waitForRoute(to: clock, at: point, within: 0.25) { $0 != .undecided }
+        trace("native.clock.first", fields: "route=\(first)")
+        return try first == .clock || revealMenuBar(clock, at: point)
     }
 
     private func waitForOpenedHistory() throws -> AXUIElement {
@@ -152,12 +130,13 @@ extension ShellNotificationAccessibility.Session {
         }
     }
 
-    private func waitForClock(_ clock: AXUIElement, at point: CGPoint, within duration: TimeInterval) throws -> Bool {
-        // WindowServer can take a moment to update the hit target after changing a panel's mouse routing.
-        let hitDeadline = ProcessInfo.processInfo.systemUptime + duration
-        return try waitUntil {
-            if self.route(to: clock, at: point) == .clock { return true }
-            return ProcessInfo.processInfo.systemUptime >= hitDeadline ? false : nil
+    private func waitForRoute(
+        to clock: AXUIElement, at point: CGPoint, within duration: TimeInterval, until isSettled: (ClockRoute) -> Bool
+    ) throws -> ClockRoute {
+        let deadline = ProcessInfo.processInfo.systemUptime + duration
+        return try waitUntil(retryInterval: SkyLightWindowRouting.retryInterval) {
+            let route = route(to: clock, at: point)
+            return isSettled(route) || ProcessInfo.processInfo.systemUptime >= deadline ? route : nil
         }
     }
 
@@ -168,7 +147,7 @@ extension ShellNotificationAccessibility.Session {
         holdsMenuBarAccess = DispatchQueue.main.sync { access(true) }
         trace("native.menuBar.reveal", fields: "held=\(holdsMenuBarAccess)")
         guard holdsMenuBarAccess else { return false }
-        return try waitForClock(clock, at: point, within: 1)
+        return try waitForRoute(to: clock, at: point, within: 1) { $0 == .clock } == .clock
     }
 
     func releaseMenuBar() {
@@ -204,34 +183,5 @@ extension ShellNotificationAccessibility.Session {
             route = .elsewhere
         }
         return route
-    }
-}
-
-@MainActor
-private final class ClockPassThrough {
-    private var panels: [ShellFocusPanel]
-
-    private init(_ panels: [ShellFocusPanel]) {
-        self.panels = panels
-    }
-
-    static func begin(
-        at point: CGPoint, includingTransparentContent: Bool = false, extending held: ClockPassThrough? = nil
-    ) -> ClockPassThrough? {
-        let panels = ShellFocusPanel.beginMousePassThrough(
-            at: point, includingTransparentContent: includingTransparentContent, excluding: held?.panels ?? []
-        )
-        MouseTrace.record("clock.pass expanded=\(includingTransparentContent) added=\(panels.count)")
-        guard !panels.isEmpty else { return nil }
-        guard let held else { return ClockPassThrough(panels) }
-        held.panels += panels
-        return held
-    }
-
-    func end(reason: StaticString) {
-        let ended = panels
-        panels = []
-        MouseTrace.record("clock.end reason=\(reason) panels=\(ended.count)")
-        ended.forEach { $0.endMousePassThrough() }
     }
 }
