@@ -1,6 +1,6 @@
 --!strict
 local TITLE = "OmniShell Example"
-local LONG = "Drag the edge of the window. The text finds its new line ends, both cards stay as high as the taller one, and nothing in this file calculates a width."
+local LONG = "Drag the edge of the window. The text finds its new line ends, both cards stay as high as the taller one, and nothing in this window calculates a width."
 
 local function setShared(ctx: Context, key: string, value: string)
     if ctx.instance then ctx.instance.state[key] = value end
