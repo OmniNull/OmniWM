@@ -189,6 +189,7 @@ final class WorkspaceBarManager {
         let model = WorkspaceBarModel(snapshot: snapshot, scale: screen?.backingScaleFactor ?? 2)
         model.hiddenBarJoinEdge = hiddenBarJoinEdge(on: monitor.id)
         let panel = makePanel(screen: screen)
+        configureWidgetReordering(on: panel)
         let appearance = barAppearance(for: resolved, on: monitor)
         let primary = WorkspaceBarIslandPanel(
             panel: panel,
@@ -234,7 +235,6 @@ final class WorkspaceBarManager {
     private func makePanel(screen: NSScreen?) -> WorkspaceBarPanel {
         let panel = panelFactory()
         panel.targetScreen = screen
-        configureWidgetReordering(on: panel)
         panel.onPress = { [weak self] in
             guard let self else { return }
             dragController.cancel()
@@ -432,8 +432,10 @@ extension WorkspaceBarManager {
         resolved: ResolvedBarSettings
     ) -> WorkspaceBarIslandPanel? {
         guard controller != nil else { return nil }
+        let panel = makePanel(screen: screenProvider(instance.monitor.displayId))
+        configureWidgetReordering(on: panel)
         let island = WorkspaceBarIslandPanel(
-            panel: makePanel(screen: screenProvider(instance.monitor.displayId)),
+            panel: panel,
             rootView: makeBarView(model: instance.model, slice: .secondary, monitorId: instance.monitorId),
             resolved: resolved,
             monitor: instance.monitor,
