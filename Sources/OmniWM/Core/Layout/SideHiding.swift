@@ -45,11 +45,13 @@ struct HiddenPlacementMonitorContext {
     let id: Monitor.ID
     let frame: CGRect
     let visibleFrame: CGRect
+    let canHostParkedWindows: Bool
 
-    init(id: Monitor.ID, frame: CGRect, visibleFrame: CGRect) {
+    init(id: Monitor.ID, frame: CGRect, visibleFrame: CGRect, canHostParkedWindows: Bool = true) {
         self.id = id
         self.frame = frame
         self.visibleFrame = visibleFrame
+        self.canHostParkedWindows = canHostParkedWindows
     }
 
     init(_ monitor: Monitor) {
@@ -176,7 +178,7 @@ struct HiddenWindowPlacementResolver {
         let orthogonalOrigin = request.orientation == .horizontal ? fallbackOrigin.y : fallbackOrigin.x
         var best: (placement: HiddenWindowPlacement, rank: (CGFloat, Int))?
 
-        for host in monitors where host.id != monitor.id {
+        for host in monitors where host.id != monitor.id && host.canHostParkedWindows {
             for edge in [request.requestedEdge, request.requestedEdge.opposite] {
                 let candidateOrigin = origin(
                     for: edge,

@@ -163,10 +163,11 @@ extension NiriLayoutEngine {
         measure(projected, geometry: geometry, into: &scratch)
         if !scratch.placementMonitorsCollected {
             scratch.placementMonitors.removeAll(keepingCapacity: true)
-            scratch.placementMonitors.reserveCapacity(monitors.count)
+            scratch.placementMonitors.reserveCapacity(monitors.count + withheldDisplays.count)
             for monitor in monitors.values {
                 scratch.placementMonitors.append(HiddenPlacementMonitorContext(monitor))
             }
+            scratch.placementMonitors.append(contentsOf: withheldDisplays)
             scratch.placementMonitorsCollected = true
         }
         let activeIndex = projectedActiveColumnIndex(state: state, columns: columns, in: workspaceId)

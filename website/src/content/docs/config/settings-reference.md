@@ -155,6 +155,10 @@ return {
 
 Workspaces whose home is Main, Secondary, or Tertiary follow this ranking, and so does the Quake terminal's `mainMonitor` mode. The `is-main` field and selector in `omniwmctl` keep reporting the macOS main display.
 
+### Virtual displays
+
+OmniWM leaves software-created virtual displays alone, such as the private display of an automation tool. Such a display gets no role, workspaces, or bar, and windows opened on it are not tiled. To manage one, assign a workspace to it in **Settings > Workspaces**, or add it to `ranking` below your main display. A ranking with only the virtual display makes it **Main**. A virtual display that is the macOS main display is always managed, and AirPlay and Sidecar displays are treated as ordinary ones. Some display drivers, possibly including DisplayLink, may present a real monitor as a virtual display. If OmniWM leaves a monitor you use alone, rank it or assign a workspace to it.
+
 ## gaps
 
 Gaps between tiled windows and screen edges (points).

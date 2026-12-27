@@ -14,7 +14,7 @@ struct MonitorSettingsTab: View {
     @State private var isMonitorSetupPresented = false
 
     private var sortedMonitors: [Monitor] {
-        MonitorSettingsTabModel.sortedMonitors(connectedMonitors)
+        MonitorSettingsTabModel.sortedMonitors(controller.managedDisplays(connectedMonitors))
     }
 
     private var displayLabels: [Monitor.ID: MonitorDisplayLabel] {
@@ -313,13 +313,13 @@ extension MonitorSettingsTab {
         guard settings.monitors.routingMode == .custom else { return }
         guard MonitorSettingsTabModel.shouldSeedRouting(
             arrangements: settings.monitors.arrangements,
-            monitors: connectedMonitors
+            monitors: sortedMonitors
         ) else { return }
         seedFromMacOS()
     }
 
     private func seedFromMacOS() {
-        settings.monitors.storeRoutingLayout(MonitorRouting.seedLayout(from: connectedMonitors), for: connectedMonitors)
+        settings.monitors.storeRoutingLayout(MonitorRouting.seedLayout(from: sortedMonitors), for: sortedMonitors)
     }
 
     private func placeRouting(_ monitorID: Monitor.ID, column: Int, row: Int) {

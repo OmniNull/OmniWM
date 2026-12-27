@@ -42,6 +42,7 @@ extension NiriLayoutHandler {
             }
         controller.workspaceManager.withEngineMutationScope {
             engine.updateMonitors(currentMonitors, orientations: orientations)
+            engine.withheldDisplays = controller.ignoredDisplays.placementContexts
         }
         refreshResolvedMonitorSettings()
         controller.workspaceManager.withEngineMutationScope {
