@@ -127,12 +127,28 @@ enum ShellSettingsPreview {
             ), settings: config.widgetSettings, expanded: expanded, renderBudget: renderBudget
         )
         let paletteDark = request.dark || (islandSize == nil && request.style.solidBlack)
+        let barPalette = transparentBarPalette(for: request)
         let images = try await ShellSettingsPreviewRaster.render(
-            trees, theme: config.theme, dark: paletteDark, scale: request.scale, limit: islandSize
+            trees, theme: config.theme, dark: paletteDark, scale: request.scale, limit: islandSize,
+            rootMaterial: barPalette == nil, barPalette: barPalette
         )
         try Task.checkCancellation()
         if let image = images.first, islandSize != nil { return image.image }
-        return try await barImage(images, request: request)
+        return try await barImage(images, request: request, contrast: barPalette?.barContrast)
+    }
+
+    @MainActor
+    private static func transparentBarPalette(for request: Request) -> ShellPalette? {
+        guard request.surface == .bar, request.style.transparent, !request.style.solidBlack,
+              request.config.desktopThemeName != nil else { return nil }
+        let resolved = request.display?.resolved
+        let theme = ShellWidgetHost.paletteTheme(
+            config: request.config, accent: resolved?.accentColor, foreground: resolved?.textColor
+        )
+        return ShellPalette(
+            theme: theme, appearance: request.dark ? ShellPalette.darkAppearance : ShellPalette.lightAppearance,
+            forTransparentBar: true
+        )
     }
 
     static func input(

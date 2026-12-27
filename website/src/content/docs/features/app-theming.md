@@ -9,7 +9,33 @@ App theming writes OmniWM's palette into other apps' theme files and asks those 
 
 When the palette changes, or macOS switches between light and dark, OmniWM renders every app you turned on straight away. A file is only written when its contents change, each write replaces the file in one step, and one app failing never stops the others. Each app's row shows the files it writes, how it reloads, and the result of the last update.
 
-After writing the theme files, OmniWM signals each configured app once to reload its colors.
+After writing the theme files, OmniWM signals each configured app to reload its colors.
+
+## Desktop theme integrations
+
+Select a desktop theme with **Control–Option–T**. Its day and night variants follow macOS Appearance. OmniWM applies both palettes directly to its built-in Quake terminal. The existing Ghostty, kitty, Neovim, and custom-template settings also follow the selected palette.
+
+In **App Theming**, turn on the desktop integrations you want:
+
+- **ChatGPT** saves both palettes together and selects **System**, so macOS can switch between the saved light and dark variants. For example, Nord uses ChatGPT’s native Nord preset at night and OmniWM’s Nord palette during the day. If you edit managed colors or appearance mode in ChatGPT, **Use OmniWM Colors** lets OmniWM replace them.
+- **iTerm2** supplies an **OmniWM Desktop** dynamic profile. Select it in iTerm2 to follow palette changes.
+- **VS Code**, **Cursor**, and **Antigravity IDE** each apply the active palette to the workbench, editor, syntax highlighting, and integrated terminal. They update their own default macOS user settings under `~/Library/Application Support/` in `Code/User/settings.json`, `Cursor/User/settings.json`, or `Antigravity IDE/User/settings.json`, respectively. OmniWM keeps each editor’s selected base theme and unrelated settings. Profile, workspace, and theme-specific overrides can take precedence. If OmniWM encounters conflicting color entries, **Review and Replace…** shows the changes and backs up your settings before applying them. Turning the integration off leaves the last applied colors in place.
+- **Apple Terminal** updates a profile named **OmniWM Desktop** and tabs using it. Duplicate the profile you want to use in Terminal Settings, give it that name, then apply the theme. macOS may request Automation access.
+- **Obsidian** writes a single CSS snippet with both palettes into the vault you choose. Use **Choose Vault…** to select an existing vault with a `.obsidian` configuration folder. In Obsidian, go to **Settings → Appearance → CSS snippets**, refresh the list if needed, and enable **OmniWM Desktop**. Obsidian reloads the snippet when OmniWM updates it.
+- **Zed** writes **OmniWM Desktop Light** and **OmniWM Desktop Dark** to `~/.config/zed/themes/omniwm.json`. Select a variant in Zed’s Theme Selector. Zed watches the theme file for updates. To follow macOS appearance, [set both variants](https://zed.dev/docs/themes#configuring-a-theme) in Zed’s settings with `"mode": "system"`, `"light": "OmniWM Desktop Light"`, and `"dark": "OmniWM Desktop Dark"` under `"theme"`.
+- **Lattice** (native 0.33.0 or later) follows desktop theme changes in open windows, without a restart or re-import. Turn it on, then use **Review and Replace…** to approve changing an existing palette selection. OmniWM writes both variants under `~/Library/Application Support/app.leo1oel.lattice/themes/` and changes only `appearance.theme` in Lattice’s `settings.json`. Lattice checks for the new selection about once a second and keeps its own light/dark and accent preferences. Switching to another palette in Lattice pauses OmniWM updates until you approve replacing that selection again. Turning the integration off leaves the last palette in place.
+- **Xcode** writes an **OmniWM Desktop** color theme with the active palette. Reopen Xcode and select it in **Settings → Appearance** (or **Themes** in older versions). Reopen Xcode after later palette changes to read the updated file.
+- **Google Chrome** generates a custom theme with the active palette. Use **Show Chrome Theme Folder** to locate it, then open `chrome://extensions`, turn on **Developer mode**, and use **Load unpacked** to select that folder. Load the folder again to pick up palette changes. The theme applies to the Chrome profile where you load it.
+- **macOS Colors** offers separate controls for the system accent, text selection highlight, and icon style. In **Appearance → App & Motion → Icon style**, choose **Tinted** to use your desktop theme’s accent, **Untinted** for light icons in Light mode and dark icons in Dark mode, or **Managed by macOS** to choose the style in System Settings. The icon style also applies to widgets and folders on supported macOS versions.
+
+For Xcode and Chrome, **Apply theme changes to open app** enables experimental live sync. It uses macOS Accessibility and briefly opens the app’s theme controls. Xcode 27 imports a managed theme for the active palette. Chrome uses the active browser profile and requires **Developer mode** to be enabled once for that profile. OmniWM reports when it cannot confirm an update. The **Apply** button retries the current theme.
+
+### ChatGPT theme changes
+
+With **ChatGPT** enabled in **App Theming**, picking a theme with **Control–Option–T** saves its light and dark palettes in the background. You can keep typing in the same chat. ChatGPT loads the saved pair on its next launch and follows macOS Appearance.
+
+For an immediate change in an already open window, choose **App Theming → ChatGPT → Apply to Open ChatGPT**. This button briefly opens ChatGPT’s Appearance settings, imports the current variant, and returns to your chat. ChatGPT may sync the imported accent to your account.
+
 
 ## Ghostty
 

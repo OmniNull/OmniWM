@@ -41,6 +41,11 @@ extension SettingsSearchIndex {
         setting("Check for Updates Automatically", section: .general, anchor: "Check for Updates Automatically"),
         setting("Check for Updates...", section: .general, anchor: "Check for Updates..."),
         setting("Appearance", section: .appearance, tab: "app", anchor: "Appearance"),
+        SettingsSearchEntry(
+            title: "Icon style",
+            route: SettingsRoute(section: .appearance, tab: "app", anchor: "Icon style"),
+            keywords: ["macOS", "tinted", "untinted", "icons", "widgets", "folders"]
+        ),
         setting("Tab Rails", section: .appearance, tab: "app", anchor: "Tab Rails"),
         setting("Tab Rail Position", section: .appearance, tab: "app", anchor: "Tab Rail Position"),
         setting("Show app icons in tab rails", section: .appearance, tab: "app", anchor: "Show app icons in tab rails"),
@@ -311,6 +316,11 @@ extension SettingsSearchIndex {
         setting("Animation Duration", section: .quakeTerminal, anchor: "Animation Duration"),
         setting("Auto-hide on Focus Loss", section: .quakeTerminal, anchor: "Auto-hide on Focus Loss"),
         setting("About", section: .quakeTerminal, anchor: "About"),
+        setting("Desktop Theme Wallpapers", section: .styles),
+        setting("ChatGPT Theme", section: .appTheming),
+        setting("Apple Terminal Theme", section: .appTheming),
+        setting("iTerm2 Theme", section: .appTheming),
+        setting("macOS Colors", section: .appTheming),
         setting("Ghostty Theme", section: .appTheming),
         setting("kitty Theme", section: .appTheming),
         setting("Neovim Theme", section: .appTheming),

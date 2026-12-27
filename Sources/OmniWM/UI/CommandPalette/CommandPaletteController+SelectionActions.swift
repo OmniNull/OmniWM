@@ -103,7 +103,11 @@ extension CommandPaletteController {
             selectedMode = mode
             return
         }
-        dismiss(reason: .selection)
+        if case .applyTheme = action {
+            dismiss(reason: .themeSelection)
+        } else {
+            dismiss(reason: .selection)
+        }
         actionExecutor.perform(action)
     }
 

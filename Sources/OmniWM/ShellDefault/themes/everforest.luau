@@ -2,6 +2,14 @@
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 return {
+    wallpaperArtistLight = "Profpcde",
+    wallpaperArtistDark = "Denis Zastanceanu",
+    wallpaperLight = "wallpapers/everforest-woodland-trails-light.jpg",
+    wallpaperDark = "wallpapers/everforest-woodland-trails-dark.jpg",
+    borderGradient = {
+        light = { "green", "yellow" },
+        dark = { "green", "yellow" },
+    },
     light = {
         background = "#FDF6E3",
         surface = "#F4F0D9",

@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: GPL-2.0-only
 
 return {
+    borderGradient = { light = { "accent", "blue" }, dark = { "accent", "blue" } },
     light = {
         background = "#FFFFFF",
         surface = "#F7F7F9",

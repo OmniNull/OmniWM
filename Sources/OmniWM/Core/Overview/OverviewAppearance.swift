@@ -14,12 +14,12 @@ struct OverviewAppearance: Equatable {
     let focusBorder: BorderConfig?
 
     @MainActor
-    init(settings: SettingsStore, isDark: Bool) {
+    init(settings: SettingsStore, isDark: Bool, desktopGradient: BorderGradient? = nil) {
         backdrop = settings.overview.backdropColor
         normalBorder = settings.overview.normalBorderColor
         hoveredBorder = settings.overview.hoveredBorderColor
         if settings.overview.matchFocusBorder {
-            let config = BorderConfig.from(settings: settings, isDark: isDark)
+            let config = BorderConfig.from(settings: settings, isDark: isDark, desktopGradient: desktopGradient)
             selectedBorder = config.color
             focusBorder = config
         } else {
@@ -45,15 +45,21 @@ struct OverviewPresentation {
     private var appearance: OverviewAppearance
     private(set) var renderPalette: OverviewRenderPalette
 
-    init(settings: SettingsStore, isDark: Bool) {
-        appearance = OverviewAppearance(settings: settings, isDark: isDark)
-        configuredScale = OverviewLayoutCalculator.clampedScale(CGFloat(settings.overview.zoom))
+    init(controller: WMController) {
+        appearance = OverviewAppearance(
+            settings: controller.settings, isDark: controller.borderUsesDarkAppearance,
+            desktopGradient: controller.desktopBorderGradient
+        )
+        configuredScale = OverviewLayoutCalculator.clampedScale(CGFloat(controller.settings.overview.zoom))
         renderPalette = appearance.renderPalette
     }
 
-    mutating func update(settings: SettingsStore, isDark: Bool) -> (scaleChanged: Bool, appearanceChanged: Bool) {
-        let nextConfiguredScale = OverviewLayoutCalculator.clampedScale(CGFloat(settings.overview.zoom))
-        let nextAppearance = OverviewAppearance(settings: settings, isDark: isDark)
+    mutating func update(controller: WMController) -> (scaleChanged: Bool, appearanceChanged: Bool) {
+        let nextConfiguredScale = OverviewLayoutCalculator.clampedScale(CGFloat(controller.settings.overview.zoom))
+        let nextAppearance = OverviewAppearance(
+            settings: controller.settings, isDark: controller.borderUsesDarkAppearance,
+            desktopGradient: controller.desktopBorderGradient
+        )
         let scaleChanged = abs(nextConfiguredScale - configuredScale) > OverviewViewportProjection.zoomEpsilon
         let appearanceChanged = nextAppearance != appearance
         configuredScale = nextConfiguredScale

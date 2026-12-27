@@ -2,6 +2,13 @@
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 return {
+    wallpaperArtist = "Eric Kilby",
+    wallpaperLight = "wallpapers/monolith-monument-valley-light.jpg",
+    wallpaperDark = "wallpapers/monolith-monument-valley-dark.jpg",
+    borderGradient = {
+        light = { "accent", "secondaryForeground" },
+        dark = { "accent", "secondaryForeground" },
+    },
     light = {
         background = "#EEEEE5",
         surface = "#F2F2E8",

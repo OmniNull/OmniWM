@@ -58,7 +58,7 @@ extension IPCCommandArgumentKind {
         case .layout:
             "<default|niri|dwindle>"
         case .paletteMode:
-            "<windows|menu|clipboard|commands|applications|files>"
+            "<" + IPCCommandPaletteMode.allCases.map(\.rawValue).joined(separator: "|") + ">"
         case .switcherDirection:
             "<next|previous>"
         case .switcherScope:

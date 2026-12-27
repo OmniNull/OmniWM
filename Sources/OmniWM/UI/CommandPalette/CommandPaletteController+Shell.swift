@@ -11,6 +11,7 @@ extension CommandPaletteController {
         case .menu: isMenuModeAvailable ? "text.magnifyingglass" : "menubar.rectangle"
         case .clipboard: "clipboard"
         case .commands: "command"
+        case .themes: "paintpalette"
         case .applications: "app.fill"
         case .files: "folder"
         }
@@ -34,6 +35,8 @@ extension CommandPaletteController {
         case .commands:
             return searchText.isEmpty
                 ? "No commands available" : "No commands found"
+        case .themes:
+            return "No themes found"
         case .applications:
             return "No applications found"
         case .files:
@@ -74,6 +77,11 @@ extension CommandPaletteController {
             return data
         }
         data.mode = selectedMode.rawValue
+        if let config = wmController?.workspaceBarManager.commandPaletteConfig,
+           config.desktopThemeName == config.themeName
+        {
+            data.desktopTheme = config.desktopThemeName
+        }
         data.query = searchText
         data.feedback = actionFeedbackText
         data.unified = isUnifiedSearch
@@ -103,6 +111,8 @@ extension CommandPaletteController {
             windowRows(into: &data, limit: Float(size.height))
         case .commands:
             commandRows(into: &data, limit: Float(size.height))
+        case .themes:
+            themeRows(into: &data, limit: Float(size.height))
         case .menu:
             if isMenuLoading {
                 data.state = "loading"
@@ -445,6 +455,7 @@ extension CommandPaletteMode {
         case .menu: "menubar.rectangle"
         case .clipboard: "clipboard"
         case .commands: "command"
+        case .themes: "paintpalette"
         case .applications: "square.grid.3x3"
         case .files: "folder"
         }

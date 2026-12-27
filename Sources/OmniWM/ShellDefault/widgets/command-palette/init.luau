@@ -199,11 +199,16 @@ local function toolbar(ctx, m, width)
 end
 
 local function row(ctx, item, width)
-    local custom = hook("commandPaletteRow", ctx, item, width)
+    local theme = item.kind == "theme"
+    local hasCredit = theme and item.subtitle ~= ""
+    local custom = if theme then nil else hook("commandPaletteRow", ctx, item, width)
     if custom then
         return custom
     end
     local trailing = { gap = 8 }
+    for _, color in item.swatches or {} do
+        trailing[#trailing + 1] = ui.stack{ w = 14, h = 14, radius = 7, fill = color, border = "foreground/0.18" }
+    end
     if item.hint then
         trailing[#trailing + 1] = look.text{ text = item.hint, size = 11, weight = "medium",
             color = "secondaryForeground" }
@@ -217,15 +222,16 @@ local function row(ctx, item, width)
         right[#right + 1] = badge(ctx, mark)
     end
     local hasIcon = item.kind ~= "menu"
-    local hasTrailing = item.hint ~= nil or #item.badges > 0 or #item.marks > 0
+    local hasTrailing = item.hint ~= nil or #item.badges > 0 or #item.marks > 0 or theme
     local reserved = if item.kind == "window" or item.kind == "command" or hasTrailing then TRAILING else 0
-    local textWidth = math.max(width - 2 * INNER - (if hasIcon then ICON + 10 else 0) - reserved, 1)
+    local iconWidth = if theme then 56 else ICON
+    local textWidth = math.max(width - 2 * INNER - (if hasIcon then iconWidth + 10 else 0) - reserved, 1)
     local title = look.text{ text = item.title, size = 13, weight = "medium",
         maxWidth = math.max(textWidth - (if item.pinned then 14 else 0), 1) }
     local label = { grow = 1, gap = 2, center = false,
         if item.pinned then ui.row{ gap = 4, title,
             look.glyph{ name = "pin.fill", size = 10, color = "secondaryForeground" } } else title }
-    if item.subtitle ~= "" then
+    if item.subtitle ~= "" and not hasCredit then
         label[#label + 1] = look.text{ text = item.subtitle, size = 11, color = "secondaryForeground",
             maxWidth = textWidth }
     end
@@ -233,15 +239,26 @@ local function row(ctx, item, width)
         fill = if item.selected then "foreground/0.10" else nil,
         hover = if item.enabled then look.hover else nil,
         opacity = if item.enabled then nil else DISABLED }
+    local contentWidth = math.max(width - 2 * INNER, 1)
+    local content = if hasCredit then { w = contentWidth, gap = 10 } else body
     if hasIcon then
-        body[#body + 1] = if item.icon.bitmap then ui.image{ image = item.icon.bitmap, w = ICON, h = ICON }
-            elseif item.icon.symbol then look.glyph{ name = item.icon.symbol, w = ICON, h = ICON, size = 20,
+        content[#content + 1] = if item.icon.bitmap then ui.image{ image = item.icon.bitmap, w = iconWidth, h = ICON }
+            elseif item.icon.symbol then look.glyph{ name = item.icon.symbol, w = iconWidth, h = ICON, size = 20,
                 color = "secondaryForeground" }
             else ui.icon{ app = item.icon.app, pid = item.icon.pid, w = ICON, h = ICON, placeholder = "app.fill" }
     end
-    body[#body + 1] = ui.column(label)
+    content[#content + 1] = ui.column(label)
     if hasTrailing then
-        body[#body + 1] = ui.column(right)
+        content[#content + 1] = ui.column(right)
+    end
+    if hasCredit then
+        body.gap = 3
+        body.center = false
+        body.help = item.subtitle
+        body[#body + 1] = ui.row(content)
+        body[#body + 1] = look.text{ text = item.subtitle, size = 11, color = "secondaryForeground",
+            maxWidth = contentWidth, lines = 2 }
+        return ui.column(body)
     end
     return ui.row(body)
 end

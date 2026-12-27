@@ -280,6 +280,72 @@ final class ShellSettingsPreviewTests: XCTestCase {
         XCTAssertEqual(Array(bytes.prefix(4)), [0, 0, 0, 255])
     }
 
+    func testTransparentDesktopThemePreviewDrawsOneGradientBehindTheWidgets() async throws {
+        let directory = try fixture()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let widget = directory.appendingPathComponent("widgets/contrast-sample")
+        try FileManager.default.createDirectory(at: widget, withIntermediateDirectories: true)
+        try """
+        function render()
+            return ui.row{ gap = 0,
+                ui.box{ w = 20, h = 20, fill = "secondaryForeground" },
+                ui.box{ w = 20, h = 20 } }
+        end
+        """.write(to: widget.appendingPathComponent("init.luau"), atomically: true, encoding: .utf8)
+        var config = try config("default", in: directory).previewPalette(named: "everforest")
+        XCTAssertEqual(config.themeName, "everforest")
+        config.desktopThemeName = config.themeName
+        config.leading = ["contrast-sample"]
+        config.center = []
+        config.trailing = []
+        var style = ShellBarStyle()
+        style.transparent = true
+        style.solidBlack = false
+        for dark in [false, true] {
+            style.position = dark ? "bottom" : "overlappingMenuBar"
+            let palette = ShellPalette(
+                theme: config.theme, appearance: dark ? ShellPalette.darkAppearance : ShellPalette.lightAppearance,
+                forTransparentBar: true
+            )
+            let expectedInk = ShellRGBA(palette.color(.clear, default: .secondaryForeground))
+            for opacity in [0.0, 1.0] {
+                style.opacity = opacity
+                let image = try await ShellSettingsPreview.render(.init(
+                    config: config, surface: .bar, style: style, scale: 1, dark: dark, fullWidth: false,
+                    sourceGeneration: 0
+                ))
+                XCTAssertEqual(image.colorSpace?.name, CGColorSpace.sRGB)
+                let bytes = try XCTUnwrap(image.dataProvider?.data) as Data
+                func pixel(_ x: Int, _ y: Int) -> ShellRGBA {
+                    let offset = y * image.bytesPerRow + x * 4
+                    let alpha = Double(bytes[offset + 3])
+                    let divisor = max(1, alpha)
+                    return ShellRGBA(
+                        red: Double(bytes[offset]) / divisor, green: Double(bytes[offset + 1]) / divisor,
+                        blue: Double(bytes[offset + 2]) / divisor, alpha: alpha / 255
+                    )
+                }
+                let middle = image.height / 2
+                let ink = pixel(14, middle)
+                XCTAssertEqual(ink.luminance, expectedInk.luminance, accuracy: 0.01)
+                XCTAssertEqual(ink.alpha, expectedInk.alpha, accuracy: 0.01)
+                let insideWidget = pixel(34, middle)
+                let gap = pixel(1, middle)
+                // Quartz may dither adjacent pixels by one alpha level.
+                XCTAssertEqual((insideWidget.alpha * 255).rounded(), (gap.alpha * 255).rounded(), accuracy: 1)
+                XCTAssertEqual(insideWidget.luminance, gap.luminance, accuracy: 0.01)
+                if opacity == 0 {
+                    XCTAssertEqual(insideWidget.alpha, 0)
+                } else {
+                    XCTAssertGreaterThan(gap.alpha, 0)
+                    let top = pixel(34, 1).alpha
+                    let bottom = pixel(34, image.height - 2).alpha
+                    XCTAssertGreaterThan(dark ? bottom : top, dark ? top : bottom)
+                }
+            }
+        }
+    }
+
     func testPreviewVMNeverDispatchesScriptRequestsOrExecutesServices() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

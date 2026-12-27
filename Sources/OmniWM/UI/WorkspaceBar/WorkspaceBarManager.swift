@@ -224,6 +224,7 @@ final class WorkspaceBarManager {
         let screen = screenProvider(monitor.displayId)
         guard instance.updateMonitor(monitor, screen: screen) else { return false }
 
+        instance.model.position = WorkspaceBarGeometry.effectivePosition(for: monitor, resolved: resolved)
         instance.model.update(snapshot, scale: screen?.backingScaleFactor ?? 2)
         instance.applyAppearance(barAppearance(for: resolved, on: monitor))
         instance.applyPanelSettings(resolved: resolved)

@@ -36,6 +36,10 @@ struct BorderSettingsTab: View {
                         controller.borderSettingsChanged()
                     }
 
+                    if let name = controller.desktopBorderThemeName {
+                        SettingsCaption("Border colors follow \(ShellStyleText.paletteTitle(name)).")
+                    }
+
                     ColorPicker("Border Color", selection: colorBinding, supportsOpacity: true)
                         .id("Border Color")
                         .settingsField(.bordersColor)
@@ -65,7 +69,7 @@ struct BorderSettingsTab: View {
                     Toggle("Gradient Border", isOn: gradientEnabledBinding)
                         .id("Gradient Border")
                         .settingsField(.bordersGradientEnabled)
-                    if settings.borders.gradient?.enabled == true {
+                    if controller.desktopBorderGradient != nil || settings.borders.gradient?.enabled == true {
                         Picker("Gradient Direction", selection: gradientDirectionBinding) {
                             ForEach(BorderGradientDirection.allCases, id: \.self) { direction in
                                 Text(direction.label).tag(direction)

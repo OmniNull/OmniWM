@@ -60,10 +60,7 @@ final class OverviewController {
         animationInstaller: OverviewAnimator.AnimationInstaller? = nil,
         animationMediaTimeProvider: @escaping OverviewAnimator.MediaTimeProvider = CACurrentMediaTime
     ) {
-        presentation = OverviewPresentation(
-            settings: wmController.settings,
-            isDark: wmController.borderUsesDarkAppearance
-        )
+        presentation = OverviewPresentation(controller: wmController)
         let windowFacts = OverviewWindowFacts(wmController: wmController, environment: environment)
         structuralActions = OverviewStructuralActions(wmController: wmController, windowFacts: windowFacts)
         overviewSnapshot = OverviewSnapshot(wmController: wmController, facts: windowFacts)
@@ -209,10 +206,7 @@ extension OverviewController {
         guard let wmController else { return }
 
         projection.activeInteractionMonitorId = wmController.monitorForInteraction()?.id
-        presentation = OverviewPresentation(
-            settings: wmController.settings,
-            isDark: wmController.borderUsesDarkAppearance
-        )
+        presentation = OverviewPresentation(controller: wmController)
         projection.scale = presentation.configuredScale
         overviewSnapshot.build()
 
@@ -233,10 +227,7 @@ extension OverviewController {
     func updateSettings() {
         guard let wmController else { return }
 
-        let (scaleChanged, appearanceChanged) = presentation.update(
-            settings: wmController.settings,
-            isDark: wmController.borderUsesDarkAppearance
-        )
+        let (scaleChanged, appearanceChanged) = presentation.update(controller: wmController)
 
         guard state.isOpen else {
             projection.scale = presentation.configuredScale

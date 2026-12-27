@@ -2,6 +2,13 @@
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 return {
+    wallpaperArtist = "Moyan Brenn",
+    wallpaperLight = "wallpapers/kanagawa-shoren-in-light.jpg",
+    wallpaperDark = "wallpapers/kanagawa-shoren-in-dark.jpg",
+    borderGradient = {
+        light = { "blue", "purple" },
+        dark = { "blue", "purple" },
+    },
     light = {
         background = "#F2ECBC",
         surface = "#E5DDB0",

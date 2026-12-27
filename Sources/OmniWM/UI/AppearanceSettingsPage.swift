@@ -26,6 +26,29 @@ struct AppearanceSettingsPage: View {
         .padding(.bottom, 16)
     }
 
+    private var macOSIcons: some View {
+        typealias Style = DesktopThemeSystemColorSettings.IconStyle
+        return Section("macOS Icons, Widgets and Folders") {
+            Picker("Icon style", selection: Binding(
+                get: { settings.appTheming.values.systemColors.managedIconStyle },
+                set: { settings.appTheming.values.systemColors.managedIconStyle = $0 }
+            )) {
+                Text("Managed by macOS").tag(nil as Style?)
+                Text("Tinted").tag(Style.tinted as Style?)
+                Text("Untinted").tag(Style.untinted as Style?)
+            }
+            .id("Icon style")
+            SettingsCaption(
+                "Tinted uses the selected desktop theme’s accent. Untinted uses light icons in Light mode and dark icons in Dark mode."
+            )
+            if settings.appTheming.values.systemColors.icons,
+               case let .failed(message) = controller.desktopThemeSystemColors.results[.icons]
+            {
+                SettingsCaption(message)
+            }
+        }
+    }
+
     private var appAppearance: some View {
         let animationsEnabled = Binding(
             get: { controller.motionPolicy.userAnimationsEnabled },
@@ -121,6 +144,7 @@ struct AppearanceSettingsPage: View {
                 AppWindowCornerSettings(preferences: windowCornerPreferences)
             }
             .id("Appearance")
+            macOSIcons
         }
         .formStyle(.grouped)
     }

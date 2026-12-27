@@ -2,6 +2,13 @@
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 return {
+    wallpaperArtist = "Basile Morin",
+    wallpaperLight = "wallpapers/tokyo-night-shinjuku-light.jpg",
+    wallpaperDark = "wallpapers/tokyo-night-shinjuku-dark.jpg",
+    borderGradient = {
+        light = { "accent", "teal" },
+        dark = { "accent", "teal" },
+    },
     light = {
         background = "#EFF2FB",
         surface = "#E5E9F5",

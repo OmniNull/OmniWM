@@ -71,6 +71,8 @@ struct AppThemingSettingsPage: View {
                     "Nothing is on until you turn it on. OmniWM only writes the files listed here, and asks before it changes an app’s own settings file."
                 )
             }
+            DesktopThemeAppsSection(settings: settings.appTheming, controller: controller) { review = $0 }
+            DesktopThemeSystemColorsSection(settings: settings, controller: controller)
             AppThemingCustomSection(
                 settings: settings.appTheming,
                 controller: controller,

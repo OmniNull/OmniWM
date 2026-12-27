@@ -39,6 +39,9 @@ struct ShellConfig: Equatable {
     var themeName = "native"
     var styleThemeName = "native"
     var theme = ShellTheme.native
+    var desktopThemeName: String?
+    var themeWallpapers = DesktopThemeWallpapers()
+    var wallpaperOverrides: [String: DesktopThemeWallpapers] = [:]
     var wallpaperScheme = ShellWallpaperScheme.tonalSpot
     var leading: [String] = []
     var center: [String] = []
@@ -88,11 +91,11 @@ extension ShellConfig {
     static let hiddenCalendarsKey = "hiddenCalendars"
     private static let topKeys: Set = ["profile", "weather", hiddenCalendarsKey, profilesKey]
     private static let profileKeys: Set = [
-        "theme", "scheme", "leading", "center", "trailing", "priority", "widgets", "weather", "hiddenBarWidget",
+        "theme", "desktopTheme", "themeWallpapers", "scheme", "leading", "center", "trailing", "priority", "widgets",
+        "weather",
+        "hiddenBarWidget",
         "systemStatsWidget", "drawer", "workspaceBar", "hiddenBar", "monitorBarOverrides", "island", "barShader"
     ]
-    private static let themeKeys: Set = ["light", "dark", "workspaceBar"]
-
     static func load(shellDirectory: URL, problems: inout [String]) -> ShellConfig? {
         load(shellDirectory, skippingBrokenLayers: false, problems: &problems)
     }
@@ -180,6 +183,11 @@ extension ShellConfig {
         if case let .string(name)? = table["theme"] {
             config.themeName = name
         }
+        // Desktop integration is a user choice. A downloaded style can supply artwork.
+        if case let .string(name)? = own["desktopTheme"], name == config.themeName, isDesktopPalette(name) {
+            config.desktopThemeName = name
+        }
+        config.wallpaperOverrides = DesktopThemeWallpapers.overrides(own["themeWallpapers"], problems: &problems)
         if let scheme = table["scheme"] {
             if case let .string(name) = scheme, let value = ShellWallpaperScheme(rawValue: name) {
                 config.wallpaperScheme = value
@@ -308,33 +316,6 @@ extension ShellConfig {
                 config.scratchpadIcons = Int(min(6, max(0, icons)))
             }
         }
-    }
-
-    private static func loadTheme(
-        into config: inout ShellConfig, inputs: inout SourceFiles,
-        _ problems: inout [String]
-    ) -> [String: SettingsLuauValue]? {
-        guard config.themeName != "native" else { return nil }
-        let path = "themes/\(config.themeName).luau"
-        let themeURL = isName(config.themeName) ? config.file(path) { inputs.exists($0) } ?? ShellDefaults
-            .bundledFile(path) : nil
-        if themeURL == nil, config.themeName == ShellWallpaperPalette.themeName {
-            return nil
-        }
-        guard let themeURL else {
-            report("shell.luau: no theme named \(config.themeName)", &problems)
-            config.themeName = "native"
-            return nil
-        }
-        let owner = themeURL.deletingLastPathComponent().deletingLastPathComponent()
-        let root = owner.standardizedFileURL.path == config.directories.first?.standardizedFileURL.path ? nil : owner
-        guard let theme = decode(themeURL, packageRoot: root, files: &inputs, &problems) else {
-            config.themeName = "native"
-            return nil
-        }
-        unknownKeys(in: theme, known: themeKeys, of: "Theme \(config.themeName)", &problems)
-        config.theme = ShellTheme(values: theme, name: config.themeName, problems: &problems)
-        return theme
     }
 
     static func unknownKeys(

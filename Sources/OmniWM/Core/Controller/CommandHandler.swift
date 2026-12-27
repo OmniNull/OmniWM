@@ -36,8 +36,14 @@ final class CommandHandler {
     ) -> ExternalCommandResult {
         guard controller.commandsEnabled else { return .ignoredDisabled }
         controller.noteUserAction()
-        if invocation.command == .presentation(.overview), invocation.trigger?.isRepeat == true {
-            return .executed
+        if invocation.trigger?.isRepeat == true {
+            switch invocation.command {
+            case .presentation(.overview),
+                 .openCommandPaletteMode(.themes):
+                return .executed
+            default:
+                break
+            }
         }
         switch controller.handleOverviewHotkey(invocation) {
         case .handled:

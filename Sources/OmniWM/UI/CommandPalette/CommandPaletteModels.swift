@@ -72,6 +72,7 @@ enum CommandPaletteSelectionID: Hashable {
     case menu(UUID)
     case clipboard(UUID)
     case command(String)
+    case theme(String)
     case application(LauncherSectionID, String)
     case launcherEntry(UUID)
     case executable(String)
@@ -86,6 +87,7 @@ extension CommandPaletteSelectionID {
         case .menu: .menu
         case .clipboard: .clipboard
         case .command: .commands
+        case .theme: .themes
         case .launcherEntry,
              .application,
              .executable: .applications

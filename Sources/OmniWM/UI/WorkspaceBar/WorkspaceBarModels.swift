@@ -156,6 +156,7 @@ struct WorkspaceBarSnapshot: Equatable {
     let barBorder: ShellThemeColor?
     var barShader: ShellBarShader?
     var shellFailures: [ShellWidgetFailure] = []
+    var barContrast: ShellBarContrast?
     let shellWidgets: [WorkspaceBarShellWidget]
 
     init(
@@ -171,6 +172,7 @@ struct WorkspaceBarSnapshot: Equatable {
         barFill: ShellThemeColor? = nil,
         barBorder: ShellThemeColor? = nil,
         barShader: ShellBarShader? = nil,
+        barContrast: ShellBarContrast? = nil,
         shellWidgets: [WorkspaceBarShellWidget] = []
     ) {
         self.projection = projection
@@ -185,6 +187,7 @@ struct WorkspaceBarSnapshot: Equatable {
         self.barFill = barFill
         self.barBorder = barBorder
         self.barShader = barShader
+        self.barContrast = barContrast
         self.shellWidgets = shellWidgets
     }
 
@@ -224,6 +227,7 @@ struct WorkspaceBarSnapshot: Equatable {
             barFill: barFill,
             barBorder: barBorder,
             barShader: barShader,
+            barContrast: barContrast,
             shellWidgets: shellWidgets
         )
     }
@@ -237,6 +241,7 @@ struct WorkspaceBarContent: Equatable {
     let backgroundStyle: WorkspaceBarSnapshot.BackgroundStyle
     let backgroundOpacity: Double
     let barShader: ShellBarShader?
+    let barContrast: ShellBarContrast?
     let scale: CGFloat
 
     init(_ snapshot: borrowing WorkspaceBarSnapshot, scale: CGFloat) {
@@ -247,6 +252,7 @@ struct WorkspaceBarContent: Equatable {
         backgroundStyle = snapshot.backgroundStyle
         backgroundOpacity = snapshot.backgroundOpacity
         barShader = snapshot.barShader
+        barContrast = snapshot.barContrast
         self.scale = scale
     }
 }
@@ -279,6 +285,7 @@ final class WorkspaceBarModel {
     private(set) var content: WorkspaceBarContent
     var hiddenBarJoinEdge: PopupAttachment.Edge?
     var zones: WorkspaceBarZones?
+    var position: WorkspaceBarPosition = .overlappingMenuBar
 
     init(snapshot: WorkspaceBarSnapshot, scale: CGFloat = 2) {
         self.snapshot = snapshot

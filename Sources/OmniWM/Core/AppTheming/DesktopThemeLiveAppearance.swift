@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import AppKit
+import ApplicationServices
+
+enum DesktopThemeLiveAppearance {
+    enum Request: Sendable {
+        case xcode(name: String, source: URL)
+        case chrome(folder: URL)
+
+        var app: DesktopThemeApp {
+            switch self {
+            case .xcode: .xcode
+            case .chrome: .chrome
+            }
+        }
+    }
+
+    enum Failure: LocalizedError {
+        case accessibility, focus, controls, filePicker, developerMode, confirm
+
+        var errorDescription: String? {
+            switch self {
+            case .accessibility: String(localized: "OmniWM needs Accessibility access to apply live desktop themes.")
+            case .focus: String(localized: "The app lost focus during the live theme update.")
+            case .controls: String(localized: "OmniWM could not find the app’s live theme controls.")
+            case .filePicker: String(localized: "OmniWM could not select the generated theme in the app’s file picker.")
+            case .developerMode: String(
+                    localized: "Turn on Developer mode in chrome://extensions to use live theme sync."
+                )
+            case .confirm: String(localized: "The app did not confirm the live theme update.")
+            }
+        }
+    }
+
+    @MainActor private static var applying = false
+
+    @MainActor static func apply(_ request: Request, to target: NSRunningApplication) async throws {
+        guard AXIsProcessTrusted() else { throw Failure.accessibility }
+        while applying {
+            try await Task.sleep(for: .milliseconds(75))
+        }
+        try Task.checkCancellation()
+        guard !target.isTerminated, target.bundleIdentifier == request.app.bundleID else { throw Failure.controls }
+        applying = true
+        let previous = NSWorkspace.shared.frontmostApplication
+        defer {
+            if target.isActive, let previous, previous != target, !previous.isTerminated {
+                previous.activate(options: [])
+            }
+            applying = false
+        }
+        guard target.isActive || target.activate(options: []) else { throw Failure.focus }
+        try await run(request, pid: target.processIdentifier)
+    }
+
+    @concurrent private static func run(_ request: Request, pid: pid_t) async throws {
+        let controls = DesktopThemeLiveControls(pid: pid)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !controls.isFrontmost, .now < deadline {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try controls.checkFocus()
+        switch request {
+        case let .xcode(name, source):
+            try await applyXcode(name: name, source: source, controls: controls)
+        case let .chrome(folder):
+            try await applyChrome(folder: folder, controls: controls)
+        }
+    }
+
+    private static func applyXcode(name: String, source: URL, controls: DesktopThemeLiveControls) async throws {
+        func appearanceRow(in window: AXUIElement) -> AXUIElement? {
+            controls.find(window) { element, role in
+                role == "AXRow" && (controls.matches(element, "Appearance") ||
+                    controls.find(element, where: { item, childRole in
+                        childRole == "AXStaticText" && (controls.matches(item, "Appearance") ||
+                            controls.text(item, kAXValueAttribute) == "Appearance")
+                    }) != nil)
+            }
+        }
+        let existing = controls.window.flatMap { appearanceRow(in: $0) }
+        if existing == nil { try controls.key(43, flags: .maskCommand) }
+        let settings: AXUIElement = try await controls.wait(.controls) {
+            guard let window = controls.window, appearanceRow(in: window) != nil else { return nil }
+            return window
+        }
+        defer {
+            if existing == nil, controls.isFrontmost, let current = controls.window, CFEqual(settings, current),
+               let close = AXUIElement.from(controls.attribute(settings, kAXCloseButtonAttribute))
+            {
+                try? controls.press(close, restoring: true)
+            }
+        }
+        guard controls.filePanel(in: settings) == nil else { throw Failure.controls }
+        func chooser() -> AXUIElement? {
+            controls.find(settings) { element, role in
+                role == "AXButton" && controls.matches(element, "Theme") &&
+                    (controls.matches(element, "Choose…") || controls.matches(element, "Choose..."))
+            }
+        }
+        if let row = appearanceRow(in: settings), chooser() == nil {
+            guard AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue) == .success else {
+                throw Failure.controls
+            }
+        }
+        if let themeTab = controls.find(settings, where: { element, role in
+            role == "AXRadioButton" && controls.matches(element, "Theme")
+        }), (controls.attribute(themeTab, kAXValueAttribute) as? NSNumber)?.boolValue == false {
+            try controls.press(themeTab)
+        }
+        func selected() -> Bool {
+            controls.find(settings) { element, role in
+                role == "AXTextField" && controls.matches(element, "Name") &&
+                    controls.text(element, kAXValueAttribute) == name
+            } != nil
+        }
+        if selected() { return }
+        let picker = try await controls.wait(.controls, read: chooser)
+        try controls.press(picker)
+        let importButton = try await controls.wait(.controls) {
+            controls.button("Import...", in: settings) ?? controls.button("Import…", in: settings)
+        }
+        if let theme = controls.button(name, in: settings) {
+            try controls.press(theme)
+        } else {
+            try controls.press(importButton)
+            try await controls.choose(source, in: settings)
+            if !selected() {
+                do {
+                    _ = try await controls.wait(.confirm, timeout: .milliseconds(650)) { selected() ? true : nil }
+                } catch Failure.confirm {
+                    let currentPicker = try await controls.wait(.controls, read: chooser)
+                    try controls.press(currentPicker)
+                    let theme = try await controls.wait(.confirm) { controls.button(name, in: settings) }
+                    try controls.press(theme)
+                }
+            }
+        }
+        _ = try await controls.wait(.confirm) { selected() ? true : nil }
+    }
+
+    private static func applyChrome(folder: URL, controls: DesktopThemeLiveControls) async throws {
+        let restoreWebAccessibility = controls.enableWebAccessibility()
+        defer { restoreWebAccessibility() }
+        let page = "chrome://extensions/"
+        guard let window = controls.window, controls.filePanel(in: window) == nil else { throw Failure.controls }
+        func extensionsPage(restoring: Bool = false) -> AXUIElement? {
+            guard let current = controls.window, CFEqual(window, current) else { return nil }
+            return controls.find(window, restoring: restoring) { element, role in
+                role == "AXWebArea" && (controls.attribute(element, kAXURLAttribute) as? URL)?.absoluteString == page
+            }
+        }
+        try controls.key(17, flags: .maskCommand)
+        let address: AXUIElement = try await controls.wait(.controls) {
+            guard let field = controls.focusedElement, controls.matches(field, "Address and search bar"),
+                  let current = controls.window, CFEqual(window, current) else { return nil }
+            return field
+        }
+        try controls.fill(address, with: page)
+        _ = try await controls.wait(.controls) {
+            guard let current = controls.focusedElement, CFEqual(current, address),
+                  controls.text(address, kAXValueAttribute) == page else { return nil as Bool? }
+            return true
+        }
+        try controls.key(36)
+        let webArea = try await controls.wait(.controls) { extensionsPage() }
+        defer {
+            if controls.isFrontmost, controls.filePanel(in: window, restoring: true) == nil,
+               let active = extensionsPage(restoring: true), CFEqual(active, webArea)
+            {
+                try? controls.key(13, flags: .maskCommand, restoring: true)
+            }
+        }
+        let load = try await controls.wait(.developerMode) { controls.button("Load unpacked", in: webArea) }
+        let cache = folder.appendingPathComponent("Cached Theme.pak")
+        let previous = try? cache.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+        try controls.press(load)
+        try await controls.choose(folder, in: window)
+        _ = try await controls.wait(.confirm, timeout: .seconds(5)) {
+            let freshURL = URL(fileURLWithPath: cache.path)
+            let current = try? freshURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+            guard let current, current != previous else { return nil as Bool? }
+            return true
+        }
+    }
+}

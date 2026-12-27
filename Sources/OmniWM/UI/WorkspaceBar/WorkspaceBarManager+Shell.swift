@@ -37,6 +37,9 @@ extension WorkspaceBarManager {
         var snapshot = bar.snapshot.replacingShellWidgets(shellHost?.slots(for: bar.monitor.id) ?? [])
         snapshot.barShader = shellHost?.config.barShader
         snapshot.shellFailures = shellHost?.failures ?? []
+        if snapshot.backgroundStyle == .transparent, let shellHost, shellHost.config.desktopThemeName != nil {
+            snapshot.barContrast = shellHost.resources.transparentBarPalette.barContrast
+        }
         return snapshot
     }
 
@@ -55,6 +58,7 @@ extension WorkspaceBarManager {
 
     func shellConfigurationSaved(_ config: ShellConfig) {
         guard !shellConfiguration.packageAdmissionHeld else { return }
+        controller?.desktopThemes.configurationChanged(config)
         if let shellHost {
             shellHost.applyConfig(
                 config, problems: shellConfiguration.configProblems, versions: shellConfiguration.configVersions
@@ -270,6 +274,7 @@ extension WorkspaceBarManager {
             self?.shellConfiguration.adopt(config)
             self?.statusItemBridge?.updateTargets(from: config)
             self?.updateShellTheme(config)
+            self?.controller?.desktopThemes.configurationChanged(config)
             NotificationCenter.default.post(name: .shellConfigDidChange, object: nil)
             self?.applyShellProfile(config)
             self?.applyIslands(self?.lastIslands ?? [])

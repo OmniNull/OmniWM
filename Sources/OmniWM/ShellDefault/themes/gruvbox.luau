@@ -2,6 +2,13 @@
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 return {
+    wallpaperArtist = "Giles Laurent",
+    wallpaperLight = "wallpapers/gruvbox-dune-45-light.jpg",
+    wallpaperDark = "wallpapers/gruvbox-dune-45-dark.jpg",
+    borderGradient = {
+        light = { "orange", "yellow" },
+        dark = { "orange", "yellow" },
+    },
     light = {
         background = "#FBF1C7",
         surface = "#EBDBB2",

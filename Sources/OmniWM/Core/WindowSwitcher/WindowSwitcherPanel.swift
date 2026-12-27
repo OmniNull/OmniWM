@@ -12,6 +12,7 @@ final class WindowSwitcherPanel: NSPanel {
         let scope: WindowSwitcherScope
         let hasCaptureAccess: Bool
         var showsFooter = true
+        var desktopPalette: ShellPalette?
     }
 
     private static let surfaceId = "window-switcher"
@@ -119,7 +120,7 @@ final class WindowSwitcherPanel: NSPanel {
         let documentHeight = CGFloat(rows) * (tileHeight + 12) - 12
         let viewportHeight = min(documentHeight, max(80, screenFrame.height - 80 - footerHeight))
         let height = viewportHeight + 32 + footerHeight
-        updateMaterial()
+        updateMaterial(using: content.desktopPalette)
         effectView.subviews.filter { $0 !== scrollView }.forEach { $0.removeFromSuperview() }
         scrollView.frame = CGRect(x: 16, y: 16 + footerHeight, width: width - 32, height: viewportHeight)
         gridView.frame = CGRect(x: 0, y: 0, width: width - 32, height: documentHeight)
@@ -147,7 +148,8 @@ final class WindowSwitcherPanel: NSPanel {
         tiles.forEach { $0.refreshHover() }
     }
 
-    private func updateMaterial() {
+    private func updateMaterial(using palette: ShellPalette?) {
+        effectView.layer?.backgroundColor = palette?.color(for: .surface).copy(alpha: 0.86)
         let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         effectView.material = reduceTransparency ? .windowBackground : .hudWindow
         effectView.blendingMode = reduceTransparency ? .withinWindow : .behindWindow
@@ -177,7 +179,7 @@ final class WindowSwitcherPanel: NSPanel {
             let tile: WindowSwitcherTile
             if let old, old.matches(item, size: size, content: content) {
                 tile = old
-                tile.setSelected(item.handle.id == content.selected)
+                tile.setSelected(item.handle.id == content.selected, palette: content.desktopPalette)
             } else {
                 old?.updatePreview(nil)
                 old?.removeFromSuperview()

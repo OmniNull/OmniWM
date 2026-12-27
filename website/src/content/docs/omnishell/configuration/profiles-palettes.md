@@ -99,9 +99,39 @@ The bar lane, widget and drawer keys are described in [Bars, popouts, and drawer
 
 ## Palettes and wallpaper colors
 
-Default includes the generic palettes Catppuccin, Dracula, Everforest, Gruvbox, Kanagawa, Monolith, Nord, Rosé Pine and Tokyo Night. A style’s own palettes are offered while that style is selected or previewed.
+Default includes AMOLED, Catppuccin, Cozy, Dracula, Everforest, Flexoki, Gavino, Gruvbox, Kanagawa, Michigan Hackers, Monolith, Nord, Ristretto, Rosé Pine, Solarized, Tokyo Night, UMich, and Winter. A style’s own palettes are offered while that style is selected or previewed.
 
 A theme in `themes/<name>.luau` sets palette roles under `light` and `dark` (for example `accent = "#FF9500"`) and may set the bar's look under its own `workspaceBar`.
+
+### Adaptive desktop themes
+
+Press **Control–Option–T** to open **Switch Desktop Theme**. Type a name to filter the list, use the arrow keys to browse, and press Return to apply. Change the shortcut in **Settings → Keyboard Shortcuts**, or open the same picker with `omniwmctl command open-command-palette themes`.
+
+OmniWM applies the palette to the active style, command palette, window switcher, and embedded Quake terminal. With focused-window borders enabled, it uses the theme’s border gradient. The palette and any wallpaper pair follow **System Settings → Appearance → Light, Dark, or Auto** on connected displays. **Follow macOS** releases wallpaper control. **Wallpaper Colors** also releases it and starts sampling the current desktop again.
+
+Open **Settings → Styles & Widgets → Palette → Wallpapers…** to choose a Light or Dark image, or use one image for both. Reset restores the bundled image for that appearance when the preset has one. Palettes without bundled images still work with your own wallpaper. Selecting a palette through the regular **Palette** control or `omniwmctl shell theme` changes the colors and releases desktop theme control.
+
+A custom palette can supply wallpapers and focused-window border colors in `themes/<name>.luau`.
+
+```luau
+return {
+    wallpaperLight = "wallpapers/fjord-day.jpg",
+    wallpaperDark = "wallpapers/fjord-night.jpg",
+    wallpaperArtist = "Artist name",
+    borderGradient = {
+        light = { "accent", "teal" },
+        dark = { "#81A1C1", "#8FBCBB" },
+    },
+    light = { accent = "#4C6E98", teal = "#588483" },
+    dark = { accent = "#88C0D0" },
+}
+```
+
+Wallpaper paths are relative to the theme file and must stay within its themes folder. Leave a path out to keep your existing wallpaper for that appearance. Use `wallpaperArtistLight` and `wallpaperArtistDark` when the images have different credits. Choosing a custom image hides the bundled credit until you reset it.
+
+To animate part of an image, add a `wallpaperMotion.light` or `wallpaperMotion.dark` table with a local `video` path and a `region = { x, y, width, height }`. The region uses values from zero to one, measured from the top left of the image. Motion pauses when the display sleeps, the screen locks, or Reduce Motion is on.
+
+Border gradient stops accept palette roles or hex colors. An omitted or invalid pair uses the appearance’s accent and tertiary accent. Border width, direction, and glow still come from **Window Borders**. Keyboard mode indicator colors take priority while a mode is active.
 
 ### Wallpaper palette
 

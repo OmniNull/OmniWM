@@ -37,7 +37,7 @@ enum FileWrite {
 }
 
 struct AppThemeEngine: Sendable {
-    let policy: AppThemeOutputPolicy
+    var policy: AppThemeOutputPolicy
     let store: AppThemeStateStore
     let environment: AppThemeEnvironment
     var now: @Sendable () -> Date = { Date() }
@@ -59,6 +59,8 @@ struct AppThemeEngine: Sendable {
         let display: String
         let before: Data?
         let after: Data
+        let ownedText: String
+        let currentOwnedText: String?
     }
 
     func run(_ job: AppThemeJob) -> AppThemeRunReport {
@@ -212,10 +214,25 @@ struct AppThemeEngine: Sendable {
         let url = try policy.destination(for: output.path, roots: roots)
         let display = policy.display(url)
         let before = try AppThemeFileWriter.read(url, display: display)
-        if let before, String(data: before, encoding: .utf8) == nil {
-            throw AppThemeEngineError.notText(display)
+        let existingText = try before.map { data in
+            guard let text = String(data: data, encoding: .utf8) else { throw AppThemeEngineError.notText(display) }
+            return text
         }
-        return Rendered(url: url, display: display, before: before, after: Data(text.utf8))
+        if let format = output.jsonSettings {
+            let patch = try AppThemeJSONSettings(existing: existingText, changes: text, path: display, format: format)
+            return Rendered(
+                url: url,
+                display: display,
+                before: before,
+                after: Data(patch.text.utf8),
+                ownedText: patch.owned,
+                currentOwnedText: patch.current
+            )
+        }
+        return Rendered(
+            url: url, display: display, before: before, after: Data(text.utf8),
+            ownedText: text, currentOwnedText: existingText
+        )
     }
 
     private func templateText(_ source: AppThemeTemplateSource) throws -> String {
@@ -253,7 +270,7 @@ extension AppThemeEngine {
     ) throws -> (names: [String], newFiles: Bool) {
         let rendered = try target.outputs.map { try render($0, job: job, roots: roots) }
         let conflicts = rendered.filter { item in
-            guard item.before != item.after, let current = item.before else { return false }
+            guard item.before != item.after, let current = item.currentOwnedText else { return false }
             let digest = AppThemeFileWriter.digest(current)
             let owned = state.owned[item.url.path] == digest || state.pending[item.url.path] == digest
             return !owned && !Self.isReviewed(item, job)
@@ -287,7 +304,7 @@ extension AppThemeEngine {
         state: inout AppThemeState,
         backups: inout [URL]
     ) throws -> FileWrite {
-        let digest = AppThemeFileWriter.digest(item.after)
+        let digest = AppThemeFileWriter.digest(item.ownedText)
         let path = item.url.path
         if item.before == item.after {
             if state.owned[path] != digest || state.pending[path] != nil {

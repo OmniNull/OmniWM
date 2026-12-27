@@ -5,6 +5,7 @@ import Foundation
 
 @MainActor @Observable
 final class AppThemingHost {
+    let desktopApps = DesktopThemeApps()
     var service: AppThemeService?
     @ObservationIgnored lazy var engine: AppThemeEngine = .live
     @ObservationIgnored var makeService: @MainActor (AppThemingSettings, AppThemeEngine, Bool)
@@ -47,11 +48,27 @@ extension WMController {
     }
 
     func appThemingSettingsDidChange() {
+        appTheming.desktopApps.settingsDidChange(settings.appTheming.values)
+        desktopThemes.refreshIntegrations()
         if let appThemeService, settings.appTheming.values.anyEnabled {
             appThemeService.settingsDidChange()
         } else {
             updateAppThemeService(reloadsEnabledApps: true)
         }
+    }
+
+    func updateDesktopThemeApps(name: String, theme: ShellTheme, isDark: Bool) {
+        appTheming.desktopApps.update(
+            name: name,
+            theme: theme,
+            dark: isDark,
+            settings: settings.appTheming.values,
+            engine: appThemeEngine
+        )
+    }
+
+    func clearDesktopThemeApps() {
+        appTheming.desktopApps.clear()
     }
 
     private func updateAppThemeService(reloadsEnabledApps: Bool) {

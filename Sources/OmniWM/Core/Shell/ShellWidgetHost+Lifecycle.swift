@@ -190,8 +190,13 @@ extension ShellWidgetHost {
 
     private func refreshPalettes() {
         let theme = Self.paletteTheme(config: config, accent: barColors.accent, foreground: barColors.foreground)
+        let previousContrast = resources.transparentBarPalette.barContrast
         resources.refreshPalettes(theme: theme)
         onPaletteChange?(theme)
+        if config.desktopThemeName != nil, previousContrast != resources.transparentBarPalette.barContrast {
+            syncBarPalettes()
+            onLayoutChange()
+        }
     }
 
     func appearanceDidChange() {

@@ -33,6 +33,7 @@ struct WorkspaceBarView: View {
             hiddenBarJoinEdge: slice == .secondary ? nil : model.hiddenBarJoinEdge,
             zones: model.zones,
             fitsOverflow: fitsOverflow,
+            position: model.position,
             animationsEnabled: motionPolicy.animationsEnabled,
             shellSurface: shellSurface,
             shaderBackground: shaderBackground,
@@ -67,6 +68,7 @@ private struct WorkspaceBarContentView: View {
     var hiddenBarJoinEdge: PopupAttachment.Edge?
     var zones: WorkspaceBarZones?
     var fitsOverflow = false
+    var position: WorkspaceBarPosition = .overlappingMenuBar
     let animationsEnabled: Bool
     var shellSurface: ((String) -> NSView?)?
     var shaderBackground: (() -> NSView?)?
@@ -145,7 +147,18 @@ private struct WorkspaceBarContentView: View {
     private var background: some View {
         let style = content.backgroundStyle
         let outline = style.outline(contrast: colorSchemeContrast, colorScheme: colorScheme)
-        if style != .transparent {
+        if style == .transparent, let contrast = content.barContrast {
+            LinearGradient(
+                stops: contrast.gradientStops(opacity: content.backgroundOpacity).map {
+                    .init(color: Color(cgColor: $0.color), location: $0.location)
+                },
+                startPoint: position.gradientStart,
+                endPoint: position.gradientEnd
+            )
+            .clipShape(barShape)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        } else if style != .transparent {
             WorkspaceBarSurfaceFill(
                 shape: barShape,
                 backgroundStyle: style,

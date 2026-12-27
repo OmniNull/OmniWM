@@ -14,6 +14,7 @@ enum ShellStyleText {
         case ShellWallpaperPalette.themeName: "Wallpaper Colors"
         case "tonalSpot": "Tonal Spot"
         case "fruitSalad": "Fruit Salad"
+        case "rose-pine": "Rosé Pine"
         default: name.replacingOccurrences(of: "-", with: " ").localizedCapitalized
         }
     }

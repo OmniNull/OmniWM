@@ -1,4 +1,8 @@
 return {
+    borderGradient = {
+        light = { "#258451", "#4B9274" },
+        dark = { "accent", "mint" },
+    },
     light = {
         background = "#031009",
         surface = "#092015",

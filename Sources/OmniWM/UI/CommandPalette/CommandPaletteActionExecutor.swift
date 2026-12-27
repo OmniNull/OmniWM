@@ -120,6 +120,7 @@ final class CommandPaletteActionExecutor {
     }
 
     enum Action {
+        case applyTheme(WMController, String)
         case navigateWindow(WMController, WindowHandle)
         case summonWindowRight(WMController, WindowHandle, CommandPaletteSummonAnchor)
         case summonMarkedWindowRight(WMController, WindowHandle, CommandPaletteSummonAnchor?)
@@ -144,6 +145,8 @@ final class CommandPaletteActionExecutor {
             return environment.moveWindowToWorkspace(wmController, handle, workspaceId)
                 ? .movedToWorkspace
                 : .moveFailed
+        case let .applyTheme(wmController, name):
+            environment.applyDesktopTheme(wmController, name)
         case let .navigateWindow(wmController, handle):
             environment.navigateToWindow(wmController, handle)
         case let .summonWindowRight(wmController, handle, summonAnchor):

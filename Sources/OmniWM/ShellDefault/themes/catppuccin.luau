@@ -2,6 +2,13 @@
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 return {
+    wallpaperArtist = "Garrulus.glandarius.l",
+    wallpaperLight = "wallpapers/catppuccin-antarctic-clouds-light.jpg",
+    wallpaperDark = "wallpapers/catppuccin-antarctic-clouds-dark.jpg",
+    borderGradient = {
+        light = { "purple", "teal" },
+        dark = { "purple", "teal" },
+    },
     light = {
         background = "#EFF1F5",
         surface = "#E6E9EF",

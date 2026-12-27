@@ -53,6 +53,7 @@ final class CommandPaletteShellPresenter {
     private(set) var package: ShellWidgetPackage?
     private(set) var published: ShellCommandPaletteData?
     private var reportedQuery = ""
+    private var selectedThemeDescription: String?
     private(set) var closed = false
     private(set) var hasTree = false
     private var lastNodes: [UInt8] = []
@@ -116,6 +117,7 @@ final class CommandPaletteShellPresenter {
         guard !closed, data != published else { return }
         if let previous = published?.preview?.image, previous != data.preview?.image { removeBitmap(previous) }
         published = data
+        updateThemeAccessibility(data)
         if !data.open { retireBitmaps() }
         if data.query != reportedQuery, !field.hasMarkedText {
             field.setText(data.query)
@@ -124,6 +126,20 @@ final class CommandPaletteShellPresenter {
         var widgetData = ShellWidgetData()
         widgetData.commandPalette = data
         mailbox?.yield(.update(widgetData))
+    }
+
+    private func updateThemeAccessibility(_ data: ShellCommandPaletteData) {
+        let selected = data.open ? data.rows.first { $0.kind == .theme && $0.selected } : nil
+        let description = selected.map { [$0.title, $0.subtitle].filter { !$0.isEmpty }.joined(separator: ". ") }
+        guard description != selectedThemeDescription else { return }
+        selectedThemeDescription = description
+        field.field?.setAccessibilityHelp(description)
+        if let description, NSWorkspace.shared.isVoiceOverEnabled {
+            NSAccessibility.post(
+                element: NSApplication.shared, notification: .announcementRequested,
+                userInfo: [.announcement: description, .priority: NSAccessibilityPriorityLevel.medium.rawValue]
+            )
+        }
     }
 
     func beginSession() {

@@ -13,6 +13,7 @@ enum ShellCommandPaletteBadgeTone: String, Sendable {
 enum ShellCommandPaletteRowKind: String, Sendable {
     case window
     case command
+    case theme
     case heading
     case menu
     case clipboard
@@ -60,6 +61,7 @@ struct ShellCommandPaletteData: Equatable, Sendable, ShellValueWritable {
         var selected: Bool
         var enabled: Bool
         var pinned = false
+        var swatches: [String] = []
         var actions: [Action] = []
         var cells: [Row] = []
     }
@@ -117,6 +119,7 @@ struct ShellCommandPaletteData: Equatable, Sendable, ShellValueWritable {
         }
     }
 
+    var desktopTheme: String?
     var open = false
     var expanded = false
     var width = 0.0
@@ -166,7 +169,9 @@ struct ShellCommandPaletteData: Equatable, Sendable, ShellValueWritable {
     }
 
     func write(into writer: inout ShellValueWriter) {
-        writer.map(25)
+        writer.map(26)
+        writer.key("desktopTheme")
+        Self.write(desktopTheme, into: &writer)
         writer.key("open")
         writer.bool(open)
         writer.key("expanded")
@@ -295,7 +300,12 @@ extension ShellCommandPaletteData.Icon: ShellValueWritable {
 
 extension ShellCommandPaletteData.Row: ShellValueWritable {
     func write(into writer: inout ShellValueWriter) {
-        writer.map(14)
+        writer.map(swatches.isEmpty ? 14 : 15)
+        if !swatches.isEmpty {
+            writer.key("swatches")
+            writer.array(swatches.count)
+            for color in swatches { writer.string(color) }
+        }
         writer.key("id")
         writer.string(id)
         writer.key("kind")

@@ -38,7 +38,7 @@ final class WindowSwitcherTile: NSView {
         wantsLayer = true
         layer?.cornerRadius = 12
         layer?.masksToBounds = true
-        setSelected(selected)
+        setSelected(selected, palette: content.desktopPalette)
         configurePreviewLayer()
         layoutCaption(size: size)
         closeButton.image = NSImage(
@@ -78,9 +78,11 @@ final class WindowSwitcherTile: NSView {
             && hasCaptureAccess == content.hasCaptureAccess
     }
 
-    func setSelected(_ selected: Bool) {
+    func setSelected(_ selected: Bool, palette: ShellPalette? = nil) {
         layer?.borderWidth = selected ? Self.selectedBorderWidth : 1
-        layer?.borderColor = (selected ? NSColor.controlAccentColor : NSColor.separatorColor).cgColor
+        layer?.borderColor = selected
+            ? palette?.color(for: .accent) ?? NSColor.controlAccentColor.cgColor
+            : palette?.color(for: .border) ?? NSColor.separatorColor.cgColor
         layer?.backgroundColor = NSColor.black.withAlphaComponent(selected ? 0.2 : 0.1).cgColor
         setAccessibilityValue(selected ? "Selected" : "")
     }

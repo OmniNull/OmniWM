@@ -12,6 +12,7 @@ extension CommandPaletteController {
         case let .menu(id): key = "menu-" + id.uuidString
         case let .clipboard(id): key = "clipboard-" + id.uuidString
         case let .command(id): key = id
+        case let .theme(id): key = "theme-" + id
         default:
             shellUnifiedKeySequence &+= 1
             key = "unified-" + String(shellUnifiedKeySequence)

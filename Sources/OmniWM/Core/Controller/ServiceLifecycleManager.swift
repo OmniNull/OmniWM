@@ -53,6 +53,7 @@ final class ServiceLifecycleManager {
             }
         }
         controller.startAppTheming()
+        controller.desktopThemes.start(controller: controller)
         let initialPermissionGranted = AccessibilityPermissionMonitor.shared.isGranted
         controller.updateAccessibilityPermissionGranted(initialPermissionGranted)
         setupSeparateSpacesObserver()

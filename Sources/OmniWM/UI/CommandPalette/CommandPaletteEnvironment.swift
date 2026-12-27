@@ -46,6 +46,9 @@ struct CommandPaletteEnvironment {
         try ShellDesktopPlatform.appKit.quicklook(urls, 1, source, completion)
     }
 
+    var desktopThemeChoices: (WMController) -> [DesktopThemeChoice] = { $0.desktopThemeChoices() }
+    var applyDesktopTheme: (WMController, String) -> Void = { $0.applyDesktopTheme($1) }
+
     var frontmostApplication: () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }
     var runningApplication: (pid_t) -> NSRunningApplication? = { NSRunningApplication(processIdentifier: $0) }
     var windowApplicationForPID: (pid_t) -> LauncherApplicationResult? = { pid in

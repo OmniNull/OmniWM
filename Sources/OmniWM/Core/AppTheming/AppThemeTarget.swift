@@ -20,6 +20,7 @@ struct AppThemeOutput: Equatable, Sendable {
     let template: AppThemeTemplateSource
     var darkTemplate: AppThemeTemplateSource?
     var variant = AppThemeVariant.current
+    var jsonSettings: AppThemeJSONSettings.Format?
 }
 
 enum AppThemeReloadAction: Hashable, Sendable {

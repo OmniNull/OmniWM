@@ -2,6 +2,13 @@
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 return {
+    wallpaperArtist = "Einaz80",
+    wallpaperLight = "wallpapers/rose-pine-valensole-light.jpg",
+    wallpaperDark = "wallpapers/rose-pine-valensole-dark.jpg",
+    borderGradient = {
+        light = { "red", "yellow" },
+        dark = { "red", "yellow" },
+    },
     light = {
         background = "#FFFAF3",
         surface = "#FAF4ED",

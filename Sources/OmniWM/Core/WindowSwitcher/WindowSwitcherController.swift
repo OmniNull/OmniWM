@@ -267,13 +267,16 @@ extension WindowSwitcherController {
         guard let controller else { return }
         let visibleItems = scopedItems()
         let hasCaptureAccess = ScreenCapturePermissionMonitor.shared.isGranted
+        let config = controller.workspaceBarManager.commandPaletteConfig
+        let palette = DesktopThemeCoordinator.Selection(config).map { ShellPalette(theme: $0.theme) }
         panel.prepare(
             content: WindowSwitcherPanel.Content(
                 items: visibleItems,
                 selected: selection.selected,
                 scope: scope,
                 hasCaptureAccess: hasCaptureAccess,
-                showsFooter: controller.settings.windowSwitcher.showFooter
+                showsFooter: controller.settings.windowSwitcher.showFooter,
+                desktopPalette: palette
             ),
             screenFrame: screenFrame
         )

@@ -8,6 +8,7 @@ import OmniWMShellCore
 final class ShellResources {
     let palette = ShellPalette()
     let darkPalette = ShellPalette(appearance: ShellPalette.darkAppearance)
+    let transparentBarPalette = ShellPalette(forTransparentBar: true)
     let shaders = ShellShaderLibrary()
     let images = ShellImageLibrary()
     let motion: MotionPolicy
@@ -30,6 +31,7 @@ final class ShellResources {
         iconRevision = ShellInvocation.next()
         palette.refresh(theme: theme, appearance: NSApplication.shared.effectiveAppearance)
         darkPalette.refresh(theme: theme, appearance: ShellPalette.darkAppearance)
+        transparentBarPalette.refresh(theme: theme, appearance: NSApplication.shared.effectiveAppearance)
     }
 
     init(

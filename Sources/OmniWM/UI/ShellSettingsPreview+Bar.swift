@@ -8,7 +8,8 @@ extension ShellSettingsPreview {
     @MainActor
     static func barImage(
         _ images: [ShellSettingsPreviewRaster.Image],
-        request: Request
+        request: Request,
+        contrast: ShellBarContrast?
     ) async throws -> CGImage {
         guard !images.isEmpty else {
             throw ShellScriptFailure(kind: .runtime, message: "Add a widget to preview the bar.")
@@ -33,8 +34,10 @@ extension ShellSettingsPreview {
               )
         else { throw ShellScriptFailure(kind: .memory, message: "The bar preview image could not be created.") }
         context.scaleBy(x: scale, y: scale)
-        drawBackground(in: context, size: size, thickness: thickness, request: request)
-        try await drawShader(in: context, size: size, scale: scale, request: request)
+        drawBackground(in: context, size: size, thickness: thickness, request: request, contrast: contrast)
+        if !request.style.transparent, !request.style.solidBlack {
+            try await drawShader(in: context, size: size, scale: scale, request: request)
+        }
         drawOutline(in: context, size: size, thickness: thickness, request: request)
         let spans = spans(of: images, sizes: sizes, length: length, zones: geometry.zones, request: request)
         drawWidgets(images, in: context, size: size, spans: spans, request: request)
@@ -88,9 +91,34 @@ extension ShellSettingsPreview {
 
     @MainActor
     private static func drawBackground(
-        in context: CGContext, size: CGSize, thickness: CGFloat, request: Request
+        in context: CGContext, size: CGSize, thickness: CGFloat, request: Request, contrast: ShellBarContrast?
     ) {
         let backgroundStyle = backgroundStyle(thickness: thickness, request: request)
+        let radius = cornerRadius(request: request)
+        let shape = CGPath(
+            roundedRect: CGRect(origin: .zero, size: size), cornerWidth: radius, cornerHeight: radius, transform: nil
+        )
+        if backgroundStyle == .transparent, let contrast, request.style.opacity > 0 {
+            let stops = contrast.gradientStops(opacity: request.style.opacity)
+            let position = request.display.map {
+                WorkspaceBarGeometry.effectivePosition(for: $0.monitor, resolved: $0.resolved)
+            } ?? WorkspaceBarPosition(rawValue: request.style.position) ?? .overlappingMenuBar
+            func point(_ unit: UnitPoint) -> CGPoint {
+                CGPoint(x: unit.x * size.width, y: (1 - unit.y) * size.height)
+            }
+            if let gradient = CGGradient(
+                colorsSpace: context.colorSpace, colors: stops.map(\.color) as CFArray, locations: stops.map(\.location)
+            ) {
+                context.saveGState()
+                context.addPath(shape)
+                context.clip()
+                context.drawLinearGradient(
+                    gradient, start: point(position.gradientStart), end: point(position.gradientEnd), options: []
+                )
+                context.restoreGState()
+            }
+            return
+        }
         let fill: NSColor? = switch backgroundStyle {
         case .transparent: nil
         case .solidBlack: .black
@@ -99,13 +127,7 @@ extension ShellSettingsPreview {
         }
         if let fill {
             context.setFillColor(fill.cgColor)
-            let radius = cornerRadius(request: request)
-            context.addPath(CGPath(
-                roundedRect: CGRect(origin: .zero, size: size),
-                cornerWidth: radius,
-                cornerHeight: radius,
-                transform: nil
-            ))
+            context.addPath(shape)
             context.fillPath()
         }
     }
@@ -205,29 +227,21 @@ extension ShellSettingsPreview {
             let start = request.config.lane(of: image.name).lane == .trailing
                 ? span.start + span.length - natural
                 : span.start
-            context.saveGState()
+            let clip: CGRect
+            let frame: CGRect
             if vertical {
-                context.clip(to: CGRect(
-                    x: 0,
-                    y: size.height - span.start - span.length,
-                    width: size.width,
-                    height: span.length
-                ))
-                context.draw(image.image, in: CGRect(
-                    x: (size.width - image.size.width) / 2,
-                    y: size.height - start - image.size.height,
-                    width: image.size.width,
-                    height: image.size.height
-                ))
+                clip = CGRect(x: 0, y: size.height - span.start - span.length, width: size.width, height: span.length)
+                frame = CGRect(
+                    origin: CGPoint(x: (size.width - image.size.width) / 2, y: size.height - start - image.size.height),
+                    size: image.size
+                )
             } else {
-                context.clip(to: CGRect(x: span.start, y: 0, width: span.length, height: size.height))
-                context.draw(image.image, in: CGRect(
-                    x: start,
-                    y: (size.height - image.size.height) / 2,
-                    width: image.size.width,
-                    height: image.size.height
-                ))
+                clip = CGRect(x: span.start, y: 0, width: span.length, height: size.height)
+                frame = CGRect(origin: CGPoint(x: start, y: (size.height - image.size.height) / 2), size: image.size)
             }
+            context.saveGState()
+            context.clip(to: clip)
+            context.draw(image.image, in: frame)
             context.restoreGState()
         }
     }

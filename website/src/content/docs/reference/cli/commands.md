@@ -230,7 +230,7 @@ For an [OmniShell app](/omnishell/guides/apps/), use its folder name under `~/.c
 | Command | Arguments | Layout | Description |
 |---------|-----------|--------|-------------|
 | `command open-command-palette` | — | shared | Toggle the command palette |
-| `command open-command-palette` | `<windows\|menu\|clipboard\|commands\|applications\|files>` | shared | Open the command palette in a mode; switch to it if open, close it if already there |
+| `command open-command-palette` | `<windows\|menu\|clipboard\|commands\|applications\|files\|themes>` | shared | Open the command palette in a mode; switch to it if open, close it if already there |
 | `command window-switcher` | `<next\|previous>` | shared | Open the window switcher in the remembered scope, or move its selection if open; releasing the held modifiers focuses the selection |
 | `command window-switcher` | `<next\|previous> <active-workspace\|visible-workspaces\|all-workspaces>` | shared | Open the window switcher in a scope, or move its selection if open; releasing the held modifiers focuses the selection |
 | `command open-menu-anywhere` | — | shared | Open the menu surface |

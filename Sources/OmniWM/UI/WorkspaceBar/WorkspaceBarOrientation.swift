@@ -3,6 +3,22 @@
 
 import SwiftUI
 
+extension WorkspaceBarPosition {
+    var gradientStart: UnitPoint {
+        switch self {
+        case .overlappingMenuBar,
+             .belowMenuBar: .top
+        case .bottom: .bottom
+        case .left: .leading
+        case .right: .trailing
+        }
+    }
+
+    var gradientEnd: UnitPoint {
+        UnitPoint(x: 1 - gradientStart.x, y: 1 - gradientStart.y)
+    }
+}
+
 enum WorkspaceBarOrientation: Equatable {
     case horizontal, vertical
 

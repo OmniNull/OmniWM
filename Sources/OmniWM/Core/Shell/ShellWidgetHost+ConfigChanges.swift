@@ -61,6 +61,7 @@ extension ShellWidgetHost {
             appearanceDidChange()
         }
         updateConfiguredWidgets(next, from: previous)
+        if next.desktopThemeName != previous.desktopThemeName { syncBarPalettes() }
         let scansSources = scansSources && !next.placesSameWidgets(as: previous)
         updateConfiguredLayout(next, from: previous, scansSources: scansSources)
         publishToggleNames()
@@ -118,7 +119,7 @@ extension ShellWidgetHost {
         } else if next.priority != previous.priority {
             refreshSlots()
             onLayoutChange()
-        } else if next.barShader != previous.barShader {
+        } else if next.barShader != previous.barShader || next.desktopThemeName != previous.desktopThemeName {
             onLayoutChange()
         }
     }

@@ -30,6 +30,11 @@ struct AppThemeOutputPolicy: Equatable, Sendable {
     let home: URL
     let allowedRoots: [URL]
     let protectedFolders: [URL]
+    var strictRoots = false
+
+    func restricted(to root: URL) -> Self {
+        Self(home: home, allowedRoots: [root], protectedFolders: protectedFolders, strictRoots: true)
+    }
 
     static func live(
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -90,7 +95,8 @@ struct AppThemeOutputPolicy: Equatable, Sendable {
     }
 
     func resolvedRoots() -> Roots {
-        Roots(allowed: ([home] + allowedRoots).map(Self.resolve), protected: protectedFolders.map(Self.resolve))
+        let roots = strictRoots ? allowedRoots : [home] + allowedRoots
+        return Roots(allowed: roots.map(Self.resolve), protected: protectedFolders.map(Self.resolve))
     }
 
     func destination(for path: String, roots known: Roots? = nil) throws -> URL {
@@ -108,6 +114,9 @@ struct AppThemeOutputPolicy: Equatable, Sendable {
             throw AppThemeOutputError.protectedFolder(path)
         }
         let resolved = Self.resolve(lexical)
+        if strictRoots, resolved.path != lexical.path {
+            throw AppThemeOutputError.outsideAllowedFolders(path)
+        }
         let roots = known ?? resolvedRoots()
         guard roots.allowed.contains(where: { Self.contains($0, resolved) }) else {
             throw AppThemeOutputError.outsideAllowedFolders(path)

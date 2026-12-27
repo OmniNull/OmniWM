@@ -6,7 +6,7 @@ return {
         mode = {
             type = "choice",
             title = "Open",
-            choices = { "commands", "windows", "menu", "clipboard", "applications", "files" },
+            choices = { "commands", "windows", "menu", "clipboard", "applications", "files", "themes" },
         },
         symbol = {
             type = "string",

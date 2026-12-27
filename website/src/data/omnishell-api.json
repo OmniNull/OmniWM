@@ -621,7 +621,7 @@
       "kind": "type",
       "topic": "context-data",
       "anchor": "api-commandpaletterow",
-      "declaration": "export type CommandPaletteRow = {\n    id: string,\n    kind: \"window\" | \"command\" | \"heading\" | \"menu\" | \"clipboard\" | \"application\" | \"file\" | \"saved\" | \"showAll\"\n        | \"executable\" | \"gridRow\",\n    title: string,\n    subtitle: string,\n    icon: { app: string?, pid: number?, symbol: string?, bitmap: string? },\n    badges: { CommandPaletteBadge },\n    marks: { CommandPaletteBadge },\n    hint: string?,\n    hintShortcut: string?,\n    selected: boolean,\n    enabled: boolean,\n    pinned: boolean,\n    actions: { CommandPaletteAction },\n    cells: { CommandPaletteRow },\n}",
+      "declaration": "export type CommandPaletteRow = {\n    id: string,\n    kind: \"window\" | \"command\" | \"heading\" | \"menu\" | \"clipboard\" | \"application\" | \"file\" | \"saved\" | \"showAll\"\n        | \"executable\" | \"gridRow\" | \"theme\",\n    title: string,\n    subtitle: string,\n    icon: { app: string?, pid: number?, symbol: string?, bitmap: string? },\n    badges: { CommandPaletteBadge },\n    marks: { CommandPaletteBadge },\n    hint: string?,\n    hintShortcut: string?,\n    selected: boolean,\n    enabled: boolean,\n    pinned: boolean,\n    actions: { CommandPaletteAction },\n    cells: { CommandPaletteRow },\n    swatches: { string }?,\n}",
       "fields": [
         "id",
         "kind",
@@ -636,7 +636,8 @@
         "enabled",
         "pinned",
         "actions",
-        "cells"
+        "cells",
+        "swatches"
       ],
       "related": [
         "CommandPaletteBadge",
@@ -686,8 +687,9 @@
       "kind": "type",
       "topic": "context-data",
       "anchor": "api-commandpalette",
-      "declaration": "export type CommandPalette = {\n    open: boolean,\n    expanded: boolean,\n    width: number,\n    height: number,\n    mode: string,\n    modes: { CommandPaletteChoice },\n    placeholder: string,\n    query: string,\n    state: \"results\" | \"empty\" | \"loading\" | \"disabled\" | \"blank\",\n    emptyText: string,\n    emptySymbol: string,\n    feedback: string?,\n    actions: { CommandPaletteAction },\n    rows: { CommandPaletteRow },\n    selected: string,\n    first: number,\n    total: number,\n    before: number,\n    after: number,\n    unified: boolean,\n    browseModes: boolean,\n    error: string?,\n    preview: CommandPalettePreview?,\n    launcher: CommandPaletteLauncher?,\n    emptyAction: CommandPaletteAction?,\n}",
+      "declaration": "export type CommandPalette = {\n    desktopTheme: string?,\n    open: boolean,\n    expanded: boolean,\n    width: number,\n    height: number,\n    mode: string,\n    modes: { CommandPaletteChoice },\n    placeholder: string,\n    query: string,\n    state: \"results\" | \"empty\" | \"loading\" | \"disabled\" | \"blank\",\n    emptyText: string,\n    emptySymbol: string,\n    feedback: string?,\n    actions: { CommandPaletteAction },\n    rows: { CommandPaletteRow },\n    selected: string,\n    first: number,\n    total: number,\n    before: number,\n    after: number,\n    unified: boolean,\n    browseModes: boolean,\n    error: string?,\n    preview: CommandPalettePreview?,\n    launcher: CommandPaletteLauncher?,\n    emptyAction: CommandPaletteAction?,\n}",
       "fields": [
+        "desktopTheme",
         "open",
         "expanded",
         "width",

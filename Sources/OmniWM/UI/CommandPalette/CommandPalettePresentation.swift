@@ -24,6 +24,7 @@ enum CommandPalettePresentation {
         case .commands: "Search OmniWM commands..."
         case .applications: "Search apps and saved entries..."
         case .files: "Search files..."
+        case .themes: "Search themes..."
         }
     }
 
@@ -90,6 +91,7 @@ extension CommandPaletteMode {
         case .commands: "Commands"
         case .applications: "Launcher"
         case .files: "Files"
+        case .themes: "Themes"
         }
     }
 }

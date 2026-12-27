@@ -119,6 +119,9 @@ struct ShellDesktopEditorPage: View {
                     )) {
                         ForEach(snapshot.themes, id: \.self) { Text(ShellStyleText.paletteTitle($0)).tag($0) }
                     }
+                    if ShellConfig.isDesktopPalette(snapshot.config.themeName) {
+                        DesktopThemeWallpaperPicker(editor: editor, config: snapshot.config)
+                    }
                     if snapshot.config.themeName == ShellWallpaperPalette.themeName {
                         Picker("Color Scheme", selection: Binding(
                             get: { snapshot.config.wallpaperScheme }, set: { editor.selectScheme($0) }

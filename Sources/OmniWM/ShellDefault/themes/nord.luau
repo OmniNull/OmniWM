@@ -2,6 +2,13 @@
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 return {
+    wallpaperArtist = "Andy Betts",
+    wallpaperLight = "wallpapers/nord-light.jpg",
+    wallpaperDark = "wallpapers/nord-dark.jpg",
+    borderGradient = {
+        light = { "indigo", "teal" },
+        dark = { "indigo", "teal" },
+    },
     light = {
         background = "#ECEFF4",
         surface = "#E5E9F0",

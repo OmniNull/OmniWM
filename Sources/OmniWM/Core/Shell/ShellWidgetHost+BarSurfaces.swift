@@ -54,7 +54,12 @@ extension ShellWidgetHost {
     }
 
     private func palette(for key: ShellBarKey, dark: Set<ShellBarKey>) -> ShellPalette {
-        dark.contains(key) ? resources.darkPalette : resources.palette
+        if key.placement == .bar, config.desktopThemeName != nil, let style = bars[key]?.style,
+           style.transparent, !style.solidBlack
+        {
+            return resources.transparentBarPalette
+        }
+        return dark.contains(key) ? resources.darkPalette : resources.palette
     }
 
     func darkBarKeys() -> Set<ShellBarKey> {

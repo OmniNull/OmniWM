@@ -38,10 +38,10 @@ extension ShellConfigurationCoordinator {
     }
 
     @discardableResult
-    func selectTheme(_ name: String, profile: String? = nil) async throws -> Bool {
+    func selectTheme(_ name: String, profile: String? = nil, desktop: Bool = false) async throws -> Bool {
         let profile = try await explicitProfile(profile)
         return try await editFile(refreshMetadata: false, scansSources: false) {
-            try ShellProfiles.selectTheme(name, profile: profile, in: $0)
+            try ShellProfiles.selectTheme(name, profile: profile, desktop: desktop, in: $0)
         }
     }
 

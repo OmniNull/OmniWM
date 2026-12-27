@@ -2,6 +2,10 @@
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 return {
+    borderGradient = {
+        light = { "accent", "teal" },
+        dark = { "accent", "teal" },
+    },
     light = {
         background = "#EEF0F6",
         surface = "#F3F4F9",

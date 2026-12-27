@@ -2,6 +2,13 @@
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 return {
+    wallpaperArtist = "Zairon",
+    wallpaperLight = "wallpapers/dracula-sainte-chapelle-light.jpg",
+    wallpaperDark = "wallpapers/dracula-sainte-chapelle-dark.jpg",
+    borderGradient = {
+        light = { "pink", "purple" },
+        dark = { "pink", "purple" },
+    },
     light = {
         background = "#F8F8F2",
         surface = "#E6E6EA",

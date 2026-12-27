@@ -41,6 +41,12 @@ extension ShellWidgetSurface {
                 commands.append(paintCommand(handle, paint))
             case let .setText(handle, id, style, color, maxWidth, lines, fontSmoothing):
                 if layout.core.kind(of: handle) == .input { continue }
+                if palette.barContrast != nil {
+                    let paint = interactionPaint(handle)
+                    if barGlyphShadow(handle, paint: paint) != nil {
+                        commands.append(paintCommand(handle, paint))
+                    }
+                }
                 let content = TextPatch(
                     id: id, style: style, color: color, maxWidth: maxWidth, lines: lines,
                     fontSmoothing: fontSmoothing
@@ -293,6 +299,7 @@ extension ShellWidgetSurface {
         }
         let opaque = paint.material > 0 && Self.reducesTransparency
         let glass = layout.core.kind(of: handle) == .glass
+        let glyphShadow = barGlyphShadow(handle, paint: paint)
         return ShellLayerPaint(
             fill: opaque ? palette.color(paint.fill, default: .surface) : palette.color(paint.fill)
                 ?? (glass ? ShellLayerScene.clear : nil),
@@ -301,8 +308,8 @@ extension ShellWidgetSurface {
             radius: CGFloat(paint.cornerRadius),
             opacity: paint.opacity,
             scale: CGFloat(paint.scale),
-            shadow: palette.color(paint.shadow) ?? (glass ? ShellLayerScene.clear : nil),
-            shadowRadius: CGFloat(paint.shadowRadius),
+            shadow: palette.color(paint.shadow) ?? glyphShadow ?? (glass ? ShellLayerScene.clear : nil),
+            shadowRadius: glyphShadow == nil ? CGFloat(paint.shadowRadius) : ShellBarContrast.shadowRadius,
             material: opaque ? 0 : paint.material,
             blurRadius: CGFloat(paint.blurRadius),
             saturation: CGFloat(paint.saturation),

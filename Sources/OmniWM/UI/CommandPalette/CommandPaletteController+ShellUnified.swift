@@ -114,6 +114,7 @@ extension CommandPaletteController {
     func shellUnifiedRow(_ selection: CommandPaletteSelectionID) -> ShellCommandPaletteData.Row? {
         switch selection {
         case .window,
+             .theme,
              .menu,
              .clipboard,
              .command: return shellSourceRow(selection)
@@ -165,6 +166,8 @@ extension CommandPaletteController {
 
     private func shellSourceRow(_ selection: CommandPaletteSelectionID) -> ShellCommandPaletteData.Row? {
         switch selection {
+        case let .theme(id):
+            return themeChoices.first { $0.id == id }.map { themeRow($0, thumbnailPoints: Self.shellIconPoints) }
         case let .window(id):
             if let row = shellRowCache[id] { return row }
             return windows.first { $0.id == id }.map { cachedShellRow($0) }

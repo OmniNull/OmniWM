@@ -138,6 +138,65 @@ final class LayoutConfigurationCacheTests: XCTestCase {
         XCTAssertFalse(world.borderConfig.enabled)
     }
 
+    func testDesktopThemeUpdatesFocusedBordersAndRestoresCurrentUserSettingsOnRelease() {
+        let controller = makeController()
+        let settings = controller.settings
+        let world = WorldView(controller: controller)
+        let red = SettingsColor(red: 1, green: 0, blue: 0, alpha: 1)
+        let blue = SettingsColor(red: 0, green: 0, blue: 1, alpha: 1)
+        let green = SettingsColor(red: 0, green: 1, blue: 0, alpha: 1)
+        settings.borders.enabled = true
+        settings.borders.width = 8
+        settings.borders.gradient = BorderGradient(
+            enabled: false, start: red, end: red, direction: .topRightToBottomLeft
+        )
+        settings.borders.glow = BorderGlow(enabled: true, radius: 6, opacity: 0.5, color: red)
+        settings.overview.matchFocusBorder = true
+        controller.borderUsesDarkAppearance = false
+        let initial = world.borderConfig
+        var overview = OverviewPresentation(controller: controller)
+        let theme = BorderGradient(
+            enabled: true, start: blue, end: green, direction: .topLeftToBottomRight,
+            dark: BorderGradientColors(start: green, end: red)
+        )
+        controller.updateDesktopThemeBorder(name: "test", gradient: theme)
+        XCTAssertEqual(controller.desktopBorderThemeName, "test")
+        XCTAssertEqual(controller.surfaceReconciler.pendingReconcileScope, .borderOnly)
+        XCTAssertEqual(world.borderConfig.color, blue)
+        XCTAssertEqual(world.borderConfig.gradient?.end, green)
+        XCTAssertEqual(world.borderConfig.gradient?.enabled, true)
+        XCTAssertEqual(world.borderConfig.gradient?.direction, .topRightToBottomLeft)
+        XCTAssertEqual(world.borderConfig.width, initial.width)
+        XCTAssertEqual(world.borderConfig.glow, initial.glow)
+        XCTAssertEqual(settings.borders.gradient, initial.gradient)
+        XCTAssertTrue(overview.update(controller: controller).appearanceChanged)
+        XCTAssertEqual(overview.renderPalette.focusBorder, world.borderConfig)
+
+        controller.borderUsesDarkAppearance = true
+        XCTAssertEqual(world.borderConfig.gradient?.start, green)
+        XCTAssertEqual(world.borderConfig.gradient?.end, red)
+        XCTAssertTrue(overview.update(controller: controller).appearanceChanged)
+        XCTAssertEqual(overview.renderPalette.focusBorder, world.borderConfig)
+        controller.keyboardModeKind = .paused
+        XCTAssertNil(world.borderConfig.gradient)
+        XCTAssertEqual(world.borderConfig.color, BorderConfig.keyboardModeColor(.paused))
+        controller.keyboardModeKind = .normal
+
+        settings.borders.enabled = false
+        settings.borders.gradient?.direction = .topLeftToBottomRight
+        settings.borders.darkColor = green
+        XCTAssertFalse(world.borderConfig.enabled)
+        XCTAssertEqual(world.borderConfig.gradient?.direction, .topLeftToBottomRight)
+        settings.overview.matchFocusBorder = false
+        XCTAssertTrue(overview.update(controller: controller).appearanceChanged)
+        XCTAssertNil(overview.renderPalette.focusBorder)
+        controller.updateDesktopThemeBorder(name: nil, gradient: nil)
+        XCTAssertNil(controller.desktopBorderThemeName)
+        XCTAssertEqual(world.borderConfig, BorderConfig.from(settings: settings, isDark: true))
+        XCTAssertEqual(world.borderConfig.gradient?.enabled, false)
+        XCTAssertEqual(world.borderConfig.color, green)
+    }
+
     func testBackingScaleSnapshotRefreshesOnScreenNotificationAndClearsOnReset() async {
         let controller = makeController()
         let refresh = controller.layoutRefreshController

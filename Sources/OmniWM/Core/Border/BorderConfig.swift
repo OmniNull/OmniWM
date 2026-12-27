@@ -51,12 +51,20 @@ struct BorderConfig: Equatable {
         self.aboveWindows = aboveWindows
     }
 
-    @MainActor static func from(settings: SettingsStore, isDark: Bool) -> BorderConfig {
-        BorderConfig(
+    @MainActor static func from(
+        settings: SettingsStore, isDark: Bool, desktopGradient: BorderGradient? = nil
+    ) -> BorderConfig {
+        let configured = settings.borders.gradient
+        var gradient = (desktopGradient ?? configured).map { resolvedGradient($0, isDark: isDark) }
+        if desktopGradient != nil {
+            gradient?.direction = configured?.direction ?? BorderGradient.default.direction
+        }
+        let solid = resolvedColor(settings.borders.color, dark: settings.borders.darkColor, isDark: isDark)
+        return BorderConfig(
             enabled: settings.borders.enabled,
             width: CGFloat(settings.borders.width),
-            color: resolvedColor(settings.borders.color, dark: settings.borders.darkColor, isDark: isDark),
-            gradient: settings.borders.gradient.map { resolvedGradient($0, isDark: isDark) },
+            color: desktopGradient == nil ? solid : gradient?.start ?? solid,
+            gradient: gradient,
             glow: settings.borders.glow.map { resolvedGlow($0, isDark: isDark) },
             floatingColor: resolvedOptionalColor(
                 settings.borders.floatingColor,

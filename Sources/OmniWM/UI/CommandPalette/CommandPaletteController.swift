@@ -54,6 +54,8 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         }
     }
 
+    var themeChoices: [DesktopThemeChoice] = []
+
     var windows: [CommandPaletteWindowItem] = [] {
         didSet {
             windowActionHint = nil
@@ -162,6 +164,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     enum DismissReason {
         case cancel
         case selection
+        case themeSelection
         case deactivation
         case superseded
         case failure
@@ -189,8 +192,9 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         }
         if let mode, wmController.settings.commandPalette.disabledModes.contains(mode) { return }
         if let mode, isUnifiedSearch {
-            leaveUnifiedSearch(to: mode)
+            leaveUnifiedSearch(to: mode, keepingQuery: mode != .themes)
         } else if let mode, mode != selectedMode {
+            if mode == .themes { searchText = "" }
             selectedMode = mode
         } else {
             dismiss(reason: .cancel)
@@ -217,6 +221,13 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         isMenuLoading = false
         resetLauncherState(settings: wmController.settings)
         beginUnifiedSearchSession(requestedMode: mode, settings: wmController.settings)
+        if (isUnifiedSearch && unifiedSearchedModes.contains(.themes)) ||
+            (!isUnifiedSearch && (mode ?? wmController.settings.commandPaletteLastMode) == .themes)
+        {
+            themeChoices = environment.desktopThemeChoices(wmController)
+        } else {
+            themeChoices = []
+        }
         searchText = ""
         selectedItemID = nil
         menuSession.invalidate()
@@ -236,6 +247,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         syncLauncherPaths()
 
         isVisible = true
+        if !isUnifiedSearch, selectedMode == .themes { expandResults() }
         claimPaletteInput(wmController)
         environment.observeClipboardItems(wmController) { [weak self] items in
             guard let self, self.isVisible else { return }
@@ -280,6 +292,9 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         closeLauncherQuickLook()
         presentation.shell?.beginSession()
         finishShellFileIconDemand([])
+        if selectedMode == .themes, isVisible, let wmController {
+            themeChoices = environment.desktopThemeChoices(wmController)
+        }
         refreshFilteredItems()
         invalidateLauncherSearch()
         launcherResultsFocused = false
@@ -318,6 +333,8 @@ extension CommandPaletteController {
             .clipboard(CommandPaletteSearch.filterClipboardItems(clipboardItems, query: searchText))
         case .commands:
             .commands(CommandPaletteSearch.filterCommandItems(commandItems, query: searchText))
+        case .themes:
+            .themes(matchingThemes)
         case .applications,
              .files:
             .launcher
@@ -401,7 +418,7 @@ extension CommandPaletteController {
             isProgrammaticDismiss = false
         }
 
-        let restoresFocus = reason == .cancel || (reason == .failure && wasVisible)
+        let restoresFocus = reason == .cancel || reason == .themeSelection || (reason == .failure && wasVisible)
         let restoreTarget = restoresFocus ? focusSession.restoreFocusTarget : nil
 
         focusSession.clear()

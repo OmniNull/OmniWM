@@ -65,7 +65,8 @@ enum ShellProfiles {
     }
 
     static func selectTheme(
-        _ name: String, scheme: ShellWallpaperScheme? = nil, profile: String? = nil, in shellDirectory: URL
+        _ name: String, scheme: ShellWallpaperScheme? = nil, profile: String? = nil, desktop: Bool = false,
+        in shellDirectory: URL
     ) throws -> Bool {
         let config = try config(profile: profile, in: shellDirectory)
         guard themes(of: config).contains(name) else { throw CocoaError(.fileNoSuchFile) }
@@ -75,6 +76,10 @@ enum ShellProfiles {
         }
         if let scheme, scheme != config.wallpaperScheme {
             changes.append((key("scheme", of: config.profile), .string(scheme.rawValue)))
+        }
+        let desktopName = desktop && ShellConfig.isDesktopPalette(name) ? name : nil
+        if desktopName != config.desktopThemeName || (desktopName == nil && name != config.themeName) {
+            changes.append((key("desktopTheme", of: config.profile), desktopName.map(SettingsLuauValue.string)))
         }
         guard !changes.isEmpty else { return false }
         return try setNodes(changes, in: shellDirectory)

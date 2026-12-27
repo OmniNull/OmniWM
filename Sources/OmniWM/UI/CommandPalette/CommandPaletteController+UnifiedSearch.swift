@@ -200,6 +200,8 @@ extension CommandPaletteController {
 
     private func unifiedCandidates(for mode: CommandPaletteMode) -> [UnifiedSearchCandidate] {
         switch mode {
+        case .themes:
+            matchingThemes.map { UnifiedSearchCandidate(id: .theme($0.id), title: $0.title, otherFields: [$0.id]) }
         case .windows:
             windowCandidates()
         case .menu:

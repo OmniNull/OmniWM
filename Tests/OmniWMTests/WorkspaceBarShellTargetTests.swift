@@ -116,14 +116,40 @@ final class WorkspaceBarShellTargetTests: XCTestCase {
         }
     }
 
+    func testTransparentDesktopThemeGradientCrossesEmptySlotsAndFollowsOpacity() throws {
+        let config = ShellConfig().previewPalette(named: "everforest")
+        XCTAssertEqual(config.themeName, "everforest")
+        for appearance in [ShellPalette.lightAppearance, ShellPalette.darkAppearance] {
+            let palette = ShellPalette(theme: config.theme, appearance: appearance, forTransparentBar: true)
+            let contrast = try XCTUnwrap(palette.barContrast)
+            for opacity in [0.0, 1.0] {
+                let painted = try renderedBar(
+                    fill: nil, border: nil, opacity: opacity, transparent: true, barContrast: contrast,
+                    widgets: [WorkspaceBarShellWidget(id: "clock", size: CGSize(width: 32, height: 20), lane: .center)]
+                )
+                XCTAssertEqual(painted.center.alphaComponent, painted.edge.alphaComponent, accuracy: 0.01)
+                if opacity == 0 {
+                    XCTAssertEqual(painted.center.alphaComponent, 0)
+                    XCTAssertEqual(painted.low.alphaComponent, 0)
+                    XCTAssertEqual(painted.high.alphaComponent, 0)
+                } else {
+                    XCTAssertGreaterThan(painted.center.alphaComponent, 0)
+                    XCTAssertGreaterThan(abs(painted.high.alphaComponent - painted.low.alphaComponent), 0.05)
+                }
+            }
+        }
+    }
+
     private func renderedBar(
         fill: ShellThemeColor?,
         border: ShellThemeColor?,
         opacity: Double = 1,
         transparent: Bool = false,
-        solidBlack: Bool = false
-    ) throws -> (center: NSColor, edge: NSColor) {
-        let model = WorkspaceBarModel(snapshot: WorkspaceBarSnapshot(
+        solidBlack: Bool = false,
+        barContrast: ShellBarContrast? = nil,
+        widgets: [WorkspaceBarShellWidget] = []
+    ) throws -> (center: NSColor, edge: NSColor, low: NSColor, high: NSColor) {
+        var snapshot = WorkspaceBarSnapshot(
             projection: WorkspaceBarProjection(items: [], scratchpads: []),
             backgroundOpacity: opacity,
             transparentBackground: transparent,
@@ -131,7 +157,10 @@ final class WorkspaceBarShellTargetTests: XCTestCase {
             barHeight: 24,
             barFill: fill,
             barBorder: border
-        ))
+        )
+        snapshot.barContrast = barContrast
+        let model = WorkspaceBarModel(snapshot: snapshot.replacingShellWidgets(widgets))
+        model.position = .bottom
         model.zones = WorkspaceBarZones(notch: nil, mode: .rightOfNotch)
         let frame = CGRect(x: 0, y: 0, width: 80, height: 24)
         let hosting = NSHostingView(
@@ -146,10 +175,17 @@ final class WorkspaceBarShellTargetTests: XCTestCase {
         hosting.layoutSubtreeIfNeeded()
         let bitmap = try XCTUnwrap(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
         hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
-        let pixel = { (x: Int) in
-            try XCTUnwrap(bitmap.colorAt(x: x, y: bitmap.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+        let pixel = { (x: Int, y: Int) in
+            try XCTUnwrap(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
         }
-        let colors = try (center: pixel(bitmap.pixelsWide / 2), edge: pixel(0))
+        let x = bitmap.pixelsWide / 2
+        let y = bitmap.pixelsHigh / 2
+        let colors = try (
+            center: pixel(x, y),
+            edge: pixel(0, y),
+            low: pixel(x, 1),
+            high: pixel(x, bitmap.pixelsHigh - 2)
+        )
         withExtendedLifetime(window) {}
         return colors
     }
