@@ -54,6 +54,7 @@ final class WindowSwitcherPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         hidesOnDeactivate = false
+        allowsToolTipsWhenApplicationIsInactive = true
         isFloatingPanel = true
         level = .popUpMenu
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]

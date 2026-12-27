@@ -30,6 +30,26 @@ final class NativeFullscreenPlaceholderTitleTests: XCTestCase {
         XCTAssertEqual(view.titleText, "After")
     }
 
+    func testItsHoverTextShowsWhileAnotherAppIsInFront() throws {
+        let token = WindowToken(pid: 1, windowId: 1)
+        let window = NativeFullscreenPlaceholderWindow(
+            placeholder: NativeFullscreenPlaceholderUpdate(
+                originalToken: token,
+                currentToken: token,
+                workspaceId: UUID(),
+                frame: .zero,
+                selected: false,
+                visible: false
+            ),
+            appName: "Editor",
+            icon: nil
+        )
+        defer { window.close() }
+        XCTAssertNotNil(try XCTUnwrap(window.contentView).toolTip)
+        XCTAssertFalse(window.canBecomeKey)
+        XCTAssertTrue(window.allowsToolTipsWhenApplicationIsInactive)
+    }
+
     func testTitleFallsBackToAppNameAndChangesWithoutLosingActivation() {
         let view = NativeFullscreenPlaceholderView(windowTitle: "  ", appName: "Editor", icon: nil)
         view.setFrameSize(CGSize(width: 600, height: 400))

@@ -44,6 +44,16 @@ final class WindowSwitcherPanelTests: XCTestCase {
         }
     }
 
+    func testItsHoverTextsShowWhileAnotherAppIsInFront() throws {
+        let panel = WindowSwitcherPanel(ownedWindowRegistry: OwnedWindowRegistry())
+        defer { panel.close() }
+        let item = makeItem(1)
+        update(panel, items: [item])
+        XCTAssertEqual(tiles(in: try XCTUnwrap(panel.contentView)).map(\.toolTip), [item.title])
+        XCTAssertFalse(panel.canBecomeKey)
+        XCTAssertTrue(panel.allowsToolTipsWhenApplicationIsInactive)
+    }
+
     func testPreparingPanelRequestsViewportPreviewsWithoutShowingLoadingCards() {
         let panel = WindowSwitcherPanel(ownedWindowRegistry: OwnedWindowRegistry())
         defer {
