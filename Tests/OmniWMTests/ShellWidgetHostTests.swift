@@ -2183,6 +2183,120 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertNil(harness.host.tooltip.text)
     }
 
+    func testATooltipOpensAboveThePanelThatAskedForIt() async throws {
+        executionTimeAllowance = failureBound
+        let harness = try harness("""
+        function render(ctx) return ui.box{ w = 20, h = 10, help = "Bar" } end
+        function popout(ctx) return ui.box{ w = 20, h = 10, help = "Panel" } end
+        """)
+        defer { harness.close() }
+        var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+        try await layoutChanges.change()
+        let bar = try harness.barSurface()
+        XCTAssertNil(bar.view.window)
+        XCTAssertTrue(harness.host.togglePopout(
+            of: "test",
+            on: Harness.monitor,
+            anchor: ShellAnchor(frame: CGRect(x: 100, y: 100, width: 10, height: 10), level: .popUpMenu)
+        ))
+        let popout = try XCTUnwrap(harness.host.popout)
+        await waitForApply(to: [popout.surface]) { popout.panel.isVisible }
+        XCTAssertGreaterThan(popout.panel.level.rawValue, NSWindow.Level.popUpMenu.rawValue)
+
+        let (tooltips, tooltipChanged) = boundedChanges()
+        for surface in [popout.surface, bar] {
+            let showTooltip = surface.onTooltip
+            surface.onTooltip = {
+                showTooltip?($0)
+                tooltipChanged.yield()
+            }
+        }
+        let tooltip = harness.host.tooltip
+        popout.surface.hover(at: CGPoint(x: 5, y: 5))
+        await tooltips.wait { tooltip.text == "Panel" }
+        XCTAssertEqual(tooltip.panel.level, popout.panel.level)
+        let frontToBack = try XCTUnwrap(NSWindow.windowNumbers(options: [])).map(\.intValue)
+        let tooltipIndex = try XCTUnwrap(frontToBack.firstIndex(of: tooltip.panel.windowNumber))
+        let panelIndex = try XCTUnwrap(frontToBack.firstIndex(of: popout.panel.windowNumber))
+        XCTAssertLessThan(tooltipIndex, panelIndex)
+
+        popout.surface.hover(at: nil)
+        bar.hover(at: CGPoint(x: 5, y: 5))
+        await tooltips.wait { tooltip.text == "Bar" }
+        XCTAssertEqual(tooltip.panel.level, .popUpMenu)
+    }
+
+    func testClosingAPopoutOrDrawerHidesItsTooltip() async throws {
+        executionTimeAllowance = failureBound
+        let screen = try XCTUnwrap(NSScreen.screens.first { $0.displayId == CGMainDisplayID() })
+        let main = Monitor.ID(displayId: try XCTUnwrap(screen.displayId))
+        let harness = try harness("""
+        function render(ctx) return ui.box{ w = 20, h = 10 } end
+        function popout(ctx) return ui.box{ w = 60, h = 20, help = "Panel" } end
+        """, bars: [ShellBarKey(monitor: main): ShellBarData()], animations: true, files: [
+            "shell.luau": """
+            return {
+                profiles = {
+                    default = {
+                        trailing = { "test" },
+                        drawer = { ["test-help"] = { edge = "right", widgets = { "test" } } },
+                    },
+                },
+            }
+            """
+        ])
+        defer { harness.close() }
+        let host = harness.host
+        func showTooltip(in surface: ShellWidgetSurface, of panel: NSPanel) async throws {
+            await waitForApply(to: [surface]) { panel.isVisible }
+            surface.hover(at: CGPoint(x: 5, y: 5))
+            try XCTUnwrap(surface.tooltipTimer).perform()
+            XCTAssertEqual(host.tooltip.text, "Panel")
+        }
+        await harness.layoutChanges.wait { !host.slots(for: main).isEmpty }
+        XCTAssertTrue(host.togglePopout(of: "test", on: main))
+        let popout = try XCTUnwrap(host.popout)
+        try await showTooltip(in: popout.surface, of: popout.panel)
+        host.closePopout()
+        XCTAssertNil(host.tooltip.text)
+
+        XCTAssertTrue(host.toggleDrawer("test-help", on: main))
+        let drawer = try XCTUnwrap(host.drawer)
+        try await showTooltip(in: XCTUnwrap(drawer.sections.first?.surface), of: drawer.panel)
+        host.closeDrawer()
+        XCTAssertNil(host.tooltip.text)
+    }
+
+    func testOpeningAMenuHidesTheTooltip() throws {
+        let widget = try ShellRenderedWidget(name: "help", source: """
+        function render(ctx)
+            return ui.box{ w = 20, h = 10, help = "Workspace", target = "workspace 1", menu = true }
+        end
+        """)
+        widget.render(ShellBarData())
+        let surface = widget.surface
+        let point = CGPoint(x: 5, y: 5)
+        var visible: String?
+        var menus = 0
+        surface.onTooltip = { visible = $0?.text }
+        surface.onMenu = { _ in
+            menus += 1
+            XCTAssertNil(visible)
+        }
+        surface.hover(at: point)
+        try XCTUnwrap(surface.tooltipTimer).perform()
+        XCTAssertEqual(visible, "Workspace")
+        XCTAssertTrue(surface.openMenu(at: point))
+        XCTAssertEqual(menus, 1)
+        XCTAssertNil(visible)
+
+        surface.hover(at: point)
+        let timer = try XCTUnwrap(surface.tooltipTimer)
+        XCTAssertTrue(surface.openMenu(at: point))
+        XCTAssertEqual(menus, 2)
+        XCTAssertTrue(timer.isCancelled)
+    }
+
     func testAShownTooltipFollowsItsHelpAcrossRenders() async throws {
         executionTimeAllowance = failureBound
         let harness = try harness("""
