@@ -40,8 +40,9 @@ extension WMController {
         updateMonitorDwindleSettings()
         updateMonitorGapSettings()
 
-        setOverviewEnabled(settings.overview.enabled)
         borderSettingsChanged()
+        setOverviewEnabled(settings.overview.enabled)
+        updateOverviewSettings()
 
         setFocusFollowsMouse(settings.focus.followsMouse)
         setMoveMouseToFocusedWindow(settings.focus.moveMouseToFocusedWindow)

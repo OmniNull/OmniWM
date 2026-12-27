@@ -91,7 +91,8 @@ final class DesktopLatticeThemeTests: XCTestCase {
         try sandbox.write(#"{"appearance":{"accent":"teal"}}"#, to: settingsPath)
         XCTAssertEqual(scoped.run(job).results[target.id]?.outcome, .conflict)
         for invalid in [
-            #"{"version":2}"#, #"{"appearance":false}"#, #"{"appearance":{"theme":"","theme":""}}"#,
+            #"{"version":2}"#, #"{"version":true}"#, #"{"appearance":false}"#,
+            #"{"appearance":{"theme":"","theme":""}}"#,
             #"{"other":[1,]}"#, #"{"appearance": /* comment */ {}}"#
         ] {
             try sandbox.write(invalid, to: settingsPath)

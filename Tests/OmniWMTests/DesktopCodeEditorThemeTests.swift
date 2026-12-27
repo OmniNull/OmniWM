@@ -27,7 +27,9 @@ final class DesktopCodeEditorThemeTests: XCTestCase {
             },
         }
         """#
-        try sandbox.write(existing, to: path)
+        let byteOrderMark = Data([0xEF, 0xBB, 0xBF])
+        let file = sandbox.path(path)
+        try sandbox.write("\u{FEFF}" + existing, to: path)
 
         func apply(dark: Bool) throws -> AppThemeResult.Outcome? {
             let palette = AppThemeFixtures.palette
@@ -39,6 +41,7 @@ final class DesktopCodeEditorThemeTests: XCTestCase {
         }
 
         XCTAssertEqual(try apply(dark: true), .updated)
+        XCTAssertTrue(try Data(contentsOf: file).starts(with: byteOrderMark))
         let dark = try XCTUnwrap(sandbox.read(path))
         let darkSettings = try decode(dark)
         XCTAssertEqual(darkSettings["workbench.colorTheme"] as? String, "Dark Modern")
@@ -49,10 +52,11 @@ final class DesktopCodeEditorThemeTests: XCTestCase {
         XCTAssertEqual(sandbox.read(path), dark)
 
         try sandbox.write(
-            dark.replacingOccurrences(of: #""editor.fontSize": 15"#, with: #""editor.fontSize": 18"#),
+            "\u{FEFF}" + dark.replacingOccurrences(of: #""editor.fontSize": 15"#, with: #""editor.fontSize": 18"#),
             to: path
         )
         XCTAssertEqual(try apply(dark: false), .updated)
+        XCTAssertTrue(try Data(contentsOf: file).starts(with: byteOrderMark))
         let light = try XCTUnwrap(sandbox.read(path))
         let lightSettings = try decode(light)
         let lightColors = try XCTUnwrap(lightSettings["workbench.colorCustomizations"] as? [String: Any])

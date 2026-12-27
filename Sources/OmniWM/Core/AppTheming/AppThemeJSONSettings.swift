@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import CoreFoundation
 import Foundation
 
 struct AppThemeJSONSettings {
@@ -19,7 +20,8 @@ struct AppThemeJSONSettings {
         func accepts(_ document: [String: Any]) -> Bool {
             guard case let .versionedJSON(maxVersion) = self else { return true }
             guard let version = document["version"] else { return true }
-            guard let number = version as? Int else { return false }
+            guard let raw = version as? NSNumber, CFGetTypeID(raw) != CFBooleanGetTypeID(),
+                  let number = raw as? Int else { return false }
             return (0 ... maxVersion).contains(number)
         }
     }

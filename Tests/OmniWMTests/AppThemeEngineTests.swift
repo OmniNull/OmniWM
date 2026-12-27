@@ -206,6 +206,20 @@ final class AppThemeEngineTests: XCTestCase {
         XCTAssertEqual(run(targets([.kitty]), takeOver: [path]).results["kitty"]?.outcome, .updated)
     }
 
+    func testAddingAUTF8ByteOrderMarkToAManagedFileRequiresReview() throws {
+        let apps = targets([.kitty])
+        let relativePath = ".config/kitty/dark-theme.auto.conf"
+        XCTAssertEqual(run(apps).results["kitty"]?.outcome, .updated)
+        let url = sandbox.path(relativePath)
+        var edited = Data([0xEF, 0xBB, 0xBF])
+        edited.append(try Data(contentsOf: url))
+        try edited.write(to: url)
+
+        let report = run(apps, palette: AppThemeFixtures.shifted("#000000"))
+        XCTAssertEqual(report.results["kitty"]?.outcome, .conflict)
+        XCTAssertEqual(try Data(contentsOf: url), edited)
+    }
+
     func testAnUnreadableExistingFileIsNeverReplaced() throws {
         try sandbox.write("mine\n", to: ".config/kitty/dark-theme.auto.conf")
         let path = sandbox.path(".config/kitty/dark-theme.auto.conf").path

@@ -59,8 +59,8 @@ struct AppThemeEngine: Sendable {
         let display: String
         let before: Data?
         let after: Data
-        let ownedText: String
-        let currentOwnedText: String?
+        let ownedBytes: Data
+        let currentOwnedBytes: Data?
     }
 
     func run(_ job: AppThemeJob) -> AppThemeRunReport {
@@ -215,7 +215,9 @@ struct AppThemeEngine: Sendable {
         let display = policy.display(url)
         let before = try AppThemeFileWriter.read(url, display: display)
         let existingText = try before.map { data in
-            guard let text = String(data: data, encoding: .utf8) else { throw AppThemeEngineError.notText(display) }
+            guard let text = String(validating: data, as: UTF8.self) else {
+                throw AppThemeEngineError.notText(display)
+            }
             return text
         }
         if let format = output.jsonSettings {
@@ -225,13 +227,14 @@ struct AppThemeEngine: Sendable {
                 display: display,
                 before: before,
                 after: Data(patch.text.utf8),
-                ownedText: patch.owned,
-                currentOwnedText: patch.current
+                ownedBytes: Data(patch.owned.utf8),
+                currentOwnedBytes: patch.current.map { Data($0.utf8) }
             )
         }
+        let after = Data(text.utf8)
         return Rendered(
-            url: url, display: display, before: before, after: Data(text.utf8),
-            ownedText: text, currentOwnedText: existingText
+            url: url, display: display, before: before, after: after,
+            ownedBytes: after, currentOwnedBytes: before
         )
     }
 
@@ -270,7 +273,7 @@ extension AppThemeEngine {
     ) throws -> (names: [String], newFiles: Bool) {
         let rendered = try target.outputs.map { try render($0, job: job, roots: roots) }
         let conflicts = rendered.filter { item in
-            guard item.before != item.after, let current = item.currentOwnedText else { return false }
+            guard item.before != item.after, let current = item.currentOwnedBytes else { return false }
             let digest = AppThemeFileWriter.digest(current)
             let owned = state.owned[item.url.path] == digest || state.pending[item.url.path] == digest
             return !owned && !Self.isReviewed(item, job)
@@ -304,7 +307,7 @@ extension AppThemeEngine {
         state: inout AppThemeState,
         backups: inout [URL]
     ) throws -> FileWrite {
-        let digest = AppThemeFileWriter.digest(item.ownedText)
+        let digest = AppThemeFileWriter.digest(item.ownedBytes)
         let path = item.url.path
         if item.before == item.after {
             if state.owned[path] != digest || state.pending[path] != nil {
