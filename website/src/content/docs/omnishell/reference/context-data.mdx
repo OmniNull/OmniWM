@@ -97,7 +97,7 @@ ui.text{ text = ctx.format.bytes(ctx.data.system and ctx.data.system.memory.used
 | `battery`, `charging` | Battery level |
 | `power` | Power source, minutes until empty or full, Low Power Mode, and battery health, cycles, temperature and watts |
 | `inputSource` | The keyboard input source and the enabled ones, each with a short label |
-| `privacy` | Whether any app is using a microphone or a camera |
+| `privacy` | Which privacy indicators are on and the apps behind them; see [privacy indicators](#privacy-indicators) |
 | `wifi` | Wi-Fi power, signal, band, channel and security, and the network name once Location access is allowed |
 | `wifiNetworks` | Known Networks (saved and in range, in macOS auto-join order) and Other Networks (in range, by signal), up to 12 each, plus scan, join and failure state. Each network's `opensSettings` is true when clicking it hands off to Wi-Fi Settings. Reading it starts a scan every 10 seconds, so read it only in a popout; it stays empty until Location access is allowed |
 | `statusItems` | Items requested by visible menu bar widgets, including placeholders for unavailable apps. See [status items](#status-items) |
@@ -176,6 +176,25 @@ Wi-Fi and Bluetooth power switches open System Settings through `wifi settings` 
 <LuauDeclaration name="Awake" />
 
 <LuauDeclaration name="Microphone" />
+
+## Privacy indicators
+
+`ctx.data.privacy` says what macOS's own privacy indicators say. `microphone` and `camera` are always known. `screenRecording`, `systemAudio` and `location` come from the list Control Center writes to the system log, which OmniWM reads only while a widget uses this data. They are `nil` while that list can't be read, as in an account that isn't an administrator's: `nil` means unknown, not off.
+
+`apps` lists the names of the apps behind each indicator under the same keys, such as `apps.microphone`. An indicator can be on without a name. One that was on for less than two seconds stays under `recent` until those two seconds are over, so that a short location request can be seen:
+
+```lua
+local privacy = ctx.data.privacy
+if privacy and privacy.microphone then
+    return ui.text{ text = "Microphone: " .. table.concat(privacy.apps.microphone or {}, ", ") }
+end
+```
+
+`require("../lib/privacy")` has what the bundled widgets use: `privacy.active(ctx)` returns the indicators to show, each with its name, symbol, color, hover text and `recent`, and `privacy.logo(active, size, color)` draws the Apple logo in their colors.
+
+Every widget can read this data. OmniWM neither stores nor sends it. Don't hide an indicator in a style of your own: people rely on it to see who is listening.
+
+<LuauDeclaration name="Privacy" />
 
 ## Calendar day selection
 

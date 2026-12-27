@@ -69,6 +69,11 @@ extension ShellConfig {
         return (.trailing, trailing.firstIndex(of: widget) ?? trailing.count)
     }
 
+    static func showsIndicators(_ widget: String) -> Bool {
+        let base = ShellSlotID.base(widget)
+        return base == "apple-menu" || base == "privacy"
+    }
+
     func priorityRanks() -> [String: Int] {
         Self.priorityRanks(priority, leading, center, trailing)
     }
@@ -79,7 +84,7 @@ extension ShellConfig {
         var ranks: [String: Int] = [:]
         ranks.reserveCapacity(priority.count + leading.count + center.count + trailing.count)
         func rank(_ name: String) {
-            if ranks[name] == nil { ranks[name] = ranks.count }
+            if ranks[name] == nil { ranks[name] = showsIndicators(name) ? .min : ranks.count }
         }
         priority.forEach(rank)
         for depth in 0 ..< max(leading.count, trailing.count) {
@@ -95,6 +100,7 @@ extension ShellConfig {
         if let hidden = hiddenBarWidget, hiddenBarOverride?.enabled ?? hiddenBarEnabled, !shown.contains(hidden) {
             shown.append(hidden)
         }
+        shown.removeAll(where: Self.showsIndicators)
         let ranks = priorityRanks()
         return shown.enumerated()
             .sorted { (ranks[$0.element] ?? .max, $0.offset) < (ranks[$1.element] ?? .max, $1.offset) }

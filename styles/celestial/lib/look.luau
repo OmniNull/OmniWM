@@ -25,6 +25,11 @@ local SYMBOLS = {
     ["gauge.with.needle"] = "monitoring",
 }
 
+local PRIVACY_SYMBOLS = {
+    camera = "videocam", microphone = "mic", screenRecording = "screen_record", systemAudio = "graphic_eq",
+    location = "near_me",
+}
+
 local CONTROL_CENTER_SYMBOLS = {
     ["square.grid.2x2"] = "dashboard",
     ["speaker.wave.2.fill"] = "volume_up",
@@ -449,7 +454,7 @@ return require("./skin")({
         local items = {}
         for _, indicator in m.indicators do
             items[#items + 1] = m.icons
-                and surface.icon(indicator.key == "microphone" and "mic" or "videocam",
+                and surface.icon(PRIVACY_SYMBOLS[indicator.key],
                     { size = tokens.icon.small * scale, color = indicator.color, filled = true })
                 or ui.box{ w = 6 * scale, h = 6 * scale, radius = 3 * scale, fill = indicator.color }
         end

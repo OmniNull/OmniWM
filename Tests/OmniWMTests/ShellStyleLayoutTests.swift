@@ -824,7 +824,7 @@ final class ShellStyleLayoutTests: XCTestCase {
                             let expectedHelp: String? = switch name {
                             case "input-source": "ABC"
                             case "launcher": "Toggle Command Palette"
-                            case "privacy": "Microphone in use, Camera in use"
+                            case "privacy": "Camera in use\nMicrophone in use"
                             case "stats" where profile == "celestial": "Performance"
                             default: nil
                             }

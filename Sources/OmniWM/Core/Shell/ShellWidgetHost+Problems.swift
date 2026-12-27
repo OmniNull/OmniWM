@@ -195,7 +195,7 @@ extension ShellWidgetHost {
                 rank: (ShellLane.allCases.firstIndex(of: lane) ?? 0, .min),
                 widget: WorkspaceBarShellWidget(
                     id: ShellFailureBadge.slot, size: ShellFailureBadge.size, lane: lane, island: key.island,
-                    priority: .min
+                    priority: ShellFailureBadge.priority
                 )
             ))
         }

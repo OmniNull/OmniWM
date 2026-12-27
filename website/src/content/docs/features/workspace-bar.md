@@ -63,6 +63,14 @@ return {
 }
 ```
 
+## Privacy indicators
+
+While the bar covers the macOS menu bar, the logo of its **Apple Menu** widget shows macOS's privacy indicators: green for the camera, orange for the microphone, purple for screen and system audio recording, blue for location. With more than one the logo is striped like the old Apple logo. Hover over it to see which app uses what. Even a use of a fraction of a second stays visible for two seconds.
+
+There is no setting to turn this off. On a bar without that widget, add **Privacy**, which shows the same indicators in any bar.
+
+The recording and location indicators and the names of the apps come from macOS's system log, which only an administrator's account can read. In another account the logo shows the microphone, with its app, and the camera.
+
 ## Layout and appearance options
 
 Configure position, height, and appearance in Settings:

@@ -987,8 +987,10 @@ return require("./skin")({
                 else ui.box{ w = 7 * scale, h = 7 * scale, radius = 3.5 * scale, fill = indicator.color }
         end
         local indicators = line(style.vertical, props)
-        return if m.icons then indicators else ui.stack{ w = size, h = size, radius = math.floor(size * 0.24),
-            fill = style.backgrounds and "elevatedSurface" or nil, indicators }
+        if m.icons then return indicators end
+        local length = math.max(size, (13 * #m.indicators + 6) * scale)
+        return ui.stack{ w = if style.vertical then size else length, h = if style.vertical then length else size,
+            radius = math.floor(size * 0.24), fill = style.backgrounds and "elevatedSurface" or nil, indicators }
     end,
     worldClockBar = worldClockBar,
     worldClockPanel = function(ctx, m)

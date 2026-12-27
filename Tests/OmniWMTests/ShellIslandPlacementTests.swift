@@ -174,16 +174,19 @@ final class ShellIslandPlacementTests: XCTestCase {
         let barInstance = ShellWidgetHost.InstanceState()
         let islandInstance = ShellWidgetHost.InstanceState()
         barInstance.deps = ShellDataKey.clock.bit
-        islandInstance.deps = ShellDataKey.media.bit
+        islandInstance.deps = ShellDataKey.media.bit | ShellDataKey.privacy.bit
         islandInstance.popoutDeps = ShellDataKey.spectrum.bit
         root.instances = [bar: barInstance, island: islandInstance]
         host.widgets = [root.name: root]
         host.config.island = ShellIslandConfig(root: root.name)
         host.islandData = host.islandPlacements([DesiredIslandSurface(monitor: monitor, fullscreen: false)])
-        XCTAssertEqual(host.dataDemand, ShellDataKey.clock.bit | ShellDataKey.media.bit | ShellDataKey.spectrum.bit)
+        XCTAssertEqual(
+            host.dataDemand,
+            ShellDataKey.clock.bit | ShellDataKey.media.bit | ShellDataKey.privacy.bit | ShellDataKey.spectrum.bit
+        )
 
         host.islandData = host.islandPlacements([DesiredIslandSurface(monitor: monitor, fullscreen: true)])
-        XCTAssertEqual(host.dataDemand, ShellDataKey.clock.bit)
+        XCTAssertEqual(host.dataDemand, ShellDataKey.clock.bit | ShellDataKey.privacy.bit)
         XCTAssertNotNil(host.surfaceView(widget: root.name, key: bar, scale: 1))
         XCTAssertNotNil(host.surfaceView(widget: root.name, key: island, scale: 1))
         let surface = try XCTUnwrap(islandInstance.surface)

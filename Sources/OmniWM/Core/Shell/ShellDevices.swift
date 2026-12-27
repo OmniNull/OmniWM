@@ -60,7 +60,7 @@ final class ShellDevices {
 extension ShellDataFeed {
     func listenToDevices(_ devices: ShellDevices) {
         listen(devices.inputSource, !paused && demands(.inputSource), into: \.inputSource)
-        listen(devices.privacy, !paused && demands(.privacy), into: \.privacy)
+        listen(devices.privacy, demands(.privacy), into: \.privacy)
         listen(devices.wifi, !paused && demands(.wifi), into: \.wifi)
         listen(devices.wifiNetworks, !paused && demands(.wifiNetworks), into: \.wifiNetworks)
         listen(devices.connection, !paused && demands(.connection), into: \.connection)

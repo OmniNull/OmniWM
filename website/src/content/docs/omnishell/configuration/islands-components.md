@@ -161,7 +161,7 @@ The native **Settings > Styles & Widgets > Island** editors provide the same dec
 
 ## Editable Lake components
 
-The `lake` profile includes media, calendar, weather, battery, devices, microphone/camera indicators, Dock badges, reminders, world clocks, timers, quick notes, a file shelf, image conversion and CI status. Add and configure them in the island's settings. Custom bar widgets can run alongside any island layout.
+The `lake` profile includes media, calendar, weather, battery, devices, privacy indicators, Dock badges, reminders, world clocks, timers, quick notes, a file shelf, image conversion and CI status. Add and configure them in the island's settings. Custom bar widgets can run alongside any island layout.
 
 The root widget owns navigation, regions, hover, expansion and alerts. Override `widgets/lake/init.luau` and `lib/lake/attention.luau`, `policy.luau`, `motion.luau` or `slots.luau` to change those behaviors. The stock profile offers solid and translucent appearances, deduplicates stable alert IDs per component and temporarily selects a matching file component during a drag. An alert scheduling error appears in settings.
 
@@ -176,7 +176,7 @@ Integrations live in `lib/lake/services/`. Keep a component's lifecycle and serv
 - Shelf and converter views reuse the [file services](/omnishell/reference/resources-desktop/). Conversion uses the native image resource operation with the `files` capability and does not run a provider or ask for program approval.
 - CI status requires a repository in its options. Its polling and request failures are handled by the component's service module.
 
-Unavailable data and denied permissions have explicit UI states. Notification replies, call control and camera capture are outside these integrations; microphone/camera indicators report activity only.
+Unavailable data and denied permissions have explicit UI states. Notification replies, call control and camera capture are outside these integrations.
 
 See [Components and configuration](/omnishell/reference/components-configuration/) for extending a stock component while retaining its services. See [Providers](/omnishell/reference/providers/) before enabling a native integration process.
 

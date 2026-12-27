@@ -1,12 +1,12 @@
 -- SPDX-License-Identifier: GPL-2.0-only
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+local privacy = require("../../privacy")
 local palette = require("../palette")
 local buttons = require("./buttons")
 
 local lights = table.freeze({
-    { key = "microphone", color = "#f59e0b" },
-    { key = "camera", color = "#22c55e" },
+    camera = "#22c55e", microphone = "#f59e0b", screenRecording = "#a855f7", systemAudio = "#a855f7", location = "#3b82f6",
 })
 
 local function round(value: number): number
@@ -19,9 +19,8 @@ end
 
 local function entries(ctx, name: string?)
     local list = {}
-    local privacy = ctx.data.privacy
-    for _, light in lights do
-        if privacy and privacy[light.key] then list[#list + 1] = { light = light } end
+    for _, indicator in privacy.active(ctx) do
+        list[#list + 1] = { light = indicator }
     end
     local hidden = if name == "privacy" then nil else ctx.data.hiddenBar
     for _, item in (hidden and hidden.items) or {} do
@@ -56,14 +55,14 @@ local function flow(ctx, k, name: string?)
     return cells
 end
 
-local function glyph(key: string, color: string, bu: number, cell: number)
+local function glyph(indicator, color: string, bu: number, cell: number)
     local function part(cx: number, cy: number, w: number, h: number, r: number)
         return ui.box({
             decorative = true, align = "topLeading", dx = (cx - w / 2) * bu, dy = (cy - h / 2) * bu, w = w * bu,
             h = h * bu, radius = r * bu, fill = color,
         })
     end
-    if key == "microphone" then
+    if indicator.key == "microphone" then
         local function at(x: number, y: number): string
             return number((9 + x) * bu) .. " " .. number((7 + y) * bu)
         end
@@ -75,6 +74,10 @@ local function glyph(key: string, color: string, bu: number, cell: number)
             }),
             part(9, 13.8, 1.3, 2.2, 0.6),
         }
+    elseif indicator.key ~= "camera" then
+        return { ui.symbol({
+            name = indicator.symbol, size = 10 * bu, w = cell, h = cell, color = color, decorative = true,
+        }) }
     end
     local function at(x: number, y: number): string
         return number((12.5 + x) * bu) .. " " .. number((9 + y) * bu)
@@ -89,16 +92,17 @@ local function glyph(key: string, color: string, bu: number, cell: number)
 end
 
 local function light(spec, bu: number, cell: number, x: number, y: number)
-    local color = spec.color
+    local color = lights[spec.key]
     local disc = buttons.glow({
-        key = "tray-" .. spec.key, decorative = true, align = "topLeading", dx = x, dy = y, w = cell, h = cell,
+        key = "tray-" .. spec.key, help = spec.help, align = "topLeading", dx = x, dy = y, w = cell, h = cell,
         ui.box({
-            key = "tray-" .. spec.key .. "-disc", align = "topLeading", dx = 0, dy = 0, w = 18 * bu, h = 18 * bu,
+            key = "tray-" .. spec.key .. "-disc", decorative = true, align = "topLeading", dx = 0, dy = 0,
+            w = 18 * bu, h = 18 * bu,
             radius = 9 * bu, fill = color .. "45", shadow = color .. "99", shadowRadius = 4.5 * bu,
             shadowOffset = { x = 0, y = 0 },
         }),
     }, bu)
-    return ui.stack(buttons.append(disc, glyph(spec.key, color, bu, cell)))
+    return ui.stack(buttons.append(disc, glyph(spec, color, bu, cell)))
 end
 
 local function picture(item, cell: number)

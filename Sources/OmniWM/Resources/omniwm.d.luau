@@ -633,6 +633,16 @@ export type InputSource = {
     sources: { InputSourceEntry },
 }
 
+export type Privacy = {
+    microphone: boolean,
+    camera: boolean,
+    screenRecording: boolean?,
+    systemAudio: boolean?,
+    location: boolean?,
+    apps: { [string]: { string } },
+    recent: { [string]: { string } },
+}
+
 export type WiFi = {
     power: boolean,
     connected: boolean,
@@ -749,7 +759,7 @@ export type Data = {
     calendar: Calendar?,
     power: Power?,
     inputSource: InputSource?,
-    privacy: { microphone: boolean, camera: boolean }?,
+    privacy: Privacy?,
     wifi: WiFi?,
     bluetooth: Bluetooth?,
     user: { name: string, account: string, avatar: string? }?,

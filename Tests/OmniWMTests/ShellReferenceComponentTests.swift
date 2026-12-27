@@ -36,6 +36,8 @@ final class ShellReferenceComponentTests: XCTestCase {
                 XCTAssertEqual(omni_vm_add_module(vm, path, path.utf8.count, source, source.utf8.count), OMNI_OK)
             }
             module("lib/lake/services/reference-clock.luau", "return {now=1000}")
+            let privacy = try XCTUnwrap(ShellDefaults.bundled).appendingPathComponent("lib/privacy.luau")
+            module("lib/privacy.luau", try String(contentsOf: privacy, encoding: .utf8))
             for path in [
                 "lib/lake/view.luau",
                 "lib/lake/motion.luau",
@@ -351,14 +353,28 @@ final class ShellReferenceComponentTests: XCTestCase {
         let fixture = try Fixture("privacy")
         for microphone in [false, true] {
             for camera in [false, true] {
-                fixture.set("privacy", .object(["microphone": .bool(microphone), "camera": .bool(camera)]))
+                fixture.set("privacy", .object([
+                    "microphone": .bool(microphone), "camera": .bool(camera), "location": .bool(false),
+                    "apps": .object(["microphone": .array([.text("Zoom")])]), "recent": .object([:])
+                ]))
                 try fixture.update()
                 XCTAssertTrue(fixture.captions.contains("priority:\(microphone || camera ? 75 : 0)"))
-                XCTAssertTrue(fixture.captions.contains("Microphone: \(microphone ? "in use" : "idle")"))
-                XCTAssertTrue(fixture.captions.contains("Camera: \(camera ? "in use" : "idle")"))
+                XCTAssertTrue(fixture.captions.contains(microphone ? "Microphone: Zoom" : "Microphone: idle"))
+                XCTAssertTrue(fixture.captions.contains(camera ? "Camera in use" : "Camera: idle"))
+                XCTAssertTrue(fixture.captions.contains("Location: idle"))
+                XCTAssertTrue(fixture.captions.contains("System audio recording: unknown"))
+                XCTAssertTrue(fixture.captions.contains("Screen recording: unknown"))
                 XCTAssertEqual(fixture.nodes.filter { $0.action != 0 }.count, 1)
             }
         }
+        XCTAssertTrue(fixture.captions.contains("label:Camera, Microphone in use"))
+        fixture.set("privacy", .object([
+            "microphone": .bool(false), "camera": .bool(false), "apps": .object([:]),
+            "recent": .object(["location": .array([.text("Weather")])])
+        ]))
+        try fixture.update()
+        XCTAssertTrue(fixture.captions.contains("label:Location just used"))
+        XCTAssertTrue(fixture.captions.contains("Location: Weather (just now)"))
         fixture.set("privacy", .null)
         try fixture.update()
         XCTAssertTrue(fixture.captions.contains("Privacy status unavailable"))
