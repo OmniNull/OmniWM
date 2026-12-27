@@ -33,6 +33,7 @@ final class AXEventHandler {
     var terminalFrameFailureStateByWindowId: [Int: TerminalFrameFailureState] = [:]
     var admissionQuarantineByWindowId: [Int: AdmissionQuarantine] = [:]
     var externalAdmission: ExternalClaims?
+    var ignoredDisplayBounds: [ExternalDisplayBounds] = []
     var identityAliasesByWindowId: [Int: WindowIdentityAliasHistory] = [:]
     var focusLossRescans = FocusLossRescans()
     private var windowCloseFocusRecoveryContext: WindowCloseFocusRecoveryContext?

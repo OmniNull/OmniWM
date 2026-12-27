@@ -42,6 +42,10 @@ struct IgnoredDisplays {
 
 extension NiriLayoutEngine {
     var placementContexts: [HiddenPlacementMonitorContext] {
-        monitors.values.map(HiddenPlacementMonitorContext.init) + withheldDisplays
+        var contexts = monitors.values.map(HiddenPlacementMonitorContext.init)
+        if !withheldDisplays.isEmpty {
+            contexts.append(contentsOf: withheldDisplays)
+        }
+        return contexts
     }
 }
