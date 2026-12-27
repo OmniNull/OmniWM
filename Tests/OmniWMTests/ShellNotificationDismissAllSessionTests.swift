@@ -205,39 +205,30 @@ final class ShellNotificationDismissAllSessionTests: XCTestCase {
         XCTAssertEqual(outcome, .dispatched)
     }
 
-    func testNorwegianActionsPreserveTargetsAndAcceptEnglishFallback() throws {
-        let labels = ShellNotificationActionNames(languages: [Locale.Language(identifier: "nb-NO")])
-        let details = "Name:Vis detaljer\nTarget:details"
-        XCTAssertTrue(labels.matches(details, names: labels.showDetails))
-        XCTAssertTrue(labels.matches("Name:Show Details\nTarget:x", names: labels.showDetails))
-        XCTAssertFalse(labels.matches("Name:Vis detaljer senere\nTarget:x", names: labels.showDetails))
+    func testTranslatedActionsArePressedBesideAnAppsOwnEnglishButtons() throws {
         let close = "Name:Lukk\nTarget:close"
-        let english = "Name:Close\nTarget:close"
-        for action in [close, english] {
-            let outcome = try ShellNotificationAction.dismiss(
-                labels: labels,
-                resolve: { 1 },
-                actions: { _ in [details, action] },
-                press: { _, name in name == action }
-            )
-            XCTAssertEqual(outcome, .dispatched)
-        }
-        let ambiguous = try ShellNotificationAction.dismiss(
-            labels: labels,
-            resolve: { 1 },
-            actions: { _ in [close, english] },
-            press: { _, _ in
-                XCTFail("Ambiguous close")
-                return false
+        var pressed: [String] = []
+        let outcome = try ShellNotificationAction.dismiss(
+            named: SystemActionName(english: "Close", localized: "Lukk"),
+            resolve: { UUID() },
+            actions: { _ in ["Name:Vis detaljer\nTarget:details", "Name:Close\nTarget:app", close] },
+            press: { _, action in
+                pressed.append(action)
+                return true
             }
         )
-        XCTAssertEqual(ambiguous, .ambiguous)
-        let clear = "Name:Fjern alt\nTarget:clear"
-        XCTAssertTrue(ShellNotificationAction.clearStack(
-            labels: labels,
-            actions: { [details, clear] },
-            press: { $0 == clear }
-        ))
+        XCTAssertEqual(outcome, .dispatched)
+        let clearAll = "Name:Fjern alt\nTarget:clear"
+        let cleared = ShellNotificationAction.clearStack(
+            named: SystemActionName(english: "Clear All", localized: "Fjern alt"),
+            actions: { ["Name:Clear All\nTarget:app", clearAll] },
+            press: { action in
+                pressed.append(action)
+                return true
+            }
+        )
+        XCTAssertTrue(cleared)
+        XCTAssertEqual(pressed, [close, clearAll])
     }
 
     func testMissingOrAmbiguousAdvertisedCloseNeverPresses() throws {

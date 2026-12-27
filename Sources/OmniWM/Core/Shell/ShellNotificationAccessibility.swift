@@ -368,13 +368,14 @@ extension ShellNotificationAccessibility.Session {
     func expand(_ target: AXUIElement) throws {
         enter("details")
         let names = try actions(target)
-        let labels = ShellNotificationActionNames.current
-        let details = names.filter { labels.matches($0, names: labels.showDetails) }
-        trace("native.details.matches", fields: "actions=\(names.count) matches=\(details.count)")
-        guard details.count <= 1 else { throw ShellNotificationAccessibility.ActionFailure(outcome: .ambiguous) }
-        if let detail = details.first {
+        let match = SystemActionName.showNotificationDetails.match(in: names)
+        trace("native.details.matches", fields: "actions=\(names.count) found=\(match != .none)")
+        switch match {
+        case .none: return
+        case .several: throw ShellNotificationAccessibility.ActionFailure(outcome: .ambiguous)
+        case let .one(details):
             try check()
-            let result = AXUIElementPerformAction(target, detail as CFString)
+            let result = AXUIElementPerformAction(target, details as CFString)
             trace("native.details.press", fields: "ax=\(result.rawValue)")
             guard result == .success else {
                 throw ShellNotificationAccessibility.ActionFailure(outcome: .failed)
@@ -425,9 +426,7 @@ extension ShellNotificationAccessibility.Session {
             actions: { target in
                 enter("dismiss")
                 let names = try actions(target)
-                let labels = ShellNotificationActionNames.current
-                let matches = names.lazy.filter { labels.matches($0, names: labels.close) }.count
-                trace("native.dismiss.controls", fields: "matches=\(matches)")
+                trace("native.dismiss.controls", fields: "actions=\(names.count)")
                 return names
             },
             press: { target, close in

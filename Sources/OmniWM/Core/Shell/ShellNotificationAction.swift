@@ -30,62 +30,34 @@ enum ShellNotificationActionOutcome: String, Sendable {
     case timeout
 }
 
-struct ShellNotificationActionNames: Sendable {
-    static let current = ShellNotificationActionNames(
-        languages: Locale.preferredLanguages.map { Locale.Language(identifier: $0) }
-    )
-
-    let close: Set<String>
-    let clearAll: Set<String>
-    let showDetails: Set<String>
-
-    init(languages: [Locale.Language]) {
-        let center = Bundle(path: "/System/Library/CoreServices/NotificationCenter.app")
-        func names(_ key: String) -> Set<String> {
-            let localized = center?.localizedString(
-                forKey: key,
-                value: nil,
-                table: "Localizable",
-                localizations: languages
-            )
-            return ["Name:" + key, "Name:" + (localized ?? key)]
-        }
-        close = names("Close")
-        clearAll = names("Clear All")
-        showDetails = names("Show Details")
-    }
-
-    func matches(_ action: String, names: Set<String>, allowBare: Bool = false) -> Bool {
-        guard let end = action.firstIndex(of: "\n") else { return allowBare && names.contains(action) }
-        return names.contains(String(action[..<end]))
-    }
+extension SystemActionName {
+    static let notificationCenterPath = "/System/Library/CoreServices/NotificationCenter.app"
+    static let closeNotification = SystemActionName("Close", bundle: notificationCenterPath)
+    static let clearNotificationStack = SystemActionName("Clear All", bundle: notificationCenterPath)
+    static let showNotificationDetails = SystemActionName("Show Details", bundle: notificationCenterPath)
 }
 
 enum ShellNotificationAction {
     static func dismiss<Target>(
-        labels: ShellNotificationActionNames = .current,
+        named name: SystemActionName = .closeNotification,
         resolve: () throws -> Target,
         actions: (Target) throws -> [String],
         press: (Target, String) throws -> Bool
     ) throws -> ShellNotificationActionOutcome {
         let target = try resolve()
-        var close: String?
-        for action in try actions(target) where labels.matches(action, names: labels.close) {
-            guard close == nil else { return .ambiguous }
-            close = action
+        switch try name.match(in: actions(target)) {
+        case .none: return .unsupported
+        case .several: return .ambiguous
+        case let .one(close): return try press(target, close) ? .dispatched : .failed
         }
-        guard let close else { return .unsupported }
-        return try press(target, close) ? .dispatched : .failed
     }
 
     static func clearStack(
-        labels: ShellNotificationActionNames = .current,
+        named name: SystemActionName = .clearNotificationStack,
         actions: () throws -> [String]?,
         press: (String) throws -> Bool
     ) rethrows -> Bool {
-        guard let names = try actions() else { return false }
-        let clearAll = names.filter { labels.matches($0, names: labels.clearAll, allowBare: true) }
-        guard clearAll.count == 1 else { return false }
-        return try press(clearAll[0])
+        guard let actions = try actions(), case let .one(clearAll) = name.match(in: actions) else { return false }
+        return try press(clearAll)
     }
 }
