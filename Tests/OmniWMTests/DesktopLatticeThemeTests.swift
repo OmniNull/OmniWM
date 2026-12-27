@@ -129,10 +129,13 @@ final class DesktopLatticeThemeTests: XCTestCase {
         let (target, scoped) = try DesktopLatticeTheme.plan(palette: palette, engine: engine)
         let themeFile = try XCTUnwrap(target.outputs.first).path
         let settings = try XCTUnwrap(target.outputs.last).path
-        let lastOutput = URL(fileURLWithPath: settings).deletingLastPathComponent().appendingPathComponent("last.json")
-        let extendedTarget = AppThemeTarget(id: target.id, name: target.name, outputs: target.outputs + [
-            AppThemeOutput(path: lastOutput.path, template: .text("{}"))
-        ], reload: nil)
+        let directory = URL(fileURLWithPath: settings).deletingLastPathComponent()
+        let lastOutput = directory.appendingPathComponent("last.json")
+        let independent = directory.appendingPathComponent("independent.json")
+        let outputs = [AppThemeOutput(path: independent.path, template: .text("{}"))]
+            + target.outputs
+            + [AppThemeOutput(path: lastOutput.path, template: .text("{}"))]
+        let extendedTarget = AppThemeTarget(id: target.id, name: target.name, outputs: outputs, reload: nil)
         var writer = scoped
         writer.willReplace = { url in
             guard url == lastOutput else { return }
@@ -150,6 +153,7 @@ final class DesktopLatticeThemeTests: XCTestCase {
         let selected = try selectedTheme(in: sandbox)
         XCTAssertTrue(themeFile.hasSuffix("/\(selected).json"))
         XCTAssertTrue(FileManager.default.fileExists(atPath: themeFile))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: independent.path))
         XCTAssertEqual(try decode(XCTUnwrap(sandbox.read(settingsPath)))["unrelated"] as? String, "concurrent edit")
     }
 

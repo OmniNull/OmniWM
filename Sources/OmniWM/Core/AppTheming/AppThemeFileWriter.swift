@@ -125,7 +125,7 @@ enum AppThemeFileWriter {
             unlink(temporary.path)
             throw conflict
         }
-        throw AppThemeEngineError.recoveryCopy(path: replacement.display, copy: temporary.path)
+        throw AppThemeEngineError.recoveryCopies([.init(path: replacement.display, copy: temporary.path)])
     }
 
     static func removeIfUnchanged(_ url: URL, expecting expected: Data, display: String) throws {
@@ -141,7 +141,7 @@ enum AppThemeFileWriter {
             return
         }
         guard renamex_np(temporary.path, url.path, UInt32(RENAME_EXCL)) == 0 else {
-            throw AppThemeEngineError.recoveryCopy(path: display, copy: temporary.path)
+            throw AppThemeEngineError.recoveryCopies([.init(path: display, copy: temporary.path)])
         }
         throw conflict
     }

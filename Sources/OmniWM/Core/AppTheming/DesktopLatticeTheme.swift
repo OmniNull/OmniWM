@@ -49,11 +49,12 @@ enum DesktopLatticeTheme {
             withJSONObject: theme, options: [.prettyPrinted, .sortedKeys]
         ), as: UTF8.self) + "\n"
         let selection = "{\"appearance\":{\"theme\":\"\(id)\"}}"
+        let themePath = root.appendingPathComponent("themes/\(id).json").path
         let target = AppThemeTarget(id: "desktop-lattice", name: "Lattice", outputs: [
-            AppThemeOutput(path: root.appendingPathComponent("themes/\(id).json").path, template: .text(themeText)),
+            AppThemeOutput(path: themePath, template: .text(themeText)),
             AppThemeOutput(
                 path: root.appendingPathComponent("settings.json").path, template: .text(selection),
-                jsonSettings: .versionedJSON(maxVersion: 1), dependsOnEarlierOutputs: true
+                jsonSettings: .versionedJSON(maxVersion: 1), referencedOutputs: [themePath]
             )
         ], reload: nil)
         return (target, scopedEngine)

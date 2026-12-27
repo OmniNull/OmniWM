@@ -4,25 +4,32 @@
 import Foundation
 
 enum AppThemeEngineError: Error, Equatable, LocalizedError {
+    struct RecoveryCopy: Equatable {
+        let path: String
+        let copy: String
+    }
+
     case changedOutsideOmniWM([String])
-    case recoveryCopy(path: String, copy: String)
+    case recoveryCopies([RecoveryCopy])
     case unreadableTemplate(String)
     case notText(String)
     case sharedOutput(path: String, owner: String)
     case unreadable(String, String)
     case blockedGhosttySelection([String])
 
-    static func preservedCopy(from error: any Error) -> Self? {
-        guard let failure = error as? Self, case .recoveryCopy = failure else { return nil }
-        return failure
+    static func preservedCopies(from error: any Error) -> [RecoveryCopy] {
+        guard let failure = error as? Self, case let .recoveryCopies(copies) = failure else { return [] }
+        return copies
     }
 
     var errorDescription: String? {
         switch self {
         case let .changedOutsideOmniWM(paths):
             "\(paths.joined(separator: ", ")) has changes OmniWM didn’t make. Review and replace it to continue."
-        case let .recoveryCopy(path, copy):
-            "\(path) changed during the theme update. OmniWM saved a copy of the displaced file at \(copy)."
+        case let .recoveryCopies(copies):
+            copies.map {
+                "\($0.path) changed during the theme update. OmniWM saved a copy of the displaced file at \($0.copy)."
+            }.joined(separator: "\n")
         case let .unreadableTemplate(path):
             "The template \(path) can’t be read"
         case let .notText(path):
@@ -64,7 +71,8 @@ struct AppThemeEngine: Sendable {
         let after: Data
         let ownedBytes: Data
         let currentOwnedBytes: Data?
-        let dependsOnEarlierOutputs: Bool
+        let outputPath: String
+        let referencedOutputs: Set<String>
     }
 
     func run(_ job: AppThemeJob) -> AppThemeRunReport {
@@ -235,13 +243,15 @@ struct AppThemeEngine: Sendable {
                 after: Data(patch.text.utf8),
                 ownedBytes: Data(patch.owned.utf8),
                 currentOwnedBytes: patch.current.map { Data($0.utf8) },
-                dependsOnEarlierOutputs: output.dependsOnEarlierOutputs
+                outputPath: output.path,
+                referencedOutputs: output.referencedOutputs
             )
         }
         let after = Data(text.utf8)
         return Rendered(
             url: url, display: display, before: before, after: after,
-            ownedBytes: after, currentOwnedBytes: before, dependsOnEarlierOutputs: output.dependsOnEarlierOutputs
+            ownedBytes: after, currentOwnedBytes: before,
+            outputPath: output.path, referencedOutputs: output.referencedOutputs
         )
     }
 
@@ -274,7 +284,7 @@ extension AppThemeEngine {
     private struct Transaction {
         var replaced: [Replaced] = []
         var backups: [URL] = []
-        var keepEarlierOutputs = false
+        var retainedOutputs: Set<String> = []
     }
 
     private func write(
@@ -299,9 +309,9 @@ extension AppThemeEngine {
                 try write(item, of: target, job: job, state: &state, transaction: &transaction)
             }
         } catch {
-            let recovery = transaction.keepEarlierOutputs ? nil : rollback(transaction.replaced, state: &state)
+            let copies = AppThemeEngineError.preservedCopies(from: error) + rollback(transaction, state: &state)
             try? store.save(state)
-            if let copy = AppThemeEngineError.preservedCopy(from: error) ?? recovery { throw copy }
+            if !copies.isEmpty { throw AppThemeEngineError.recoveryCopies(copies) }
             throw error
         }
         return (transaction.replaced.map { $0.item.url.lastPathComponent }, rendered.contains { $0.before == nil })
@@ -317,6 +327,7 @@ extension AppThemeEngine {
         let digest = AppThemeFileWriter.digest(item.ownedBytes)
         let path = item.url.path
         if item.before == item.after {
+            transaction.retainedOutputs.formUnion(item.referencedOutputs)
             if state.owned[path] != digest || state.pending[path] != nil {
                 state.owned[path] = digest
                 state.pending[path] = nil
@@ -339,8 +350,9 @@ extension AppThemeEngine {
         } catch {
             if let backup { try? FileManager.default.removeItem(at: backup) }
             state.pending[path] = previousPending
-            transaction.keepEarlierOutputs = item.dependsOnEarlierOutputs
-                && AppThemeEngineError.preservedCopy(from: error) != nil
+            if !AppThemeEngineError.preservedCopies(from: error).isEmpty {
+                transaction.retainedOutputs.formUnion(item.referencedOutputs)
+            }
             try? store.save(state)
             throw error
         }
@@ -351,17 +363,24 @@ extension AppThemeEngine {
         try store.save(state)
     }
 
-    private func rollback(_ replaced: [Replaced], state: inout AppThemeState) -> AppThemeEngineError? {
-        var recovery: AppThemeEngineError?
-        for previous in replaced.reversed() {
+    private func rollback(
+        _ transaction: Transaction, state: inout AppThemeState
+    ) -> [AppThemeEngineError.RecoveryCopy] {
+        var copies: [AppThemeEngineError.RecoveryCopy] = []
+        var retained = transaction.retainedOutputs
+        for previous in transaction.replaced.reversed() {
+            if retained.contains(previous.item.outputPath) {
+                retained.formUnion(previous.item.referencedOutputs)
+                continue
+            }
             do { try restore(previous, state: &state) }
             catch {
-                recovery = recovery ?? AppThemeEngineError.preservedCopy(from: error)
+                copies += AppThemeEngineError.preservedCopies(from: error)
                 // A selection that could not be restored may still refer to the new palette file.
-                if previous.item.dependsOnEarlierOutputs { break }
+                retained.formUnion(previous.item.referencedOutputs)
             }
         }
-        return recovery
+        return copies
     }
 
     private func restore(_ previous: Replaced, state: inout AppThemeState) throws {

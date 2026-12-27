@@ -45,8 +45,8 @@ extension AppThemeEngine {
                 replaced.append((change, current))
             }
         } catch {
-            let recovery = rollbackSelection(replaced)
-            if let copy = AppThemeEngineError.preservedCopy(from: error) ?? recovery { throw copy }
+            let copies = AppThemeEngineError.preservedCopies(from: error) + rollbackSelection(replaced)
+            if !copies.isEmpty { throw AppThemeEngineError.recoveryCopies(copies) }
             throw error
         }
         return backups
@@ -54,16 +54,16 @@ extension AppThemeEngine {
 
     private func rollbackSelection(
         _ replaced: [(change: AppThemeChange, before: Data?)]
-    ) -> AppThemeEngineError? {
-        var recovery: AppThemeEngineError?
+    ) -> [AppThemeEngineError.RecoveryCopy] {
+        var copies: [AppThemeEngineError.RecoveryCopy] = []
         for (change, before) in replaced.reversed() {
             do {
                 try restore(change.url, display: change.display, to: before, from: Data(change.after.utf8))
             } catch {
-                recovery = recovery ?? AppThemeEngineError.preservedCopy(from: error)
+                copies += AppThemeEngineError.preservedCopies(from: error)
             }
         }
-        return recovery
+        return copies
     }
 
     func restore(_ url: URL, display: String, to before: Data?, from after: Data) throws {
