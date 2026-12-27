@@ -86,6 +86,29 @@ final class CommandPaletteRestingPointerTests: XCTestCase {
         XCTAssertEqual(next.palette.selectedItemID, delivered.selection)
     }
 
+    func testALateHideReportKeepsARestingPointerFromSelecting() throws {
+        let fixture = CommandPaletteFocusFixture(initialMode: .clipboard)
+        defer { fixture.cleanup() }
+        fixture.keepKeyboardFromOtherProcesses()
+        fixture.controller.settings.commandPalette.openExpanded = true
+        let panel = try fixture.show()
+        let first = try secondRow(fixture)
+        fixture.pointer.location = panel.convertPoint(toScreen: first.surface.view.convert(first.center, to: nil))
+        fixture.palette.toggle(wmController: fixture.controller)
+        _ = try fixture.show()
+        let row = try secondRow(fixture)
+        row.surface.setVisible(false)
+        row.surface.setVisible(true)
+        row.surface.hover(at: row.center, screenLocation: fixture.pointer.location)
+        XCTAssertNotEqual(fixture.palette.selectedItemID, row.selection)
+        let pixel = 1 / panel.backingScaleFactor
+        row.surface.hover(
+            at: CGPoint(x: row.center.x + pixel, y: row.center.y),
+            screenLocation: CGPoint(x: fixture.pointer.location.x + pixel, y: fixture.pointer.location.y)
+        )
+        XCTAssertEqual(fixture.palette.selectedItemID, row.selection)
+    }
+
     func testEachOpeningWaitsForItsOwnPointerMove() throws {
         let fixture = CommandPaletteFocusFixture(initialMode: .clipboard)
         defer { fixture.cleanup() }

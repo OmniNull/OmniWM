@@ -150,6 +150,7 @@ extension CommandPaletteLauncherTests {
         let recorder = Recorder()
         let fixture = makeFixture(mode: .applications, recorder: recorder)
         defer { fixture.cleanup() }
+        fixture.keepKeyboardFromOtherProcesses()
         var calculator = LauncherEntry()
         calculator.kind = .application
         calculator.path = "/System/Applications/Calculator.app"

@@ -142,7 +142,9 @@ final class CommandPaletteShellPresenter {
 
     func setVisible(_ visible: Bool) {
         surface.setVisible(visible)
-        if !visible { retireDesktopSession() }
+        guard !visible else { return }
+        surface.restingPointer = nil
+        retireDesktopSession()
     }
 
     func close() {

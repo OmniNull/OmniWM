@@ -123,6 +123,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     let environment: CommandPaletteEnvironment
     let presentation: CommandPalettePanel
     private var eventMonitor: Any?
+    @ObservationIgnored private(set) var keyboardTakenAt: TimeInterval = 0
 
     weak var wmController: WMController?
     let focusSession: CommandPaletteFocusSession
@@ -245,7 +246,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         loadSelectedClipboardPreview()
         syncShellContent()
         panel.orderFrontRegardless()
-        panel.makeKey()
+        takeKeyboard(panel)
         presentation.reveal(panel)
 
         let opensExpanded = wmController.settings.commandPalette.openExpanded
@@ -446,14 +447,9 @@ extension CommandPaletteController {
 
     private func installEventMonitor() {
         removeEventMonitor()
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged]) { [weak self] event in
+        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: Self.localEvents) { [weak self] event in
             guard let self, isVisible else { return event }
-            if event.type == .flagsChanged {
-                syncLauncherPaths(event.modifierFlags)
-                return event
-            }
-            guard handlesLocalKey(event) else { return event }
-            return handleKeyDown(event) ? nil : event
+            return consumesLocalEvent(event) ? nil : event
         }
     }
 
@@ -470,9 +466,12 @@ extension CommandPaletteController {
     }
 
     func restoreKeyWindowAfterModalPrompt() {
-        if isVisible {
-            presentation.panel?.makeKey()
-        }
+        if isVisible, let panel = presentation.panel { takeKeyboard(panel) }
+    }
+
+    func takeKeyboard(_ window: NSWindow) {
+        keyboardTakenAt = ProcessInfo.processInfo.systemUptime
+        window.makeKey()
     }
 }
 

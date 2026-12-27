@@ -75,7 +75,7 @@ extension CommandPaletteController {
             guard let self, let panel, current() else { throw ShellResourceFailure("source_surface_unavailable") }
             let presentation = presentation
             if let child { presentation.registerOwnedChild(child) }
-            return { [weak presentation, weak panel, weak child] resume in
+            return { [weak self, weak presentation, weak panel, weak child] resume in
                 if let child { presentation?.unregisterOwnedChild(child) }
                 if resume, current(), let panel,
                    ShellWidgetHost.shouldResumePickerFocus(
@@ -83,7 +83,7 @@ extension CommandPaletteController {
                        parent: panel, child: child, appActive: NSApp.isActive
                    )
                 {
-                    panel.makeKey()
+                    self?.takeKeyboard(panel)
                 }
             }
         }

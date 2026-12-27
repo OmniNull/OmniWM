@@ -406,7 +406,6 @@ extension ShellWidgetSurface {
 
     func clearPointerOnHide() {
         pointer = nil
-        restingPointer = nil
         updatePreview()
         hideTooltip()
     }

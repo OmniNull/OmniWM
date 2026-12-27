@@ -6,6 +6,25 @@ import Carbon
 
 @MainActor
 extension CommandPaletteController {
+    static let processNotification: UInt = 21
+    static let keyboardLoss: Int16 = 0x4000
+    static let localEvents: NSEvent.EventTypeMask = [
+        .keyDown, .flagsChanged, NSEvent.EventTypeMask(rawValue: 1 << UInt64(processNotification))
+    ]
+
+    func consumesLocalEvent(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .keyDown:
+            return handlesLocalKey(event) && handleKeyDown(event)
+        case .flagsChanged:
+            syncLauncherPaths(event.modifierFlags)
+            return false
+        default:
+            return event.type.rawValue == Self.processNotification && event.subtype.rawValue == Self.keyboardLoss
+                && event.timestamp < keyboardTakenAt
+        }
+    }
+
     func handleKeyDown(_ event: NSEvent) -> Bool {
         guard sessionModesEnabled else { return true }
         let modifiers = event.modifierFlags.intersection([.shift, .command, .control, .option])
