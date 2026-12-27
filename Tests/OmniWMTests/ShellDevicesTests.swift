@@ -93,7 +93,7 @@ final class ShellDevicesTests: XCTestCase {
         XCTAssertNil(devices.privacy.value)
         let reading = read([.privacy])
         feed.setDemand(reading.deps, cadence: reading.cadence)
-        await fulfillment(of: [told], timeout: 10)
+        await fulfillment(of: [told], timeout: failureBound)
         XCTAssertEqual(feed.current.privacy, devices.privacy.value)
         feed.setPaused(true)
         XCTAssertNotNil(devices.privacy.value)

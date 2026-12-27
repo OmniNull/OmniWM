@@ -381,7 +381,7 @@ final class PrivacyDevicesTests: XCTestCase {
         let told = expectation(description: "The hardware was read")
         told.assertForOverFulfill = false
         watch.start { _ in told.fulfill() }
-        await fulfillment(of: [told], timeout: 10)
+        await fulfillment(of: [told], timeout: failureBound)
         for _ in 0 ..< 2 {
             let listening = await watch.listenerCount
             XCTAssertGreaterThanOrEqual(listening, 2)
