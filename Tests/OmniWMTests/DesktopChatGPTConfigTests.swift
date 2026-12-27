@@ -107,7 +107,8 @@ final class DesktopChatGPTConfigTests: XCTestCase {
         let interrupted = DesktopChatGPTReceipts.Pending(before: "v2:previous", after: seed.digest)
 
         for prior in [nil, "v2:previous"] {
-            try receipts.save(.init(committed: prior, pending: interrupted))
+            let previousSave = prior.map { _ in Date(timeIntervalSince1970: 100) }
+            try receipts.save(.init(committed: prior, savedAt: previousSave, pending: interrupted))
             try edited.write(to: file, atomically: true, encoding: .utf8)
             let stored = try XCTUnwrap(ChatGPTDesktopTheme.appearance(in: sandbox.home))
             let pending = try XCTUnwrap(receipts.load()?.pending)
@@ -121,7 +122,14 @@ final class DesktopChatGPTConfigTests: XCTestCase {
             )
             XCTAssertEqual(recovered.managedDigest, seed.digest)
             XCTAssertFalse(recovered.changed)
-            XCTAssertEqual(try receipts.load(), .init(committed: seed.digest))
+            let recoveredSave = try XCTUnwrap(recovered.savedAt)
+            XCTAssertGreaterThan(recoveredSave, Date(timeIntervalSince1970: 100))
+            XCTAssertEqual(try receipts.load(), .init(committed: seed.digest, savedAt: recoveredSave))
+            let unchanged = try await DesktopChatGPTConfig.apply(
+                selection, home: sandbox.home, chatGPTBundle: absentBundle,
+                expectedManagedDigest: prior, receipts: receipts
+            )
+            XCTAssertEqual(unchanged.savedAt, recoveredSave)
         }
     }
 

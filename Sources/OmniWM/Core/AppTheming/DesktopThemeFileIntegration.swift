@@ -78,9 +78,9 @@ enum DesktopThemeFileIntegration {
             try file.data.write(to: url, options: .atomic)
             request = .xcode(name: file.name, source: url)
         case .chrome:
-            let manifest = try engine.policy.destination(for: DesktopChromeTheme.directory + "/manifest.json")
-            let folder = URL(fileURLWithPath: manifest.deletingLastPathComponent().path, isDirectory: true)
-            request = .chrome(folder: folder)
+            request = .chrome(try DesktopChromeThemePackage(
+                scheme: selection.palette.scheme(dark: selection.dark), store: engine.store.directory
+            ))
         default: return nil
         }
         try await DesktopThemeLiveAppearance.apply(request, to: instance)

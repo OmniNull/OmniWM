@@ -161,7 +161,9 @@ final class DesktopThemeLiveControls {
         return nil
     }
 
-    func choose(_ url: URL, in original: AXUIElement) async throws {
+    func choose(
+        _ url: URL, in original: AXUIElement, beforeSubmit: () throws -> Void = {}
+    ) async throws {
         let panel = try await wait(.filePicker) { self.filePanel(in: original) }
         var pathSheet: AXUIElement?
         var submitted = false
@@ -202,6 +204,7 @@ final class DesktopThemeLiveControls {
             guard let current = self.filePanel(in: original), CFEqual(current, panel) else { return nil }
             return self.confirmationButton(for: url, in: current)
         }
+        try beforeSubmit()
         try press(confirmation)
         submitted = true
         _ = try await wait(.filePicker) { self.filePanel(in: original) == nil ? true : nil }

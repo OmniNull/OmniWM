@@ -12,6 +12,11 @@ enum AppThemeEngineError: Error, Equatable, LocalizedError {
     case unreadable(String, String)
     case blockedGhosttySelection([String])
 
+    static func preservedCopy(from error: any Error) -> Self? {
+        guard let failure = error as? Self, case .recoveryCopy = failure else { return nil }
+        return failure
+    }
+
     var errorDescription: String? {
         switch self {
         case let .changedOutsideOmniWM(paths):
@@ -59,6 +64,7 @@ struct AppThemeEngine: Sendable {
         let after: Data
         let ownedBytes: Data
         let currentOwnedBytes: Data?
+        let dependsOnEarlierOutputs: Bool
     }
 
     func run(_ job: AppThemeJob) -> AppThemeRunReport {
@@ -228,13 +234,14 @@ struct AppThemeEngine: Sendable {
                 before: before,
                 after: Data(patch.text.utf8),
                 ownedBytes: Data(patch.owned.utf8),
-                currentOwnedBytes: patch.current.map { Data($0.utf8) }
+                currentOwnedBytes: patch.current.map { Data($0.utf8) },
+                dependsOnEarlierOutputs: output.dependsOnEarlierOutputs
             )
         }
         let after = Data(text.utf8)
         return Rendered(
             url: url, display: display, before: before, after: after,
-            ownedBytes: after, currentOwnedBytes: before
+            ownedBytes: after, currentOwnedBytes: before, dependsOnEarlierOutputs: output.dependsOnEarlierOutputs
         )
     }
 
@@ -267,6 +274,7 @@ extension AppThemeEngine {
     private struct Transaction {
         var replaced: [Replaced] = []
         var backups: [URL] = []
+        var keepEarlierOutputs = false
     }
 
     private func write(
@@ -291,16 +299,9 @@ extension AppThemeEngine {
                 try write(item, of: target, job: job, state: &state, transaction: &transaction)
             }
         } catch {
-            if let failure = error as? AppThemeEngineError, case .recoveryCopy = failure { throw error }
-            for previous in transaction.replaced.reversed() {
-                // Keep dependencies when a later file still refers to them.
-                do { try restore(previous, state: &state) }
-                catch let rollback as AppThemeEngineError {
-                    if case .recoveryCopy = rollback { throw rollback }
-                    break
-                } catch { break }
-            }
+            let recovery = transaction.keepEarlierOutputs ? nil : rollback(transaction.replaced, state: &state)
             try? store.save(state)
+            if let copy = AppThemeEngineError.preservedCopy(from: error) ?? recovery { throw copy }
             throw error
         }
         return (transaction.replaced.map { $0.item.url.lastPathComponent }, rendered.contains { $0.before == nil })
@@ -338,6 +339,8 @@ extension AppThemeEngine {
         } catch {
             if let backup { try? FileManager.default.removeItem(at: backup) }
             state.pending[path] = previousPending
+            transaction.keepEarlierOutputs = item.dependsOnEarlierOutputs
+                && AppThemeEngineError.preservedCopy(from: error) != nil
             try? store.save(state)
             throw error
         }
@@ -346,6 +349,19 @@ extension AppThemeEngine {
         state.owned[path] = digest
         state.pending[path] = nil
         try store.save(state)
+    }
+
+    private func rollback(_ replaced: [Replaced], state: inout AppThemeState) -> AppThemeEngineError? {
+        var recovery: AppThemeEngineError?
+        for previous in replaced.reversed() {
+            do { try restore(previous, state: &state) }
+            catch {
+                recovery = recovery ?? AppThemeEngineError.preservedCopy(from: error)
+                // A selection that could not be restored may still refer to the new palette file.
+                if previous.item.dependsOnEarlierOutputs { break }
+            }
+        }
+        return recovery
     }
 
     private func restore(_ previous: Replaced, state: inout AppThemeState) throws {

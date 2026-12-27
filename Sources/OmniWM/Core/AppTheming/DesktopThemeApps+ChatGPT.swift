@@ -113,7 +113,7 @@ extension DesktopThemeApps {
                 receipts: .init(directory: store.directory, home: home), replacingColors: replaceColors
             )
             defaults.set(result.managedDigest, forKey: Self.managedDigestKey)
-            if result.changed { defaults.set(Date(), forKey: Self.lastWriteKey) }
+            if let savedAt = result.savedAt { defaults.set(savedAt, forKey: Self.lastWriteKey) }
         }
 
         var importTheme: (NSRunningApplication, Bool, String) async throws -> Void = ChatGPTLiveAppearance.apply

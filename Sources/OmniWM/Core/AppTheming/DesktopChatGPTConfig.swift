@@ -8,12 +8,14 @@ enum DesktopChatGPTConfig {
     struct Result: Sendable {
         let managedDigest: String
         let changed: Bool
+        let savedAt: Date?
     }
 
     struct Ownership: Sendable {
         let expected: String?
         let pending: DesktopChatGPTReceipts.Pending?
         let receipts: DesktopChatGPTReceipts?
+        let savedAt: Date?
     }
 
     enum Failure: LocalizedError {
@@ -131,23 +133,35 @@ enum DesktopChatGPTConfig {
         session: DesktopChatGPTConfigSession = .shared
     ) async throws -> Result {
         try Task.checkCancellation()
-        let saved = replacingColors ? nil : try receipts?.load()
-        let expected = replacingColors ? nil : saved?.committed ?? expectedManagedDigest
-        let pending = saved?.pending
+        let saved = replacingColors ? try? receipts?.load() : try receipts?.load()
+        let ownership = Ownership(
+            expected: replacingColors ? nil : saved?.committed ?? expectedManagedDigest,
+            pending: replacingColors ? nil : saved?.pending,
+            receipts: receipts,
+            savedAt: saved?.savedAt
+        )
         if let stored = try? ChatGPTDesktopTheme.appearance(in: home),
-           let matching = try? plan(selection, stored: stored, expectedManagedDigest: expected, pending: pending),
+           let matching = try? plan(
+               selection, stored: stored, expectedManagedDigest: ownership.expected, pending: ownership.pending
+           ),
            matching.edits.isEmpty
         {
             try Task.checkCancellation()
-            try receipts?.commit(matching.digest)
-            return Result(managedDigest: matching.digest, changed: false)
+            return try finish(matching, changed: false, ownership: ownership)
         }
         let executable = chatGPTBundle
             .appendingPathComponent("Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex")
         try Task.checkCancellation()
         guard FileManager.default.isExecutableFile(atPath: executable.path) else { throw Failure.unavailable }
-        let ownership = Ownership(expected: expected, pending: pending, receipts: receipts)
         return try await session.apply(selection, home: home, executable: executable, ownership: ownership)
+    }
+
+    private static func finish(_ plan: Plan, changed: Bool, ownership: Ownership) throws -> Result {
+        // A recovered write may have happened after the current window opened.
+        let recovered = ownership.pending?.after == plan.digest
+        let savedAt = changed || recovered ? Date() : ownership.savedAt
+        try ownership.receipts?.commit(plan.digest, savedAt: savedAt)
+        return Result(managedDigest: plan.digest, changed: changed, savedAt: savedAt)
     }
 
     static func update(
@@ -168,8 +182,7 @@ enum DesktopChatGPTConfig {
                 pending: attempt == 0 ? ownership.pending : nil
             )
             guard !plan.edits.isEmpty else {
-                try ownership.receipts?.commit(plan.digest)
-                return Result(managedDigest: plan.digest, changed: false)
+                return try finish(plan, changed: false, ownership: ownership)
             }
             let before = receipt(
                 mode: user.config.desktop?.appearanceTheme ?? "system",
@@ -179,6 +192,7 @@ enum DesktopChatGPTConfig {
             let edits = try JSONSerialization.jsonObject(with: JSONEncoder().encode(plan.edits))
             try ownership.receipts?.save(.init(
                 committed: ownership.expected,
+                savedAt: ownership.savedAt,
                 pending: .init(before: before, after: plan.digest)
             ))
             do {
@@ -187,8 +201,7 @@ enum DesktopChatGPTConfig {
                     "expectedVersion": user.version, "edits": edits, "reloadUserConfig": false
                 ], deadline: deadline, waitForCommit: true)
                 guard write.status == "ok" else { throw Failure.writeFailed }
-                try ownership.receipts?.commit(plan.digest)
-                return Result(managedDigest: plan.digest, changed: true)
+                return try finish(plan, changed: true, ownership: ownership)
             } catch Failure.versionConflict { continue }
         }
         throw Failure.versionConflict

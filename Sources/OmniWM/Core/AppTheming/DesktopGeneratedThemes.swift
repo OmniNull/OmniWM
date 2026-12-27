@@ -58,7 +58,7 @@ enum DesktopObsidianTheme {
 enum DesktopChromeTheme {
     static let directory = "~/Library/Application Support/OmniWM/Chrome Theme"
 
-    static func target(scheme: AppThemePalette.Scheme) throws -> AppThemeTarget {
+    static func manifest(for scheme: AppThemePalette.Scheme) throws -> Data {
         let roles: [String: ShellRole] = [
             "frame": .surface,
             "frame_inactive": .elevatedSurface,
@@ -78,7 +78,11 @@ enum DesktopChromeTheme {
             "manifest_version": 3, "name": "OmniWM Desktop", "version": "1.0",
             "theme": ["colors": colors]
         ]
-        let json = try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
+        return try JSONSerialization.data(withJSONObject: manifest, options: [.prettyPrinted, .sortedKeys])
+    }
+
+    static func target(scheme: AppThemePalette.Scheme) throws -> AppThemeTarget {
+        let json = try manifest(for: scheme)
         return AppThemeTarget(id: "desktop-chrome", name: "Google Chrome", outputs: [
             AppThemeOutput(path: directory + "/manifest.json", template: .text(String(decoding: json, as: UTF8.self)))
         ], reload: nil)

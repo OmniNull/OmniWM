@@ -45,12 +45,25 @@ extension AppThemeEngine {
                 replaced.append((change, current))
             }
         } catch {
-            for (change, before) in replaced.reversed() {
-                try? restore(change.url, display: change.display, to: before, from: Data(change.after.utf8))
-            }
+            let recovery = rollbackSelection(replaced)
+            if let copy = AppThemeEngineError.preservedCopy(from: error) ?? recovery { throw copy }
             throw error
         }
         return backups
+    }
+
+    private func rollbackSelection(
+        _ replaced: [(change: AppThemeChange, before: Data?)]
+    ) -> AppThemeEngineError? {
+        var recovery: AppThemeEngineError?
+        for (change, before) in replaced.reversed() {
+            do {
+                try restore(change.url, display: change.display, to: before, from: Data(change.after.utf8))
+            } catch {
+                recovery = recovery ?? AppThemeEngineError.preservedCopy(from: error)
+            }
+        }
+        return recovery
     }
 
     func restore(_ url: URL, display: String, to before: Data?, from after: Data) throws {

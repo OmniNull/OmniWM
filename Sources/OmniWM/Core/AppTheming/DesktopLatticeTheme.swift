@@ -53,7 +53,7 @@ enum DesktopLatticeTheme {
             AppThemeOutput(path: root.appendingPathComponent("themes/\(id).json").path, template: .text(themeText)),
             AppThemeOutput(
                 path: root.appendingPathComponent("settings.json").path, template: .text(selection),
-                jsonSettings: .versionedJSON(maxVersion: 1)
+                jsonSettings: .versionedJSON(maxVersion: 1), dependsOnEarlierOutputs: true
             )
         ], reload: nil)
         return (target, scopedEngine)

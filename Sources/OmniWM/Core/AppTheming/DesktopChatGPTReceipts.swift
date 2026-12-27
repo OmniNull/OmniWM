@@ -11,6 +11,7 @@ struct DesktopChatGPTReceipts: Sendable {
 
     struct Record: Codable, Equatable, Sendable {
         let committed: String?
+        var savedAt: Date?
         var pending: Pending?
     }
 
@@ -30,8 +31,8 @@ struct DesktopChatGPTReceipts: Sendable {
         try AppThemeFileWriter.writeAtomically(JSONEncoder().encode(record), to: url, mode: 0o600)
     }
 
-    func commit(_ digest: String) throws {
-        let next = Record(committed: digest)
-        if try load() != next { try save(next) }
+    func commit(_ digest: String, savedAt: Date?) throws {
+        let next = Record(committed: digest, savedAt: savedAt)
+        if (try? load()) != next { try save(next) }
     }
 }
