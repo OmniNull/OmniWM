@@ -66,6 +66,13 @@ extension ShellAppWindowManager {
         return token
     }
 
+    var tiledSettingsWindow: NSWindow? {
+        windows.first { token, window in
+            controller.ownedWindowRegistry.contains(window: window)
+                && controller.workspaceManager.windowMode(for: token) == .tiling
+        }?.value
+    }
+
     func isManagedOwnedFocusTarget(activeRequest: ManagedFocusRequest?) -> Bool {
         let keyToken = NSApp?.keyWindow.map { WindowToken(ownWindow: $0) }
         guard let token = keyToken ?? activeRequest?.token ?? controller.workspaceManager.nativeManagedFocusToken,

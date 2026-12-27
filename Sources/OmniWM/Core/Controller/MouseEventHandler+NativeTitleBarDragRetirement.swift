@@ -107,6 +107,14 @@ extension MouseEventHandler {
             || state.nativeResizeCorrectionsByWindowId[windowId] != nil
     }
 
+    func holdsNativeTitleBarDrag(windowId: Int) -> Bool {
+        if let drag = state.nativeTitleBarDrag {
+            return drag.token.windowId == windowId && (drag.phase == .armed || drag.phase == .dragging)
+        }
+        return state.nativeTitleBarDragFallbackToken?.windowId == windowId
+            && !state.nativeTitleBarDragFallbackReleased
+    }
+
     func discardNativeTitleBarDrag(for token: WindowToken) {
         if state.modifierMouseResize?.token == token {
             cancelModifierMouseResize(settles: false)

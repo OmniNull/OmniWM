@@ -264,6 +264,30 @@ final class HostedSettingsWindowTests: XCTestCase {
         XCTAssertTrue(mouse.shouldBlockOwnWindowInput(at: frame.center, windowIdUnderPointer: token.windowId))
     }
 
+    func testATiledSettingsWindowTakesOnlyPressesOnItsOwnTitleBar() throws {
+        let fixture = try HostedSettingsWindowFixture()
+        defer { fixture.close() }
+        fixture.controller.settings.tileSettingsWindow = true
+        let window = fixture.makeWindow()
+        window.reportsMain = true
+        window.orderFront(nil)
+        let token = try XCTUnwrap(fixture.admit(window))
+        let mouse = fixture.controller.mouseEventHandler
+        let content = window.convertToScreen(window.contentLayoutRect)
+        let titleBar = CGPoint(x: content.midX, y: (content.maxY + window.frame.maxY) / 2)
+        for (reached, blocks) in [(token.windowId, false), (token.windowId + 1, true)] {
+            mouse.mouseWindowIdProvider = { _ in reached }
+            XCTAssertEqual(mouse.shouldBlockOwnWindowInput(at: titleBar), blocks)
+        }
+        mouse.mouseWindowIdProvider = { _ in
+            XCTFail("macOS was asked although the answer is known")
+            return token.windowId
+        }
+        XCTAssertFalse(mouse.shouldBlockOwnWindowInput(at: titleBar, windowIdUnderPointer: token.windowId))
+        XCTAssertTrue(mouse.shouldBlockOwnWindowInput(at: content.center))
+        XCTAssertTrue(mouse.shouldBlockOwnWindowInput(at: CGPoint(x: window.frame.minX + 1, y: content.midY)))
+    }
+
     func testOwnActivationLeavesTheFocusedSettingsWindowToKeyConfirmation() throws {
         let fixture = try HostedSettingsWindowFixture()
         defer { fixture.close() }

@@ -106,6 +106,11 @@ extension MouseEventHandler {
     ) -> Bool {
         guard let controller, controller.isPointInOwnWindow(location, excludingWindow: excludingWindow)
         else { return false }
+        if excludingWindow == nil, let settings = controller.shellAppWindowManager.tiledSettingsWindow,
+           holdsNativeTitleBarDrag(windowId: settings.windowNumber)
+           || TitleBarHitTest.isTitleBar(of: settings, at: location)
+           && (windowIdUnderPointer ?? mouseWindowIdProvider(location)) == settings.windowNumber
+        { return false }
         if let windowIdUnderPointer, windowIdUnderPointer > 0,
            excludingWindow != nil || !controller.isOwnedWindow(windowNumber: windowIdUnderPointer)
         {
