@@ -35,6 +35,16 @@ import XCTest
                         ]
                     ),
                     (
+                        .themes, [
+                            "Choose a Desktop Theme",
+                            "Save Your Current Appearance",
+                            "Save Theme",
+                            "Desktop Themes",
+                            "Apply Theme",
+                            "Continue"
+                        ]
+                    ),
+                    (
                         .tour, [
                             "Try OmniWM",
                             WelcomeFeature.quakeTerminal.title,
@@ -49,6 +59,7 @@ import XCTest
                         try await render(
                             WelcomeView(
                                 settings: fixture.settings,
+                                themeController: fixture.controller,
                                 reason: .firstRun,
                                 initialStep: step,
                                 tourBindings: { effective },

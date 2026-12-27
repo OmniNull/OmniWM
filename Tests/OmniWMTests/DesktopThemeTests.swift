@@ -8,6 +8,57 @@ import XCTest
 
 @MainActor
 final class DesktopThemeTests: XCTestCase {
+    func testSavingTheOriginalDesktopBeforeApplyingAnotherTheme() throws {
+        let shell = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: shell) }
+        try SettingsFileAccess.ensureDirectoryExists(at: shell)
+        let original = ShellConfig.resolve(shellDirectory: shell)
+        XCTAssertEqual(original.themeName, "native")
+        XCTAssertNil(original.desktopThemeName)
+
+        let wallpaper = shell.appendingPathComponent("original.png")
+        let originalBytes = Data("original wallpaper".utf8)
+        try originalBytes.write(to: wallpaper)
+        let snapshot = SavedDesktopAppearance(theme: original.theme, wallpapers: .init(), currentWallpaper: wallpaper)
+        XCTAssertEqual(try snapshot.save(named: "My Appearance", in: shell), "my-appearance")
+        XCTAssertThrowsError(try snapshot.save(named: "My Appearance", in: shell))
+        XCTAssertThrowsError(try snapshot.save(named: "../bad", in: shell))
+        try FileManager.default.removeItem(at: wallpaper)
+
+        XCTAssertTrue(try ShellProfiles.selectTheme("winter", desktop: true, in: shell))
+        XCTAssertTrue(try ShellProfiles.selectTheme("my-appearance", desktop: true, in: shell))
+        let restored = try XCTUnwrap(DesktopThemeCoordinator.Selection(ShellConfig.resolve(shellDirectory: shell)))
+        XCTAssertEqual(restored.name, "my-appearance")
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(restored.wallpapers.light)), originalBytes)
+        XCTAssertEqual(restored.wallpapers.light, restored.wallpapers.dark)
+        let colors = AppThemePalette(theme: restored.theme)
+        let originalColors = AppThemePalette(theme: original.theme)
+        XCTAssertEqual(colors.light.roles[.accent], originalColors.light.roles[.accent])
+        XCTAssertEqual(colors.dark.roles[.background], originalColors.dark.roles[.background])
+    }
+
+    func testSavedNamedThemeKeepsBothWallpaperVariantsAndCredits() throws {
+        let shell = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: shell) }
+        let winter = ShellConfig().previewPalette(named: "winter")
+        let snapshot = SavedDesktopAppearance(
+            theme: winter.theme,
+            wallpapers: winter.themeWallpapers,
+            currentWallpaper: nil
+        )
+        let name = try snapshot.save(named: "Saved Winter", in: shell)
+        let saved = ShellConfig.resolve(shellDirectory: shell).previewPalette(named: name)
+
+        for dark in [false, true] {
+            let from = try XCTUnwrap(winter.themeWallpapers.url(isDark: dark))
+            let to = try XCTUnwrap(saved.themeWallpapers.url(isDark: dark))
+            XCTAssertNotEqual(from, to)
+            XCTAssertEqual(try Data(contentsOf: from), try Data(contentsOf: to))
+            XCTAssertEqual(saved.themeWallpapers.artist(isDark: dark), winter.themeWallpapers.artist(isDark: dark))
+        }
+        XCTAssertNotEqual(saved.themeWallpapers.light, saved.themeWallpapers.dark)
+    }
+
     func testBundledAndOptionalStyleThemesDefineBorderGradientsForBothAppearances() throws {
         let sources = try ShellStyleFixture.themes()
         XCTAssertTrue(sources.contains { $0.profile == ShellDefaults.profile })

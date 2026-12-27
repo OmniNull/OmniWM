@@ -182,6 +182,7 @@ final class WelcomeWindowController {
             content: {
                 WelcomeView(
                     settings: settings,
+                    themeController: controller,
                     reason: reason,
                     tourBindings: { [weak controller] in
                         guard settings.hotkeysEnabled else { return [] }
@@ -214,10 +215,12 @@ final class WelcomeWindowController {
 }
 
 struct WelcomeView: View {
-    enum Step { case system, setup, tour }
+    enum Step { case system, setup, themes, tour }
 
     @State private var step: Step
     @State private var setup: WelcomeSetup
+    @State private var themeChangeInProgress = false
+    @State private var returnFromThemes: Step = .setup
     @State private var didApplySetup = false
     @State private var displayCount = Monitor.current().count
     @AccessibilityFocusState private var headingFocused: Bool
@@ -226,6 +229,7 @@ struct WelcomeView: View {
     private static let brandColor = Color(red: 182 / 255, green: 101 / 255, blue: 69 / 255)
     private static let quickStartURL = URL(string: "https://omniwm.app/guides/quick-start/")
 
+    let themeController: WMController?
     let reason: WelcomeReason
     let tourBindings: () -> [HotkeyBinding]
     let onOpenMonitorSetup: @MainActor () -> Void
@@ -233,7 +237,8 @@ struct WelcomeView: View {
     let onDone: @MainActor () -> Void
 
     init(
-        settings: SettingsStore, reason: WelcomeReason, initialStep: Step = .system,
+        settings: SettingsStore, themeController: WMController? = nil,
+        reason: WelcomeReason, initialStep: Step = .system,
         tourBindings: @escaping () -> [HotkeyBinding],
         onOpenMonitorSetup: @escaping @MainActor () -> Void,
         onOpenSettings: @escaping @MainActor (SettingsSection) -> Void,
@@ -241,6 +246,7 @@ struct WelcomeView: View {
     ) {
         _step = State(initialValue: initialStep)
         _setup = State(initialValue: WelcomeSetup(settings: settings))
+        self.themeController = themeController
         self.reason = reason
         self.tourBindings = tourBindings
         self.onOpenMonitorSetup = onOpenMonitorSetup
@@ -252,6 +258,7 @@ struct WelcomeView: View {
         switch step {
         case .system: "Check Your Mac"
         case .setup: "Choose a starting setup"
+        case .themes: "Choose a Desktop Theme"
         case .tour: "Try OmniWM"
         }
     }
@@ -280,6 +287,10 @@ struct WelcomeView: View {
                         WelcomeSystemChecks()
                     case .setup:
                         setupForm
+                    case .themes:
+                        if let themeController {
+                            WelcomeThemes(controller: themeController, busy: $themeChangeInProgress)
+                        }
                     case .tour:
                         tour
                     }
@@ -299,7 +310,7 @@ struct WelcomeView: View {
                 if let quickStartURL = Self.quickStartURL {
                     HelpLink(destination: quickStartURL)
                 }
-                if step != .tour {
+                if step == .system || step == .setup {
                     Button("Skip Setup") {
                         setup.clearError()
                         step = .tour
@@ -319,11 +330,19 @@ struct WelcomeView: View {
                     Button("Apply Setup") {
                         if setup.apply() {
                             didApplySetup = true
-                            step = .tour
+                            returnFromThemes = .setup
+                            step = themeController == nil ? .tour : .themes
                         }
                     }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
+                case .themes:
+                    Button("Back") { step = returnFromThemes }
+                        .disabled(themeChangeInProgress)
+                    Button("Continue") { step = .tour }
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(themeChangeInProgress)
                 case .tour:
                     if setup.canUndo {
                         Button("Undo Setup") {
@@ -332,6 +351,13 @@ struct WelcomeView: View {
                                 step = .setup
                             }
                         }
+                    }
+                    if themeController != nil {
+                        Button("Desktop Themes…") {
+                            returnFromThemes = .tour
+                            step = .themes
+                        }
+                        .buttonStyle(.bordered)
                     }
                     Button("Choose a Style…") { onOpenSettings(.styles) }
                         .buttonStyle(.bordered)
@@ -428,63 +454,5 @@ struct WelcomeView: View {
                 }
             }
         }
-    }
-}
-
-private struct WelcomeFeatureRow: View {
-    let feature: WelcomeFeature
-    let content: WelcomeFeatureContent
-    let onOpenSettings: @MainActor (SettingsSection) -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: 14) {
-            Image(systemName: feature.systemImage)
-                .font(.title2)
-                .foregroundStyle(.tint)
-                .frame(width: 28)
-
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(feature.title).font(.headline)
-                    Spacer(minLength: 0)
-                    switch content.shortcut {
-                    case let .assigned(shortcut):
-                        Text(shortcut)
-                            .font(.callout)
-                            .lineLimit(1)
-                            .fixedSize()
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.tertiary) }
-                    case let .unassigned(label):
-                        Text(label)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .fixedSize()
-                    case nil:
-                        EmptyView()
-                    }
-                }
-                Text(content.detail)
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                HStack {
-                    if let guideURL = feature.guideURL {
-                        Link("Read Guide", destination: guideURL).accessibilityLabel("Read the \(feature.title) guide")
-                    }
-                    Spacer()
-                    if let destination = feature.destination {
-                        Button(feature.actionTitle) { onOpenSettings(destination) }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                    }
-                }
-            }
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
     }
 }

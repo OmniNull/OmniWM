@@ -32,7 +32,7 @@ struct DesktopThemeWallpaperPicker: View {
         return VStack(alignment: .leading, spacing: 5) {
             Text(dark ? String(localized: "Dark") : String(localized: "Light")).font(.subheadline)
             Group {
-                if let url, let thumbnail = Self.thumbnail(url) {
+                if let url, let thumbnail = DesktopWallpaperThumbnail.load(url, pixelSize: 350) {
                     Image(decorative: thumbnail, scale: 1).resizable().scaledToFill()
                 } else {
                     Image(systemName: "photo").foregroundStyle(.secondary)
@@ -57,15 +57,6 @@ struct DesktopThemeWallpaperPicker: View {
         }
     }
 
-    private static func thumbnail(_ url: URL) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
-            kCGImageSourceThumbnailMaxPixelSize: 350,
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true
-        ] as CFDictionary)
-    }
-
     private func choose(_ keys: [String]) {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
@@ -82,5 +73,17 @@ struct DesktopThemeWallpaperPicker: View {
                 try ShellProfiles.setNodes(entries, in: $0)
             }
         }
+    }
+}
+
+enum DesktopWallpaperThumbnail {
+    static func load(_ url: URL, pixelSize: Int) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceThumbnailMaxPixelSize: pixelSize,
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true
+        ] as CFDictionary)
     }
 }

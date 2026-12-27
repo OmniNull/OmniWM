@@ -70,11 +70,12 @@ final class DesktopThemeCoordinator {
         configurationChanged(controller.workspaceBarManager.commandPaletteConfig)
     }
 
-    func apply(_ name: String, controller: WMController) {
+    @discardableResult
+    func apply(_ name: String, controller: WMController) -> Task<Void, Never> {
         let shell = controller.workspaceBarManager.shellConfiguration
         let request = shell.reserveThemeSelection()
         controller.appTheming.desktopApps.cancelLiveChatGPTUpdate()
-        writes.submit(name, save: { name in
+        let task = writes.submit(name, save: { name in
             do {
                 let changed = try await shell.selectTheme(name, desktop: true, selection: request)
                 if !changed, request == shell.latestThemeSelection { try await shell.refresh() }
@@ -103,6 +104,7 @@ final class DesktopThemeCoordinator {
             }
         })
         start(controller: controller)
+        return task
     }
 
     func configurationChanged(_ config: ShellConfig) {
