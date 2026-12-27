@@ -128,7 +128,7 @@ return require("./skin")({
             text{ text = "$ " .. string.lower(action.title), size = 11, color = "accent" },
             text{ text = action.shortcut, size = 10, color = "secondaryForeground" } }
     end,
-    commandPaletteRow = function(_, item, width)
+    commandPaletteRow = function(_, item, width, launcherIcon)
         local selected = item.selected
         local primary = if selected then "accentForeground" else "foreground"
         local secondary = if selected then "accentForeground" else "secondaryForeground"
@@ -164,9 +164,10 @@ return require("./skin")({
             opacity = if item.enabled then nil else 0.55,
             text{ text = if selected then ">" else " ", w = 10, size = 13, weight = "semibold", color = primary } }
         if item.kind ~= "menu" then
-            body[#body + 1] = if item.icon.bitmap then ui.image{ image = item.icon.bitmap, w = 20, h = 20 }
+            local icon = if item.icon.bitmap then ui.image{ image = item.icon.bitmap, w = 20, h = 20 }
                 elseif item.icon.symbol then ui.symbol{ name = item.icon.symbol, w = 20, h = 20, size = 14, color = primary }
                 else ui.icon{ app = item.icon.app, pid = item.icon.pid, w = 20, h = 20, placeholder = "app.dashed" }
+            body[#body + 1] = launcherIcon(item, icon, primary)
         end
         body[#body + 1] = ui.column(label)
         if #tags > 0 then
@@ -203,7 +204,7 @@ return require("./skin")({
         table.insert(props, 1, text{ text = "$ ls", size = 11, weight = "semibold", color = "accent" })
         return ui.row(props)
     end,
-    commandPaletteCell = function(_, item, width, height)
+    commandPaletteCell = function(_, item, width, height, launcherIcon)
         local selected = item.selected
         local tile = if item.icon.bitmap then ui.image{ image = item.icon.bitmap, w = 64, h = 64 }
             else ui.symbol{ name = item.icon.symbol or "app.dashed", size = 30,
@@ -212,7 +213,7 @@ return require("./skin")({
             fill = if selected then "accent" else nil,
             border = if selected then nil else "border", borderWidth = if selected then nil else 1,
             hover = if selected then nil else legacy.hover,
-            ui.stack{ w = 75, h = 75, tile },
+            launcherIcon(item, ui.stack{ w = 75, h = 75, tile }, if selected then "accentForeground" else "foreground"),
             text{ text = if selected then "> " .. item.title else item.title, size = 11, weight = "medium",
                 color = if selected then "accentForeground" else "foreground", maxWidth = width - 12,
                 lines = if item.kind == "file" then 2 else 1 } }

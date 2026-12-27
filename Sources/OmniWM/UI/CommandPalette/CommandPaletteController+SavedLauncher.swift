@@ -21,7 +21,7 @@ extension CommandPaletteController {
 
     var displayedApplicationSections: [LauncherSection<LauncherApplicationResult>] {
         guard launcherFilter == .all || launcherFilter == .apps else { return [] }
-        let shown = Set(launcherSavedEntries.compactMap { savedApplicationIdentifiers[$0.id] })
+        let shown = Set(launcherSavedEntries.compactMap { savedApplications[$0.id]?.bundleIdentifier })
         guard launcherFilter == .all, !shown.isEmpty else { return applicationSections }
         return applicationSections.compactMap { section in
             let items = section.items.filter { !shown.contains($0.bundleIdentifier ?? "") }
@@ -85,7 +85,7 @@ extension CommandPaletteController {
                 }
                 settings.launcher.entries.removeAll { $0.id == id }
                 if self.isVisible {
-                    self.refreshSavedApplicationIdentifiers(settings: settings)
+                    self.refreshSavedApplications(settings: settings)
                     self.updateSelectionAfterFilterChange()
                 }
             }
@@ -104,12 +104,10 @@ extension CommandPaletteController {
         return isAssigned ? actionID : nil
     }
 
-    func refreshSavedApplicationIdentifiers(settings: SettingsStore) {
-        savedApplicationIdentifiers = settings.launcher.entries.filter { $0.kind == .application }
-            .reduce(into: [:]) { identifiers, entry in
-                identifiers[entry.id] = ApplicationCatalogFilter.resolvedBundleURL(LauncherPaths.expanded(entry.path))
-                    .flatMap { Bundle(url: $0)?.bundleIdentifier }
-            }
+    func refreshSavedApplications(settings: SettingsStore) {
+        savedApplications = settings.launcher.entries.reduce(into: [:]) { applications, entry in
+            applications[entry.id] = entry.paletteApplication
+        }
     }
 
     func publishLauncherTools() {

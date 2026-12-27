@@ -81,7 +81,7 @@ return require("./skin")({
         end
         return ui.row(node)
     end,
-    commandPaletteRow = function(_, item, width)
+    commandPaletteRow = function(_, item, width, launcherIcon)
         local trailing = { gap = 6 }
         if item.hint then
             trailing[#trailing + 1] = ui.text{ text = item.hint, size = 11, color = "secondaryForeground" }
@@ -111,7 +111,7 @@ return require("./skin")({
             opacity = if item.enabled then nil else 0.55,
             ui.box{ w = 4, h = 4, radius = 2, fill = if item.selected then "accent" else nil } }
         if hasIcon then
-            body[#body + 1] = icon(item, ICON, ROW_SYMBOL)
+            body[#body + 1] = launcherIcon(item, icon(item, ICON, ROW_SYMBOL))
         end
         body[#body + 1] = ui.column(label)
         if #trailing > 0 then
@@ -158,11 +158,11 @@ return require("./skin")({
             ui.text{ text = item.title, size = 11.5, weight = "medium",
                 color = if item.selected and kind == "chip" then "accentForeground" else "foreground" } }
     end,
-    commandPaletteCell = function(_, item, width, height)
+    commandPaletteCell = function(_, item, width, height, launcherIcon)
         return ui.column{ w = width, h = height, gap = 7, pad = 6, radius = 24,
             fill = if item.selected then SELECTED else nil,
             hover = if item.selected then nil else HOVER,
-            ui.stack{ w = TILE, h = TILE, radius = 22, fill = QUIET, icon(item, TILE, TILE_SYMBOL) },
+            launcherIcon(item, ui.stack{ w = TILE, h = TILE, radius = 22, fill = QUIET, icon(item, TILE, TILE_SYMBOL) }),
             ui.text{ text = item.title, size = 12, weight = "medium", maxWidth = width - 12,
                 lines = if item.kind == "file" then 2 else 1 } }
     end,

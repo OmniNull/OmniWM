@@ -57,7 +57,7 @@ extension CommandPaletteController {
 
     func resetLauncherState(settings: SettingsStore) {
         launcherFilter = .all
-        refreshSavedApplicationIdentifiers(settings: settings)
+        refreshSavedApplications(settings: settings)
         applicationSections = []
         fileSections = []
         applicationChips = []

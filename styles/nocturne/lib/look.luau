@@ -912,7 +912,7 @@ local function paletteIcon(item, size)
     return ui.icon{ app = item.icon.app, pid = item.icon.pid, w = size, h = size, placeholder = "app.fill" }
 end
 
-local function paletteRow(ctx, item, width)
+local function paletteRow(ctx, item, width, launcherIcon)
     local right = { gap = 4, center = false }
     local badges = { gap = 5 }
     if item.hint then
@@ -946,7 +946,7 @@ local function paletteRow(ctx, item, width)
         hover = if item.enabled then "focus/0.14" else nil,
         opacity = if item.enabled then nil else 0.55 }
     if icon then
-        props[#props + 1] = paletteIcon(item, 28)
+        props[#props + 1] = launcherIcon(item, paletteIcon(item, 28))
     end
     props[#props + 1] = ui.column(label)
     if #right > 0 then
@@ -1028,14 +1028,14 @@ local function paletteChip(_, item, kind)
     return ui.row(props)
 end
 
-local function paletteCell(_, item, width, height)
+local function paletteCell(_, item, width, height, launcherIcon)
     local tile = if item.icon.bitmap then ui.image{ image = item.icon.bitmap, w = 64, h = 64 }
         else ui.symbol{ name = item.icon.symbol or "app.fill", size = 36, weight = "light", color = "accent" }
     return ui.column{ w = width, h = height, gap = 7, pad = 6, radius = 14,
         fill = if item.selected then "accent/0.14" else "surface/0.6",
         border = if item.selected then "accent/0.55" else "border/0.65", borderWidth = 1,
         hover = if item.selected then nil else "focus/0.14",
-        ui.stack{ w = 75, h = 75, radius = 18, fill = "elevatedSurface", tile },
+        launcherIcon(item, ui.stack{ w = 75, h = 75, radius = 18, fill = "elevatedSurface", tile }),
         ui.text{ text = item.title, size = 12, weight = "semibold", maxWidth = math.max(width - 12, 1),
             lines = if item.kind == "file" then 2 else 1 } }
 end
