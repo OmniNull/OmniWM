@@ -21,7 +21,8 @@ final class WorkspaceBarIslandPanel {
         monitor: Monitor,
         appearance: NSAppearance?
     ) {
-        let hostingView = WorkspaceBarHostingView(rootView: rootView)
+        let hostingView = WorkspaceBarWidgetDragView(rootView: rootView)
+        hostingView.registerForDraggedTypes([WorkspaceBarWidgetDragView.widgetType])
         hostingView.sizingOptions = []
         panel.contentView = hostingView
         panel.appearance = appearance

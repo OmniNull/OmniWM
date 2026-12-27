@@ -36,6 +36,29 @@ final class ShellBarLayoutTests: XCTestCase {
         try Data((contents + "\n").utf8).write(to: shell.appendingPathComponent(path))
     }
 
+    func testMovingRelativeToAWidgetUsesItsGroupAndFinalPosition() throws {
+        var layout = try ShellBarLayout.load(shellDirectory: shell).get()
+        layout.trailing = ["clock", "weather", "mine"]
+        layout.move("clock", relativeTo: "weather", after: true)
+        XCTAssertEqual(layout.trailing, ["weather", "clock", "mine"])
+        layout.move("mine", relativeTo: "weather", after: false)
+        XCTAssertEqual(layout.trailing, ["mine", "weather", "clock"])
+        layout.move("weather", relativeTo: "workspaces", after: false)
+        XCTAssertEqual(layout.leading, ["weather", "workspaces"])
+        XCTAssertEqual(layout.trailing, ["mine", "clock"])
+
+        let moved = layout
+        layout.move("missing", relativeTo: "mine", after: false)
+        layout.move("mine", relativeTo: "missing", after: true)
+        layout.move("mine", relativeTo: "mine", after: true)
+        XCTAssertEqual(layout, moved)
+
+        try layout.save(shellDirectory: shell)
+        let saved = try ShellBarLayout.load(shellDirectory: shell).get()
+        XCTAssertEqual(saved.leading, moved.leading)
+        XCTAssertEqual(saved.trailing, moved.trailing)
+    }
+
     func testPriorityLayersLikeTheLanesAndUnlistedWidgetsRankOuterFirst() throws {
         try write("default/shell.luau", """
         return {

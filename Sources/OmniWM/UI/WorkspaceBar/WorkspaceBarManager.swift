@@ -234,6 +234,7 @@ final class WorkspaceBarManager {
     private func makePanel(screen: NSScreen?) -> WorkspaceBarPanel {
         let panel = panelFactory()
         panel.targetScreen = screen
+        configureWidgetReordering(on: panel)
         panel.onPress = { [weak self] in
             guard let self else { return }
             dragController.cancel()

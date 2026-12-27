@@ -215,14 +215,22 @@ extension WorkspaceBarManager {
         ] + links
     }
 
-    private func editShellWidget(_ name: String, _ edit: ShellWidgetEdit) {
+    func configureWidgetReordering(on panel: WorkspaceBarPanel) {
+        panel.widgetProfile = { [weak self] in self?.shellHost?.config.profile }
+        panel.moveWidget = { [weak self] profile, name, anchor, after in
+            self?.editShellWidget(name, .relativeTo(anchor, after: after), profile: profile)
+        }
+    }
+
+    private func editShellWidget(_ name: String, _ edit: ShellWidgetEdit, profile: String? = nil) {
         Task { [self] in
             do {
-                try await shellConfiguration.editBar(confirm: confirmMenuEdit) { layout in
+                try await shellConfiguration.editBar(profile: profile, confirm: confirmMenuEdit) { layout in
                     switch edit {
                     case .earlier: layout.shift(name, by: -1)
                     case .later: layout.shift(name, by: 1)
                     case let .lane(target): layout.move(name, to: target)
+                    case let .relativeTo(anchor, after): layout.move(name, relativeTo: anchor, after: after)
                     case .remove: layout.remove(name)
                     case .source: break
                     }

@@ -30,6 +30,7 @@ enum ShellWidgetEdit: Equatable {
     case earlier
     case later
     case lane(ShellLane)
+    case relativeTo(String, after: Bool)
     case remove
     case source(URL)
 }

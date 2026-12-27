@@ -42,12 +42,14 @@ private struct ShellWidgetSlotHost: NSViewRepresentable {
     }
 
     private func update(_ clip: ShellWidgetClipView) {
+        clip.widgetName = widget.id
         (view as? ShellSurfaceView)?.barAnchor = resizeAnchor
         clip.update(surface: widget.size, keepsEnd: widget.lane == .trailing)
     }
 }
 
 final class ShellWidgetClipView: NSView {
+    var widgetName = ""
     let content: NSView?
     private var surface = CGSize.zero
     private var keepsEnd = false
