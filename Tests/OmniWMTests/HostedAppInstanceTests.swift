@@ -3,6 +3,7 @@
 
 import AppKit
 @testable import OmniWM
+import OmniWMScriptHost
 import OmniWMShellCore
 import XCTest
 
@@ -93,6 +94,40 @@ final class HostedAppInstanceTests: XCTestCase {
             XCTAssertEqual(CGRect(layout.core.absoluteFrame(of: page)), CGRect(origin: .zero, size: size))
         }
         XCTAssertEqual(session.renderedSequence, sequence)
+        fixture.close()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
+    func testATitleInAWindowRestsWhileMotionIsOffOrPowerIsSaved() async throws {
+        ShellWidgetSurface.savesPowerOverride = false
+        defer { ShellWidgetSurface.savesPowerOverride = nil }
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        let controller = fixture.controller
+        controller.setAnimationsEnabled(true, persist: false)
+        let session = try fixture.open(.shellAppOpen(fixture.definition.id)).session
+        await ready(session)
+        let title = try ShellRenderedWidget(name: "title", source: """
+        function window(ctx)
+            return ui.row{ w = 20, scroll = true, marquee = true, ui.text{ text = "A title wider than its place" } }
+        end
+        """)
+        _ = title.renderWindow()
+        XCTAssertTrue(session.surface.apply(title.output(OMNI_VIEW_WINDOW), text: title.text))
+        let runs = { ShellLayerScene.engineQueue.sync { !session.surface.scene.marquees.isEmpty } }
+        XCTAssertTrue(runs())
+        for hold in [
+            { controller.setAnimationsEnabled(!$0, persist: false) },
+            {
+                ShellWidgetSurface.savesPowerOverride = $0
+                NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+            }
+        ] as [(Bool) -> Void] {
+            hold(true)
+            XCTAssertFalse(runs())
+            hold(false)
+            XCTAssertTrue(runs())
+        }
         fixture.close()
         await ShellWidgetHost.flushRetiredWork()
     }

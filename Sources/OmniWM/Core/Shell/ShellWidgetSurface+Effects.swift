@@ -106,7 +106,8 @@ extension ShellWidgetSurface {
     }
 
     func refreshShaders(includingAssets: Bool = true) {
-        scene.submit([.spectrumMotion(motionPolicy.snapshot())], animated: false)
+        let titles = layout.core.elements(matching: \.marquee).map { paintCommand($0, interactionPaint($0)) }
+        scene.submit([.spectrumMotion(motionPolicy.snapshot())] + titles, animated: false)
         guard !shaders.isEmpty || !effects.isEmpty else { return }
         var commands: [ShellLayerCommand] = []
         for (slot, binding) in shaders where layout.core.contains(binding.handle)

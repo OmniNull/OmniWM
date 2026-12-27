@@ -6,6 +6,7 @@ import QuartzCore
 struct ShellMarquee {
     static let animationKey = "omni.marquee"
     static let pointsPerSecond: CGFloat = 30
+    static let frameRates = CAFrameRateRange(minimum: 60, maximum: 72, preferred: 60)
 
     let copy: CALayer
     let source: Int32
@@ -66,6 +67,7 @@ extension ShellLayerScene {
             animation.repeatCount = .infinity
             animation.isRemovedOnCompletion = false
             animation.timingFunction = CAMediaTimingFunction(name: .linear)
+            animation.preferredFrameRateRange = ShellMarquee.frameRates
             let time = now()
             animation.beginTime = label.convertTime(time, from: nil)
             label.add(animation, forKey: ShellMarquee.animationKey)

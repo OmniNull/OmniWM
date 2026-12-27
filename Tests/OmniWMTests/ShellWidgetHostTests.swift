@@ -5441,6 +5441,35 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(popout.surface.view.layer).flattened.filter { $0.zPosition == -2 }, [])
     }
 
+    func testARunningTitleStopsAndStartsWithThePowerState() async throws {
+        executionTimeAllowance = failureBound
+        ShellWidgetSurface.savesPowerOverride = false
+        defer { ShellWidgetSurface.savesPowerOverride = nil }
+        let harness = try harness("""
+        function render(ctx)
+            return ui.row{ scroll = true, marquee = true, maxWidth = 20,
+                ui.text{ text = "A title wider than its place" } }
+        end
+        """, animations: true)
+        defer { harness.close() }
+        var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+        try await layoutChanges.change()
+        let surface = try harness.barSurface()
+        await waitForApply(to: [surface]) { surface.hasMarquee }
+        let runs = { ShellLayerScene.engineQueue.sync { !surface.scene.marquees.isEmpty } }
+        XCTAssertTrue(runs())
+        for saves in [true, false] {
+            let (submissions, submitted) = boundedChanges()
+            surface.clock = {
+                submitted.yield()
+                return CACurrentMediaTime()
+            }
+            ShellWidgetSurface.savesPowerOverride = saves
+            NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+            await submissions.wait { runs() != saves }
+        }
+    }
+
     func testPopoutsHangOffTheBarEdgeCenteredOnTheirElement() async throws {
         executionTimeAllowance = failureBound
         let element = CGRect(x: 4, y: 500, width: 22, height: 22)
