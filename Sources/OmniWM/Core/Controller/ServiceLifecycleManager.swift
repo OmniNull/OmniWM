@@ -191,6 +191,7 @@ final class ServiceLifecycleManager {
             controller.serviceLifecycleManager.handleUnlockDetected()
         }
         controller.lockScreenObserver.start()
+        defer { controller.desktopThemes.refreshWallpaperPlayback() }
         let isLockScreenActive = controller.lockScreenObserver.isFrontmostAppLockScreen()
         if isLockScreenActive {
             controller.isLockScreenActive = true
@@ -285,6 +286,7 @@ final class ServiceLifecycleManager {
             controller.cancelManagedFocusRequestAndRestoreSource(request)
         }
         controller.hasStartedServices = false
+        controller.desktopThemes.refreshWallpaperPlayback()
         updateExternalClaims()
         let hostedRestorations = controller.shellAppWindowManager.prepareManagementStop()
         controller.updateWorkspaceBarNotificationBadgeSettings()

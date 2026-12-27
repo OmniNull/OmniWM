@@ -221,7 +221,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         isMenuLoading = false
         resetLauncherState(settings: wmController.settings)
         beginUnifiedSearchSession(requestedMode: mode, settings: wmController.settings)
-        loadThemeChoices(wmController, requestedMode: mode)
+        loadThemeChoices(wmController, initialMode: initialMode)
         searchText = ""
         selectedItemID = nil
         menuSession.invalidate()

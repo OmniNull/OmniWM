@@ -143,6 +143,20 @@ final class DesktopThemeTests: XCTestCase {
         XCTAssertNil(DesktopThemeCoordinator.Selection(ShellConfig.resolve(shellDirectory: directory)))
     }
 
+    func testRegularPaletteSelectionSupersedesAQueuedDesktopPick() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let coordinator = ShellConfigurationCoordinator(shellDirectory: directory)
+        let pending = try XCTUnwrap(coordinator.reserveThemeSelection())
+        _ = try await coordinator.selectTheme("wallpaper")
+        let applied = try await coordinator.selectTheme("nord", desktop: true, selection: pending)
+        XCTAssertFalse(applied)
+        let config = ShellConfig.resolve(shellDirectory: directory)
+        XCTAssertEqual(config.themeName, "wallpaper")
+        XCTAssertNil(config.desktopThemeName)
+    }
+
     func testStyleCanSupplyArtworkButOnlyUserSettingsActivateDesktop() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let style = directory.appendingPathComponent("default")

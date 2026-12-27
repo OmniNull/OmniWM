@@ -203,7 +203,10 @@ extension ShellDesktopEditor {
 
     func selectTheme(_ name: String) {
         let profile = selectedStyle
-        perform { [configuration] in _ = try await configuration.selectTheme(name, profile: profile) }
+        let selection = configuration.reserveThemeSelection(profile: profile)
+        perform { [configuration] in
+            _ = try await configuration.selectTheme(name, profile: profile, selection: selection)
+        }
     }
 
     func selectScheme(_ scheme: ShellWallpaperScheme) {

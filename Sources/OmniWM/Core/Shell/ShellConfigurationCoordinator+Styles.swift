@@ -37,11 +37,27 @@ extension ShellConfigurationCoordinator {
         try await editFile(scansSources: false) { try ShellProfiles.select(name, in: $0) }
     }
 
+    func reserveThemeSelection(profile: String? = nil) -> UUID? {
+        guard profile == nil || profile == config.profile else { return nil }
+        let id = UUID()
+        latestThemeSelection = id
+        return id
+    }
+
     @discardableResult
-    func selectTheme(_ name: String, profile: String? = nil, desktop: Bool = false) async throws -> Bool {
+    func selectTheme(
+        _ name: String, scheme: ShellWallpaperScheme? = nil, profile: String? = nil, desktop: Bool = false,
+        selection: UUID? = nil
+    ) async throws -> Bool {
+        let selection = selection ?? reserveThemeSelection(profile: profile)
         let profile = try await explicitProfile(profile)
-        return try await editFile(refreshMetadata: false, scansSources: false) {
-            try ShellProfiles.selectTheme(name, profile: profile, desktop: desktop, in: $0)
+        return try await ordered { [self] in
+            if let selection, selection != latestThemeSelection { return false }
+            let changed = try await persistence().perform {
+                try ShellProfiles.selectTheme(name, scheme: scheme, profile: profile, desktop: desktop, in: $0)
+            }
+            if changed { try await saved() }
+            return changed
         }
     }
 

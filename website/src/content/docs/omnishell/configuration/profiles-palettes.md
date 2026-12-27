@@ -129,7 +129,7 @@ return {
 
 Wallpaper paths are relative to the theme file and must stay within its themes folder. Leave a path out to keep your existing wallpaper for that appearance. Use `wallpaperArtistLight` and `wallpaperArtistDark` when the images have different credits. Choosing a custom image hides the bundled credit until you reset it.
 
-To animate part of an image, add a `wallpaperMotion.light` or `wallpaperMotion.dark` table with a local `video` path and a `region = { x, y, width, height }`. The region uses values from zero to one, measured from the top left of the image. Motion pauses when the display sleeps, the screen locks, or Reduce Motion is on.
+To animate part of an image, add a `wallpaperMotion.light` or `wallpaperMotion.dark` table with a local `video` path and a `region = { x, y, width, height }`. The region uses values from zero to one, measured from the top left of the image. Motion pauses when the display sleeps, the screen locks, Reduce Motion is on, or window management stops.
 
 Border gradient stops accept palette roles or hex colors. An omitted or invalid pair uses the appearance’s accent and tertiary accent. Border width, direction, and glow still come from **Window Borders**. Keyboard mode indicator colors take priority while a mode is active.
 

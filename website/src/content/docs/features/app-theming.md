@@ -28,7 +28,7 @@ In **App Theming**, turn on the desktop integrations you want:
 - **Google Chrome** generates a custom theme with the active palette. Use **Show Chrome Theme Folder** to locate it, then open `chrome://extensions`, turn on **Developer mode**, and use **Load unpacked** to select that folder. Load the folder again to pick up palette changes. The theme applies to the Chrome profile where you load it.
 - **macOS Colors** offers separate controls for the system accent, text selection highlight, and icon style. In **Appearance → App & Motion → Icon style**, choose **Tinted** to use your desktop theme’s accent, **Untinted** for light icons in Light mode and dark icons in Dark mode, or **Managed by macOS** to choose the style in System Settings. The icon style also applies to widgets and folders on supported macOS versions.
 
-For Xcode and Chrome, **Apply theme changes to open app** enables experimental live sync. It uses macOS Accessibility and briefly opens the app’s theme controls. Xcode 27 imports a managed theme for the active palette. Chrome uses the active browser profile and requires **Developer mode** to be enabled once for that profile. OmniWM reports when it cannot confirm an update. The **Apply** button retries the current theme.
+For Xcode and Chrome, **Apply theme changes to open app** enables experimental live sync. It uses macOS Accessibility and briefly opens the app’s theme controls. Xcode 27 imports a managed theme for the active palette. Chrome requires **Developer mode** to be enabled once for the active profile. OmniWM reports when it submits the Chrome theme. Check the active profile for the new colors. The **Apply** button retries the current theme.
 
 ### ChatGPT theme changes
 

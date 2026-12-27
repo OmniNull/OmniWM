@@ -29,10 +29,6 @@ final class LauncherExpiry: Sendable {
             return true
         }
     }
-
-    fileprivate func register(_ expire: @escaping @Sendable () -> Void) {
-        if !registerIfPending(expire) { expire() }
-    }
 }
 
 enum LauncherProcess {
@@ -181,6 +177,14 @@ enum LauncherProcess {
                 if let deadline { timer.schedule(deadline: .now() + deadline) }
                 reader.resume()
                 timer.resume()
+                guard expiry?.registerIfPending({ [weak self] in
+                    guard let self else { return }
+                    queue.async { self.expire() }
+                }) != false else {
+                    try? pipe.fileHandleForWriting.close()
+                    finish(failure: LauncherFailure("The command expired before it could start."))
+                    return
+                }
                 do {
                     try process.run()
                 } catch {
@@ -190,10 +194,6 @@ enum LauncherProcess {
                     return
                 }
                 started?.resume()
-                expiry?.register { [weak self] in
-                    guard let self else { return }
-                    queue.async { self.expire() }
-                }
                 do {
                     try pipe.fileHandleForWriting.close()
                 } catch {

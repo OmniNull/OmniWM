@@ -187,6 +187,7 @@ final class WorkspaceBarManager {
 
         let screen = screenProvider(monitor.displayId)
         let model = WorkspaceBarModel(snapshot: snapshot, scale: screen?.backingScaleFactor ?? 2)
+        model.position = WorkspaceBarGeometry.effectivePosition(for: monitor, resolved: resolved)
         model.hiddenBarJoinEdge = hiddenBarJoinEdge(on: monitor.id)
         let panel = makePanel(screen: screen)
         let appearance = barAppearance(for: resolved, on: monitor)
@@ -230,17 +231,6 @@ final class WorkspaceBarManager {
         instance.applyPanelSettings(resolved: resolved)
         updateBarFrameAndPosition(for: monitor, resolved: resolved, snapshot: snapshot, instance: instance)
         return true
-    }
-
-    private func makePanel(screen: NSScreen?) -> WorkspaceBarPanel {
-        let panel = panelFactory()
-        panel.targetScreen = screen
-        panel.onPress = { [weak self] in
-            guard let self else { return }
-            dragController.cancel()
-            hoverPreview?.dismiss(suppressing: shellPreview?.key)
-        }
-        return panel
     }
 
     private func makeBarView(
@@ -343,6 +333,17 @@ final class WorkspaceBarManager {
 }
 
 extension WorkspaceBarManager {
+    private func makePanel(screen: NSScreen?) -> WorkspaceBarPanel {
+        let panel = panelFactory()
+        panel.targetScreen = screen
+        panel.onPress = { [weak self] in
+            guard let self else { return }
+            dragController.cancel()
+            hoverPreview?.dismiss(suppressing: shellPreview?.key)
+        }
+        return panel
+    }
+
     func updateAppearance() {
         guard let settings else { return }
         refreshShellBarColors(settings)

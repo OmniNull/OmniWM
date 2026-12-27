@@ -4,10 +4,10 @@
 import AppKit
 
 extension CommandPaletteController {
-    func loadThemeChoices(_ controller: WMController, requestedMode: CommandPaletteMode?) {
+    func loadThemeChoices(_ controller: WMController, initialMode: CommandPaletteMode) {
         let includesThemes = isUnifiedSearch
             ? unifiedSearchedModes.contains(.themes)
-            : (requestedMode ?? controller.settings.commandPaletteLastMode) == .themes
+            : initialMode == .themes
         themeChoices = includesThemes ? environment.desktopThemeChoices(controller) : []
     }
 

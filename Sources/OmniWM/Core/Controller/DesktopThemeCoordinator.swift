@@ -72,11 +72,12 @@ final class DesktopThemeCoordinator {
 
     func apply(_ name: String, controller: WMController) {
         let shell = controller.workspaceBarManager.shellConfiguration
+        let request = shell.reserveThemeSelection()
         controller.appTheming.desktopApps.cancelLiveChatGPTUpdate()
         writes.submit(name, save: { name in
             do {
-                let changed = try await shell.selectTheme(name, desktop: true)
-                if !changed { try await shell.refresh() }
+                let changed = try await shell.selectTheme(name, desktop: true, selection: request)
+                if !changed, request == shell.latestThemeSelection { try await shell.refresh() }
             } catch {
                 // The write may have succeeded before a subsequent reload failed.
                 try? await shell.refresh()
@@ -93,6 +94,7 @@ final class DesktopThemeCoordinator {
                 if needsIntegrationRefresh { refreshIntegrations() }
             }
             needsIntegrationRefresh = false
+            guard request == shell.latestThemeSelection else { return }
             if let error {
                 NSAlert(error: error).runModal()
             } else if previous?.name == name, selection?.name == name {
@@ -158,7 +160,7 @@ final class DesktopThemeCoordinator {
 
     func refreshWallpaperPlayback() {
         let dark = AppThemeService.liveSystemIsDark()
-        guard let controller, !controller.isLockScreenActive, !displaysAsleep,
+        guard let controller, controller.hasStartedServices, !controller.isLockScreenActive, !displaysAsleep,
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               let wallpaper = selection?.wallpapers.url(isDark: dark),
               let motion = selection?.wallpapers.motion(isDark: dark)
@@ -169,9 +171,16 @@ final class DesktopThemeCoordinator {
         wallpaperPlayback.show(wallpaper: wallpaper, motion: motion, on: NSScreen.screens)
     }
 
+    private struct SelectionWrite {
+        let id = UUID()
+        let name: String
+        let save: @MainActor (String) async throws -> Void
+        let settled: @MainActor (String, Error?) -> Void
+    }
+
     // An earlier shell write can finish after another theme is picked. Only the final save publishes.
     @MainActor final class SelectionWrites {
-        private var latest: (id: UUID, name: String)?
+        private var latest: SelectionWrite?
         private var worker: Task<Void, Never>?
         var isIdle: Bool {
             latest == nil
@@ -182,19 +191,19 @@ final class DesktopThemeCoordinator {
             _ name: String, save: @escaping @MainActor (String) async throws -> Void,
             settled: @escaping @MainActor (String, Error?) -> Void
         ) -> Task<Void, Never> {
-            latest = (UUID(), name)
+            latest = SelectionWrite(name: name, save: save, settled: settled)
             if let worker { return worker }
             let task = Task { @MainActor in
                 while let current = self.latest {
                     let failure: Error?
                     do {
-                        try await save(current.name)
+                        try await current.save(current.name)
                         failure = nil
                     } catch { failure = error }
                     guard self.latest?.id == current.id else { continue }
                     self.latest = nil
                     self.worker = nil
-                    settled(current.name, failure)
+                    current.settled(current.name, failure)
                     return
                 }
             }

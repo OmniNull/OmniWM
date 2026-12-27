@@ -215,9 +215,7 @@ extension WorkspaceBarManager {
                 else {
                     return .invalidArguments
                 }
-                changed = try await shellConfiguration.editFile { directory in
-                    try ShellProfiles.selectTheme(name, scheme: scheme, in: directory)
-                }
+                changed = try await shellConfiguration.selectTheme(name, scheme: scheme)
             case let .eject(widget):
                 changed = try await shellConfiguration.editFile { directory in
                     try ShellProfiles.eject(

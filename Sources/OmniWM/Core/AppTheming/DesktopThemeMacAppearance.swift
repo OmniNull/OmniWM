@@ -11,7 +11,9 @@ enum DesktopThemeMacAppearance {
         case tintedAutomatic = 6
     }
 
-    static func apply(_ request: DesktopThemeSystemColors.Request) async -> DesktopThemeSystemColors.Status {
+    static func apply(
+        _ request: DesktopThemeSystemColors.Request, expiry: LauncherExpiry
+    ) async -> DesktopThemeSystemColors.Status {
         switch request {
         case let .accent(color):
             return setAccent(color) ? .applied : .failed(String(localized: "macOS could not apply the accent color."))
@@ -29,7 +31,7 @@ enum DesktopThemeMacAppearance {
             do {
                 let result = try await LauncherProcess.run(
                     executable: "/usr/bin/osascript", arguments: ["-e", script],
-                    environment: ProcessInfo.processInfo.environment, deadline: 90
+                    environment: ProcessInfo.processInfo.environment, deadline: 90, expiry: expiry
                 )
                 if result.status == 0 { return .applied }
                 if String(decoding: result.output, as: UTF8.self).contains("-1743") {

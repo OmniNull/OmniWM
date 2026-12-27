@@ -45,13 +45,15 @@ final class ChatGPTSettingsControls {
         return CFEqual(focused, window)
     }
 
-    func settingsWindow() -> AXUIElement? {
+    func settingsWindow(restoring: Bool = false) -> AXUIElement? {
         let windows = attribute(application, kAXWindowsAttribute) as? [AXUIElement] ?? []
         if let dedicated = windows.first(where: isDedicated) { return dedicated }
         guard let focused = AXUIElement.from(attribute(application, kAXFocusedWindowAttribute)) else { return nil }
         if isDedicated(focused) { return focused }
         // Older versions present Settings inside the chat window.
-        let landmark = search(focused, attributes: ["AXRole", "AXSubrole", "AXChildren"]) { element, role, values in
+        let landmark = search(
+            focused, attributes: ["AXRole", "AXSubrole", "AXChildren"], restoring: restoring
+        ) { element, role, values in
             guard role == "AXGroup", (values[1] as? String) == "AXLandmarkNavigation" else { return false }
             return (attribute(element, kAXTitleAttribute) as? String) == "Settings" ||
                 (attribute(element, kAXDescriptionAttribute) as? String) == "Settings"
@@ -79,9 +81,12 @@ final class ChatGPTSettingsControls {
         }
     }
 
-    func find(_ label: String, roles: Set<String>, in window: AXUIElement) -> AXUIElement? {
+    func find(_ label: String, roles: Set<String>, in window: AXUIElement, restoring: Bool = false) -> AXUIElement? {
         let root = settingsWebArea(in: window) ?? window
-        return search(root, attributes: ["AXRole", "AXTitle", "AXDescription", "AXPlaceholderValue", "AXChildren"]) {
+        return search(
+            root, attributes: ["AXRole", "AXTitle", "AXDescription", "AXPlaceholderValue", "AXChildren"],
+            restoring: restoring
+        ) {
             element, role, values in
             guard roles.contains(role) else { return false }
             return (values[1] as? String) == label || (values[2] as? String) == label ||
@@ -242,12 +247,12 @@ final class ChatGPTSettingsControls {
 
     func closeSettings(_ window: AXUIElement) {
         guard enteredSettings, isFrontmost(), isFocused(window),
-              let current = settingsWindow(), CFEqual(current, window) else { return }
+              let current = settingsWindow(restoring: true), CFEqual(current, window) else { return }
         enteredSettings = false
         // The window titled “Settings” can be the original chat; navigate back inside it.
         if let back = commandMenuItem(key: "[", title: "Back", restoring: true), enabled(back) {
             try? press(back)
-        } else if let back = find("Back to app", roles: ["AXButton", "AXLink"], in: window) {
+        } else if let back = find("Back to app", roles: ["AXButton", "AXLink"], in: window, restoring: true) {
             try? press(back)
         }
     }

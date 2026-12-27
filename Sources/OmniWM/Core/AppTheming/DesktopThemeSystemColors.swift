@@ -40,12 +40,13 @@ final class DesktopThemeSystemColors {
         case icons(AppThemeColor?)
     }
 
-    typealias Apply = @MainActor (Request) async -> Status
+    typealias Apply = @MainActor (Request, LauncherExpiry) async -> Status
 
     private(set) var results: [Control: Status] = [:]
     @ObservationIgnored private var requested: [Control: Request] = [:]
     @ObservationIgnored private var attempted: [Control: Request] = [:]
     @ObservationIgnored private var applying = false
+    @ObservationIgnored private var active: (control: Control, expiry: LauncherExpiry)?
     @ObservationIgnored private let apply: Apply
 
     init(apply: @escaping Apply = DesktopThemeMacAppearance.apply) {
@@ -64,6 +65,7 @@ final class DesktopThemeSystemColors {
         }
         guard requested != next else { return }
         requested = next
+        if let active, next[active.control] == nil { cancelActive() }
         attempted = attempted.filter { next[$0.key] != nil }
         results = results.filter { next[$0.key] != nil && next[$0.key] == attempted[$0.key] }
         guard !applying, !next.isEmpty else { return }
@@ -75,6 +77,12 @@ final class DesktopThemeSystemColors {
         requested.removeAll()
         attempted.removeAll()
         results.removeAll()
+        cancelActive()
+    }
+
+    private func cancelActive() {
+        active?.expiry.fire()
+        active = nil
     }
 
     // Serialize platform calls so a delayed Automation prompt cannot apply an older theme last.
@@ -83,7 +91,11 @@ final class DesktopThemeSystemColors {
         while let control = Control.allCases.first(where: { requested[$0] != nil && requested[$0] != attempted[$0] }),
               let request = requested[control]
         {
-            let result = await apply(request)
+            let expiry = LauncherExpiry()
+            active = (control, expiry)
+            let result = await apply(request, expiry)
+            guard active != nil else { continue }
+            active = nil
             if requested[control] != nil { attempted[control] = request }
             if requested[control] == request { results[control] = result }
         }

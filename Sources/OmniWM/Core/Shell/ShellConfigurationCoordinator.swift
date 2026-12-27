@@ -39,6 +39,7 @@ final class ShellConfigurationCoordinator {
     @ObservationIgnored weak var formulaConfirmation: SettingsFormulaConfirmation?
     @ObservationIgnored var writer: ShellIslandConfigWriter?
     @ObservationIgnored private var tail: Task<Void, Never>?
+    @ObservationIgnored var latestThemeSelection: UUID?
     @ObservationIgnored private let catalogLoader = ShellConfigurationCatalogLoader()
     @ObservationIgnored private let sourceLoader = ShellWidgetSourceLoader()
     @ObservationIgnored private var defaultsInstalled = false
@@ -70,7 +71,6 @@ final class ShellConfigurationCoordinator {
     @ObservationIgnored var onAppPackageChange: (@MainActor (String, Bool) -> Void)?
     @ObservationIgnored var onProviderAdmissionChange: (@MainActor (_ committed: Bool) -> Void)?
     @ObservationIgnored var commitNetworkDecisions: (@MainActor (ShellNetworkHostDelta) throws -> Void)?
-
     init(
         shellDirectory: URL,
         onDefaultsUpdated: @escaping @MainActor ([URL]) -> Void = { _ in },

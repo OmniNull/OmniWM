@@ -41,13 +41,15 @@ struct BorderSettingsTab: View {
                     ColorPicker("Border Color", selection: colorBinding, supportsOpacity: true)
                         .id("Border Color")
                         .settingsField(.bordersColor)
+                        .disabled(controller.desktopBorderGradient != nil)
                     BorderColorOverrideRow(
                         title: "Dark Mode Border Color",
                         color: darkColorBinding,
-                        initialColor: settings.borders.color,
+                        initialColor: controller.desktopBorderGradient?.start ?? settings.borders.color,
                         inheritance: "Inherits Border Color"
                     )
                     .settingsField(.bordersDarkColor)
+                    .disabled(controller.desktopBorderGradient != nil)
                     BorderColorOverrideRow(
                         title: "Floating Window Border Color",
                         color: floatingColorBinding(\.floatingColor),
@@ -67,6 +69,7 @@ struct BorderSettingsTab: View {
                     Toggle("Gradient Border", isOn: gradientEnabledBinding)
                         .id("Gradient Border")
                         .settingsField(.bordersGradientEnabled)
+                        .disabled(controller.desktopBorderGradient != nil)
                     if controller.desktopBorderGradient != nil || settings.borders.gradient?.enabled == true {
                         Picker("Gradient Direction", selection: gradientDirectionBinding) {
                             ForEach(BorderGradientDirection.allCases, id: \.self) { direction in
@@ -78,9 +81,11 @@ struct BorderSettingsTab: View {
                         ColorPicker("Gradient Start", selection: gradientStartBinding, supportsOpacity: true)
                             .id("Gradient Start")
                             .settingsField(.bordersGradientStart)
+                            .disabled(controller.desktopBorderGradient != nil)
                         ColorPicker("Gradient End", selection: gradientEndBinding, supportsOpacity: true)
                             .id("Gradient End")
                             .settingsField(.bordersGradientEnd)
+                            .disabled(controller.desktopBorderGradient != nil)
                         BorderColorOverrideRow(
                             title: "Dark Mode Gradient Start",
                             color: gradientDarkColorBinding(\.start),
@@ -88,6 +93,7 @@ struct BorderSettingsTab: View {
                             inheritance: "Inherits Gradient Start"
                         )
                         .settingsField(.bordersGradientDarkStart)
+                        .disabled(controller.desktopBorderGradient != nil)
                         BorderColorOverrideRow(
                             title: "Dark Mode Gradient End",
                             color: gradientDarkColorBinding(\.end),
@@ -95,6 +101,7 @@ struct BorderSettingsTab: View {
                             inheritance: "Inherits Gradient End"
                         )
                         .settingsField(.bordersGradientDarkEnd)
+                        .disabled(controller.desktopBorderGradient != nil)
                     }
 
                     Toggle("Glow", isOn: glowEnabledBinding)
@@ -170,45 +177,6 @@ struct BorderSettingsTab: View {
         .formStyle(.grouped)
     }
 
-    private func swiftUIColor(_ color: SettingsColor) -> Color {
-        Color(red: color.red, green: color.green, blue: color.blue, opacity: color.alpha)
-    }
-
-    private var colorBinding: Binding<Color> {
-        Binding(
-            get: { [settings] in
-                swiftUIColor(settings.borders.color)
-            },
-            set: { [settings, controller] newColor in
-                guard let converted = SettingsColor(color: newColor) else { return }
-                settings.borders.color = converted
-                controller.borderSettingsChanged()
-            }
-        )
-    }
-
-    private var darkColorBinding: Binding<SettingsColor?> {
-        Binding(
-            get: { [settings] in settings.borders.darkColor },
-            set: { [settings, controller] color in
-                settings.borders.darkColor = color
-                controller.borderSettingsChanged()
-            }
-        )
-    }
-
-    private var gradientEnabledBinding: Binding<Bool> {
-        Binding(
-            get: { [settings] in settings.borders.gradient?.enabled == true },
-            set: { [settings, controller] enabled in
-                var gradient = settings.borders.gradient ?? .default
-                gradient.enabled = enabled
-                settings.borders.gradient = gradient
-                controller.borderSettingsChanged()
-            }
-        )
-    }
-
     private var gradientDirectionBinding: Binding<BorderGradientDirection> {
         Binding(
             get: { [settings] in settings.borders.gradient?.direction ?? .topLeftToBottomRight },
@@ -223,8 +191,11 @@ struct BorderSettingsTab: View {
 
     private var gradientStartBinding: Binding<Color> {
         Binding(
-            get: { [settings] in
-                swiftUIColor(settings.borders.gradient?.start ?? BorderGradient.default.start)
+            get: { [settings, controller] in
+                swiftUIColor(
+                    (controller.desktopBorderGradient ?? settings.borders.gradient)?.start ?? BorderGradient
+                        .default.start
+                )
             },
             set: { [settings, controller] newColor in
                 guard let converted = SettingsColor(color: newColor) else { return }
@@ -238,8 +209,11 @@ struct BorderSettingsTab: View {
 
     private var gradientEndBinding: Binding<Color> {
         Binding(
-            get: { [settings] in
-                swiftUIColor(settings.borders.gradient?.end ?? BorderGradient.default.end)
+            get: { [settings, controller] in
+                swiftUIColor(
+                    (controller.desktopBorderGradient ?? settings.borders.gradient)?.end ?? BorderGradient
+                        .default.end
+                )
             },
             set: { [settings, controller] newColor in
                 guard let converted = SettingsColor(color: newColor) else { return }
@@ -255,7 +229,9 @@ struct BorderSettingsTab: View {
         _ keyPath: WritableKeyPath<BorderGradientColors, SettingsColor?>
     ) -> Binding<SettingsColor?> {
         Binding(
-            get: { [settings] in settings.borders.gradient?.dark?[keyPath: keyPath] },
+            get: { [settings, controller] in
+                (controller.desktopBorderGradient ?? settings.borders.gradient)?.dark?[keyPath: keyPath]
+            },
             set: { [settings, controller] color in
                 settings.borders.setDarkGradientColor(color, at: keyPath)
                 controller.borderSettingsChanged()
@@ -451,6 +427,50 @@ private struct WorkspaceBorderFadeRows: View {
 }
 
 extension BorderSettingsTab {
+    private func swiftUIColor(_ color: SettingsColor) -> Color {
+        Color(red: color.red, green: color.green, blue: color.blue, opacity: color.alpha)
+    }
+
+    private var colorBinding: Binding<Color> {
+        Binding(
+            get: { [settings, controller] in
+                swiftUIColor(controller.desktopBorderGradient?.start ?? settings.borders.color)
+            },
+            set: { [settings, controller] newColor in
+                guard let converted = SettingsColor(color: newColor) else { return }
+                settings.borders.color = converted
+                controller.borderSettingsChanged()
+            }
+        )
+    }
+
+    private var darkColorBinding: Binding<SettingsColor?> {
+        Binding(
+            get: { [settings, controller] in
+                if let gradient = controller.desktopBorderGradient { return gradient.dark?.start ?? gradient.start }
+                return settings.borders.darkColor
+            },
+            set: { [settings, controller] color in
+                settings.borders.darkColor = color
+                controller.borderSettingsChanged()
+            }
+        )
+    }
+
+    private var gradientEnabledBinding: Binding<Bool> {
+        Binding(
+            get: { [settings, controller] in
+                (controller.desktopBorderGradient ?? settings.borders.gradient)?.enabled == true
+            },
+            set: { [settings, controller] enabled in
+                var gradient = settings.borders.gradient ?? .default
+                gradient.enabled = enabled
+                settings.borders.gradient = gradient
+                controller.borderSettingsChanged()
+            }
+        )
+    }
+
     @ViewBuilder
     private var desktopThemeCaption: some View {
         if let name = controller.desktopBorderThemeName {

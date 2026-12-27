@@ -12,6 +12,7 @@ final class QuakeGhosttyRuntime {
     private var appearanceObserver: NSKeyValueObservation?
     private var appliedColorScheme: ghostty_color_scheme_e?
     private var desktopPalette: AppThemePalette?
+    private var desktopPaletteNeedsReload = false
     private let settings: SettingsStore
     private let ghosttyConfigBuilder: QuakeGhosttyConfigBuilder
 
@@ -51,6 +52,7 @@ final class QuakeGhosttyRuntime {
             return false
         }
         retainedAppCallbackContext = retainedAppContext
+        desktopPaletteNeedsReload = false
 
         startGhosttyAppearanceSync(for: controller)
         applyCurrentGhosttyColorScheme()
@@ -120,8 +122,9 @@ final class QuakeGhosttyRuntime {
     }
 
     func setDesktopPalette(_ palette: AppThemePalette?, for controller: QuakeTerminalController) {
-        guard palette != desktopPalette else { return }
+        guard palette != desktopPalette || desktopPaletteNeedsReload else { return }
         desktopPalette = palette
+        desktopPaletteNeedsReload = true
         reloadConfiguration(for: controller)
     }
 
@@ -138,6 +141,7 @@ final class QuakeGhosttyRuntime {
             ghostty_config_free(ghosttyConfig)
         }
         ghosttyConfig = newConfig
+        desktopPaletteNeedsReload = false
         applyCurrentGhosttyColorScheme()
     }
 

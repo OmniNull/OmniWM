@@ -280,14 +280,14 @@ extension DesktopThemeApps {
             guard instances.count == 1, let instance = instances.first, instance.processIdentifier == running else {
                 throw DesktopThemeLiveAppearance.Failure.controls
             }
-            try await DesktopThemeFileIntegration.applyLiveTheme(
+            let message = try await DesktopThemeFileIntegration.applyLiveTheme(
                 app,
                 selection: selection,
                 engine: engine,
                 to: instance
             )
             try Task.checkCancellation()
-            status[app] = String(localized: "Updated the theme in open \(app.name).")
+            status[app] = message
         }
     }
 
@@ -493,7 +493,7 @@ extension DesktopThemeApps {
         let preview = AppThemePreview(engine: fileEngine, dark: selection.dark) { selection.palette }
         return try DesktopThemeFileIntegration
             .review(app, target: target, preview: preview, paths: paths) { [weak self] in
-                self?.apply(app, approvals: $0)
+                if self?.selection == selection { self?.apply(app, approvals: $0) }
             }
     }
 }

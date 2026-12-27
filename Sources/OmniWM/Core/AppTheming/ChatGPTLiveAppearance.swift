@@ -45,8 +45,12 @@ enum ChatGPTLiveAppearance {
         let controls = ChatGPTSettingsControls(pid: pid)
         controls.prepareAccessibility()
         _ = try await wait(.focus) { isFrontmost(pid) ? true : nil }
+        var opened: AXUIElement?
+        defer {
+            if let window = opened ?? controls.settingsWindow(restoring: true) { controls.closeSettings(window) }
+        }
         let window = try await settingsWindow(controls, pid: pid)
-        defer { controls.closeSettings(window) }
+        opened = window
         let session = ImportSession(controls: controls, pid: pid, window: window, dark: dark)
         try session.checkFocus()
         let colors = try expectedColors(in: text)

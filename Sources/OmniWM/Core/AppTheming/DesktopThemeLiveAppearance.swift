@@ -71,20 +71,33 @@ enum DesktopThemeLiveAppearance {
     }
 
     private static func applyXcode(name: String, source: URL, controls: DesktopThemeLiveControls) async throws {
+        let originalWindows = controls.windows
         let existing = controls.window.flatMap { xcodeAppearanceRow(in: $0, controls: controls) }
-        if existing == nil { try controls.key(43, flags: .maskCommand) }
+        var openedSettings = false
+        var resolvedWindow: AXUIElement?
+        defer {
+            if openedSettings, controls.isFrontmost, let originalWindows, let current = controls.window,
+               !originalWindows.contains(where: { CFEqual($0, current) }),
+               resolvedWindow.map({ CFEqual($0, current) }) ?? (xcodeAppearanceRow(
+                   in: current,
+                   controls: controls,
+                   restoring: true
+               ) != nil),
+               let close = AXUIElement.from(controls.attribute(current, kAXCloseButtonAttribute))
+            {
+                try? controls.press(close, restoring: true)
+            }
+        }
+        if existing == nil {
+            try controls.key(43, flags: .maskCommand)
+            openedSettings = true
+        }
         let settings: AXUIElement = try await controls.wait(.controls) {
             guard let window = controls.window,
                   xcodeAppearanceRow(in: window, controls: controls) != nil else { return nil }
             return window
         }
-        defer {
-            if existing == nil, controls.isFrontmost, let current = controls.window, CFEqual(settings, current),
-               let close = AXUIElement.from(controls.attribute(settings, kAXCloseButtonAttribute))
-            {
-                try? controls.press(close, restoring: true)
-            }
-        }
+        resolvedWindow = settings
         guard controls.filePanel(in: settings) == nil else { throw Failure.controls }
         if let row = xcodeAppearanceRow(in: settings, controls: controls), xcodeThemeChooser(
             in: settings,
@@ -138,10 +151,12 @@ enum DesktopThemeLiveAppearance {
         _ = try await controls.wait(.confirm) { selected() ? true : nil }
     }
 
-    private static func xcodeAppearanceRow(in window: AXUIElement, controls: DesktopThemeLiveControls) -> AXUIElement? {
-        controls.find(window) { element, role in
+    private static func xcodeAppearanceRow(
+        in window: AXUIElement, controls: DesktopThemeLiveControls, restoring: Bool = false
+    ) -> AXUIElement? {
+        controls.find(window, restoring: restoring) { element, role in
             role == "AXRow" && (controls.matches(element, "Appearance") ||
-                controls.find(element, where: { item, childRole in
+                controls.find(element, restoring: restoring, where: { item, childRole in
                     childRole == "AXStaticText" && (controls.matches(item, "Appearance") ||
                         controls.text(item, kAXValueAttribute) == "Appearance")
                 }) != nil)

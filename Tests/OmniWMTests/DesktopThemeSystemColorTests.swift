@@ -58,7 +58,7 @@ final class DesktopThemeSystemColorTests: XCTestCase {
         let finished = expectation(description: "Newest icon applied")
         var pending: CheckedContinuation<Void, Never>?
         var highlights: [AppThemeColor] = []
-        let system = DesktopThemeSystemColors { request in
+        let system = DesktopThemeSystemColors { request, _ in
             if case let .highlight(color) = request {
                 highlights.append(color)
                 if highlights.count == 1 {
@@ -88,12 +88,43 @@ final class DesktopThemeSystemColorTests: XCTestCase {
         XCTAssertTrue(system.results.isEmpty)
     }
 
+    func testDisablingHighlightExpiresPendingAutomation() async {
+        for keepsAccent in [false, true] {
+            let entered = expectation(description: "Started applying the highlight")
+            let expired = expectation(description: "Expired the highlight request")
+            var pending: CheckedContinuation<Void, Never>?
+            let system = DesktopThemeSystemColors { request, expiry in
+                if request != .highlight(.white) { return .applied }
+                XCTAssertTrue(expiry.registerIfPending { expired.fulfill() })
+                await withCheckedContinuation {
+                    pending = $0
+                    entered.fulfill()
+                }
+                return .applied
+            }
+            var options = DesktopThemeSystemColorSettings()
+            options.highlight = true
+            options.accent = keepsAccent
+            system.update(settings: options, accent: .black, highlight: .white)
+            await fulfillment(of: [entered], timeout: 2)
+            if keepsAccent {
+                options.highlight = false
+                system.update(settings: options, accent: .black, highlight: .white)
+            } else {
+                system.stop()
+            }
+            await fulfillment(of: [expired], timeout: 2)
+            pending?.resume()
+            XCTAssertNil(system.results[.highlight])
+        }
+    }
+
     func testUntintedIconsApplyWithoutPaletteAndDeduplicateAcrossThemeChanges() async {
         let untinted = expectation(description: "Apply adaptive untinted icons")
         let tinted = expectation(description: "Apply tinted icons once a theme is selected")
         let restored = expectation(description: "Return to untinted with the same theme")
         var requests: [DesktopThemeSystemColors.Request] = []
-        let system = DesktopThemeSystemColors { request in
+        let system = DesktopThemeSystemColors { request, _ in
             requests.append(request)
             switch requests.count {
             case 1: untinted.fulfill()

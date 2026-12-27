@@ -55,7 +55,7 @@ enum DesktopThemeFileIntegration {
     static func applyLiveTheme(
         _ app: DesktopThemeApp, selection: DesktopThemeSelection, engine: AppThemeEngine,
         to instance: NSRunningApplication
-    ) async throws {
+    ) async throws -> String? {
         let request: DesktopThemeLiveAppearance.Request
         var temporaryDirectory: URL?
         defer {
@@ -76,9 +76,12 @@ enum DesktopThemeFileIntegration {
             let manifest = try engine.policy.destination(for: DesktopChromeTheme.directory + "/manifest.json")
             let folder = URL(fileURLWithPath: manifest.deletingLastPathComponent().path, isDirectory: true)
             request = .chrome(folder: folder)
-        default: return
+        default: return nil
         }
         try await DesktopThemeLiveAppearance.apply(request, to: instance)
+        return app == .chrome
+            ? String(localized: "Submitted the theme to open Google Chrome. Check your active profile.")
+            : String(localized: "Updated the theme in open \(app.name).")
     }
 
     static func review(

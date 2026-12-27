@@ -67,7 +67,10 @@ extension ShellWidgetSurface {
                     text: text, to: &commands
                 )
             case let .setShapedText(handle):
-                if let command = shapedTextCommand(handle, text: text) { commands.append(command) }
+                if let command = shapedTextCommand(handle, text: text) {
+                    appendGlyphShadowPatch(handle, to: &commands)
+                    commands.append(command)
+                }
             case let .setScroll(handle, offset, vertical):
                 commands.append(.scroll(slot: handle.slot, origin: Self.scrollOrigin(offset, vertical: vertical)))
             case let .setPath(handle):
@@ -86,11 +89,14 @@ extension ShellWidgetSurface {
         _ handle: ElementHandle, content: TextPatch, text: ShellTextStore, to commands: inout [ShellLayerCommand]
     ) {
         guard layout.core.kind(of: handle) != .input else { return }
-        if palette.barContrast != nil {
-            let paint = interactionPaint(handle)
-            if barGlyphShadow(handle, paint: paint) != nil { commands.append(paintCommand(handle, paint)) }
-        }
+        appendGlyphShadowPatch(handle, to: &commands)
         commands.append(textCommand(handle, text: text, content: content))
+    }
+
+    private func appendGlyphShadowPatch(_ handle: ElementHandle, to commands: inout [ShellLayerCommand]) {
+        guard palette.barContrast != nil else { return }
+        let paint = interactionPaint(handle)
+        if barGlyphShadow(handle, paint: paint) != nil { commands.append(paintCommand(handle, paint)) }
     }
 
     func layerIdentity(_ handle: ElementHandle, parent: ElementHandle, kind: ElementKind) -> ShellLayerIdentity? {

@@ -22,6 +22,10 @@ final class DesktopThemeLiveControls {
         AXUIElement.from(attribute(app, kAXFocusedWindowAttribute))
     }
 
+    var windows: [AXUIElement]? {
+        attribute(app, kAXWindowsAttribute) as? [AXUIElement]
+    }
+
     var focusedElement: AXUIElement? {
         AXUIElement.from(attribute(app, kAXFocusedUIElementAttribute))
     }
