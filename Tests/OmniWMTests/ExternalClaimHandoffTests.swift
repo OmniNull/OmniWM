@@ -325,6 +325,49 @@ extension ExternalClaimHandoffTests {
         await runtime.stop()
     }
 
+    func testRankingAnIgnoredDisplayReturnsTheWindowLeftOnIt() async throws {
+        let fixture = try NiriInitialPlacementFixture()
+        defer { fixture.stop() }
+        let window = fixture.window()
+        await fixture.admit(window)
+        let frame = fixture.primary.frame.offsetBy(dx: -20000, dy: 0)
+        let virtual = Monitor(
+            id: .init(displayId: 970_900), displayId: 970_900, frame: frame, visibleFrame: frame,
+            hasNotch: false, name: "Agent Desktop", isMain: false, isVirtual: true
+        )
+        let connected = [fixture.primary, fixture.secondary, virtual]
+        _ = fixture.controller.withoutIgnoredDisplays(connected)
+        let onVirtual = WindowServerInfo(
+            id: window.windowId, pid: window.token.pid, level: window.info.level,
+            frame: ScreenCoordinateSpace.toWindowServer(rect: frame.insetBy(dx: 200, dy: 200))
+        )
+        let observation = FrameReadback()
+        observation.info = window.info
+        var platform = platform(for: window)
+        platform.inventory = { _ in observation.info.map { [window.windowId: $0] } ?? [:] }
+        let runtime = ExternalClaims(controller: fixture.controller, platform: platform)
+        fixture.controller.serviceLifecycleManager.externalClaims = runtime
+        let claimed = try snapshot(for: window, producers: [UUID()])
+        await apply(claimed, to: runtime)
+        observation.info = onVirtual
+        let producer = try XCTUnwrap(claimed.producers.first)
+        let withdrawn = ProducerClaims(
+            producerID: producer.producerID, process: producer.process, generation: claimed.revision + 1,
+            ownerReservations: [.init(token: UUID().uuidString, ownerPID: producer.process.pid)]
+        )
+        await apply(
+            .init(session: claimed.session, revision: withdrawn.generation, producers: [withdrawn]), to: runtime
+        )
+        XCTAssertEqual(runtime.windows.bindings[window.token]?.state, .returning)
+
+        fixture.controller.settings.monitors.ranking = [OutputId(from: fixture.primary), OutputId(from: virtual)]
+        _ = fixture.controller.withoutIgnoredDisplays(connected)
+        await runtime.scheduled?.value
+
+        XCTAssertNotNil(fixture.manager.entry(for: window.token))
+        await runtime.stop()
+    }
+
     func testEnabledIdleSessionStopsAndRestartsWithFreshIdentity() async throws {
         let fixture = try NiriInitialPlacementFixture()
         defer { fixture.stop() }

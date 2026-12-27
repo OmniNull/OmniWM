@@ -15,7 +15,11 @@ extension WMController {
     }
 
     func withoutIgnoredDisplays(_ connected: [Monitor]) -> [Monitor] {
+        let previousBounds = ignoredDisplays.bounds
         ignoredDisplays.update(connected: connected, ignoring: displaysToIgnore(in: connected))
+        if ignoredDisplays.bounds != previousBounds {
+            serviceLifecycleManager.externalClaims?.requestApplication()
+        }
         axEventHandler.ignoredDisplayBounds = ignoredDisplays.bounds
         publishPointerBarriers(claimed: ignoredDisplays.claimedPointerBounds)
         publishParkingObstacles(claimed: ignoredDisplays.claimedParkingBounds)
