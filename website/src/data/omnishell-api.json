@@ -621,7 +621,7 @@
       "kind": "type",
       "topic": "context-data",
       "anchor": "api-commandpaletterow",
-      "declaration": "export type CommandPaletteRow = {\n    id: string,\n    kind: \"window\" | \"command\" | \"heading\" | \"menu\" | \"clipboard\" | \"application\" | \"file\" | \"saved\" | \"showAll\"\n        | \"executable\" | \"gridRow\",\n    title: string,\n    subtitle: string,\n    icon: { app: string?, pid: number?, symbol: string?, bitmap: string? },\n    badges: { CommandPaletteBadge },\n    marks: { CommandPaletteBadge },\n    hint: string?,\n    hintShortcut: string?,\n    selected: boolean,\n    enabled: boolean,\n    pinned: boolean,\n    actions: { CommandPaletteAction },\n    cells: { CommandPaletteRow },\n}",
+      "declaration": "export type CommandPaletteRow = {\n    id: string,\n    kind: \"window\" | \"command\" | \"heading\" | \"menu\" | \"clipboard\" | \"application\" | \"file\" | \"saved\" | \"showAll\"\n        | \"executable\" | \"gridRow\",\n    title: string,\n    subtitle: string,\n    icon: { app: string?, pid: number?, symbol: string?, bitmap: string? },\n    badges: { CommandPaletteBadge },\n    marks: { CommandPaletteBadge },\n    hint: string?,\n    hintShortcut: string?,\n    selected: boolean,\n    enabled: boolean,\n    pinned: boolean,\n    running: boolean?,\n    actions: { CommandPaletteAction },\n    cells: { CommandPaletteRow },\n}",
       "fields": [
         "id",
         "kind",
@@ -635,6 +635,7 @@
         "selected",
         "enabled",
         "pinned",
+        "running",
         "actions",
         "cells"
       ],
