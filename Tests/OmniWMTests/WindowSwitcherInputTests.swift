@@ -30,6 +30,58 @@ final class WindowSwitcherInputTests: XCTestCase {
         XCTAssertEqual(generations, [activeGeneration])
     }
 
+    @MainActor
+    func testRegisteredOptionShiftTabYieldsBeforeTheSwitcherOpens() throws {
+        let center = HotkeyCenter()
+        center.carbonRegistrations.syntheticRegistrationCounts = .init()
+        let command = HotkeyCommand.focus(.left)
+        let binding = KeyBinding(keyCode: UInt32(kVK_Tab), modifiers: UInt32(optionKey | shiftKey))
+        center.updateBindings(
+            [HotkeyBinding(id: "focus.left", command: command, binding: binding)],
+            systemHyperTrigger: .none
+        )
+        center.windowSwitcherEnabled = true
+        center.start()
+        defer { center.stop() }
+
+        let reverse = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Tab), keyDown: true))
+        reverse.flags = [.maskAlternate, .maskShift]
+        XCTAssertTrue(center.carbonRegistrations.registeredCommands.contains(command))
+        XCTAssertNotNil(center.handleHyperTriggerEvent(type: .keyDown, event: reverse))
+        XCTAssertFalse(center.windowSwitcherInput.isActive)
+
+        let forward = try XCTUnwrap(reverse.copy())
+        forward.flags = .maskAlternate
+        var actions: [WindowSwitcherAction] = []
+        center.onWindowSwitcherAction = { action, _ in actions.append(action) }
+        XCTAssertNil(center.handleHyperTriggerEvent(type: .keyDown, event: forward))
+        XCTAssertNil(center.handleHyperTriggerEvent(type: .keyUp, event: forward))
+        XCTAssertNil(center.handleHyperTriggerEvent(type: .keyDown, event: reverse))
+        XCTAssertEqual(actions, [.begin(reverse: false, scope: .allWorkspaces), .cycle(reverse: true)])
+    }
+
+    @MainActor
+    func testSidedShiftTabBindingOnlyYieldsForTheMatchingSide() throws {
+        let center = HotkeyCenter()
+        center.carbonRegistrations.syntheticRegistrationCounts = .init()
+        center.updateBindings([], systemHyperTrigger: .none)
+        center.windowSwitcherEnabled = true
+        center.start()
+        defer { center.stop() }
+
+        let binding = try XCTUnwrap(KeySymbolMapper.fromHumanReadable("Left Option+Shift+Tab"))
+        center.sideSpecificDispatch = [.init(binding: binding, command: .focus(.left))]
+        let reverse = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Tab), keyDown: true))
+        let option = try XCTUnwrap(ModifierFlagMask.all.first { $0.carbon == UInt32(optionKey) })
+        let modifiers: CGEventFlags = [.maskAlternate, .maskShift]
+        reverse.flags = CGEventFlags(rawValue: modifiers.rawValue | option.left)
+        XCTAssertFalse(center.handleWindowSwitcherEvent(type: .keyDown, event: reverse, source: .shortcut))
+
+        reverse.flags = CGEventFlags(rawValue: modifiers.rawValue | option.right)
+        XCTAssertTrue(center.handleWindowSwitcherEvent(type: .keyDown, event: reverse, source: .shortcut))
+        XCTAssertTrue(center.windowSwitcherInput.isActive)
+    }
+
     func testCancellationSuppressesHeldTabAndAllowsNextPress() {
         var input = WindowSwitcherInput()
         XCTAssertEqual(key(&input, kVK_Tab).action, .begin(reverse: false, scope: .activeWorkspace))
