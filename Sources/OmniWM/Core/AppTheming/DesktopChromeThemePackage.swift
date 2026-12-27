@@ -32,7 +32,11 @@ struct DesktopChromeThemePackage: Sendable {
     private static let cacheName = "Cached Theme.pak"
 
     let directory: URL
-    var cache: URL { directory.appendingPathComponent(Self.cacheName) }
+
+    var cache: URL {
+        directory.appendingPathComponent(Self.cacheName)
+    }
+
     private let manifest: Data
     private let identity: DirectoryIdentity
 
@@ -69,7 +73,7 @@ struct DesktopChromeThemePackage: Sendable {
         guard names.contains(Self.manifestName),
               names.allSatisfy({ $0 == Self.manifestName || $0 == Self.cacheName }),
               try AppThemeFileWriter.read(directory.appendingPathComponent(Self.manifestName), followsLinks: false)
-                  == manifest
+              == manifest
         else { throw Failure.changed }
         if names.contains(Self.cacheName) {
             var info = stat()

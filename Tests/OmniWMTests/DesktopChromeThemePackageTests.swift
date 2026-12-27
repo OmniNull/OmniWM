@@ -25,7 +25,9 @@ final class DesktopChromeThemePackageTests: XCTestCase {
     func testRejectsUnexpectedPackageContentsAndReplacementDirectory() throws {
         let sandbox = try AppThemeSandbox()
         defer { sandbox.remove() }
-        let package = try DesktopChromeThemePackage(scheme: AppThemeFixtures.palette.dark, store: sandbox.store.directory)
+        let package = try DesktopChromeThemePackage(
+            scheme: AppThemeFixtures.palette.dark, store: sandbox.store.directory
+        )
         let files = FileManager.default
         let manifest = package.directory.appendingPathComponent("manifest.json")
         let expected = try Data(contentsOf: manifest)
