@@ -237,6 +237,7 @@ final class ShellImageLibrary {
             let again = entry.invalidated
             entry.loading = false
             entry.invalidated = false
+            let failure = entry.failure
             var changed = false
             switch result {
             case let .success(prepared):
@@ -246,12 +247,11 @@ final class ShellImageLibrary {
                 entry.failure = nil
             case let .failure(error):
                 Log.shell.error("\(String(describing: error))")
-                changed = entry.failure == nil
                 entry.failure = "The picture can't be drawn: \(String(describing: error))."
             }
             assets[asset] = entry
             onLoad?()
-            if changed { onAssetChange?(asset.url) }
+            if changed || entry.failure != failure { onAssetChange?(asset.url) }
             if again { prepare(asset) }
         }
     }

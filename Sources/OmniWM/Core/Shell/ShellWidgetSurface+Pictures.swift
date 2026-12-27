@@ -129,25 +129,34 @@ extension ShellWidgetSurface {
         _ source: String, on handle: ElementHandle, showing shown: ShellImageFrames?
     ) -> FileImageBinding {
         let picture = resources.images.picture(source, folders: directories, packages: assetFolders)
-        if picture.frames == nil { reportMissingPicture(source) }
-        let kept = source.hasPrefix(ShellAsset.prefix) ? shown : nil
+        let isAsset = source.hasPrefix(ShellAsset.prefix)
+        if isAsset || picture.frames == nil { reportMissingPicture(source) }
+        let kept = isAsset ? shown : nil
         return FileImageBinding(handle: handle, source: source, url: picture.url, frames: picture.frames ?? kept)
     }
 
     func reportedInput(_ content: Content) -> ShellShaderInput {
         let input = shaderInput(content)
-        if content.textureRef != 0, input.image == nil, let text {
-            reportMissingPicture(text.string(content.textureRef))
+        if content.textureRef != 0, let source = text?.string(content.textureRef),
+           input.image == nil || source.hasPrefix(ShellAsset.prefix)
+        {
+            reportMissingPicture(source)
         }
         return input
     }
 
     private func reportMissingPicture(_ source: String) {
         guard onMissingPicture != nil, !source.hasPrefix(MediaController.artworkPrefix),
-              let problem = resources.images.problem(with: source, folders: directories, packages: assetFolders)
+              pictureProblem(source) != nil
         else { return }
-        let picture = ShellMissingPicture(file: source, problem: problem)
-        DispatchQueue.main.async { [weak self, drawing] in self?.report(picture, from: drawing) }
+        DispatchQueue.main.async { [weak self, drawing] in
+            guard let self, let problem = pictureProblem(source) else { return }
+            report(ShellMissingPicture(file: source, problem: problem), from: drawing)
+        }
+    }
+
+    private func pictureProblem(_ source: String) -> String? {
+        resources.images.problem(with: source, folders: directories, packages: assetFolders)
     }
 
     func report(_ picture: ShellMissingPicture, from source: Int) {

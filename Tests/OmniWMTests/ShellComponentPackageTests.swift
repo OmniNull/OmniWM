@@ -99,7 +99,7 @@ final class ShellComponentPackageTests: XCTestCase {
         await package.close()
     }
 
-    func testOnlyAnEditedComponentRequestsAFullReloadWhileAMistakeIsListed() async {
+    func testAnEditedComponentNeverLoadsTheWidgetAgainBecauseOfAMistake() async {
         let package = ShellWidgetPackage(name: "lake", generation: 1, outbox: ShellWidgetOutbox { _ in })
         let failure = await package.load(source(width: 10))
         XCTAssertNil(failure)
@@ -111,11 +111,9 @@ final class ShellComponentPackageTests: XCTestCase {
         await package.receive(.components(configured))
         await package.receive(.components(source(width: nil)))
         await package.receive(.components(mistaken))
-        let reconfigured = await package.reloadRequested
-        XCTAssertFalse(reconfigured)
         await package.receive(.components(source(width: 10)))
-        let corrected = await package.reloadRequested
-        XCTAssertTrue(corrected)
+        let requested = await package.reloadRequested
+        XCTAssertFalse(requested)
         await package.close()
     }
 

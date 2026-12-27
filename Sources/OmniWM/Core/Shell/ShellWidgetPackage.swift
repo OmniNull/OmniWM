@@ -237,7 +237,8 @@ actor ShellWidgetPackage {
     var logWindowStart = ContinuousClock.now
     var logsInWindow = 0
     var droppedLogs = 0
-    var publishedProblems = 0
+    var publishedProblems: [String] = []
+    var publishedProblemRevision: UInt64 = 0
     var viewFailure: ShellScriptFailure?
     var errorBuffer = [CChar](repeating: 0, count: 512)
     var valueWriter = ShellValueWriter()

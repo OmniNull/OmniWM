@@ -163,7 +163,6 @@ extension ShellWidgetPackage {
     }
 
     private func noteUnitFailure(_ status: omni_status, of key: ShellInstanceKey) -> Bool {
-        log(1) { _ in lastError() }
         guard case .window = key else { return false }
         viewFailure = ShellScriptFailure(status: status, message: lastError())
         return true
@@ -224,10 +223,7 @@ extension ShellWidgetPackage {
     func flushMessages(
         _ key: ShellInstanceKey, _ instance: OpaquePointer, view: ShellWidgetView? = nil, surfaceID: UInt64 = 0
     ) {
-        if let script {
-            drainServices(in: script)
-            publishProblems(in: script)
-        }
+        if let script { drainServices(in: script) }
         let message = { (kind: omni_message_kind, index: Int) -> String in
             var length = 0
             guard let text = omni_instance_message(instance, kind, index, &length) else { return "" }
@@ -249,13 +245,15 @@ extension ShellWidgetPackage {
         }
     }
 
-    private func publishProblems(in script: ShellScript) {
-        guard omni_vm_problem_count(script.vm) != publishedProblems else { return }
+    func publishProblems(in script: ShellScript) {
+        let revision = omni_vm_problem_revision(script.vm)
+        guard revision != publishedProblemRevision else { return }
+        publishedProblemRevision = revision
         let problems = ShellVM.problems(in: script.vm)
-        for problem in problems.dropFirst(publishedProblems) {
-            Log.shell.notice("Widget \(self.name): \(problem)")
-        }
-        publishedProblems = problems.count
+        guard problems != publishedProblems else { return }
+        let added = problems.filter { !publishedProblems.contains($0) }
+        if !added.isEmpty { log(added.count) { added[$0] } }
+        publishedProblems = problems
         outbox.report(name: name, generation: generation, problems: problems)
     }
 

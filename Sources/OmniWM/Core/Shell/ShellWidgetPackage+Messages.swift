@@ -33,6 +33,7 @@ extension ShellWidgetPackage {
         await process(message, in: script, changed: changed)
         guard !closing, self.script === script else { return }
         await retireStringsIfNeeded(script)
+        publishProblems(in: script)
         flushConfigurationRequests()
     }
 
@@ -97,6 +98,7 @@ extension ShellWidgetPackage {
     private func updateSettings(_ next: [UInt8], in script: ShellScript) async {
         guard next != settings else { return }
         settings = next
+        omni_vm_recheck_problems(script.vm)
         for (key, instance) in script.instances {
             applySettings(instance)
             states[key]?.drawsOldOptions = true

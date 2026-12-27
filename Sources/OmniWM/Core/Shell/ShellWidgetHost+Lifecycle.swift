@@ -239,7 +239,7 @@ extension ShellWidgetHost {
             if package.fingerprint != state.fingerprint {
                 state.fingerprint = package.fingerprint
                 if state.isBarComponent || name == config.island?.root,
-                   state.package != nil, state.loadingPackage == nil, state.problems.pictures.isEmpty
+                   state.package != nil, state.loadingPackage == nil, !missesPictures(state)
                 {
                     syncComponents(of: state, from: package)
                 } else {

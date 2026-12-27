@@ -87,8 +87,8 @@ extension ShellWidgetSurface {
     }
 
     var failedShader: ShellShaderProgram? {
-        shaders.filter(\.value.program.hasFailed).min { $0.key < $1.key }?.value.program
-            ?? effects.filter(\.value.program.hasFailed).min { $0.key < $1.key }?.value.program
+        shaders.filter { $0.value.program.failure != nil }.min { $0.key < $1.key }?.value.program
+            ?? effects.filter { $0.value.program.failure != nil }.min { $0.key < $1.key }?.value.program
     }
 
     func noteShaderFailure() {

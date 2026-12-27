@@ -77,7 +77,6 @@ actor ShellSettingsPreviewRenderer {
             return try tree(
                 from: instance, input: input, source: source, view: view,
                 problems: startProblems + ShellVM.problems(in: vm) + Self.messages(of: instance)
-                    + [Self.text(error)].filter { !$0.isEmpty }
             )
         }
     }
@@ -134,20 +133,6 @@ actor ShellSettingsPreviewRenderer {
         }
     }
 
-    private static let componentErrorLog = """
-
-    local componentRender = render
-    if componentRender then
-        function render(ctx)
-            for _, component in ctx.data.components do
-                if component.error then omniwm.log(component.error) end
-            end
-            return componentRender(ctx)
-        end
-    end
-
-    """
-
     private func load(
         _ source: ShellWidgetSource, into vm: OpaquePointer, expanded: Bool?, error: inout [CChar]
     ) throws {
@@ -161,11 +146,9 @@ actor ShellSettingsPreviewRenderer {
             ))
         }
         var main = source.main
-        var additions = source.components.isEmpty ? "" : Self.componentErrorLog
         if let expanded {
-            additions += "\nlocal previewRender = render\nfunction render(ctx)\nctx.state.expanded = \(expanded)\nreturn previewRender(ctx)\nend\n"
+            main = "local function main(...) \(main)\nend\nmain(...)\n\nlocal previewRender = render\nfunction render(ctx)\nctx.state.expanded = \(expanded)\nreturn previewRender(ctx)\nend\n"
         }
-        if !additions.isEmpty { main = "local function main(...) \(main)\nend\nmain(...)\n\(additions)" }
         try check(omni_vm_load(
             vm, source.chunk, main, main.utf8.count, ShellWidgetPackage.loadBudget, &error, error.count
         ))

@@ -997,6 +997,314 @@ final class ShellMistakeReportTests: XCTestCase {
         XCTAssertEqual(Set(report("test", in: host)?.problems ?? []), expected)
     }
 
+    private func place(component name: String) throws {
+        try place([name])
+        try write("return { views = { \"bar\" } }", to: "widgets/\(name)/component.manifest.luau")
+    }
+
+    func testABarButtonDrawnByAComponentListsItsErrorsWhileTheyAreTrue() async throws {
+        func save(_ body: String) throws {
+            try write("return { views = { bar = function(ctx) \(body) end } }", to: "widgets/part/component.luau")
+        }
+        let box = "return ui.box{ w = \(width), h = \(width) }"
+        try place(component: "part")
+        try save("if ctx.data.vars.broken then error(\"stopped\") end \(box)")
+        vars = ["broken": "yes"]
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { host.failures.map(\.widget) == ["part"] }
+        XCTAssertTrue(host.failures.first?.message.contains("component.luau:1: stopped") == true, "\(host.failures)")
+        XCTAssertNil(slot("part", in: host))
+        let generation = host.widgets["part"]?.generation
+        vars = [:]
+        host.updateVars()
+        await changes.wait { host.failures.isEmpty && slot("part", in: host) != nil }
+        XCTAssertEqual(host.widgets["part"]?.generation, generation)
+
+        for (broken, reason) in [
+            ("return { views = { bar = function(ctx) nope", "component.luau:1:"),
+            ("error(\"no part\")", "component.luau:1: no part"),
+            ("return {}", "component must return a table with views"),
+            ("return { views = {} }", "unknown component view")
+        ] {
+            try write(broken, to: "widgets/part/component.luau")
+            host.rescan()
+            await changes.wait("\(reason): \(host.failures)") {
+                host.failures.first?.message.contains(reason) == true && slot("part", in: host) == nil
+            }
+            XCTAssertEqual(report("part", in: host)?.problems.count, 1)
+            try save(box)
+            host.rescan()
+            await changes.wait("\(reason): \(host.failures)") {
+                host.failures.isEmpty && slot("part", in: host) != nil
+            }
+        }
+    }
+
+    func testEntriesOfAnIslandDoNotLoadItAgainWhenAComponentIsEdited() async throws {
+        let picture = "widgets/other/own.png"
+        let parts = ["part", "other"]
+        let components = parts.map { "{ id = \"\($0)\", widget = \"\($0)\" }" }.joined(separator: ", ")
+        try write("""
+        return { profiles = { default = { trailing = {},
+            island = { root = "home", displays = "all", components = { \(components) } } } } }
+        """, to: "shell.luau")
+        try write("""
+        function render(ctx) return ui.row{ ui.component{ id = "part" }, ui.component{ id = "other" } } end
+        """, to: "widgets/home/init.luau")
+        for part in parts {
+            try write("return { views = { \"compact\" } }", to: "widgets/\(part)/component.manifest.luau")
+        }
+        let views = "return { views = { compact = function(ctx)"
+        func edit(_ source: String) throws {
+            try write(source, to: "widgets/part/component.luau")
+        }
+        try edit("\(views) return ui.box{} end } }")
+        try write("""
+        local own = omniwm.asset("@self/own.png")
+        return { views = { compact = function(ctx) return ui.image{ image = own, w = \(width), h = \(width) } end } }
+        """, to: "widgets/other/component.luau")
+        try save(picture: picture)
+        let (host, _) = start()
+        defer { host.stop() }
+        host.updateIslands([island(fullscreen: false)], level: .mainMenu)
+        await waitForWidgetReport(of: host) { host.widgets["home"]?.instances.values.first?.surface != nil }
+        let surface = try XCTUnwrap(host.widgets["home"]?.instances.values.first?.surface)
+        let (loads, loaded) = boundedChanges()
+        let refresh = host.resources.images.onAssetChange
+        host.resources.images.onAssetChange = { refresh?($0)
+            loaded.yield()
+        }
+        await loads.wait { surface.fileImages.values.first?.frames != nil }
+        let generation = host.widgets["home"]?.generation
+        XCTAssertEqual(report("home", in: host)?.problems, [])
+
+        try FileManager.default.removeItem(at: root.appendingPathComponent("shell/\(picture)"))
+        host.rescan()
+        await waitForWidgetReport(of: host) { report("home", in: host)?.problems.count == 1 }
+        XCTAssertNotNil(surface.fileImages.values.first?.frames)
+        for (source, reason) in [
+            ("\(views) error(\"stopped\") end } }", "stopped"), ("error(\"again\")", "again"),
+            ("return { views = {} }", "unknown component view")
+        ] {
+            try edit(source)
+            host.rescan()
+            await waitForWidgetReport(of: host) {
+                let problems = report("home", in: host)?.problems ?? []
+                return problems.count == 2 && problems.contains { $0.hasSuffix(": \(reason)") }
+            }
+        }
+        try edit("\(views) return ui.box{} end } }")
+        host.rescan()
+        await waitForWidgetReport(of: host) { report("home", in: host)?.problems.count == 1 }
+        try save(picture: picture)
+        host.rescan()
+        await waitForWidgetReport(of: host) { report("home", in: host)?.problems == [] }
+        XCTAssertEqual(host.widgets["home"]?.generation, generation)
+    }
+
+    func testAMistakeLeavesWithTheOptionThatCausedIt() async throws {
+        try offerSymbols()
+        try write("""
+        function render(ctx) return ui.box{ w = \(width), h = \(width), align = ctx.data.settings.symbol } end
+        """, to: "widgets/test/init.luau")
+        try choose(symbol: "left")
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { host.failures.first?.message.contains("can't be \"left\"") == true }
+        let generation = host.widgets["test"]?.generation
+        try choose(symbol: "right")
+        host.reloadConfig()
+        await changes.wait { host.failures.first?.message.contains("can't be \"right\"") == true }
+        XCTAssertEqual(report("test", in: host)?.problems.count, 1)
+        try choose(symbol: "center")
+        host.reloadConfig()
+        await changes.wait { host.failures.isEmpty }
+        XCTAssertEqual(host.widgets["test"]?.generation, generation)
+    }
+
+    func testAMistakeOfAnIslandComponentLeavesWithItsOptionOrItsComponent() async throws {
+        func choose(_ components: String) throws {
+            try write("""
+            return { profiles = { default = { trailing = {}, island = { root = "home", displays = "all",
+                components = { \(components) } } } } }
+            """, to: "shell.luau")
+        }
+        func part(_ align: String) -> String {
+            "{ id = \"part\", widget = \"part\", align = \"\(align)\" }"
+        }
+        try write("function render(ctx) return ui.component{ id = \"part\" } end", to: "widgets/home/init.luau")
+        try write("""
+        return { views = { "compact" },
+            options = { align = { type = "string", title = "Align", default = "center", maxLength = 32 } } }
+        """, to: "widgets/part/component.manifest.luau")
+        try write("""
+        return { views = { compact = function(ctx) return ui.box{ align = ctx.instance.options.align } end } }
+        """, to: "widgets/part/component.luau")
+        try choose(part("left"))
+        let (host, _) = start()
+        defer { host.stop() }
+        host.updateIslands([island(fullscreen: false)], level: .mainMenu)
+        func lists(_ align: String?) async {
+            await waitForWidgetReport(of: host) {
+                let problems = report("home", in: host)?.problems ?? []
+                guard let align else { return problems.isEmpty }
+                return problems.count == 1 && problems[0].contains("can't be \"\(align)\"")
+            }
+        }
+        await lists("left")
+        let generation = host.widgets["home"]?.generation
+        for (components, align) in [(part("right"), "right"), (part("top"), nil), (part("left"), "left"), ("", nil)] {
+            try choose(components)
+            host.reloadConfig()
+            await lists(align)
+        }
+        XCTAssertEqual(host.widgets["home"]?.generation, generation)
+    }
+
+    func testTheSameMistakeOfTwoComponentsStaysUntilBothAreCorrected() async throws {
+        let parts = ["part", "other"]
+        let components = parts.map { "{ id = \"\($0)\", widget = \"\($0)\" }" }.joined(separator: ", ")
+        try write("""
+        return { profiles = { default = { trailing = {},
+            island = { root = "home", displays = "all", components = { \(components) } } } } }
+        """, to: "shell.luau")
+        try write("""
+        function render(ctx) return ui.row{ ui.component{ id = "part" }, ui.component{ id = "other" } } end
+        """, to: "widgets/home/init.luau")
+        func edit(_ part: String, _ property: String) throws {
+            try write(
+                "return { views = { compact = function(ctx) return ui.box{ \(property) = 4 } end } }",
+                to: "widgets/\(part)/component.luau"
+            )
+        }
+        for part in parts {
+            try write("return { views = { \"compact\" } }", to: "widgets/\(part)/component.manifest.luau")
+            try edit(part, "raduis")
+        }
+        let (host, _) = start()
+        defer { host.stop() }
+        host.updateIslands([island(fullscreen: false)], level: .mainMenu)
+        func lists(_ properties: [String]) async {
+            await waitForWidgetReport(of: host) {
+                let problems = report("home", in: host)?.problems ?? []
+                return problems.count == properties.count
+                    && properties.allSatisfy { property in problems.contains { $0.contains("\"\(property)\"") } }
+            }
+        }
+        await lists(["raduis"])
+        let generation = host.widgets["home"]?.generation
+        for (part, property, listed) in [
+            ("part", "rdius", ["raduis", "rdius"]), ("part", "radius", ["raduis"]), ("other", "radius", [])
+        ] {
+            try edit(part, property)
+            host.rescan()
+            await lists(listed)
+        }
+        XCTAssertEqual(host.widgets["home"]?.generation, generation)
+    }
+
+    func testAShaderErrorOfAPopoutAndADrawerLeavesWithThem() async throws {
+        let main = Monitor.ID(displayId: CGMainDisplayID())
+        guard NSScreen.screens.contains(where: { $0.displayId == main.displayId }) else {
+            throw MissingTestPrerequisite("popouts need the main display")
+        }
+        bars = [ShellBarKey(monitor: main): ShellBarData()]
+        try write("""
+        return { profiles = { default = { trailing = { "test" }, drawer = { side = { widgets = { "test" } } } } } }
+        """, to: "shell.luau")
+        try write("""
+        function render(ctx) return ui.box{ w = \(width), h = \(width) } end
+        function popout(ctx) return ui.shader{ source = "gone.metal", w = \(width), h = \(width) } end
+        """, to: "widgets/test/init.luau")
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { host.widgetSlots(for: main).count == 1 }
+        XCTAssertTrue(host.togglePopout(of: "test", on: main))
+        await changes.wait { host.failures.first?.message.hasPrefix("gone.metal: ") == true }
+        host.closePopout(animated: false)
+        await changes.wait { host.failures.isEmpty }
+        XCTAssertTrue(host.toggleDrawer("side", on: main))
+        await changes.wait { host.failures.first?.message.hasPrefix("gone.metal: ") == true }
+        host.closeDrawer(animated: false)
+        await changes.wait { host.failures.isEmpty }
+    }
+
+    func testABrokenAssetIsListedWhileItsLastGoodVersionStaysOnScreen() async throws {
+        guard ShellShaderGPU.device != nil else { throw MissingTestPrerequisite("Metal is not available") }
+        let files = ["art/glow.metal", "art/own.png", "art/texture.png"]
+        let good = "float4 shade(float2 uv, constant OmniShader& shader) { return float4(1); }"
+        let size = "w = \(width), h = \(width)"
+        try place(["test"])
+        try write(good, to: "widgets/test/\(files[0])")
+        for file in files.dropFirst() { try save(picture: "widgets/test/\(file)") }
+        try write("""
+        local glow = omniwm.asset("@self/\(files[0])")
+        local own, texture = omniwm.asset("@self/\(files[1])"), omniwm.asset("@self/\(files[2])")
+        function render(ctx)
+            return ui.row{ ui.shader{ source = glow, \(size) }, ui.image{ image = own, \(size) },
+                ui.shader{ source = glow, texture = texture, \(size) },
+                ui.stack{ \(size), effect = { source = glow, fps = 0 } } }
+        end
+        """, to: "widgets/test/init.luau")
+        let (host, changes) = start()
+        defer { host.stop() }
+        await changes.wait { slot("test", in: host) != nil }
+        let view = try XCTUnwrap(host.surfaceView(widget: "test", key: Self.bar, scale: 2) as? ShellSurfaceView)
+        let surface = try XCTUnwrap(view.surface)
+        let (loads, loaded) = boundedChanges()
+        let refresh = host.resources.shaders.onAssetChange
+        host.resources.shaders.onAssetChange = { refresh?($0)
+            loaded.yield()
+        }
+        let refreshImages = host.resources.images.onAssetChange
+        host.resources.images.onAssetChange = { refreshImages?($0)
+            loaded.yield()
+        }
+        func ready() -> Bool {
+            surface.shaders.values.allSatisfy { $0.program.pipeline != nil }
+                && surface.fileImages.values.allSatisfy { $0.frames != nil } && !host.resources.images.isLoading
+        }
+        await loads.wait { ready() }
+        let scene = surface.scene
+        func effects() -> Int {
+            ShellLayerScene.engineQueue.sync { scene.effects.count }
+        }
+        XCTAssertEqual(effects(), 1)
+        XCTAssertEqual(host.failures, [])
+        let generation = host.widgets["test"]?.generation
+        let folder = root.appendingPathComponent("shell/widgets/test/art")
+        let away = root.appendingPathComponent("away")
+
+        try FileManager.default.moveItem(at: folder, to: away)
+        host.rescan()
+        await waitForWidgetReport(of: host) { report("test", in: host)?.problems.count == 2 }
+        await changes.wait { host.failures.first?.message.contains("glow.metal") == true }
+        XCTAssertTrue(ready())
+        try FileManager.default.moveItem(at: away, to: folder)
+        host.rescan()
+        await changes.wait { host.failures.isEmpty }
+        XCTAssertEqual(report("test", in: host)?.problems, [])
+
+        for (broken, reason) in [("return nope;", "nope"), ("return later;", "later")] {
+            try write(good.replacingOccurrences(of: "return float4(1);", with: broken), to: "widgets/test/\(files[0])")
+            host.rescan()
+            await changes.wait("\(host.failures)") { host.failures.first?.message.contains("'\(reason)'") == true }
+            XCTAssertTrue(
+                host.failures.first?.message.hasPrefix("glow.metal: glow.metal:1") == true
+                    || host.failures.first?.message.hasPrefix("\(files[0]): \(files[0]):1") == true,
+                "\(host.failures)"
+            )
+            XCTAssertTrue(ready())
+            XCTAssertEqual(effects(), 1)
+        }
+        try write(good, to: "widgets/test/\(files[0])")
+        host.rescan()
+        await changes.wait { host.failures.isEmpty }
+        XCTAssertTrue(ready())
+        XCTAssertEqual(host.widgets["test"]?.generation, generation)
+    }
+
     func testAnAppWindowThatWorksAgainDropsItsErrorAlsoWithoutADrawing() async throws {
         let app = ShellAppAuthoringFixture(config: root)
         try app.write(source: """

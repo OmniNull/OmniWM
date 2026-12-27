@@ -69,7 +69,7 @@ See [Input and motion](/omnishell/reference/input-motion/) for root lifecycle ev
 
 ## When something is wrong
 
-An **error** stops a drawing: the widget keeps its last drawing, or stays empty if it has none. A **mistake** changes nothing on screen. OmniWM ignores what it can't use and tells you once each time the widget loads, up to 16 mistakes per widget. For example, `ui.text{ key = "title", text = "Hi", colour = "accent" }` draws its text in the normal color and reports:
+An **error** stops a drawing: the widget keeps its last drawing, or stays empty if it has none. A **mistake** changes nothing on screen. OmniWM ignores what it can't use and tells you once, up to 16 mistakes per widget. For example, `ui.text{ key = "title", text = "Hi", colour = "accent" }` draws its text in the normal color and reports:
 
 ```text
 ui.text "title": "colour" is not a property. Did you mean "color"?
@@ -77,7 +77,9 @@ ui.text "title": "colour" is not a property. Did you mean "color"?
 
 Mistakes are properties that don't exist or do nothing on that element, wrong values, `align`, `dx` and `dy` on a child of a row or column, children that aren't elements, pictures and symbols that can't be found, and calls to `ui.popout()`.
 
-A mistake stays listed until the widget loads again. One about a picture or symbol also leaves when the file turns up, or when you change the option that named it.
+A mistake stays listed until the widget loads again, or until you change an option and the widget draws without it. One about a picture or symbol also leaves when the file turns up.
+
+Two more things are listed only while they are true. A **component** that can't draw keeps its last drawing, or is left out if it has none or can't load. The list names it, as in `ui.component "clock": widgets/clock/component.luau:3: ...`. Errors of its click handlers go to the log below. A picture or shader named with `omniwm.asset` that breaks when you save it is listed too, and its last working version stays on screen.
 
 Errors and mistakes show up in the same places:
 

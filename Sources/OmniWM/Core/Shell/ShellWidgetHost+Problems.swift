@@ -79,6 +79,14 @@ extension ShellWidgetHost {
         return state.problems.pictures.filter { picture in surfaces.contains { $0.shows(picture) } }
     }
 
+    func missesPictures(_ state: WidgetState) -> Bool {
+        state.problems.pictures.contains {
+            $0.isSymbol || resources.images.image(
+                $0.source, folders: folders(of: state), packages: state.assetPackages
+            ) == nil
+        }
+    }
+
     func dropFoundPictures() {
         var changed = false
         for state in widgets.values where state.problems.pictures.contains(where: { !$0.isSymbol }) {
@@ -159,8 +167,8 @@ extension ShellWidgetHost {
         if let fallback = state.fallback, let trip = trips[state.name] {
             return entry("Using the built-in \(state.name): \(fallback.message)", at: trip.source)
         }
-        for instance in state.instances.values {
-            if let shader = instance.surface?.shaderFailure { return entry(shader.message, at: shader.source) }
+        for surface in surfaces(of: state) {
+            if let shader = surface.shaderFailure { return entry(shader.message, at: shader.source) }
         }
         if let summary = state.problems.summary { return entry(summary, isError: false) }
         guard state.generation != state.checkedGeneration, willDraw(state) else { return nil }
