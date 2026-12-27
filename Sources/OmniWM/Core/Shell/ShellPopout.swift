@@ -247,13 +247,15 @@ final class ShellPopout {
         var size = size
         var attachment = attachment(for: size, gap: gap)
         let room = attachment.availableSize(in: screen.visibleFrame, gap: gap).width
-        if size.width > room {
-            surface.setRootLimit(CGSize(width: room, height: CGFloat(surface.layout.core.rootLimit.height)))
+        let width = size.width > room ? room : .infinity
+        let limit = surface.layout.core.rootLimit
+        if limit.width != Float(width) {
+            surface.setRootLimit(CGSize(width: width, height: CGFloat(limit.height)))
             size.height = surface.naturalSize.height
             attachment = self.attachment(for: size, gap: gap)
         }
         let fitted = Self.fitted(size, attachment: attachment, visibleFrame: screen.visibleFrame, gap: gap)
-        surface.setRootLimit(fitted == size ? nil : fitted)
+        surface.setRootLimit(CGSize(width: width, height: fitted.height < size.height ? fitted.height : .infinity))
         let geometry = ShellPopoutGeometry.make(
             content: attachment.frame(size: fitted, visibleFrame: screen.visibleFrame, gap: gap),
             anchor: anchor,

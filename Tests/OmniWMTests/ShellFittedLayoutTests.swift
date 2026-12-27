@@ -122,14 +122,83 @@ final class ShellFittedLayoutTests: XCTestCase {
         }
     }
 
-    private func popout(of widget: ShellRenderedWidget, on screen: NSScreen) -> ShellPopout {
+    func testAPopoutThatWasTallerThanTheScreenIsAsHighAsItsNextText() throws {
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let line = CGFloat(ShellTextMeasurer.measure("word", style: 0).height)
+        let lines = Int(screen.frame.height / line) * 2
+        func widget(_ text: String) throws -> ShellRenderedWidget {
+            let widget = try ShellRenderedWidget(name: "tall", source: """
+            function render(ctx) return ui.box{ w = 1, h = 1 } end
+            function popout(ctx) return ui.column{ ui.text{ text = "\(text)", wrap = true } } end
+            """)
+            _ = widget.renderPopout()
+            return widget
+        }
+        let tall = try widget(Array(repeating: "word", count: lines).joined(separator: "\\n"))
+        let sentence = "word word word word word word"
+        let short = try widget(sentence)
+        let popout = popout(of: tall, on: screen)
+        defer { popout.close(animated: false) }
+        XCTAssertTrue(popout.apply(tall.output(OMNI_VIEW_POPOUT), text: tall.text))
+        XCTAssertLessThan(popout.panel.frame.height, popout.surface.naturalSize.height)
+
+        XCTAssertTrue(popout.apply(short.output(OMNI_VIEW_POPOUT), text: short.text))
+
+        let measured = ShellTextMeasurer.measure(sentence, style: 0)
+        XCTAssertEqual(
+            popout.panel.frame.size, CGSize(width: CGFloat(measured.width), height: CGFloat(measured.height))
+        )
+        XCTAssertEqual(popout.surface.size, popout.panel.frame.size)
+    }
+
+    func testAPopoutIsMeasuredAgainWhereItsTextFitsOnOneLine() throws {
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let line = ShellTextMeasurer.measure(Self.story, style: 0)
+        let widget = try ShellRenderedWidget(name: "story", source: """
+        function render(ctx) return ui.box{ w = 1, h = 1 } end
+        function popout(ctx) return ui.column{ ui.text{ text = "\(Self.story)", wrap = true } } end
+        """)
+        _ = widget.renderPopout()
+        let bar = NSPanel(
+            contentRect: CGRect(x: screen.visibleFrame.midX, y: screen.visibleFrame.midY, width: 1, height: 1),
+            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
+        )
+        bar.isReleasedWhenClosed = false
+        bar.contentView?.addSubview(widget.surface.view)
+        bar.orderFrontRegardless()
+        defer { bar.close() }
+        let popout = popout(
+            of: widget, on: screen, source: ShellAnchorSource(surface: widget.surface, element: .none), edge: .right
+        )
+        defer { popout.close(animated: false) }
+        func leave(_ room: CGFloat) {
+            let available = PopupAttachment(sourceFrame: bar.frame, edge: .right)
+                .availableSize(in: screen.visibleFrame).width
+            bar.setFrameOrigin(CGPoint(x: bar.frame.minX + available - room, y: bar.frame.minY))
+        }
+        leave(CGFloat(line.width) / 2)
+        XCTAssertTrue(popout.apply(widget.output(OMNI_VIEW_POPOUT), text: widget.text))
+        XCTAssertGreaterThan(popout.panel.frame.height, CGFloat(line.height))
+
+        leave(CGFloat(line.width) + bar.frame.width)
+        popout.refreshAnchor()
+
+        XCTAssertEqual(popout.panel.frame.size, CGSize(width: CGFloat(line.width), height: CGFloat(line.height)))
+        XCTAssertEqual(popout.surface.size, popout.panel.frame.size)
+    }
+
+    private func popout(
+        of widget: ShellRenderedWidget, on screen: NSScreen, source: ShellAnchorSource? = nil,
+        edge: PopupAttachment.Edge? = nil
+    ) -> ShellPopout {
         ShellPopout(
             widget: "story", key: ShellBarKey(monitor: Monitor.ID(displayId: screen.displayId ?? CGMainDisplayID())),
             anchor: ShellAnchor(
                 frame: CGRect(x: screen.visibleFrame.midX, y: screen.visibleFrame.maxY, width: 1, height: 1),
                 level: .statusBar
             ),
-            screen: screen, resources: widget.resources, directories: [], tracksDismissal: false, onDismiss: {}
+            source: source, edge: edge, screen: screen, resources: widget.resources, directories: [],
+            tracksDismissal: false, onDismiss: {}
         )
     }
 
