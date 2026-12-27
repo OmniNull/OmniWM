@@ -88,6 +88,29 @@ enum TrackpadGestureIntent {
 
     static let workspaceSwipeTriggerUnits: CGFloat = 140.0
     static let workspaceSwipeReleaseVelocityFloor: Double = 800.0
+    static let workspaceSwipeTravelUnits = 300.0
+    private static let workspaceSwipeProjectionDecay = 1000 * log(0.997)
+
+    static func workspaceSwipeProjectedProgress(progress: Double, velocity: Double) -> Double {
+        guard progress.isFinite, velocity.isFinite else { return 0 }
+        return progress - velocity / workspaceSwipeProjectionDecay
+    }
+
+    static func workspaceSwipeReleaseProjection(
+        cumulativeAxisUnits: CGFloat,
+        velocity: Double
+    ) -> Double? {
+        guard cumulativeAxisUnits.isFinite, velocity.isFinite else { return nil }
+        if cumulativeAxisUnits != 0, velocity != 0,
+           (velocity > 0) != (cumulativeAxisUnits > 0)
+        {
+            return nil
+        }
+        return workspaceSwipeProjectedProgress(
+            progress: Double(abs(cumulativeAxisUnits)) / workspaceSwipeTravelUnits,
+            velocity: abs(velocity) / workspaceSwipeTravelUnits
+        )
+    }
 
     static func effectiveWorkspaceSwipeAxis(
         _ config: Config,
