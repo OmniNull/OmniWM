@@ -586,7 +586,7 @@ There is one deliberate exception to "all mutation goes through commit": **per-f
 | `mouseEventHandler` / `mouseWarpHandler` | CGEvent tap, focus-follows-mouse, gestures; cursor warp |
 | `workspaceNavigationHandler` | Workspace switching, directional whole-workspace monitor moves, explicit-handle window workspace/monitor transfers, and Niri whole-column workspace transfers |
 | `windowActionHandler` | Close, fullscreen, float toggle |
-| `serviceLifecycleManager` | Observer setup, permission polling, service start/stop |
+| `serviceLifecycleManager` | Observer setup, permission polling, service start/stop, arranging displays (`DisplayArranger`) |
 | `layoutRefreshController` | Refresh scheduling, the display-link loop, frame application (owns `niriLayoutHandler`/`dwindleLayoutHandler`) |
 | `focusNotificationDispatcher` | Publishes focus-change events to IPC subscribers |
 
@@ -941,6 +941,12 @@ Native fullscreen is co-driven by two observed facts: (1) SkyLight fullscreen-sp
 
 When management is suspended, `NativeFullscreenPlaceholderManager` retains one nonactivating, normal-level panel keyed by `record.originalToken`. The panel fills the accepted reserved tile with a black app-icon placeholder drawn by one Core Graphics/Core Text view. Translation-only ticks move the panel without rebuilding or redrawing content; accepted size changes resize the panel and redraw the cached icon/text presentation. Placeholders order out during inactive workspaces, fullscreen Spaces, transitions, invalid layout visibility, and temporary entry loss; they are destroyed only with the record or service. Activation resolves `record.currentToken` at action time. The panel is excluded from OmniWM's window captures and the screenshot window picker. Capture diagnostics distinguish verified exclusion from an accepted write whose private-API readback is unavailable, and high-frequency geometry events use a separate bounded motion trace so they cannot evict lifecycle evidence.
 
+**Display arrangement.** With `monitors.arrangeAutomatically` on, `DisplayArranger` (`Core/Monitor/`) keeps the displays corner to corner. `DisplayStaircase` is the pure geometry: the desk in, positions out, or nothing when no strip could cross an edge. The move is a CoreGraphics display transaction with `.forAppOnly` on a background queue, so macOS undoes it when the process ends. Each pass reads the displays and what macOS has saved for them (`SavedArrangement`), decides on one goal and makes at most one move.
+
+`Monitor.frame` is where a display is. `Monitor.deskFrame` is where the user put it. Routing, ordering, roles and restore keys read the desk. Windows, bars, hit testing and parking read the frame.
+
+macOS can keep the staircase on its own: in memory for a set of displays it has never seen, and in the user's settings when another app saves any display change. `DisplayArrangement` tracks which displays still stand where OmniWM put them. Their desk goes back first, with `.forSession` for a new set, or with `.permanently` once macOS's saved arrangement has changed to one of OmniWM's own layouts. Then OmniWM arranges again. `DisplayArrangementTwinTests` compares every order of such changes with a world without OmniWM.
+
 ### 4.11 Surface System
 
 **Directories:** `Sources/OmniWM/Core/Surface/`, `Sources/OmniWM/Core/Border/`
@@ -1253,6 +1259,7 @@ CLIRenderer displays the result
 | `FocusSessionSnapshot` | Value type holding focused token, pending managed focus, per-workspace last-focused, lease, etc. (on `WorldStore.focus`). |
 | `MonitorSession` | Per-monitor visible/previous workspace (on `WorldStore.monitorSessions`). |
 | `ViewportState` | Niri per-workspace scroll/selection state, stored in `WorldStore.viewports`. |
+| `DisplayArranger` | Keeps the displays corner to corner while OmniWM runs and puts the user's desk back. |
 | `LayoutRefreshController` | The effector: schedules refreshes, runs the display-link loop, executes `EffectPlan`s. |
 | `RefreshReason` / `RefreshRequestRoute` | Why a refresh was requested, and which route it maps to (`fullRescan`/`relayout`/`immediateRelayout`/`visibilityRefresh`/`windowRemoval`). |
 | `AXManager` | Per-app AX frame writer; owns `AXFrameApplicationLedger`. `applyFramesParallel` = per-app thread fan-out. |

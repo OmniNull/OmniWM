@@ -73,13 +73,13 @@ Pointer-driven focus and monitor-edge focus/move behavior.
 
 ## mouseWarp
 
-Cursor warping across the monitor arrangement (used with `routing.mode = "custom"`).
+Moves the cursor between monitors the way they stand on your desk, or along your custom map.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `margin` | integer | `1` | Edge margin in pixels used when warping the cursor between monitors. |
-| `enabled` | boolean | `true` | Enables cursor warping between monitors. At an edge showing a Niri parked-column fin, the pointer rests on the fin; keep pushing outward to cross. |
-| `constrainToArrangement` | boolean | `false` | Constrains the cursor to the configured monitor arrangement. |
+| `enabled` | boolean | `true` | Enables cursor warping between monitors. Always on while [`monitors.arrangeAutomatically`](#monitors) is on. At an edge showing a Niri parked-column fin, the pointer rests on the fin; keep pushing outward to cross. |
+| `constrainToArrangement` | boolean | `false` | Constrains the cursor to your custom map. |
 | `crossingAlignment` | string | `"proportional"` | Where the cursor lands on the next monitor: `proportional` keeps its relative position along the shared edge; `start`, `center` and `end` keep its real distance from the top or left edges, the centers, or the bottom or right edges, using each monitor's physical size (points when a monitor reports no size). |
 
 ## routing
@@ -88,14 +88,14 @@ How monitors are arranged for cross-monitor focus, move, and warp.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `mode` | string | `"macOS"` | `macOS` follows the system display arrangement; `custom` selects a saved arrangement for the connected displays. |
+| `mode` | string | `"macOS"` | `macOS` follows your desk, the arrangement in System Settings. `custom` uses a saved map for the connected displays, **Settings > Displays > Custom Map**. |
 | `arrangements` | array of tables | `{}` | Saved custom routing grids, written as `routing.arrangements` with nested `routing.arrangements.monitors` rows. |
 
 Each arrangement has a required `id` UUID and a required `monitors` array. Each monitor row requires `monitorName`, `gridColumn`, and `gridRow`; `monitorDisplayUUID` and `monitorDisplayId` are optional identity fields. Grid coordinates are integers. Settings records display UUIDs automatically; matching uses UUID first and the existing display-ID/name fallback for displays without UUIDs.
 
 OmniWM selects the first exact connected-set match. Otherwise, it selects the arrangement with the fewest total rows that contains every connected display; the first arrangement wins ties. It then uses only the connected displays' grid positions. An uncovered set or an invalid selected grid follows macOS. Resolution, enumeration order, and macOS placement do not affect selection.
 
-Editing, resetting, or finishing Monitor Setup saves exactly the connected set and retains an existing exact arrangement's ID. An edit to an inherited grid creates a separate arrangement without changing its larger source. Connecting displays or opening Settings does not create arrangements. Keep arrangement IDs stable when editing by hand so the same arrangement is recognized after a change.
+Editing or resetting a map saves exactly the connected set and retains an existing exact arrangement's ID. Finishing Monitor Setup sets `mode` to `macOS` and keeps your saved arrangements. An edit to an inherited grid creates a separate arrangement without changing its larger source. Connecting displays or opening Settings does not create arrangements. Keep arrangement IDs stable when editing by hand so the same arrangement is recognized after a change.
 
 ```lua
 return {
@@ -128,10 +128,11 @@ For no saved arrangements, use `arrangements = {}` inside `routing`. The example
 
 ## monitors
 
-Optional table that ranks displays for OmniWM's monitor roles and lists displays OmniWM leaves alone. Without a `ranking`, OmniWM keeps the default roles: **Main** is the display with the macOS menu bar, and **Secondary** and **Tertiary** are the next displays in arrangement order.
+Optional table that arranges your displays while OmniWM runs, ranks them for OmniWM's monitor roles and lists displays OmniWM leaves alone. Without a `ranking`, OmniWM keeps the default roles: **Main** is the display with the macOS menu bar, and **Secondary** and **Tertiary** are the next displays in arrangement order.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
+| `arrangeAutomatically` | boolean | `false` | Keeps your displays corner to corner while OmniWM runs, so Niri windows can scroll past their edges. Directions and the cursor still follow your desk, and macOS puts the displays back when OmniWM quits. See [Automatic arranging](/guides/multi-monitor/#automatic-arranging). |
 | `ranking` | array of tables | unset | Displays in preference order, written as `monitors.ranking` rows. The highest-ranked connected display is Main, the next connected one is Secondary, the third is Tertiary, and unranked displays follow in the default order. |
 | `unmanaged` | array of tables | unset | Displays OmniWM leaves alone, written as `monitors.unmanaged` rows. See [Unmanaged displays](#unmanaged-displays). |
 
@@ -202,7 +203,7 @@ Options for the scrolling (Niri) layout.
 | `infiniteLoop` | boolean | `false` | Treats the column strip as a loop instead of a bounded row. |
 | `centerFocusedColumn` | string | `"never"` | When to center the focused column: `never`, `always`, `onOverflow`. |
 | `alwaysCenterSingleColumn` | boolean | `false` | Centers the column when a workspace holds only one, and centers the whole strip when all its columns fit on the display. |
-| `showSharedEdgePreviews` *(optional)* | boolean | `false` | Shows the part of a parked window on this display at a shared edge of a horizontal Niri strip. Requires Screen Recording permission. Click the preview to select the window. |
+| `showSharedEdgePreviews` *(optional)* | boolean | `false` | Shows the part of a parked window on this display at a shared edge of a horizontal Niri strip. Requires Screen Recording permission. Click the preview to select the window. Not needed while [OmniWM arranges your displays](#monitors), because they share no edge then. |
 | `keepStripEndsOnScreen` *(optional)* | boolean | `false` | Focusing or closing the first or last column leaves no empty space past the end of the strip, unless the focused column is always centered. |
 | `allowOverscroll` *(optional)* | boolean | `false` | Allows trackpad scrolling past the first or last container to leave the desktop exposed after release. Applies to both snap and continuous scrolling, including single-window workspaces. Explicit focus navigation reveals the target normally. |
 | `overscrollVisibleStripPercent` *(optional)* | integer | `5` | Minimum visible strip at either overscroll limit, as a percentage of the edge container's primary span capped at the viewport span. Clamped to 1–100; used only when `allowOverscroll` is enabled. |
