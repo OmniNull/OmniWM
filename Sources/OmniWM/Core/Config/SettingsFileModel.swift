@@ -64,13 +64,21 @@ struct SettingsFileModel: Codable, Equatable {
     }
 
     struct Monitors: Codable, Equatable {
+        var arrangeAutomatically: Bool?
         var ranking: [OutputId]?
         var unmanaged: [OutputId]?
 
-        init?(ranking: [OutputId], unmanaged: [OutputId]) {
-            guard !ranking.isEmpty || !unmanaged.isEmpty else { return nil }
+        init?(arrangeAutomatically: Bool, ranking: [OutputId], unmanaged: [OutputId]) {
+            guard arrangeAutomatically || !ranking.isEmpty || !unmanaged.isEmpty else { return nil }
+            self.arrangeAutomatically = arrangeAutomatically ? true : nil
             self.ranking = ranking.isEmpty ? nil : ranking
             self.unmanaged = unmanaged.isEmpty ? nil : unmanaged
+        }
+
+        func apply(to export: inout SettingsExport) {
+            export.arrangesMonitorsAutomatically = arrangeAutomatically ?? false
+            export.monitorRanking = ranking ?? []
+            export.unmanagedMonitors = unmanaged ?? []
         }
     }
 
@@ -199,7 +207,10 @@ extension SettingsFileModel {
         focus.edgeNavigationInterval = FocusSettings.normalizedEdgeNavigationInterval(focus.edgeNavigationInterval)
         mouseWarp = export.mouseWarp
         routing = export.routing
-        monitors = Monitors(ranking: export.monitorRanking, unmanaged: export.unmanagedMonitors)
+        monitors = Monitors(
+            arrangeAutomatically: export.arrangesMonitorsAutomatically,
+            ranking: export.monitorRanking, unmanaged: export.unmanagedMonitors
+        )
         gaps = export.gaps
         niri = export.niri
         dwindle = export.dwindle
@@ -242,7 +253,6 @@ extension SettingsFileModel {
             focus: focus,
             mouseWarp: mouseWarp,
             routing: routing,
-            monitorRanking: monitors?.ranking ?? [], unmanagedMonitors: monitors?.unmanaged ?? [],
             gaps: gaps,
             niri: niri,
             workspaceConfigurations: workspaces,
@@ -284,6 +294,7 @@ extension SettingsFileModel {
             appTheming: appTheming,
             shellPermissions: shellPermissions
         )
+        monitors?.apply(to: &export)
         general.applyWorkspaceBehavior(to: &export)
         appearance.apply(to: &export)
         return export

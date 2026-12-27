@@ -635,6 +635,46 @@ final class WorkspaceMoveFocusBehaviorTests: XCTestCase {
         }
     }
 
+    func testCrossingArrangedDisplaysMeetsTheWindowAtTheSameHeightOnTheDesk() throws {
+        let fixture = try makeMonitorMoveFixture(layout: .niri, followsFocus: false, cornerToCorner: true)
+        let controller = fixture.controller
+        let engine = try XCTUnwrap(controller.niriEngine)
+        controller.settings.niri.moveWindowStacksIntoColumn = true
+        let source = fixture.sourceWorkspaceId
+        let target = fixture.activeTargetWorkspaceId
+        let halfHeight = fixture.targetMonitor.frame.height / 2
+        let halves = fixture.targetMonitor.frame.divided(atDistance: halfHeight, from: .maxYEdge)
+        let moved = try addManagedWindow(pid: 488_302, windowId: 1, to: source, controller: controller)
+        let upper = try addManagedWindow(pid: 488_302, windowId: 2, to: target, controller: controller)
+        let lower = try addManagedWindow(pid: 488_302, windowId: 3, to: target, controller: controller)
+        let upperNode = try XCTUnwrap(engine.findNode(for: upper, in: target))
+        try XCTUnwrap(engine.findNode(for: moved, in: source)).renderedFrame =
+            fixture.sourceMonitor.frame.divided(atDistance: halfHeight, from: .maxYEdge).slice
+        upperNode.renderedFrame = halves.slice
+        try XCTUnwrap(engine.findNode(for: lower, in: target)).renderedFrame = halves.remainder
+        try select(
+            moved,
+            in: source,
+            on: fixture.sourceMonitor,
+            controller: controller,
+            focusRecorder: fixture.focusRecorder
+        )
+
+        try withBlockedLayoutRefreshes(controller: controller, affectedWorkspaceId: source) {
+            XCTAssertTrue(controller.workspaceNavigationHandler.focusMonitor(direction: .right))
+            XCTAssertEqual(controller.workspaceManager.lastFocusedToken(in: target), upper.id)
+
+            guard case .changed = controller.workspaceNavigationHandler.moveWindowToMonitor(
+                handle: moved, direction: .right
+            ) else { return XCTFail("The window stayed on its display") }
+            XCTAssertEqual(
+                engine.findColumn(containing: upperNode, in: target)?.windowNodes.map(\.token)
+                    .sorted { $0.windowId < $1.windowId },
+                [moved.id, upper.id]
+            )
+        }
+    }
+
     func testDirectMonitorMoveNoOpsWithoutFocusOrAdjacentMonitor() throws {
         let fixture = try makeMonitorMoveFixture(layout: .niri, followsFocus: false)
         let controller = fixture.controller
@@ -682,11 +722,13 @@ final class WorkspaceMoveFocusBehaviorTests: XCTestCase {
 extension WorkspaceMoveFocusBehaviorTests {
     private func makeMonitorMoveFixture(
         layout: LayoutType,
-        followsFocus: Bool
+        followsFocus: Bool,
+        cornerToCorner: Bool = false
     ) throws -> MonitorMoveFixture {
         let root = TestTemporaryDirectory.make(prefix: "WorkspaceMonitorMoveFocusBehaviorTests")
         let sourceFrame = CGRect(x: 0, y: 0, width: 1600, height: 900)
-        let targetFrame = CGRect(x: 1600, y: 0, width: 1600, height: 900)
+        let deskFrame = CGRect(x: 1600, y: 0, width: 1600, height: 900)
+        let targetFrame = cornerToCorner ? deskFrame.offsetBy(dx: 0, dy: sourceFrame.height) : deskFrame
         let sourceMonitor = Monitor(
             id: .init(displayId: 488_010),
             displayId: 488_010,
@@ -699,6 +741,7 @@ extension WorkspaceMoveFocusBehaviorTests {
             id: .init(displayId: 488_011),
             displayId: 488_011,
             frame: targetFrame,
+            deskFrame: deskFrame,
             visibleFrame: targetFrame,
             hasNotch: false,
             name: "Workspace Monitor Move Target"

@@ -370,6 +370,7 @@ extension WMController {
     func updateDisplaySpacesMode(_ mode: DisplaySpacesMode) {
         guard displaySpacesMode != mode else { return }
         displaySpacesMode = mode
+        serviceLifecycleManager.reconcileDisplayArrangement()
         if mode == .disabled, !displaySpacesAlertShown {
             displaySpacesAlertShown = true
             presentSeparateSpacesAlert()
@@ -380,9 +381,7 @@ extension WMController {
         isEnabled = desiredEnabled && accessibilityPermissionGranted
             && !serviceLifecycleManager.isStoppingForUser && !serviceLifecycleManager.quitRequested
 
-        let shouldEnableHotkeys = desiredHotkeysEnabled
-            && isEnabled
-            && hasStartedServices
+        let shouldEnableHotkeys = desiredHotkeysEnabled && isEnabled && hasStartedServices
         hotkeysEnabled = shouldEnableHotkeys
         if shouldEnableHotkeys {
             hotkeys.start()
@@ -390,6 +389,7 @@ extension WMController {
             hotkeys.stop()
         }
         refreshHotkeyPresentation()
+        serviceLifecycleManager.reconcileDisplayArrangement()
     }
 
     func borderSettingsChanged() {

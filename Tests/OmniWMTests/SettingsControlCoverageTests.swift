@@ -18,6 +18,9 @@ final class SettingsControlCoverageTests: XCTestCase {
             .generalHotkeysEnabled,
             .scratchpadsLabels
         ],
+        "Arranging displays is switched on in the settings file until the Displays page offers it.": [
+            .monitorsArrangeAutomatically
+        ],
         "The Hidden Bar page edits the active shell profile. Its base values can be set in the file.": [
             .hiddenBarEnabled, .hiddenBarRehideIntervalSeconds
         ],

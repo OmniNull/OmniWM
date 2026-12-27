@@ -47,6 +47,7 @@ struct MonitorConfigurationHandler {
             handleMonitorDisconnect(monitorId: monitor.id)
         }
         commit(monitors, performPostUpdateActions: true)
+        controller.serviceLifecycleManager.reconcileDisplayArrangement()
         return true
     }
 
@@ -59,6 +60,7 @@ struct MonitorConfigurationHandler {
             handleMonitorDisconnect(monitorId: monitorId)
         }
         applyMonitorConfigurationChanged(currentMonitors: currentMonitors)
+        controller?.serviceLifecycleManager.reconcileDisplayArrangement()
     }
 
     private func handleMonitorDisconnect(monitorId: Monitor.ID) {

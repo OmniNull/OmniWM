@@ -88,7 +88,7 @@ struct DisplayFingerprint: Hashable, Equatable, Codable, Sendable {
         displayUUID = monitor.displayUUID
         displayId = monitor.displayId
         name = monitor.name
-        anchorPoint = monitor.workspaceAnchorPoint
+        anchorPoint = monitor.frame.topLeftCorner
         frameSize = monitor.frame.size
     }
 

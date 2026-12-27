@@ -94,6 +94,20 @@ enum MonitorRouting {
         }
     }
 
+    static func reachesEveryDisplay(_ monitors: [Monitor], neighbor: (Monitor, Direction) -> Monitor?) -> Bool {
+        monitors.allSatisfy { start in
+            var reached: Set<Monitor.ID> = [start.id]
+            var pending = [start]
+            while let source = pending.popLast() {
+                for direction in [Direction.left, .right, .up, .down] {
+                    guard let next = neighbor(source, direction), reached.insert(next.id).inserted else { continue }
+                    pending.append(next)
+                }
+            }
+            return reached.count == monitors.count
+        }
+    }
+
     static func completeLayout(
         _ layout: [MonitorRoutingSettings],
         for monitors: [Monitor]
@@ -116,15 +130,15 @@ enum MonitorRouting {
     }
 
     static func seedLayout(from monitors: [Monitor]) -> [MonitorRoutingSettings] {
-        let columns = sortedDistinct(monitors.map(\.frame.center.x), ascending: true)
-        let rows = sortedDistinct(monitors.map(\.frame.center.y), ascending: false)
+        let columns = sortedDistinct(monitors.map(\.deskFrame.center.x), ascending: true)
+        let rows = sortedDistinct(monitors.map(\.deskFrame.center.y), ascending: false)
         return monitors.map { monitor in
             MonitorRoutingSettings(
                 monitorName: monitor.name,
                 monitorDisplayUUID: monitor.displayUUID,
                 monitorDisplayId: monitor.displayId,
-                gridColumn: columns.firstIndex(of: monitor.frame.center.x) ?? 0,
-                gridRow: rows.firstIndex(of: monitor.frame.center.y) ?? 0
+                gridColumn: columns.firstIndex(of: monitor.deskFrame.center.x) ?? 0,
+                gridRow: rows.firstIndex(of: monitor.deskFrame.center.y) ?? 0
             )
         }
     }

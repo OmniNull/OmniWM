@@ -41,6 +41,10 @@ final class MonitorConfigurationSettings {
         }
     }
 
+    var arrangesAutomatically = false {
+        didSet { onChange?() }
+    }
+
     var orientationOverrides: [MonitorOrientationSettings] = [] {
         didSet { onChange?() }
     }
@@ -50,6 +54,12 @@ final class MonitorConfigurationSettings {
             mode: routingMode,
             arrangements: arrangements
         )
+    }
+
+    func exportDisplays(into export: inout SettingsExport) {
+        export.monitorRanking = ranking
+        export.unmanagedMonitors = unmanaged
+        export.arrangesMonitorsAutomatically = arrangesAutomatically
     }
 
     func managedDisplays(in connected: [Monitor]) -> [Monitor] {

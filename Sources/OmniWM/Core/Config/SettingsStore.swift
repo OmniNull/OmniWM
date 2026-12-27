@@ -427,6 +427,7 @@ extension SettingsStore {
         monitors.arrangements = export.routing.arrangements
         monitors.ranking = MonitorRanking.normalized(export.monitorRanking)
         monitors.unmanaged = MonitorRanking.normalized(export.unmanagedMonitors)
+        monitors.arrangesAutomatically = export.arrangesMonitorsAutomatically
         gaps.apply(export.gaps)
 
         niri.apply(export.niri, baseline: SettingsStore.defaultExport.niri)

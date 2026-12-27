@@ -13,7 +13,7 @@ enum RuntimeDiagnosticsReport {
             section("Active Issues", issuesSection(controller)),
             section("Private API Capability", PrivateAPIHealthDiagnostics.snapshot().formatted()),
             section("Recent Errors", LogErrorTap.shared.dump()),
-            monitorSection(),
+            monitorSection(controller),
             section("Space Topology", controller.workspaceManager.spaceTopology.debugSummary),
             focusedWindowSection(controller),
             section("Input / Hotkey Health", InputDiagnostics.inputHealth(controller).formatted()),
@@ -266,13 +266,17 @@ enum RuntimeDiagnosticsReport {
         return section("OmniWM Diagnostics", lines.joined(separator: "\n"))
     }
 
-    private static func monitorSection() -> String {
+    private static func monitorSection(_ controller: WMController) -> String {
         let monitors = Monitor.current()
         guard !monitors.isEmpty else { return section("Monitors", "none") }
-        let body = monitors
-            .map { "id=\($0.id) name=\($0.name) frame=\(format($0.frame)) visible=\(format($0.visibleFrame))" }
-            .joined(separator: "\n")
-        return section("Monitors", body)
+        var lines = monitors.map { monitor in
+            let desk = monitor.deskFrame == monitor.frame ? "" : " desk=\(format(monitor.deskFrame))"
+            return "id=\(monitor.id) name=\(monitor.name) frame=\(format(monitor.frame)) "
+                + "visible=\(format(monitor.visibleFrame))\(desk)"
+        }
+        let arrangement = controller.serviceLifecycleManager.displayArranger.status
+        if arrangement != .off { lines.append("arrangement=\(arrangement)") }
+        return section("Monitors", lines.joined(separator: "\n"))
     }
 
     private static func focusedWindowSection(_ controller: WMController) -> String {

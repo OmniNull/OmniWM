@@ -353,6 +353,7 @@ export type OmniWMSettings = {
         orientation: ("horizontal" | "vertical")?,
     } }?,
     monitors: {
+        arrangeAutomatically: boolean?,
         ranking: { {
             displayId: number?,
             displayUUID: string?,
