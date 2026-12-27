@@ -32,22 +32,6 @@ struct DesktopThemeWallpapers: Equatable, Sendable {
     }
 
     init(theme: [String: SettingsLuauValue], source: URL, overrides: Self?, problems: inout [String]) {
-        let directory = source.deletingLastPathComponent().resolvingSymlinksInPath()
-
-        func localFile(_ node: SettingsLuauValue?, key: String) -> URL? {
-            guard let node else { return nil }
-            if case let .string(path) = node, !path.isEmpty, !(path as NSString).isAbsolutePath {
-                let url = directory.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
-                if url.path.hasPrefix(directory.standardizedFileURL.path + "/") {
-                    return url
-                }
-            }
-            ShellConfig.report(
-                "\(source.lastPathComponent): \(key) must be a local path inside the themes folder",
-                &problems
-            )
-            return nil
-        }
         func artist(_ key: String) -> String? {
             guard let node = theme[key] else { return nil }
             if case let .string(raw) = node {
@@ -61,19 +45,56 @@ struct DesktopThemeWallpapers: Equatable, Sendable {
         let sharedArtist = artist("wallpaperArtist")
         let dayArtist = artist("wallpaperArtistLight") ?? sharedArtist
         let nightArtist = artist("wallpaperArtistDark") ?? sharedArtist
-        light = overrides?.light ?? localFile(theme["wallpaperLight"], key: "wallpaperLight")
-        dark = overrides?.dark ?? localFile(theme["wallpaperDark"], key: "wallpaperDark")
+        light = overrides?.light ?? Self.localFile(
+            theme["wallpaperLight"],
+            key: "wallpaperLight",
+            source: source,
+            problems: &problems
+        )
+        dark = overrides?.dark ?? Self.localFile(
+            theme["wallpaperDark"],
+            key: "wallpaperDark",
+            source: source,
+            problems: &problems
+        )
         lightArtist = light != nil && overrides?.light == nil ? dayArtist : nil
         darkArtist = dark != nil && overrides?.dark == nil ? nightArtist : nil
 
-        if let node = theme["wallpaperMotion"] {
+        applyMotion(theme["wallpaperMotion"], source: source, overrides: overrides, problems: &problems)
+    }
+
+    private static func localFile(
+        _ node: SettingsLuauValue?, key: String, source: URL, problems: inout [String]
+    ) -> URL? {
+        let directory = source.deletingLastPathComponent().resolvingSymlinksInPath()
+        guard let node else { return nil }
+        if case let .string(path) = node, !path.isEmpty, !(path as NSString).isAbsolutePath {
+            let url = directory.appendingPathComponent(path).resolvingSymlinksInPath().standardizedFileURL
+            if url.path.hasPrefix(directory.standardizedFileURL.path + "/") {
+                return url
+            }
+        }
+        ShellConfig.report(
+            "\(source.lastPathComponent): \(key) must be a local path inside the themes folder",
+            &problems
+        )
+        return nil
+    }
+
+    private mutating func applyMotion(
+        _ motion: SettingsLuauValue?, source: URL, overrides: Self?, problems: inout [String]
+    ) {
+        if let node = motion {
             let context = "\(source.lastPathComponent): wallpaperMotion"
             if case let .record(entries) = node {
                 ShellConfig.unknownKeys(in: entries, known: ["light", "dark"], of: context, &problems)
                 func motion(_ appearance: String) -> Motion? {
                     guard let node = entries[appearance] else { return nil }
                     if case let .record(entry) = node,
-                       let url = localFile(entry["video"], key: "wallpaperMotion.\(appearance).video"),
+                       let url = Self.localFile(
+                           entry["video"], key: "wallpaperMotion.\(appearance).video", source: source,
+                           problems: &problems
+                       ),
                        case let .list(values)? = entry["region"], values.count == 4,
                        let x = ShellConfig.number(values[0]), let y = ShellConfig.number(values[1]),
                        let width = ShellConfig.number(values[2]), let height = ShellConfig.number(values[3]),

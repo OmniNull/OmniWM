@@ -36,9 +36,7 @@ struct BorderSettingsTab: View {
                         controller.borderSettingsChanged()
                     }
 
-                    if let name = controller.desktopBorderThemeName {
-                        SettingsCaption("Border colors follow \(ShellStyleText.paletteTitle(name)).")
-                    }
+                    desktopThemeCaption
 
                     ColorPicker("Border Color", selection: colorBinding, supportsOpacity: true)
                         .id("Border Color")
@@ -448,6 +446,15 @@ private struct WorkspaceBorderFadeRows: View {
             )
             .id("Fade Duration")
             .disabled(!animationsEnabled)
+        }
+    }
+}
+
+extension BorderSettingsTab {
+    @ViewBuilder
+    private var desktopThemeCaption: some View {
+        if let name = controller.desktopBorderThemeName {
+            SettingsCaption("Border colors follow \(ShellStyleText.paletteTitle(name)).")
         }
     }
 }

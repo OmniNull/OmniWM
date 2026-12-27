@@ -21,7 +21,6 @@ final class WMController {
     var inputTapIssue: DiagnosticsIssue?
     @ObservationIgnored lazy var inputTapNotice = InputTapNotice(ownedWindowRegistry: ownedWindowRegistry)
 
-    @ObservationIgnored let desktopThemes = DesktopThemeCoordinator()
     let settings: SettingsStore
     @ObservationIgnored
     private var appliedBorderLayoutConfig: BorderLayoutConfig
@@ -68,8 +67,7 @@ final class WMController {
         didSet {
             guard oldValue != isLockScreenActive else { return }
             if !isLockScreenActive { serviceLifecycleManager.externalClaims?.requestApplication() }
-            workspaceBarManager.setShellLocked(isLockScreenActive)
-            desktopThemes.refreshWallpaperPlayback()
+            updateThemeLockState()
             publishPointerEdgeTopology()
             if isLockScreenActive {
                 deferredNativeFullscreenFocus = nil
@@ -192,7 +190,6 @@ final class WMController {
     lazy var footQuickAccessTerminal = makeFootQuickAccessTerminal()
 
     @ObservationIgnored let appTheming = AppThemingHost()
-    @ObservationIgnored let desktopThemeSystemColors = DesktopThemeSystemColors()
     @ObservationIgnored
     lazy var commandPaletteController: CommandPaletteController = .init(motionPolicy: motionPolicy)
     @ObservationIgnored var windowSwitcherControllerStorage: WindowSwitcherController?
@@ -284,8 +281,6 @@ final class WMController {
 
     @ObservationIgnored var effectiveAppearanceObserver: NSKeyValueObservation?
     @ObservationIgnored var borderUsesDarkAppearance = false
-    private(set) var desktopBorderThemeName: String?
-    private(set) var desktopBorderGradient: BorderGradient?
     @ObservationIgnored var cachedMonitorLayout: MonitorLayoutCacheEntry?
     @ObservationIgnored var cachedInnerGap: InnerGapCacheEntry?
     @ObservationIgnored var cachedBorderConfig: BorderConfigCacheEntry?
@@ -397,15 +392,6 @@ extension WMController {
         refreshHotkeyPresentation()
     }
 
-    func updateDesktopThemeBorder(name: String?, gradient: BorderGradient?) {
-        desktopBorderThemeName = gradient == nil ? nil : name
-        guard desktopBorderGradient != gradient else { return }
-        desktopBorderGradient = gradient
-        cachedBorderConfig = nil
-        surfaceReconciler.noteBorderChanged()
-        updateOverviewSettings()
-    }
-
     func borderSettingsChanged() {
         let current = BorderLayoutConfig(
             enabled: settings.borders.enabled,
@@ -425,7 +411,6 @@ extension WMController {
         } else {
             surfaceReconciler.noteBorderChanged()
         }
-        updateOverviewSettings()
     }
 
     func setFocusFollowsMouse(_ enabled: Bool) {

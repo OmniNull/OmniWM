@@ -20,6 +20,20 @@ extension ShellWidgetSurface {
         let revealTime = clock()
         var commands = closingReveals(at: revealTime)
         commands.reserveCapacity(layout.patches.count)
+        appendLayerPatches(text: text, to: &commands)
+        if fileImages.contains(where: { !layout.core.contains($0.value.handle) }) {
+            fileImages = fileImages.filter { layout.core.contains($0.value.handle) }
+        }
+        if shaders.contains(where: { !layout.core.contains($0.value.handle) }) {
+            shaders = shaders.filter { layout.core.contains($0.value.handle) }
+            programsChanged = true
+        }
+        commands += revealCommands(at: revealTime)
+        commands += ownedContentCommands(text: text)
+        return commands
+    }
+
+    private func appendLayerPatches(text: ShellTextStore, to commands: inout [ShellLayerCommand]) {
         for index in 0 ..< layout.patches.count {
             switch layout.patches.op(at: index) {
             case let .insert(handle, parent, kind, after):
@@ -40,18 +54,18 @@ extension ShellWidgetSurface {
                 trackMask(handle, masks: paint.masks)
                 commands.append(paintCommand(handle, paint))
             case let .setText(handle, id, style, color, maxWidth, lines, fontSmoothing):
-                if layout.core.kind(of: handle) == .input { continue }
-                if palette.barContrast != nil {
-                    let paint = interactionPaint(handle)
-                    if barGlyphShadow(handle, paint: paint) != nil {
-                        commands.append(paintCommand(handle, paint))
-                    }
-                }
-                let content = TextPatch(
-                    id: id, style: style, color: color, maxWidth: maxWidth, lines: lines,
-                    fontSmoothing: fontSmoothing
+                appendTextPatch(
+                    handle,
+                    content: .init(
+                        id: id,
+                        style: style,
+                        color: color,
+                        maxWidth: maxWidth,
+                        lines: lines,
+                        fontSmoothing: fontSmoothing
+                    ),
+                    text: text, to: &commands
                 )
-                commands.append(textCommand(handle, text: text, content: content))
             case let .setShapedText(handle):
                 if let command = shapedTextCommand(handle, text: text) { commands.append(command) }
             case let .setScroll(handle, offset, vertical):
@@ -66,16 +80,17 @@ extension ShellWidgetSurface {
                 commands.append(valueCommand(handle, value: value, color: color))
             }
         }
-        if fileImages.contains(where: { !layout.core.contains($0.value.handle) }) {
-            fileImages = fileImages.filter { layout.core.contains($0.value.handle) }
+    }
+
+    private func appendTextPatch(
+        _ handle: ElementHandle, content: TextPatch, text: ShellTextStore, to commands: inout [ShellLayerCommand]
+    ) {
+        guard layout.core.kind(of: handle) != .input else { return }
+        if palette.barContrast != nil {
+            let paint = interactionPaint(handle)
+            if barGlyphShadow(handle, paint: paint) != nil { commands.append(paintCommand(handle, paint)) }
         }
-        if shaders.contains(where: { !layout.core.contains($0.value.handle) }) {
-            shaders = shaders.filter { layout.core.contains($0.value.handle) }
-            programsChanged = true
-        }
-        commands += revealCommands(at: revealTime)
-        commands += ownedContentCommands(text: text)
-        return commands
+        commands.append(textCommand(handle, text: text, content: content))
     }
 
     func layerIdentity(_ handle: ElementHandle, parent: ElementHandle, kind: ElementKind) -> ShellLayerIdentity? {

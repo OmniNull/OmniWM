@@ -37,10 +37,10 @@ actor DesktopChatGPTConfigSession {
         let key = Key(home: AppThemeOutputPolicy.resolve(home), executable: AppThemeOutputPolicy.resolve(executable))
         let deadline = ContinuousClock.now + .seconds(15)
         do {
-            let (server, snapshot) = try read(key, deadline: deadline)
+            let initial = try read(key, deadline: deadline)
             let result = try DesktopChatGPTConfig.update(
                 selection, home: key.home, expectedManagedDigest: expectedManagedDigest,
-                server: server, initial: snapshot, deadline: deadline
+                initial: initial, deadline: deadline
             )
             retainUntilIdle()
             return result
@@ -53,7 +53,7 @@ actor DesktopChatGPTConfigSession {
 
     private func read(
         _ key: Key, deadline: ContinuousClock.Instant
-    ) throws -> (ChatGPTConfigServer, ChatGPTConfigServer.Read) {
+    ) throws -> (server: ChatGPTConfigServer, snapshot: ChatGPTConfigServer.Read) {
         if let connection, connection.key == key, connection.server.isRunning, let expires, .now < expires {
             do {
                 return (connection.server, try connection.server.read(deadline: deadline))

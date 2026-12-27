@@ -221,13 +221,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         isMenuLoading = false
         resetLauncherState(settings: wmController.settings)
         beginUnifiedSearchSession(requestedMode: mode, settings: wmController.settings)
-        if (isUnifiedSearch && unifiedSearchedModes.contains(.themes)) ||
-            (!isUnifiedSearch && (mode ?? wmController.settings.commandPaletteLastMode) == .themes)
-        {
-            themeChoices = environment.desktopThemeChoices(wmController)
-        } else {
-            themeChoices = []
-        }
+        loadThemeChoices(wmController, requestedMode: mode)
         searchText = ""
         selectedItemID = nil
         menuSession.invalidate()
@@ -247,13 +241,9 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         syncLauncherPaths()
 
         isVisible = true
-        if !isUnifiedSearch, selectedMode == .themes { expandResults() }
+        expandThemeModeIfNeeded()
         claimPaletteInput(wmController)
-        environment.observeClipboardItems(wmController) { [weak self] items in
-            guard let self, self.isVisible else { return }
-            self.isClipboardHistoryEnabled = self.environment.isClipboardHistoryEnabled(wmController)
-            self.clipboardItems = self.isClipboardHistoryEnabled ? items : []
-        }
+        observeClipboardItems(from: wmController)
         updateSelectionAfterFilterChange()
         loadSelectedClipboardPreview()
         syncShellContent()
@@ -268,16 +258,12 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         if searchesLauncher { startLauncherSearch() }
     }
 
-    private func preparePresentation(_ wmController: WMController) -> NSPanel? {
-        if presentation.panel == nil {
-            presentation.create(controller: self)
+    private func observeClipboardItems(from wmController: WMController) {
+        environment.observeClipboardItems(wmController) { [weak self] items in
+            guard let self, self.isVisible else { return }
+            self.isClipboardHistoryEnabled = self.environment.isClipboardHistoryEnabled(wmController)
+            self.clipboardItems = self.isClipboardHistoryEnabled ? items : []
         }
-        guard presentation.prepareShell(from: wmController.workspaceBarManager, controller: self, checksFiles: false)
-        else {
-            dismiss(reason: .failure)
-            return nil
-        }
-        return presentation.panel
     }
 
     func activateSelectedMode() {
@@ -292,9 +278,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         closeLauncherQuickLook()
         presentation.shell?.beginSession()
         finishShellFileIconDemand([])
-        if selectedMode == .themes, isVisible, let wmController {
-            themeChoices = environment.desktopThemeChoices(wmController)
-        }
+        loadSelectedThemeChoices()
         refreshFilteredItems()
         invalidateLauncherSearch()
         launcherResultsFocused = false

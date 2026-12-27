@@ -4,6 +4,18 @@
 import OmniWMAutomation
 
 extension WorkspaceBarManager {
+    func shellSnapshot(for bar: DesiredBarSurface) -> WorkspaceBarSnapshot {
+        var snapshot = bar.snapshot.replacingShellWidgets(shellHost?.slots(for: bar.monitor.id) ?? [])
+        snapshot.barShader = shellHost?.config.barShader
+        snapshot.shellFailures = shellHost?.failures ?? []
+        if snapshot.backgroundStyle == .transparent, let shellHost, shellHost.config.desktopThemeName != nil {
+            snapshot.barContrast = shellHost.resources.transparentBarPalette.barContrast
+        }
+        return snapshot
+    }
+}
+
+extension WorkspaceBarManager {
     func applyShellRuntimeRequest(_ request: borrowing ShellRuntimeRequest) -> ExternalCommandResult {
         switch request {
         case let .set(key, value):

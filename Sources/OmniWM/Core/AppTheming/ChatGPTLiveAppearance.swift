@@ -45,126 +45,154 @@ enum ChatGPTLiveAppearance {
         let controls = ChatGPTSettingsControls(pid: pid)
         controls.prepareAccessibility()
         _ = try await wait(.focus) { isFrontmost(pid) ? true : nil }
+        let window = try await settingsWindow(controls, pid: pid)
+        defer { controls.closeSettings(window) }
+        let session = ImportSession(controls: controls, pid: pid, window: window, dark: dark)
+        try session.checkFocus()
+        let colors = try expectedColors(in: text)
+        guard session.field() == nil, session.button("Import theme") == nil else { throw Failure.openImport }
+        try await session.selectSystemAppearance()
+        let input = try await session.submit(text)
+        try await session.confirmImport(input, text: text, colors: colors)
+    }
 
+    private static func settingsWindow(_ controls: ChatGPTSettingsControls, pid: pid_t) async throws -> AXUIElement {
         let existing = controls.settingsWindow()
-        let window: AXUIElement
         if let existing, controls.isFocused(existing) {
-            window = existing
+            return existing
         } else {
             do { try controls.openSettings() } catch { throw Failure.settings }
-            window = try await wait(.settings) {
+            return try await wait(.settings) {
                 guard isFrontmost(pid) else { throw Failure.focus }
                 guard let found = controls.settingsWindow(), controls.isFocused(found) else { return nil }
                 return found
             }
         }
-        defer { controls.closeSettings(window) }
-        func checkFocus() throws {
-            try Task.checkCancellation()
-            guard isFrontmost(pid), controls.isFocused(window) else { throw Failure.focus }
-        }
-        try checkFocus()
-        let colors = try expectedColors(in: text)
-        let variant = dark ? "Dark" : "Light"
-        let trigger = "Import " + variant + " theme"
-        let buttonRoles: Set<String> = ["AXButton", "AXPopUpButton", "AXLink"]
-        func button(_ label: String) -> AXUIElement? {
-            controls.find(label, roles: buttonRoles, in: window)
-        }
-        let fieldLabel = variant + " theme share string"
-        func field() -> AXUIElement? {
-            controls.find(fieldLabel, roles: ["AXTextArea", "AXTextField"], in: window)
+    }
+
+    private struct ImportSession {
+        let controls: ChatGPTSettingsControls
+        let pid: pid_t
+        let window: AXUIElement
+        let dark: Bool
+
+        private var variant: String {
+            dark ? "Dark" : "Light"
         }
 
-        // Leave an import dialog the user was already editing alone.
-        guard field() == nil, button("Import theme") == nil else { throw Failure.openImport }
-        let systemMode = { controls.find("System", roles: ["AXRadioButton"], in: window) }
-        if systemMode() == nil && button(trigger) == nil {
-            let appearance = try await wait(.settings) {
+        private var trigger: String {
+            "Import " + variant + " theme"
+        }
+
+        func checkFocus() throws {
+            try Task.checkCancellation()
+            guard ChatGPTLiveAppearance.isFrontmost(pid), controls.isFocused(window) else { throw Failure.focus }
+        }
+
+        func button(_ label: String) -> AXUIElement? {
+            controls.find(label, roles: ["AXButton", "AXPopUpButton", "AXLink"], in: window)
+        }
+
+        func field() -> AXUIElement? {
+            controls.find(variant + " theme share string", roles: ["AXTextArea", "AXTextField"], in: window)
+        }
+
+        func selectSystemAppearance() async throws {
+            let systemMode = { controls.find("System", roles: ["AXRadioButton"], in: window) }
+            if systemMode() == nil && button(trigger) == nil {
+                let appearance = try await ChatGPTLiveAppearance.wait(.settings) {
+                    try checkFocus()
+                    return button("Appearance")
+                }
                 try checkFocus()
-                return button("Appearance")
+                try controls.press(appearance)
+                do {
+                    _ = try await ChatGPTLiveAppearance.wait(.settings, timeout: .milliseconds(350)) {
+                        try checkFocus()
+                        return systemMode()
+                    }
+                } catch Failure.settings {
+                    try checkFocus()
+                    try await controls.activateFocusedAppearance(in: window)
+                }
             }
-            try checkFocus()
-            try controls.press(appearance)
+            let system = try await ChatGPTLiveAppearance.wait(.settings) {
+                try checkFocus()
+                return systemMode()
+            }
+            let followsSystem = controls.isSelected(system)
+            if followsSystem == false || (followsSystem == nil && button(trigger) == nil) {
+                try checkFocus()
+                try controls.press(system)
+                // Some ChatGPT builds expose empty AXValues for all three appearance radios.
+                // For those builds the matching variant’s Import control is the observable next step.
+                if followsSystem == false {
+                    _ = try await ChatGPTLiveAppearance.wait(.settings) {
+                        try checkFocus()
+                        return systemMode().flatMap { controls.isSelected($0) == true ? true : nil }
+                    }
+                }
+            }
+        }
+
+        func submit(_ text: String) async throws -> AXUIElement {
+            let importButton = try await ChatGPTLiveAppearance.wait(.openImport) {
+                try checkFocus()
+                return button(trigger)
+            }
+            try controls.press(importButton)
+            let input: AXUIElement
             do {
-                _ = try await wait(.settings, timeout: .milliseconds(350)) {
+                input = try await ChatGPTLiveAppearance.wait(.openImport, timeout: .milliseconds(600)) {
                     try checkFocus()
-                    return systemMode()
+                    return field()
                 }
-            } catch Failure.settings {
+            } catch Failure.openImport {
                 try checkFocus()
-                try await controls.activateFocusedAppearance(in: window)
-            }
-        }
-        let system = try await wait(.settings) {
-            try checkFocus()
-            return systemMode()
-        }
-        let followsSystem = controls.isSelected(system)
-        if followsSystem == false || (followsSystem == nil && button(trigger) == nil) {
-            try checkFocus()
-            try controls.press(system)
-            // Some ChatGPT builds expose empty AXValues for all three appearance radios.
-            // For those builds the matching variant’s Import control is the observable next step.
-            if followsSystem == false {
-                _ = try await wait(.settings) {
+                try await controls.activateFocusedImport(dark: dark, in: window)
+                input = try await ChatGPTLiveAppearance.wait(.openImport) {
                     try checkFocus()
-                    return systemMode().flatMap { controls.isSelected($0) == true ? true : nil }
+                    return field()
                 }
             }
-        }
-        let importButton = try await wait(.openImport) {
-            try checkFocus()
-            return button(trigger)
-        }
-        try controls.press(importButton)
-        let input: AXUIElement
-        do {
-            input = try await wait(.openImport, timeout: .milliseconds(600)) {
+            do { try await controls.fillImportField(input, text: text, dark: dark, in: window) } catch {
+                throw Failure.enterTheme
+            }
+            let submit = try await ChatGPTLiveAppearance.wait(.enterTheme) {
                 try checkFocus()
-                return field()
+                guard let submit = button("Import theme"), controls.enabled(submit),
+                      controls.value(input) == text else { return nil as AXUIElement? }
+                return submit
             }
-        } catch Failure.openImport {
-            try checkFocus()
-            try await controls.activateFocusedImport(dark: dark, in: window)
-            input = try await wait(.openImport) {
+            try controls.press(submit)
+            return input
+        }
+
+        func confirmImport(_ input: AXUIElement, text: String, colors: ShareColors) async throws {
+            func confirmed() throws -> Bool? {
                 try checkFocus()
-                return field()
+                guard field() == nil else { return nil as Bool? }
+                let confirmed = controls.showsColors(
+                    accent: colors.accent,
+                    background: colors.surface,
+                    ink: colors.ink,
+                    dark: dark,
+                    in: window
+                )
+                    || controls.find(variant + " theme imported", roles: ["AXStaticText", "AXGroup"], in: window) != nil
+                return confirmed ? true : nil
             }
-        }
-        do { try await controls.fillImportField(input, text: text, dark: dark, in: window) } catch {
-            throw Failure.enterTheme
-        }
-        let submit = try await wait(.enterTheme) {
-            try checkFocus()
-            guard let submit = button("Import theme"), controls.enabled(submit),
-                  controls.value(input) == text else { return nil as AXUIElement? }
-            return submit
-        }
-        try controls.press(submit)
-        func confirmed() throws -> Bool? {
-            try checkFocus()
-            guard field() == nil else { return nil as Bool? }
-            let confirmed = controls.showsColors(
-                accent: colors.accent,
-                background: colors.surface,
-                ink: colors.ink,
-                dark: dark,
-                in: window
-            )
-                || controls.find(variant + " theme imported", roles: ["AXStaticText", "AXGroup"], in: window) != nil
-            return confirmed ? true : nil
-        }
-        do {
-            _ = try await wait(.confirm, timeout: .milliseconds(650), until: confirmed)
-        } catch Failure.confirm {
-            try checkFocus()
-            if let current = field(), CFEqual(current, input), controls.value(current) == text,
-               let confirm = button("Import theme"), controls.enabled(confirm)
-            {
-                try await controls.submitFocusedImport(current, text: text, dark: dark, in: window)
+            do {
+                _ = try await ChatGPTLiveAppearance.wait(.confirm, timeout: .milliseconds(650), until: confirmed)
+            } catch Failure.confirm {
+                try checkFocus()
+                if let current = field(), CFEqual(current, input), controls.value(current) == text,
+                   let confirm = button("Import theme"), controls.enabled(confirm)
+                {
+                    try await controls.submitFocusedImport(current, text: text, dark: dark, in: window)
+                }
+                _ = try await ChatGPTLiveAppearance.wait(.confirm, until: confirmed)
             }
-            _ = try await wait(.confirm, until: confirmed)
         }
     }
 

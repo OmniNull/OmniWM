@@ -105,20 +105,7 @@ struct AppThemeJSONSettings {
                 let range = NSUnionRange(ranges[valueStart], ranges[valueEnd])
                 if let value = desired[key] {
                     guard remaining.remove(key) != nil else { throw error }
-                    if let object = value as? [String: Any] {
-                        let current = try merge(object, at: valueStart, depth: depth + 1)
-                        if !current.isEmpty { prior[key] = current }
-                    } else {
-                        let current = try JSONSerialization.jsonObject(
-                            with: Data(source.substring(with: range).utf8),
-                            options: [.fragmentsAllowed, .json5Allowed]
-                        )
-                        prior[key] = current
-                        let replacement = try AppThemeJSONSettings.canonical(value)
-                        if try AppThemeJSONSettings.canonical(current) != replacement {
-                            edits.append((range, replacement))
-                        }
-                    }
+                    prior[key] = try mergeValue(value, at: valueStart, range: range, depth: depth)
                 }
                 index = valueEnd + 1
                 if token(index) == "," {
@@ -136,6 +123,22 @@ struct AppThemeJSONSettings {
                 )
             }
             return prior
+        }
+
+        private mutating func mergeValue(_ value: Any, at start: Int, range: NSRange, depth: Int) throws -> Any? {
+            if let object = value as? [String: Any] {
+                let current = try merge(object, at: start, depth: depth + 1)
+                return current.isEmpty ? nil : current
+            }
+            let current = try JSONSerialization.jsonObject(
+                with: Data(source.substring(with: range).utf8),
+                options: [.fragmentsAllowed, .json5Allowed]
+            )
+            let replacement = try AppThemeJSONSettings.canonical(value)
+            if try AppThemeJSONSettings.canonical(current) != replacement {
+                edits.append((range, replacement))
+            }
+            return current
         }
 
         private func token(_ index: Int) -> String {

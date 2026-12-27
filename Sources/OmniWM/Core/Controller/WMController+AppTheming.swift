@@ -6,6 +6,10 @@ import Foundation
 @MainActor @Observable
 final class AppThemingHost {
     let desktopApps = DesktopThemeApps()
+    @ObservationIgnored let desktopThemes = DesktopThemeCoordinator()
+    @ObservationIgnored let desktopThemeSystemColors = DesktopThemeSystemColors()
+    fileprivate var desktopBorderThemeName: String?
+    fileprivate var desktopBorderGradient: BorderGradient?
     var service: AppThemeService?
     @ObservationIgnored lazy var engine: AppThemeEngine = .live
     @ObservationIgnored var makeService: @MainActor (AppThemingSettings, AppThemeEngine, Bool)
@@ -17,6 +21,27 @@ final class AppThemingHost {
 }
 
 extension WMController {
+    var desktopThemes: DesktopThemeCoordinator {
+        appTheming.desktopThemes
+    }
+
+    var desktopThemeSystemColors: DesktopThemeSystemColors {
+        appTheming.desktopThemeSystemColors
+    }
+
+    var desktopBorderThemeName: String? {
+        appTheming.desktopBorderThemeName
+    }
+
+    var desktopBorderGradient: BorderGradient? {
+        appTheming.desktopBorderGradient
+    }
+
+    func updateThemeLockState() {
+        workspaceBarManager.setShellLocked(isLockScreenActive)
+        desktopThemes.refreshWallpaperPlayback()
+    }
+
     var appThemeService: AppThemeService? {
         get { appTheming.service }
         set { appTheming.service = newValue }
@@ -55,6 +80,15 @@ extension WMController {
         } else {
             updateAppThemeService(reloadsEnabledApps: true)
         }
+    }
+
+    func updateDesktopThemeBorder(name: String?, gradient: BorderGradient?) {
+        appTheming.desktopBorderThemeName = gradient == nil ? nil : name
+        guard desktopBorderGradient != gradient else { return }
+        appTheming.desktopBorderGradient = gradient
+        cachedBorderConfig = nil
+        surfaceReconciler.noteBorderChanged()
+        updateOverviewSettings()
     }
 
     func updateDesktopThemeApps(name: String, theme: ShellTheme, isDark: Bool) {

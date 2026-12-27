@@ -181,28 +181,32 @@ final class DesktopThemeLiveControls {
         try key(36)
         let confirmation: AXUIElement = try await wait(.filePicker) {
             guard let current = self.filePanel(in: original), CFEqual(current, panel) else { return nil }
-            let item = self.find(current) { element, role in
-                if let actual = self.attribute(element, kAXURLAttribute) as? URL,
-                   actual.isFileURL, actual.resolvingSymlinksInPath().path == url.path
-                {
-                    var candidate: AXUIElement? = element
-                    for _ in 0 ..< 5 {
-                        guard let node = candidate, !CFEqual(node, current) else { break }
-                        if (self.attribute(node, kAXSelectedAttribute) as? NSNumber)?.boolValue == true { return true }
-                        candidate = AXUIElement.from(self.attribute(node, kAXParentAttribute))
-                    }
-                }
-                return url.hasDirectoryPath && role == "AXPopUpButton" &&
-                    (self.matches(element, url.lastPathComponent) || self.text(element, kAXValueAttribute) == url
-                        .lastPathComponent)
-            }
-            guard item != nil else { return nil }
-            return self.button("Open", in: current) ?? self.button("Select", in: current)
-                ?? self.button("Choose", in: current)
+            return self.confirmationButton(for: url, in: current)
         }
         try press(confirmation)
         submitted = true
         _ = try await wait(.filePicker) { self.filePanel(in: original) == nil ? true : nil }
+    }
+
+    private func confirmationButton(for url: URL, in current: AXUIElement) -> AXUIElement? {
+        let item = self.find(current) { element, role in
+            if let actual = self.attribute(element, kAXURLAttribute) as? URL,
+               actual.isFileURL, actual.resolvingSymlinksInPath().path == url.path
+            {
+                var candidate: AXUIElement? = element
+                for _ in 0 ..< 5 {
+                    guard let node = candidate, !CFEqual(node, current) else { break }
+                    if (self.attribute(node, kAXSelectedAttribute) as? NSNumber)?.boolValue == true { return true }
+                    candidate = AXUIElement.from(self.attribute(node, kAXParentAttribute))
+                }
+            }
+            return url.hasDirectoryPath && role == "AXPopUpButton" &&
+                (self.matches(element, url.lastPathComponent) || self.text(element, kAXValueAttribute) == url
+                    .lastPathComponent)
+        }
+        guard item != nil else { return nil }
+        return self.button("Open", in: current) ?? self.button("Select", in: current)
+            ?? self.button("Choose", in: current)
     }
 
     func wait<T>(

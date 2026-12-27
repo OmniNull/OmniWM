@@ -52,54 +52,61 @@ enum DesktopChatGPTConfig {
             desktop.appearanceTheme = "system"
         }
         for dark in [false, true] {
-            let prefix = "desktop.appearance" + (dark ? "Dark" : "Light")
-            let preset = ChatGPTDesktopTheme.preset(selection.name, dark: dark)
-            let colors = preset?.colors ?? .palette(selection.palette.scheme(dark: dark), dark: dark)
-            let originalCode = dark ? desktop.appearanceDarkCodeThemeId : desktop.appearanceLightCodeThemeId
-            let code = preset?.id ?? originalCode ?? "codex"
-            if originalCode != code { edits.append(Edit(keyPath: prefix + "CodeThemeId", value: .string(code))) }
-            var chrome = (dark ? desktop.appearanceDarkChromeTheme : desktop.appearanceLightChromeTheme) ?? [:]
-            let chromePath = prefix + "ChromeTheme."
-            func set(_ key: String, _ value: TOMLNode) {
-                guard chrome[key] != value else { return }
-                chrome[key] = value
-                edits.append(Edit(keyPath: chromePath + key, value: value))
-            }
-            set("accent", .string(colors.accent))
-            set("accentSource", .string(colors.accentSource))
-            set("surface", .string(colors.surface))
-            set("ink", .string(colors.ink))
-            if chrome["contrast"] == nil { set("contrast", .integer(dark ? 60 : 45)) }
-            if chrome["opaqueWindows"] == nil { set("opaqueWindows", .boolean(false)) }
-            // ChatGPT restores omitted nullable font names from the empty TOML table.
-            if chrome["fonts"] == nil { set("fonts", .table([:])) }
-            var semantic: [String: TOMLNode] = [:]
-            if let original = chrome["semanticColors"] {
-                guard case let .table(values) = original else { throw Failure.writeFailed }
-                semantic = values
-            }
-            for (name, color) in [
-                ("diffAdded", colors.diffAdded),
-                ("diffRemoved", colors.diffRemoved),
-                ("skill", colors.skill)
-            ] {
-                let value = TOMLNode.string(color)
-                if semantic[name] != value {
-                    semantic[name] = value
-                    edits.append(Edit(keyPath: chromePath + "semanticColors." + name, value: value))
-                }
-            }
-            chrome["semanticColors"] = .table(semantic)
-            if dark {
-                desktop.appearanceDarkCodeThemeId = code
-                desktop.appearanceDarkChromeTheme = chrome
-            } else {
-                desktop.appearanceLightCodeThemeId = code
-                desktop.appearanceLightChromeTheme = chrome
-            }
+            try addVariant(selection, dark: dark, desktop: &desktop, edits: &edits)
         }
         let next = ChatGPTDesktopTheme.managedDigest(.init(desktop: desktop))
         return Plan(edits: edits, digest: receipt(mode: "system", colors: next))
+    }
+
+    private static func addVariant(
+        _ selection: DesktopThemeSelection, dark: Bool, desktop: inout ChatGPTDesktopTheme.StoredDesktop,
+        edits: inout [Edit]
+    ) throws {
+        let prefix = "desktop.appearance" + (dark ? "Dark" : "Light")
+        let preset = ChatGPTDesktopTheme.preset(selection.name, dark: dark)
+        let colors = preset?.colors ?? .palette(selection.palette.scheme(dark: dark), dark: dark)
+        let originalCode = dark ? desktop.appearanceDarkCodeThemeId : desktop.appearanceLightCodeThemeId
+        let code = preset?.id ?? originalCode ?? "codex"
+        if originalCode != code { edits.append(Edit(keyPath: prefix + "CodeThemeId", value: .string(code))) }
+        var chrome = (dark ? desktop.appearanceDarkChromeTheme : desktop.appearanceLightChromeTheme) ?? [:]
+        let chromePath = prefix + "ChromeTheme."
+        func set(_ key: String, _ value: TOMLNode) {
+            guard chrome[key] != value else { return }
+            chrome[key] = value
+            edits.append(Edit(keyPath: chromePath + key, value: value))
+        }
+        set("accent", .string(colors.accent))
+        set("accentSource", .string(colors.accentSource))
+        set("surface", .string(colors.surface))
+        set("ink", .string(colors.ink))
+        if chrome["contrast"] == nil { set("contrast", .integer(dark ? 60 : 45)) }
+        if chrome["opaqueWindows"] == nil { set("opaqueWindows", .boolean(false)) }
+        // ChatGPT restores omitted nullable font names from the empty TOML table.
+        if chrome["fonts"] == nil { set("fonts", .table([:])) }
+        var semantic: [String: TOMLNode] = [:]
+        if let original = chrome["semanticColors"] {
+            guard case let .table(values) = original else { throw Failure.writeFailed }
+            semantic = values
+        }
+        for (name, color) in [
+            ("diffAdded", colors.diffAdded),
+            ("diffRemoved", colors.diffRemoved),
+            ("skill", colors.skill)
+        ] {
+            let value = TOMLNode.string(color)
+            if semantic[name] != value {
+                semantic[name] = value
+                edits.append(Edit(keyPath: chromePath + "semanticColors." + name, value: value))
+            }
+        }
+        chrome["semanticColors"] = .table(semantic)
+        if dark {
+            desktop.appearanceDarkCodeThemeId = code
+            desktop.appearanceDarkChromeTheme = chrome
+        } else {
+            desktop.appearanceLightCodeThemeId = code
+            desktop.appearanceLightChromeTheme = chrome
+        }
     }
 
     private static func receipt(mode: String, colors: String) -> String {
@@ -129,12 +136,12 @@ enum DesktopChatGPTConfig {
 
     static func update(
         _ selection: DesktopThemeSelection, home: URL, expectedManagedDigest: String?,
-        server: ChatGPTConfigServer, initial: ChatGPTConfigServer.Read, deadline: ContinuousClock.Instant
+        initial: (server: ChatGPTConfigServer, snapshot: ChatGPTConfigServer.Read), deadline: ContinuousClock.Instant
     ) throws -> Result {
         let file = AppThemeOutputPolicy.resolve(home.appendingPathComponent("config.toml"))
         var expected = expectedManagedDigest
         for attempt in 0 ..< 3 {
-            let snapshot = attempt == 0 ? initial : try server.read(deadline: deadline)
+            let snapshot = attempt == 0 ? initial.snapshot : try initial.server.read(deadline: deadline)
             guard let user = snapshot.layers.first(where: { layer in
                 layer.name.type == "user" && layer.name.profile == nil &&
                     layer.name.file
@@ -152,7 +159,7 @@ enum DesktopChatGPTConfig {
             let edits = try JSONSerialization.jsonObject(with: JSONEncoder().encode(plan.edits))
             do {
                 // Once dispatched, finish receiving the commit receipt even if a new theme is selected.
-                let write: ChatGPTConfigServer.Write = try server.request("config/batchWrite", params: [
+                let write: ChatGPTConfigServer.Write = try initial.server.request("config/batchWrite", params: [
                     "expectedVersion": user.version, "edits": edits, "reloadUserConfig": false
                 ], deadline: deadline, waitForCommit: true)
                 guard write.status == "ok" else { throw Failure.writeFailed }
@@ -270,19 +277,23 @@ final class ChatGPTConfigServer {
                 guard let result = reply.result else { throw DesktopChatGPTConfig.Failure.writeFailed }
                 return result
             }
-            var descriptor = pollfd(fd: output.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
-            let ready = poll(&descriptor, 1, 200)
-            if ready < 0, errno == EINTR { continue }
-            guard ready >= 0 else { throw DesktopChatGPTConfig.Failure.unavailable }
-            if ready == 0 { continue }
-            var chunk = [UInt8](repeating: 0, count: 32 * 1024)
-            let count = Darwin.read(descriptor.fd, &chunk, chunk.count)
-            if count < 0, errno == EINTR { continue }
-            guard count > 0, buffer.count + count <= 32 * 1024 * 1024 else {
-                throw DesktopChatGPTConfig.Failure.unavailable
-            }
-            buffer.append(contentsOf: chunk[..<count])
+            try readChunk()
         }
         throw DesktopChatGPTConfig.Failure.unavailable
+    }
+
+    private func readChunk() throws {
+        var descriptor = pollfd(fd: output.fileHandleForReading.fileDescriptor, events: Int16(POLLIN), revents: 0)
+        let ready = poll(&descriptor, 1, 200)
+        if ready < 0, errno == EINTR { return }
+        guard ready >= 0 else { throw DesktopChatGPTConfig.Failure.unavailable }
+        if ready == 0 { return }
+        var chunk = [UInt8](repeating: 0, count: 32 * 1024)
+        let count = Darwin.read(descriptor.fd, &chunk, chunk.count)
+        if count < 0, errno == EINTR { return }
+        guard count > 0, buffer.count + count <= 32 * 1024 * 1024 else {
+            throw DesktopChatGPTConfig.Failure.unavailable
+        }
+        buffer.append(contentsOf: chunk[..<count])
     }
 }

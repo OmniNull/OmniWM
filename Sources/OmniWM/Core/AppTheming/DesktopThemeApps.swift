@@ -3,95 +3,8 @@
 
 import AppKit
 
-enum ChatGPTThemeLoadState: Equatable {
-    case readyAtLaunch, matchesSavedSettings, needsRelaunch, launchedAfterSave
-
-    init(running: Bool, launched: Date?, saved: Date?) {
-        guard running else { self = .readyAtLaunch
-            return
-        }
-        guard let saved else { self = .matchesSavedSettings
-            return
-        }
-        if let launched, launched >= saved {
-            self = .launchedAfterSave
-        } else {
-            self = .needsRelaunch
-        }
-    }
-
-    var message: String {
-        switch self {
-        case .readyAtLaunch: String(localized: "Light and dark colors are saved for the next time ChatGPT opens.")
-        case .matchesSavedSettings: String(localized: "ChatGPT’s saved appearance already matches.")
-        case .needsRelaunch: String(
-                localized: "Both variants are saved. Choose Apply to Open ChatGPT to update the current window."
-            )
-        case .launchedAfterSave: String(localized: "ChatGPT started after the theme was saved.")
-        }
-    }
-}
-
-@MainActor
-enum ChatGPTThemeRelaunch {
-    enum Failure: LocalizedError {
-        case didNotQuit
-
-        var errorDescription: String? {
-            String(localized: "ChatGPT is still open. Your theme is saved.")
-        }
-    }
-
-    static func afterQuit(
-        timeout: Duration = .seconds(8),
-        requestQuit: () -> Bool,
-        hasTerminated: () -> Bool,
-        reopen: () async throws -> Void
-    ) async throws {
-        guard requestQuit() else { throw Failure.didNotQuit }
-        let deadline = ContinuousClock.now.advanced(by: timeout)
-        while !hasTerminated() {
-            try await Task.sleep(until: min(ContinuousClock.now + .milliseconds(100), deadline), clock: .continuous)
-            guard ContinuousClock.now < deadline else { throw Failure.didNotQuit }
-        }
-        try await reopen()
-    }
-}
-
 @MainActor @Observable
 final class DesktopThemeApps {
-    @MainActor final class ChatGPTWindowSession {
-        let target: NSRunningApplication
-        private(set) var applied: [Bool: String] = [:]
-
-        init(_ target: NSRunningApplication) {
-            self.target = target
-        }
-
-        func apply(dark: Bool, digest: String, update: () async throws -> Void) async throws {
-            guard applied[dark] != digest else { return }
-            try Task.checkCancellation()
-            try await update()
-            applied[dark] = digest
-        }
-    }
-
-    @MainActor struct ChatGPTAccess {
-        var defaults: UserDefaults = .standard
-        var bundleURL: ()
-            -> URL? = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: DesktopThemeApp.chatGPT.bundleID) }
-        var runningWindow: (URL) -> (app: NSRunningApplication?, matchesBundle: Bool) = { bundle in
-            let instances = DesktopThemeApps.runningChatGPTApplications()
-            let app = instances.first
-            return (
-                app,
-                instances.count == 1 && app?.bundleURL?.resolvingSymlinksInPath() == bundle.resolvingSymlinksInPath()
-            )
-        }
-
-        var importTheme: (NSRunningApplication, Bool, String) async throws -> Void = ChatGPTLiveAppearance.apply
-    }
-
     private let chatGPT: ChatGPTAccess
 
     init(chatGPT: ChatGPTAccess = .init()) {
@@ -119,8 +32,6 @@ final class DesktopThemeApps {
     @ObservationIgnored private var liveChatGPT: ChatGPTWindowSession?
     @ObservationIgnored private var applyingToOpenChatGPT = false
     @ObservationIgnored private var relaunchingChatGPT = false
-    private static let chatGPTManagedDigest = "desktopTheme.chatGPTManagedDigest"
-    private static let chatGPTLastWrite = "desktopTheme.chatGPTLastWrite"
 
     var canCopyChatGPTTheme: Bool {
         savedChatGPTBundle != nil
@@ -265,22 +176,14 @@ final class DesktopThemeApps {
             status[.chatGPT] = nil
         }
     }
+}
 
+extension DesktopThemeApps {
     func apply(_ app: DesktopThemeApp, approvals: [String: String] = [:], replaceChatGPTColors: Bool = false) {
         guard enabled.contains(app), let selection, let engine else { return }
         let previous = tasks[app]
         previous?.cancel()
-        waitingForLaunch.remove(app)
-        if app == .appleTerminal { terminalConflict = false }
-        if app == .chatGPT {
-            chatGPTConflict = false
-            savedChatGPTBundle = nil
-            applyingToOpenChatGPT = false
-            canApplyToOpenChatGPT = false
-            canRelaunchChatGPT = false
-        }
-        fileConflicts[app] = nil
-        fileGates.removeValue(forKey: app)?.set([])
+        resetAppStatus(app)
         let installed = app == .chatGPT ? chatGPT.bundleURL() : NSWorkspace.shared
             .urlForApplication(withBundleIdentifier: app.bundleID)
         guard let bundle = installed else {
@@ -306,7 +209,10 @@ final class DesktopThemeApps {
                      .xcode,
                      .chrome:
                     try await applyFileTheme(
-                        app, bundle: bundle, selection: selection, engine: engine, gate: gate, approvals: approvals
+                        app, bundle: bundle, selection: selection, engine: engine, write: .init(
+                            gate: gate,
+                            approvals: approvals
+                        )
                     )
                 case .appleTerminal:
                     try await applyAppleTerminal(selection, engine: engine)
@@ -321,26 +227,41 @@ final class DesktopThemeApps {
         }
     }
 
+    private func resetAppStatus(_ app: DesktopThemeApp) {
+        waitingForLaunch.remove(app)
+        if app == .appleTerminal { terminalConflict = false }
+        if app == .chatGPT {
+            chatGPTConflict = false
+            savedChatGPTBundle = nil
+            applyingToOpenChatGPT = false
+            canApplyToOpenChatGPT = false
+            canRelaunchChatGPT = false
+        }
+        fileConflicts[app] = nil
+        fileGates.removeValue(forKey: app)?.set([])
+    }
+
     private func applyFileTheme(
         _ app: DesktopThemeApp,
         bundle: URL,
         selection: DesktopThemeSelection,
         engine: AppThemeEngine,
-        gate: AppThemeEnabledTargets,
-        approvals: [String: String]
+        write: DesktopThemeFileIntegration.WriteApproval
     ) async throws {
-        guard let (target, engine) = try filePlan(app, bundle: bundle, selection: selection, engine: engine) else {
+        guard let (target, engine) = try DesktopThemeFileIntegration.plan(
+            app, bundle: bundle, selection: selection, engine: engine, obsidianVault: obsidianVault
+        ) else {
             status[app] = String(localized: "Choose an initialized Obsidian vault to generate the CSS snippet.")
             return
         }
-        gate.set(targets: [target])
+        write.gate.set(targets: [target])
         var job = AppThemeJob(
             palette: selection.palette,
             dark: selection.dark,
             targets: [target]
         )
-        job.takeOver = approvals
-        job.enabled = gate
+        job.takeOver = write.approvals
+        job.enabled = write.gate
         let result = await Task.detached { [job] in engine.run(job).results[target.id] }.value
         try Task.checkCancellation()
         if result?.outcome == .conflict { fileConflicts[app] = result?.conflictPaths }
@@ -354,43 +275,20 @@ final class DesktopThemeApps {
                 status[app] = String(localized: "Live theme sync requires Xcode 27 or later.")
                 return
             }
-            try await applyLiveTheme(app, selection: selection, engine: engine)
+            guard let running = running(app) else { return }
+            let instances = NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID)
+            guard instances.count == 1, let instance = instances.first, instance.processIdentifier == running else {
+                throw DesktopThemeLiveAppearance.Failure.controls
+            }
+            try await DesktopThemeFileIntegration.applyLiveTheme(
+                app,
+                selection: selection,
+                engine: engine,
+                to: instance
+            )
+            try Task.checkCancellation()
+            status[app] = String(localized: "Updated the theme in open \(app.name).")
         }
-    }
-
-    private func applyLiveTheme(
-        _ app: DesktopThemeApp, selection: DesktopThemeSelection, engine: AppThemeEngine
-    ) async throws {
-        guard let running = running(app) else { return }
-        let instances = NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID)
-        guard instances.count == 1, let instance = instances.first, instance.processIdentifier == running else {
-            throw DesktopThemeLiveAppearance.Failure.controls
-        }
-        let request: DesktopThemeLiveAppearance.Request
-        var temporaryDirectory: URL?
-        defer {
-            if let temporaryDirectory { try? FileManager.default.removeItem(at: temporaryDirectory) }
-        }
-        switch app {
-        case .xcode:
-            let scheme = selection.palette.scheme(dark: selection.dark)
-            let file = try DesktopXcodeTheme.liveImport(scheme)
-            let directory = AppThemeOutputPolicy.resolve(FileManager.default.temporaryDirectory)
-                .appendingPathComponent("omniwm-xcode-\(UUID().uuidString)", isDirectory: true)
-            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
-            temporaryDirectory = directory
-            let url = directory.appendingPathComponent(file.name + ".xccolortheme")
-            try file.data.write(to: url, options: .atomic)
-            request = .xcode(name: file.name, source: url)
-        case .chrome:
-            let manifest = try engine.policy.destination(for: DesktopChromeTheme.directory + "/manifest.json")
-            let folder = URL(fileURLWithPath: manifest.deletingLastPathComponent().path, isDirectory: true)
-            request = .chrome(folder: folder)
-        default: return
-        }
-        try await DesktopThemeLiveAppearance.apply(request, to: instance)
-        try Task.checkCancellation()
-        status[app] = String(localized: "Updated the theme in open \(app.name).")
     }
 
     private func applyAppleTerminal(_ selection: DesktopThemeSelection, engine: AppThemeEngine) async throws {
@@ -433,15 +331,15 @@ final class DesktopThemeApps {
         replaceColors: Bool
     ) async throws {
         let defaults = chatGPT.defaults
-        let expected = replaceColors ? nil : defaults.string(forKey: Self.chatGPTManagedDigest)
+        let expected = replaceColors ? nil : defaults.string(forKey: ChatGPTAccess.managedDigestKey)
         let result: DesktopChatGPTConfig.Result
         do {
             result = try await DesktopChatGPTConfig.apply(
                 selection, home: chatGPTHome, chatGPTBundle: bundle, expectedManagedDigest: expected
             )
             // A newer selection waits for this task. Record committed writes even when it has been superseded.
-            defaults.set(result.managedDigest, forKey: Self.chatGPTManagedDigest)
-            if result.changed { defaults.set(Date(), forKey: Self.chatGPTLastWrite) }
+            defaults.set(result.managedDigest, forKey: ChatGPTAccess.managedDigestKey)
+            if result.changed { defaults.set(Date(), forKey: ChatGPTAccess.lastWriteKey) }
         } catch DesktopChatGPTConfig.Failure.conflict {
             try Task.checkCancellation()
             chatGPTConflict = true
@@ -456,7 +354,7 @@ final class DesktopThemeApps {
 
     func applyToOpenChatGPT() {
         guard canApplyToOpenChatGPT, let selection, let bundle = savedChatGPTBundle,
-              let digest = chatGPT.defaults.string(forKey: Self.chatGPTManagedDigest) else { return }
+              let digest = chatGPT.defaults.string(forKey: ChatGPTAccess.managedDigestKey) else { return }
         let window = chatGPT.runningWindow(bundle)
         guard window.matchesBundle, let target = window.app else {
             updateChatGPTStatus()
@@ -506,28 +404,23 @@ final class DesktopThemeApps {
         let running = window.app
         canApplyToOpenChatGPT = running != nil && window.matchesBundle
         if canApplyToOpenChatGPT, let session = liveChatGPT, let running, session.target == running,
-           let dark = selection?.dark, let digest = chatGPT.defaults.string(forKey: Self.chatGPTManagedDigest),
+           let dark = selection?.dark, let digest = chatGPT.defaults.string(forKey: ChatGPTAccess.managedDigestKey),
            session.applied[dark] == digest
         {
             canRelaunchChatGPT = false
             status[.chatGPT] = String(localized: "Updated the open ChatGPT window.")
             return nil
         }
-        let saved = chatGPT.defaults.object(forKey: Self.chatGPTLastWrite) as? Date
+        let saved = chatGPT.defaults.object(forKey: ChatGPTAccess.lastWriteKey) as? Date
         let state = ChatGPTThemeLoadState(running: running != nil, launched: running?.launchDate, saved: saved)
         status[.chatGPT] = state.message
         canRelaunchChatGPT = state == .needsRelaunch && canApplyToOpenChatGPT && running?.launchDate != nil
         return canRelaunchChatGPT ? running : nil
     }
 
-    private static func runningChatGPTApplications() -> [NSRunningApplication] {
-        NSRunningApplication.runningApplications(withBundleIdentifier: DesktopThemeApp.chatGPT.bundleID)
-            .filter { !$0.isTerminated }
-    }
-
     func chatGPTImportText(dark: Bool) throws -> String {
         guard savedChatGPTBundle != nil, let selection,
-              let receipt = chatGPT.defaults.string(forKey: Self.chatGPTManagedDigest)
+              let receipt = chatGPT.defaults.string(forKey: ChatGPTAccess.managedDigestKey)
         else { throw ChatGPTDesktopTheme.ReadFailure.appearance }
         return try ChatGPTDesktopTheme.importText(
             for: selection, dark: dark, in: chatGPTHome, expectedManagedDigest: receipt
@@ -543,16 +436,17 @@ final class DesktopThemeApps {
             updateChatGPTStatus()
         }
         try await ChatGPTThemeRelaunch.afterQuit(
-            requestQuit: { target.terminate() }, hasTerminated: { target.isTerminated }
-        ) {
-            // Load the newest selection if a write started while ChatGPT was quitting.
-            while let pending = self.tasks[.chatGPT] {
-                await pending.value
-                if self.tasks[.chatGPT] == pending { break }
+            requestQuit: { target.terminate() }, hasTerminated: { target.isTerminated },
+            reopen: {
+                // Load the newest selection if a write started while ChatGPT was quitting.
+                while let pending = self.tasks[.chatGPT] {
+                    await pending.value
+                    if self.tasks[.chatGPT] == pending { break }
+                }
+                guard ChatGPTAccess.runningApplications().isEmpty else { return }
+                _ = try await NSWorkspace.shared.openApplication(at: url, configuration: .init())
             }
-            guard Self.runningChatGPTApplications().isEmpty else { return }
-            _ = try await NSWorkspace.shared.openApplication(at: url, configuration: .init())
-        }
+        )
     }
 
     private func running(_ app: DesktopThemeApp) -> pid_t? {
@@ -587,82 +481,19 @@ final class DesktopThemeApps {
         return (engine?.policy.home ?? FileManager.default.homeDirectoryForCurrentUser).appendingPathComponent(".codex")
     }
 
-    private func filePlan(
-        _ app: DesktopThemeApp, bundle: URL, selection: DesktopThemeSelection, engine: AppThemeEngine
-    ) throws -> (AppThemeTarget, AppThemeEngine)? {
-        let scheme = selection.palette.scheme(dark: selection.dark)
-        if let path = app.editorSettingsPath {
-            return (try DesktopCodeEditorTheme.target(app: app, path: path, scheme: scheme), engine)
-        }
-        var scopedEngine = engine
-        switch app {
-        case .iTerm2:
-            return (try DesktopTerminalProfile.iTermTarget(scheme: scheme), engine)
-        case .zed:
-            return try DesktopZedTheme.plan(palette: selection.palette, engine: engine)
-        case .lattice:
-            guard DesktopLatticeTheme.supportsLiveReload(in: bundle) else {
-                throw DesktopLatticeTheme.Failure.unsupportedVersion
-            }
-            return try DesktopLatticeTheme.plan(palette: selection.palette, engine: engine)
-        case .obsidian:
-            guard let obsidianVault, obsidianVault.hasPrefix("/"),
-                  let directory = DesktopObsidianTheme.configDirectory(in: URL(fileURLWithPath: obsidianVault))
-            else {
-                return nil
-            }
-            scopedEngine.policy = engine.policy.restricted(to: directory)
-            return (DesktopObsidianTheme.target(configDirectory: directory, palette: selection.palette), scopedEngine)
-        case .xcode:
-            let home = AppThemeOutputPolicy.resolve(engine.policy.home)
-            let directory = home.appendingPathComponent("Library/Developer/Xcode/UserData/FontAndColorThemes")
-            scopedEngine.policy = engine.policy.restricted(to: directory)
-            let target = try DesktopXcodeTheme.target(
-                directory: directory, scheme: scheme, dark: selection.dark,
-                modern: DesktopXcodeTheme.supportsWorkspaceThemes(in: bundle)
-            )
-            return (target, scopedEngine)
-        case .chrome:
-            return (try DesktopChromeTheme.target(scheme: scheme), engine)
-        default: return nil
-        }
-    }
-
     func fileReview(_ app: DesktopThemeApp) throws -> AppThemingReview? {
         guard let engine, let selection, enabled.contains(app), let paths = fileConflicts[app],
               let bundle = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID),
-              let (target, fileEngine) = try filePlan(app, bundle: bundle, selection: selection, engine: engine)
+              let (target, fileEngine) = try DesktopThemeFileIntegration.plan(
+                  app, bundle: bundle, selection: selection, engine: engine, obsidianVault: obsidianVault
+              )
         else {
             return nil
         }
         let preview = AppThemePreview(engine: fileEngine, dark: selection.dark) { selection.palette }
-        let changes = try preview.changes(for: target, onlyExisting: true).filter { paths.contains($0.display) }
-        guard !changes.isEmpty else { return nil }
-        let approvals = Dictionary(uniqueKeysWithValues: changes.compactMap { change in
-            change.beforeDigest.map { (change.url.path, $0) }
-        })
-        let message = switch app {
-        case .iTerm2: String(localized: "The existing profile will be backed up before replacement.")
-        case .lattice: String(
-                localized: "OmniWM will back up the listed files and select its palette in Lattice. Other Lattice settings won’t change."
-            )
-        case .zed,
-             .obsidian,
-             .xcode,
-             .chrome:
-            String(localized: "The existing theme file will be backed up before replacement.")
-        default:
-            String(localized: "Your \(app.name) settings will be backed up before the color entries are updated.")
-        }
-        return AppThemingReview(
-            title: app == .iTerm2
-                ? String(localized: "Replace iTerm2 Profile")
-                : String(localized: "Replace \(app.name) Colors"),
-            message: message,
-            confirmTitle: String(localized: "Back Up and Replace"),
-            changes: changes
-        ) { [weak self] in
-            self?.apply(app, approvals: approvals)
-        }
+        return try DesktopThemeFileIntegration
+            .review(app, target: target, preview: preview, paths: paths) { [weak self] in
+                self?.apply(app, approvals: $0)
+            }
     }
 }

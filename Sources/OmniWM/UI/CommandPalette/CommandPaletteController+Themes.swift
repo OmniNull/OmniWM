@@ -4,6 +4,23 @@
 import AppKit
 
 extension CommandPaletteController {
+    func loadThemeChoices(_ controller: WMController, requestedMode: CommandPaletteMode?) {
+        let includesThemes = isUnifiedSearch
+            ? unifiedSearchedModes.contains(.themes)
+            : (requestedMode ?? controller.settings.commandPaletteLastMode) == .themes
+        themeChoices = includesThemes ? environment.desktopThemeChoices(controller) : []
+    }
+
+    func expandThemeModeIfNeeded() {
+        if !isUnifiedSearch, selectedMode == .themes { expandResults() }
+    }
+
+    func loadSelectedThemeChoices() {
+        if selectedMode == .themes, isVisible, let wmController {
+            themeChoices = environment.desktopThemeChoices(wmController)
+        }
+    }
+
     func refreshThemePreviews() {
         guard isVisible, let wmController,
               isUnifiedSearch ? unifiedSearchedModes.contains(.themes) : selectedMode == .themes
@@ -60,5 +77,25 @@ extension CommandPaletteController {
             )
         }
         return row
+    }
+}
+
+extension CommandPaletteShellPresenter {
+    func updateThemeAccessibility(_ data: ShellCommandPaletteData) {
+        func selectionDescription(_ data: ShellCommandPaletteData?) -> String? {
+            guard let data, data.open else { return nil }
+            return data.rows.first { $0.kind == .theme && $0.selected }.map {
+                [$0.title, $0.subtitle].filter { !$0.isEmpty }.joined(separator: ". ")
+            }
+        }
+        let description = selectionDescription(data)
+        guard description != selectionDescription(published) else { return }
+        field.field?.setAccessibilityHelp(description)
+        if let description, NSWorkspace.shared.isVoiceOverEnabled {
+            NSAccessibility.post(
+                element: NSApplication.shared, notification: .announcementRequested,
+                userInfo: [.announcement: description, .priority: NSAccessibilityPriorityLevel.medium.rawValue]
+            )
+        }
     }
 }

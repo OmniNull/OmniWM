@@ -71,19 +71,11 @@ enum DesktopThemeLiveAppearance {
     }
 
     private static func applyXcode(name: String, source: URL, controls: DesktopThemeLiveControls) async throws {
-        func appearanceRow(in window: AXUIElement) -> AXUIElement? {
-            controls.find(window) { element, role in
-                role == "AXRow" && (controls.matches(element, "Appearance") ||
-                    controls.find(element, where: { item, childRole in
-                        childRole == "AXStaticText" && (controls.matches(item, "Appearance") ||
-                            controls.text(item, kAXValueAttribute) == "Appearance")
-                    }) != nil)
-            }
-        }
-        let existing = controls.window.flatMap { appearanceRow(in: $0) }
+        let existing = controls.window.flatMap { xcodeAppearanceRow(in: $0, controls: controls) }
         if existing == nil { try controls.key(43, flags: .maskCommand) }
         let settings: AXUIElement = try await controls.wait(.controls) {
-            guard let window = controls.window, appearanceRow(in: window) != nil else { return nil }
+            guard let window = controls.window,
+                  xcodeAppearanceRow(in: window, controls: controls) != nil else { return nil }
             return window
         }
         defer {
@@ -94,13 +86,10 @@ enum DesktopThemeLiveAppearance {
             }
         }
         guard controls.filePanel(in: settings) == nil else { throw Failure.controls }
-        func chooser() -> AXUIElement? {
-            controls.find(settings) { element, role in
-                role == "AXButton" && controls.matches(element, "Theme") &&
-                    (controls.matches(element, "Choose…") || controls.matches(element, "Choose..."))
-            }
-        }
-        if let row = appearanceRow(in: settings), chooser() == nil {
+        if let row = xcodeAppearanceRow(in: settings, controls: controls), xcodeThemeChooser(
+            in: settings,
+            controls: controls
+        ) == nil {
             guard AXUIElementSetAttributeValue(row, kAXSelectedAttribute as CFString, kCFBooleanTrue) == .success else {
                 throw Failure.controls
             }
@@ -110,6 +99,12 @@ enum DesktopThemeLiveAppearance {
         }), (controls.attribute(themeTab, kAXValueAttribute) as? NSNumber)?.boolValue == false {
             try controls.press(themeTab)
         }
+        try await importXcodeTheme(name: name, source: source, in: settings, controls: controls)
+    }
+
+    private static func importXcodeTheme(
+        name: String, source: URL, in settings: AXUIElement, controls: DesktopThemeLiveControls
+    ) async throws {
         func selected() -> Bool {
             controls.find(settings) { element, role in
                 role == "AXTextField" && controls.matches(element, "Name") &&
@@ -117,7 +112,7 @@ enum DesktopThemeLiveAppearance {
             } != nil
         }
         if selected() { return }
-        let picker = try await controls.wait(.controls, read: chooser)
+        let picker = try await controls.wait(.controls) { xcodeThemeChooser(in: settings, controls: controls) }
         try controls.press(picker)
         let importButton = try await controls.wait(.controls) {
             controls.button("Import...", in: settings) ?? controls.button("Import…", in: settings)
@@ -131,7 +126,9 @@ enum DesktopThemeLiveAppearance {
                 do {
                     _ = try await controls.wait(.confirm, timeout: .milliseconds(650)) { selected() ? true : nil }
                 } catch Failure.confirm {
-                    let currentPicker = try await controls.wait(.controls, read: chooser)
+                    let currentPicker = try await controls.wait(.controls) {
+                        xcodeThemeChooser(in: settings, controls: controls)
+                    }
                     try controls.press(currentPicker)
                     let theme = try await controls.wait(.confirm) { controls.button(name, in: settings) }
                     try controls.press(theme)
@@ -139,6 +136,26 @@ enum DesktopThemeLiveAppearance {
             }
         }
         _ = try await controls.wait(.confirm) { selected() ? true : nil }
+    }
+
+    private static func xcodeAppearanceRow(in window: AXUIElement, controls: DesktopThemeLiveControls) -> AXUIElement? {
+        controls.find(window) { element, role in
+            role == "AXRow" && (controls.matches(element, "Appearance") ||
+                controls.find(element, where: { item, childRole in
+                    childRole == "AXStaticText" && (controls.matches(item, "Appearance") ||
+                        controls.text(item, kAXValueAttribute) == "Appearance")
+                }) != nil)
+        }
+    }
+
+    private static func xcodeThemeChooser(
+        in settings: AXUIElement,
+        controls: DesktopThemeLiveControls
+    ) -> AXUIElement? {
+        controls.find(settings) { element, role in
+            role == "AXButton" && controls.matches(element, "Theme") &&
+                (controls.matches(element, "Choose…") || controls.matches(element, "Choose..."))
+        }
     }
 
     private static func applyChrome(folder: URL, controls: DesktopThemeLiveControls) async throws {

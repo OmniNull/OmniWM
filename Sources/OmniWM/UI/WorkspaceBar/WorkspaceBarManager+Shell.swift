@@ -33,16 +33,6 @@ extension WorkspaceBarManager {
         shellHost?.updateIslands(lastIslands, level: NSWindow.Level(rawValue: level))
     }
 
-    func shellSnapshot(for bar: DesiredBarSurface) -> WorkspaceBarSnapshot {
-        var snapshot = bar.snapshot.replacingShellWidgets(shellHost?.slots(for: bar.monitor.id) ?? [])
-        snapshot.barShader = shellHost?.config.barShader
-        snapshot.shellFailures = shellHost?.failures ?? []
-        if snapshot.backgroundStyle == .transparent, let shellHost, shellHost.config.desktopThemeName != nil {
-            snapshot.barContrast = shellHost.resources.transparentBarPalette.barContrast
-        }
-        return snapshot
-    }
-
     private func applyShellProfile(_ config: ShellConfig) {
         guard let controller else { return }
         let bar = config.barOverride

@@ -35,7 +35,7 @@ extension ShellSettingsPreview {
         else { throw ShellScriptFailure(kind: .memory, message: "The bar preview image could not be created.") }
         context.scaleBy(x: scale, y: scale)
         drawBackground(in: context, size: size, thickness: thickness, request: request, contrast: contrast)
-        if !request.style.transparent, !request.style.solidBlack {
+        if contrast == nil {
             try await drawShader(in: context, size: size, scale: scale, request: request)
         }
         drawOutline(in: context, size: size, thickness: thickness, request: request)
@@ -227,21 +227,29 @@ extension ShellSettingsPreview {
             let start = request.config.lane(of: image.name).lane == .trailing
                 ? span.start + span.length - natural
                 : span.start
-            let clip: CGRect
-            let frame: CGRect
-            if vertical {
-                clip = CGRect(x: 0, y: size.height - span.start - span.length, width: size.width, height: span.length)
-                frame = CGRect(
-                    origin: CGPoint(x: (size.width - image.size.width) / 2, y: size.height - start - image.size.height),
-                    size: image.size
-                )
-            } else {
-                clip = CGRect(x: span.start, y: 0, width: span.length, height: size.height)
-                frame = CGRect(origin: CGPoint(x: start, y: (size.height - image.size.height) / 2), size: image.size)
-            }
             context.saveGState()
-            context.clip(to: clip)
-            context.draw(image.image, in: frame)
+            if vertical {
+                context.clip(to: CGRect(
+                    x: 0,
+                    y: size.height - span.start - span.length,
+                    width: size.width,
+                    height: span.length
+                ))
+                context.draw(image.image, in: CGRect(
+                    x: (size.width - image.size.width) / 2,
+                    y: size.height - start - image.size.height,
+                    width: image.size.width,
+                    height: image.size.height
+                ))
+            } else {
+                context.clip(to: CGRect(x: span.start, y: 0, width: span.length, height: size.height))
+                context.draw(image.image, in: CGRect(
+                    x: start,
+                    y: (size.height - image.size.height) / 2,
+                    width: image.size.width,
+                    height: image.size.height
+                ))
+            }
             context.restoreGState()
         }
     }

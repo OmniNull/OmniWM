@@ -101,6 +101,14 @@ struct DesktopThemeAppsSection: View {
                 "Choose OmniWM Desktop Light or OmniWM Desktop Dark in Zed’s Theme Selector. Set both variants in Zed to follow macOS appearance."
             )
             Text(verbatim: DesktopZedTheme.path).font(.caption.monospaced()).textSelection(.enabled)
+        case .xcode,
+             .chrome:
+            liveThemeDescription(app)
+        }
+    }
+
+    @ViewBuilder private func liveThemeDescription(_ app: DesktopThemeApp) -> some View {
+        switch app {
         case .xcode:
             if settings.values.liveXcode {
                 SettingsCaption("Live sync imports or selects an OmniWM theme in Xcode 27.")
@@ -117,20 +125,14 @@ struct DesktopThemeAppsSection: View {
                     "Open chrome://extensions, enable Developer mode, then choose Load unpacked and select the generated folder. After colors change, load the folder again."
                 )
             }
+        default:
+            EmptyView()
         }
     }
 
     @ViewBuilder private func actions(_ app: DesktopThemeApp) -> some View {
         HStack {
-            if app == .chatGPT {
-                if apps.canApplyToOpenChatGPT {
-                    Button("Apply to Open ChatGPT") { apps.applyToOpenChatGPT() }
-                } else if !apps.canCopyChatGPTTheme, !apps.chatGPTConflict {
-                    Button("Save Theme") { apps.apply(.chatGPT) }
-                }
-            } else if app != .obsidian || settings.values.obsidianVault != nil {
-                Button("Apply") { apps.apply(app) }
-            }
+            applyButton(app)
             if app == .obsidian {
                 Button("Choose Vault…") { chooseObsidianVault() }
                 if let vault = settings.values.obsidianVault {
@@ -147,22 +149,7 @@ struct DesktopThemeAppsSection: View {
                     atPath: (DesktopChromeTheme.directory as NSString).expandingTildeInPath + "/manifest.json"
                 ))
             }
-            if app == .chatGPT, apps.canCopyChatGPTTheme {
-                Menu("Copy Theme for ChatGPT") {
-                    Button("Copy Light Theme") { copyChatGPTTheme(dark: false) }
-                    Button("Copy Dark Theme") { copyChatGPTTheme(dark: true) }
-                } primaryAction: {
-                    if let selection = apps.selection { copyChatGPTTheme(dark: selection.dark) }
-                }
-            }
-            if app == .chatGPT, apps.canRelaunchChatGPT {
-                Button("Relaunch ChatGPT") {
-                    Task {
-                        do { try await apps.relaunchChatGPT() }
-                        catch { problem = error.localizedDescription }
-                    }
-                }
-            }
+            if app == .chatGPT { chatGPTActions }
             if apps.fileConflicts[app] != nil {
                 Button("Review and Replace…") {
                     do { if let review = try apps.fileReview(app) { showReview(review) } }
@@ -171,6 +158,37 @@ struct DesktopThemeAppsSection: View {
             }
             if (app == .appleTerminal && apps.terminalConflict) || (app == .chatGPT && apps.chatGPTConflict) {
                 Button("Use OmniWM Colors") { apps.adoptColors(app) }
+            }
+        }
+    }
+
+    @ViewBuilder private func applyButton(_ app: DesktopThemeApp) -> some View {
+        if app == .chatGPT {
+            if apps.canApplyToOpenChatGPT {
+                Button("Apply to Open ChatGPT") { apps.applyToOpenChatGPT() }
+            } else if !apps.canCopyChatGPTTheme, !apps.chatGPTConflict {
+                Button("Save Theme") { apps.apply(.chatGPT) }
+            }
+        } else if app != .obsidian || settings.values.obsidianVault != nil {
+            Button("Apply") { apps.apply(app) }
+        }
+    }
+
+    @ViewBuilder private var chatGPTActions: some View {
+        if apps.canCopyChatGPTTheme {
+            Menu("Copy Theme for ChatGPT") {
+                Button("Copy Light Theme") { copyChatGPTTheme(dark: false) }
+                Button("Copy Dark Theme") { copyChatGPTTheme(dark: true) }
+            } primaryAction: {
+                if let selection = apps.selection { copyChatGPTTheme(dark: selection.dark) }
+            }
+        }
+        if apps.canRelaunchChatGPT {
+            Button("Relaunch ChatGPT") {
+                Task {
+                    do { try await apps.relaunchChatGPT() }
+                    catch { problem = error.localizedDescription }
+                }
             }
         }
     }

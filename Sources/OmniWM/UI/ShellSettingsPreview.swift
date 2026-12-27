@@ -126,10 +126,17 @@ enum ShellSettingsPreview {
                 surface: islandData
             ), settings: config.widgetSettings, expanded: expanded, renderBudget: renderBudget
         )
+        return try await rasterPreview(trees, request: request, islandSize: islandSize)
+    }
+
+    @MainActor
+    private static func rasterPreview(
+        _ trees: [ShellSettingsPreviewRenderer.Tree], request: Request, islandSize: CGSize?
+    ) async throws -> CGImage {
         let paletteDark = request.dark || (islandSize == nil && request.style.solidBlack)
         let barPalette = transparentBarPalette(for: request)
         let images = try await ShellSettingsPreviewRaster.render(
-            trees, theme: config.theme, dark: paletteDark, scale: request.scale, limit: islandSize,
+            trees, theme: request.config.theme, dark: paletteDark, scale: request.scale, limit: islandSize,
             rootMaterial: barPalette == nil, barPalette: barPalette
         )
         try Task.checkCancellation()

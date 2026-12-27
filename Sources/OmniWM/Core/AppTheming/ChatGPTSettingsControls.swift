@@ -257,7 +257,9 @@ final class ChatGPTSettingsControls {
         guard let fields = attributes(element, keys: keys as CFArray), fields.count == keys.count else { return false }
         return (fields[0] as? String) == "AXWindow" && (fields[1] as? String) == "Settings"
     }
+}
 
+extension ChatGPTSettingsControls {
     private func settingsWebArea(in window: AXUIElement) -> AXUIElement? {
         guard isDedicated(window), isFocused(window),
               let position = attribute(window, kAXPositionAttribute),

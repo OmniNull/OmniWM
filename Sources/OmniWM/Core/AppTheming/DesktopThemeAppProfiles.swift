@@ -206,25 +206,40 @@ enum ChatGPTDesktopTheme {
         // ChatGPT's built-in Codex themes (26.1120) supply these chrome colors
         // and inherit the variant's skill color. The code theme ID alone also permits custom chrome.
         func native(
-            _ label: String, _ accent: String, _ surface: String, _ ink: String, _ added: String, _ removed: String
+            _ label: String, _ accent: String, _ surface: String, _ ink: String, diff: (added: String, removed: String)
         ) -> NativePreset {
             NativePreset(id: id, label: label, colors: ChromeColors(
                 accent: accent, accentSource: "custom", surface: surface, ink: ink,
-                diffAdded: added, diffRemoved: removed, skill: dark ? "#ad7bf9" : "#924ff7"
+                diffAdded: diff.added, diffRemoved: diff.removed, skill: dark ? "#ad7bf9" : "#924ff7"
             ))
         }
-        switch (id, dark) {
-        case ("catppuccin", false): return native("Catppuccin", "#8839ef", "#eff1f5", "#4c4f69", "#40a02b", "#d20f39")
-        case ("catppuccin", true): return native("Catppuccin", "#cba6f7", "#1e1e2e", "#cdd6f4", "#a6e3a1", "#f38ba8")
-        case ("everforest", false): return native("Everforest", "#93b259", "#fdf6e3", "#5c6a72", "#8da101", "#f85552")
-        case ("everforest", true): return native("Everforest", "#a7c080", "#2d353b", "#d3c6aa", "#a7c080", "#e67e80")
-        case ("gruvbox", false): return native("Gruvbox", "#458588", "#fbf1c7", "#3c3836", "#3c3836", "#cc241d")
-        case ("gruvbox", true): return native("Gruvbox", "#458588", "#282828", "#ebdbb2", "#ebdbb2", "#cc241d")
-        case ("rose-pine", false): return native("Rose Pine", "#d7827e", "#faf4ed", "#575279", "#56949f", "#797593")
-        case ("rose-pine", true): return native("Rose Pine", "#ea9a97", "#232136", "#e0def4", "#9ccfd8", "#908caa")
-        case ("nord", true): return native("Nord", "#88c0d0", "#2e3440", "#d8dee9", "#a3be8c", "#bf616a")
-        case ("dracula", true): return native("Dracula", "#ff79c6", "#282a36", "#f8f8f2", "#50fa7b", "#ff5555")
-        case ("tokyo-night", true): return native("Tokyo Night", "#3d59a1", "#1a1b26", "#a9b1d6", "#449dab", "#914c54")
+        return dark ? darkPreset(id, make: native) : lightPreset(id, make: native)
+    }
+
+    private typealias PresetBuilder = (
+        _ label: String, _ accent: String, _ surface: String, _ ink: String,
+        _ diff: (added: String, removed: String)
+    ) -> NativePreset
+
+    private static func lightPreset(_ id: String, make: PresetBuilder) -> NativePreset? {
+        switch id {
+        case "catppuccin": return make("Catppuccin", "#8839ef", "#eff1f5", "#4c4f69", ("#40a02b", "#d20f39"))
+        case "everforest": return make("Everforest", "#93b259", "#fdf6e3", "#5c6a72", ("#8da101", "#f85552"))
+        case "gruvbox": return make("Gruvbox", "#458588", "#fbf1c7", "#3c3836", ("#3c3836", "#cc241d"))
+        case "rose-pine": return make("Rose Pine", "#d7827e", "#faf4ed", "#575279", ("#56949f", "#797593"))
+        default: return nil
+        }
+    }
+
+    private static func darkPreset(_ id: String, make: PresetBuilder) -> NativePreset? {
+        switch id {
+        case "catppuccin": return make("Catppuccin", "#cba6f7", "#1e1e2e", "#cdd6f4", ("#a6e3a1", "#f38ba8"))
+        case "everforest": return make("Everforest", "#a7c080", "#2d353b", "#d3c6aa", ("#a7c080", "#e67e80"))
+        case "gruvbox": return make("Gruvbox", "#458588", "#282828", "#ebdbb2", ("#ebdbb2", "#cc241d"))
+        case "rose-pine": return make("Rose Pine", "#ea9a97", "#232136", "#e0def4", ("#9ccfd8", "#908caa"))
+        case "nord": return make("Nord", "#88c0d0", "#2e3440", "#d8dee9", ("#a3be8c", "#bf616a"))
+        case "dracula": return make("Dracula", "#ff79c6", "#282a36", "#f8f8f2", ("#50fa7b", "#ff5555"))
+        case "tokyo-night": return make("Tokyo Night", "#3d59a1", "#1a1b26", "#a9b1d6", ("#449dab", "#914c54"))
         default: return nil
         }
     }

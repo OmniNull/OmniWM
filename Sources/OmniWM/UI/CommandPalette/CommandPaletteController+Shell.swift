@@ -5,6 +5,18 @@ import AppKit
 import Observation
 
 extension CommandPaletteController {
+    func preparePresentation(_ wmController: WMController) -> NSPanel? {
+        if presentation.panel == nil {
+            presentation.create(controller: self)
+        }
+        guard presentation.prepareShell(from: wmController.workspaceBarManager, controller: self, checksFiles: false)
+        else {
+            dismiss(reason: .failure)
+            return nil
+        }
+        return presentation.panel
+    }
+
     var emptyStateSymbol: String {
         switch selectedMode {
         case .windows: "interface.window.on.rectangle"
