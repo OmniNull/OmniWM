@@ -194,7 +194,8 @@ extension WMController {
             || touches(mouse.liveCrossDisplayMove?.workspaceId) { return true }
         if let token = mouse.liveDragSession?.carriedWindow?.token,
            batchPointerWindow(token, isOn: monitor) { return true }
-        if let token = mouse.state.nativeTitleBarDrag?.token, batchPointerWindow(token, isOn: monitor) { return true }
+        if let token = mouse.state.nativeTitleBarDrag?.token, batchPointerWindow(token, isOn: monitor),
+           mouse.isNativeTitleBarDragUnsettled { return true }
         if let resize = mouse.state.nativeResizeStart, resize.wasDragged, batchPointerWindow(
             resize.token,
             isOn: monitor

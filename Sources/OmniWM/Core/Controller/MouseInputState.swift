@@ -68,7 +68,6 @@ struct MouseInputState {
     struct NativeTitleBarDrag: Equatable {
         let token: WindowToken
         var phase: NativeTitleBarDragPhase = .armed
-        var targetWasRejected = false
         var receivedFrameChange = false
         var pendingExcludedCorrection = false
         var issuedUnreadableCorrection = false

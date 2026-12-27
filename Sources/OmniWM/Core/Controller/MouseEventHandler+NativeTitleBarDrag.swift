@@ -133,15 +133,15 @@ extension MouseEventHandler {
             return
         }
         state.nativeResizeStart = nil
-        state.nativeTitleBarDrag = .init(token: releasedToken, phase: .awaitingFrameChange, targetWasRejected: true)
+        state.nativeTitleBarDrag = .init(token: releasedToken, phase: .awaitingFrameChange)
         _ = handleNativeTitleBarDragFrameChanged(for: entry)
     }
 
-    var nativeTitleBarDragBlocksOverview: Bool {
+    var isNativeTitleBarDragUnsettled: Bool {
         guard let drag = state.nativeTitleBarDrag else { return false }
-        guard drag.targetWasRejected, drag.phase == .awaitingFrameChange,
+        guard drag.phase == .awaitingFrameChange, state.nativeCrossDisplayMove == nil,
               let controller,
-              controller.axManager.pendingFrameWrite(for: drag.token.windowId) == nil,
+              !controller.axManager.isAwaitingFrameWrite(drag.token.windowId),
               let entry = controller.workspaceManager.entry(for: drag.token),
               let observedFrame = fastNativeWindowFrame(for: entry),
               nativeWindowFrameMatchesManagedTarget(observedFrame, entry: entry)

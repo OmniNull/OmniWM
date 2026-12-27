@@ -222,7 +222,7 @@ extension MouseEventHandler {
     private func captureOverviewMouseButton(_ button: Int64, controller: WMController) -> Bool {
         flushQueuedTapEventsBeforeImmediateDispatch()
         guard canCaptureOtherMouseButton(controller), !isTrackpadSwipeSessionActive,
-              !nativeTitleBarDragBlocksOverview, !state.awaitsNativeTitleBarDragTarget
+              !isNativeTitleBarDragUnsettled, !state.awaitsNativeTitleBarDragTarget
         else { return false }
         tapInputs.capturedOtherMouseButton = button
         controller.windowActionHandler.toggleOverview()

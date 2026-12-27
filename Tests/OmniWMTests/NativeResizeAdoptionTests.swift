@@ -3458,7 +3458,7 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
         }
     }
 
-    func testOverviewButtonOnlyPassesAMatchingRejectedTerminalDrag() throws {
+    func testOverviewButtonPassesAReleasedDragWhoseWindowStandsInItsPlace() throws {
         var scenario = 0
         for layout in [LayoutType.niri, .dwindle] {
             for rejected in [false, true] {
@@ -3499,23 +3499,28 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
                     let captures = fixture.handler.receiveTapOtherMouseButton(type: .otherMouseDown, button: 2)
                     XCTAssertEqual(
                         captures,
-                        rejected && matching,
+                        matching,
                         "\(layout), rejected=\(rejected), matching=\(matching)"
                     )
-                    XCTAssertEqual(fixture.controller.isOverviewOpen(), rejected && matching)
+                    XCTAssertEqual(fixture.controller.isOverviewOpen(), matching)
                     XCTAssertEqual(fixture.phase, .awaitingFrameChange)
                     if captures {
                         XCTAssertTrue(fixture.handler.receiveTapOtherMouseButton(type: .otherMouseUp, button: 2))
-                        reported.frame = grown(start, right: 140)
+                        let late = grown(start, right: 140)
+                        reported.frame = late
                         XCTAssertTrue(
                             try fixture.handler
                                 .handleNativeTitleBarDragFrameChanged(for: fixture.entry(token))
                         )
+                        XCTAssertEqual(fixture.phase, .awaitingCorrection)
                         XCTAssertEqual(
                             fixture.controller.layoutRefreshController.layoutState.pendingRefresh?.affectedWorkspaceIds,
-                            [fixture.workspaceId]
+                            rejected ? [fixture.workspaceId] : []
                         )
-                        XCTAssertEqual(try fixture.frame(token).width, start.width, accuracy: FrameTolerance.frameWrite)
+                        XCTAssertEqual(
+                            try fixture.frame(token).width, (rejected ? start : late).width,
+                            accuracy: FrameTolerance.frameWrite
+                        )
                     }
                 }
             }
@@ -3570,9 +3575,9 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
 
             XCTAssertFalse(fixture.handler.receiveTapMouseDown(at: ownedFrame.center, modifiers: []))
 
-            XCTAssertEqual(fixture.phase, .awaitingFrameChange, "\(layout)")
-            XCTAssertEqual(fixture.handler.state.nativeTitleBarDrag?.targetWasRejected, true)
-            XCTAssertNil(fixture.handler.state.nativeTitleBarDrag?.adoptionStartFrame)
+            XCTAssertEqual(
+                fixture.handler.state.nativeTitleBarDrag, .init(token: token, phase: .awaitingFrameChange), "\(layout)"
+            )
             XCTAssertFalse(fixture.handler.state.awaitsNativeTitleBarDragTarget)
             XCTAssertNil(fixture.handler.state.nativeResizeStart)
             XCTAssertNil(fixture.controller.layoutRefreshController.layoutState.pendingRefresh)

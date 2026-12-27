@@ -122,6 +122,39 @@ final class NiriWorkspaceScrollTests: XCTestCase {
         mouse.tapInputs.gesturePhase = .idle
     }
 
+    func testAReleasedDragRefusesOnlyWhileItsWindowIsUnsettled() throws {
+        let fixture = try NiriWorkspaceScrollFixture(overscroll: true)
+        defer { fixture.stop() }
+        let mouse = fixture.controller.mouseEventHandler
+        let token = try XCTUnwrap(fixture.selectedToken)
+        let frame = try XCTUnwrap(fixture.controller.niriLayoutHandler.settledFrames(in: fixture.workspace)?[token])
+        let moved = frame.offsetBy(dx: frame.width, dy: 0)
+        mouse.dragAndRelease(inside: token, standingAt: frame)
+        XCTAssertEqual(mouse.state.nativeTitleBarDrag?.phase, .awaitingFrameChange)
+
+        mouse.nativeWindowFrameProvider = { _ in moved }
+        assertRefusalLeavesStateIntact(fixture) { try fixture.scroll(to: fixture.noncenteredOffset) }
+        mouse.nativeWindowFrameProvider = { _ in nil }
+        assertRefusalLeavesStateIntact(fixture) { try fixture.scroll(to: fixture.noncenteredOffset) }
+        mouse.nativeWindowFrameProvider = { _ in frame }
+
+        mouse.state.nativeCrossDisplayMove = .init(token: token, workspaceId: fixture.workspace, startFrame: frame)
+        assertRefusalLeavesStateIntact(fixture) { try fixture.scroll(to: fixture.noncenteredOffset) }
+        mouse.state.nativeCrossDisplayMove = nil
+
+        let reference = try XCTUnwrap(fixture.manager.entry(for: token)?.axRef)
+        let frames = fixture.controller.axManager
+        frames.forceApplyNextFrame(for: token.windowId)
+        let write = try XCTUnwrap(frames.stageFrameWrite(
+            for: AXFrameApplicationTarget(pid: token.pid, window: reference, frame: frame)
+        ))
+        assertRefusalLeavesStateIntact(fixture) { try fixture.scroll(to: fixture.noncenteredOffset) }
+        frames.handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: write)])
+
+        XCTAssertTrue(try fixture.scroll(to: fixture.noncenteredOffset))
+        XCTAssertEqual(mouse.state.nativeTitleBarDrag?.phase, .awaitingFrameChange)
+    }
+
     func testUnresolvedGeometryRefusesWithoutResolvingPrimarySpans() throws {
         let fixture = try NiriWorkspaceScrollFixture(overscroll: true)
         defer { fixture.stop() }
@@ -166,6 +199,21 @@ final class NiriWorkspaceScrollTests: XCTestCase {
         XCTAssertEqual(fixture.state, before)
         XCTAssertEqual(fixture.manager.focusSessionSnapshot, focus)
         XCTAssertEqual(fixture.manager.worldSeq, sequence)
+    }
+}
+
+extension MouseEventHandler {
+    func dragAndRelease(inside token: WindowToken, standingAt frame: CGRect) {
+        controller?.hasStartedServices = true
+        controller?.axManager.confirmFrameWrite(for: token.windowId, frame: frame)
+        nativeWindowFrameProvider = { _ in frame }
+        pressedMouseButtonsProvider = { MouseButton.left.pressedMask }
+        XCTAssertFalse(dispatchMouseDown(at: frame.center, modifiers: [], windowIdUnderPointer: token.windowId))
+        let end = CGPoint(x: frame.midX + frame.width / 4, y: frame.midY)
+        dispatchMouseDragged(at: end)
+        XCTAssertEqual(state.nativeTitleBarDrag?.phase, .dragging)
+        pressedMouseButtonsProvider = { 0 }
+        dispatchMouseUp(at: end)
     }
 }
 

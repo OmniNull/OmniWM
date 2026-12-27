@@ -1232,6 +1232,8 @@ final class CrossDisplayDragTests: XCTestCase {
                     if delayed {
                         fixture.handler.dispatchMouseUp(at: point)
                         XCTAssertEqual(fixture.handler.state.nativeTitleBarDrag?.phase, .awaitingFrameChange)
+                        XCTAssertEqual(fixture.handler.fastNativeWindowFrame(for: entry), start)
+                        XCTAssertTrue(fixture.handler.isNativeTitleBarDragUnsettled)
                     }
                     let managedFrame = start.offsetBy(dx: 30, dy: 0)
                     if pending {
@@ -1254,6 +1256,7 @@ final class CrossDisplayDragTests: XCTestCase {
                     XCTAssertEqual(fixture.manager.workspace(for: resident), fixture.target)
                     XCTAssertEqual(fixture.manager.worldSeq, before)
                     XCTAssertNil(fixture.handler.state.nativeCrossDisplayMove)
+                    if delayed { XCTAssertEqual(fixture.handler.isNativeTitleBarDragUnsettled, pending) }
                 }
             }
         }

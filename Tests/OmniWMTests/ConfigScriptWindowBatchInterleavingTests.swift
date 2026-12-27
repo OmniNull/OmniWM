@@ -139,6 +139,28 @@ final class ConfigScriptWindowBatchInterleavingTests: XCTestCase {
         XCTAssertEqual(fixture.manager.animationDriver.gestureSessionID(in: fixture.source), start)
     }
 
+    func testAReleasedDragRefusesTheBatchOnlyWhileItsWindowIsUnsettled() async throws {
+        let fixture = try await Fixture.make()
+        defer { fixture.stop() }
+        let windows = fixture.windows
+        let commands = try await fixture.stage([fixture.move(windows.editor, to: fixture.writing)])
+        let mouse = fixture.controller.mouseEventHandler
+        let token = fixture.base.token(windows.focused)
+        let frame = try XCTUnwrap(fixture.controller.niriLayoutHandler.settledFrames(in: fixture.source)?[token])
+        mouse.dragAndRelease(inside: token, standingAt: frame)
+        XCTAssertEqual(mouse.state.nativeTitleBarDrag?.phase, .awaitingFrameChange)
+
+        mouse.nativeWindowFrameProvider = { _ in frame.offsetBy(dx: frame.width, dy: 0) }
+        try await fixture.assertRefusal(commands, row: 1, reason: "drag")
+        mouse.nativeWindowFrameProvider = { _ in frame }
+
+        try await fixture.apply(commands)
+        XCTAssertEqual(
+            fixture.manager.workspace(for: fixture.base.token(windows.editor)), fixture.writing
+        )
+        XCTAssertEqual(mouse.state.nativeTitleBarDrag?.phase, .awaitingFrameChange)
+    }
+
     private func configureColumnGesture(_ fixture: Fixture) {
         let settings = fixture.controller.settings.gestures
         settings.scrollEnabled = true
