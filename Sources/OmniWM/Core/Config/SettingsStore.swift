@@ -53,6 +53,10 @@ final class SettingsStore {
         didSet { scheduleSave() }
     }
 
+    var capsLockTapEnabled = SettingsStore.defaultExport.capsLockTapEnabled {
+        didSet { scheduleSave() }
+    }
+
     let borders = BorderSettings()
 
     let overview = OverviewSettings()
@@ -421,6 +425,7 @@ extension SettingsStore {
         }
 
         hotkeysEnabled = export.hotkeysEnabled
+        capsLockTapEnabled = export.capsLockTapEnabled
         focus.apply(export.focus)
         pointer.apply(export.mouseWarp)
         monitors.routingMode = export.routing.mode

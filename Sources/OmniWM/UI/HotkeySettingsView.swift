@@ -83,6 +83,15 @@ struct HotkeySettingsView: View {
                     "Hold this key or button to act as \(settings.hyperKeyModifiers.symbolsString) (Hyper). Needs Input Monitoring permission. Leave as None to use a Hyper key set up elsewhere, such as Karabiner."
                 )
 
+                Toggle("Toggle Caps Lock on Tap", isOn: $settings.capsLockTapEnabled)
+                    .id("Toggle Caps Lock on Tap")
+                    .settingsField(.generalCapsLockTapEnabled)
+                    .disabled(!settings.systemHyperTrigger.requiresCapsLockRemap)
+                    .onChange(of: settings.capsLockTapEnabled) { _, _ in
+                        controller.updateHotkeyBindings(settings.hotkeyBindings)
+                    }
+                SettingsCaption("When Caps Lock is the Hyper trigger, turn this off to ignore solo taps. Hyper shortcuts still work immediately.")
+
                 LabeledContent("Hyper Key Modifiers") {
                     HStack(spacing: 12) {
                         hyperModifierToggle("⌃ Control", flag: UInt32(controlKey))

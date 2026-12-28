@@ -42,6 +42,7 @@ struct SettingsFileModel: Codable, Equatable {
 
     struct General: Codable, Equatable {
         var hotkeysEnabled: Bool
+        var capsLockTapEnabled: Bool?
         var systemHyperTrigger: SystemHyperTrigger
         var hyperKeyModifiers: HyperKeyModifiers
         var defaultLayoutType: LayoutType
@@ -93,6 +94,7 @@ extension SettingsFileModel.General {
     fileprivate init(export: SettingsExport) {
         self.init(
             hotkeysEnabled: export.hotkeysEnabled,
+            capsLockTapEnabled: export.capsLockTapEnabled,
             systemHyperTrigger: export.systemHyperTrigger,
             hyperKeyModifiers: export.hyperKeyModifiers,
             defaultLayoutType: export.defaultLayoutType,
@@ -250,6 +252,7 @@ extension SettingsFileModel {
     func toSettingsExport() -> SettingsExport {
         var export = SettingsExport(
             hotkeysEnabled: general.hotkeysEnabled,
+            capsLockTapEnabled: general.capsLockTapEnabled ?? true,
             focus: focus,
             mouseWarp: mouseWarp,
             routing: routing,

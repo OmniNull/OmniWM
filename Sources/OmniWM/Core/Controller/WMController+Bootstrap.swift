@@ -259,6 +259,7 @@ extension WMController {
         hotkeys.updateBindings(
             enabledBindings,
             systemHyperTrigger: settings.systemHyperTrigger,
+            capsLockTapEnabled: settings.capsLockTapEnabled,
             namedModes: resolved?.namedModes,
             force: force,
             preservingRegistrations: resolved?.preservingRegistrations == true

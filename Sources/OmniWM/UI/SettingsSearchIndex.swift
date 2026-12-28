@@ -317,6 +317,7 @@ extension SettingsSearchIndex {
         setting("Template Placeholders", section: .appTheming),
         setting("Controls", section: .hotkeys, anchor: "Controls"),
         setting("System Hyper Trigger", section: .hotkeys, anchor: "System Hyper Trigger"),
+        setting("Toggle Caps Lock on Tap", section: .hotkeys, anchor: "Toggle Caps Lock on Tap"),
         setting("Request Permission", section: .hotkeys, anchor: "Request Permission"),
         setting(
             "Pause Palette Paste During Secure Input",

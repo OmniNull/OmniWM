@@ -11,6 +11,8 @@ All global shortcuts are customizable in **Settings > Keyboard Shortcuts**. A sh
 
 Optionally pick a **System Hyper Trigger** — a single key (Caps Lock, F13–F20, or a left- or right-side modifier) or an extra mouse button that acts as `Hyper` while held (this needs the Input Monitoring permission). Leave the trigger as `None` if you already produce `Hyper` another way, such as a Karabiner Elements remap.
 
+If you use Caps Lock for Hyper and sometimes turn on uppercase by accident, turn off **Toggle Caps Lock on Tap** in **Settings > Keyboard Shortcuts**. You can also set [`general.capsLockTapEnabled`](/config/settings-reference/#general) to `false`. This affects only taps without another key or button.
+
 Settings > Keyboard Shortcuts lists all actions that can be assigned a shortcut, including advanced actions.
 
 An overlapping [`init.luau` shortcut](/config/init-luau/#rules-and-shortcuts-two-homes) takes precedence over a saved global shortcut or mode key. The saved chord or mode key stays visible with a note that `init.luau` overrides it. Assignments without an overlap, including mouse buttons, keep working.

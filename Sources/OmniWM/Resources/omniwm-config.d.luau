@@ -177,6 +177,7 @@ export type OmniWMSettings = {
     general: {
         animationSpeed: number?,
         animationsEnabled: boolean?,
+        capsLockTapEnabled: boolean?,
         defaultLayoutType: ("default" | "niri" | "dwindle")?,
         externalClaimsEnabled: boolean?,
         focusBorderFadeIn: boolean?,

@@ -6,6 +6,7 @@ import OmniWMIPC
 
 struct SettingsExport: Equatable {
     var hotkeysEnabled: Bool
+    var capsLockTapEnabled = true
     var focus: Focus
     var mouseWarp: MouseWarp
     var routing: Routing

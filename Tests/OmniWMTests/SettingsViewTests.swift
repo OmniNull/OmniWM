@@ -10,6 +10,46 @@ import XCTest
 
 @MainActor
 final class SettingsViewTests: XCTestCase {
+    func testCapsLockTapControlChangesThePolicyWithoutReplacingHyper() throws {
+        _ = NSApplication.shared
+        let controller = InputControllerTestSupport.controller(for: self)
+        let settings = controller.settings
+        settings.hotkeyBindings = []
+        settings.systemHyperTrigger = .key(UInt32(kVK_CapsLock))
+        settings.capsLockTapEnabled = false
+        controller.updateHotkeyBindings([])
+        let navigation = SettingsNavigationModel()
+        let result = try XCTUnwrap(SettingsSearchIndex.results(for: "Caps Lock").first { $0.route.section == .hotkeys })
+        navigation.request(result.route)
+        let host = NSHostingView(rootView: HotkeySettingsView(settings: settings, controller: controller)
+            .environment(navigation))
+        let window = NSWindow(
+            contentRect: CGRect(x: 0, y: 0, width: 720, height: 600),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer {
+            window.contentView = nil
+            window.close()
+        }
+        // Exercise the hosted control's change handler without installing a real HID mapping.
+        controller.hotkeys.hyperTrigger.configure(trigger: settings.systemHyperTrigger, capsLockRemapped: true)
+        let key = CapsLockHyperMapping.f18KeyCode
+        for enabled in [false, true, false] {
+            settings.capsLockTapEnabled = enabled
+            NSApp.updateWindows()
+            host.layoutSubtreeIfNeeded()
+            window.display()
+            XCTAssertEqual(controller.hotkeys.hyperTrigger.handleKeyDown(key), .suppress)
+            XCTAssertEqual(
+                controller.hotkeys.hyperTrigger.handleKeyUp(key, timestamp: 0.1),
+                enabled ? .toggleCapsLock : .suppress
+            )
+            XCTAssertEqual(settings.systemHyperTrigger, .key(UInt32(kVK_CapsLock)))
+        }
+    }
+
     func testAppReactivationRefreshesDiagnosticsFromGeneralSection() async {
         let root = TestTemporaryDirectory.makeProcessScoped(prefix: "SettingsViewTests")
         let settings = SettingsStore(

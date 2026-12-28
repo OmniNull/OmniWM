@@ -141,6 +141,54 @@ final class InputTapRecoveryTests: XCTestCase {
         XCTAssertEqual(CapsLockHyperMapping.mappings(fromPropertyValue: stored), [original])
     }
 
+    func testCapsLockTapPolicyUpdatesWithoutChangingTriggerOrRegistrations() {
+        let tap = Tap()
+        tap.available = true
+        let original = HIDKeyboardModifierMapping(
+            source: CapsLockHyperMapping.capsLockSource,
+            destination: 0x700000029
+        )
+        var stored = CapsLockHyperMapping.propertyValue(for: [original])
+        var writes = 0
+        let remapper = CapsLockHyperRemapper(
+            readUserKeyMapping: { stored },
+            writeUserKeyMapping: { value in
+                writes += 1
+                stored = value
+                return true
+            }
+        )
+        let center = HotkeyCenter(capsLockHyperRemapper: remapper, tapOverride: tap.operations)
+        let trigger = SystemHyperTrigger.key(UInt32(kVK_CapsLock))
+        let key = CapsLockHyperMapping.f18KeyCode
+        center.updateBindings([], systemHyperTrigger: trigger)
+        center.start()
+        defer { center.stop() }
+
+        XCTAssertTrue(center.capsLockHyperRemapActive)
+        XCTAssertEqual(CapsLockHyperMapping.mappings(fromPropertyValue: stored), [CapsLockHyperMapping.omniMapping])
+        XCTAssertEqual(center.hyperTrigger.handleKeyDown(key, timestamp: 1.0), .suppress)
+        XCTAssertEqual(center.hyperTrigger.handleKeyUp(key, timestamp: 1.1), .toggleCapsLock)
+
+        center.updateBindings(
+            [], systemHyperTrigger: trigger, capsLockTapEnabled: false, preservingRegistrations: true
+        )
+        XCTAssertEqual(center.hyperTrigger.handleKeyDown(key, timestamp: 2.0), .suppress)
+        XCTAssertTrue(center.hyperTrigger.isActive)
+        XCTAssertEqual(center.hyperTrigger.handleKeyUp(key, timestamp: 2.1), .suppress)
+        XCTAssertFalse(center.hyperTrigger.isActive)
+
+        XCTAssertEqual(center.hyperTrigger.handleKeyDown(key, timestamp: 3.0), .suppress)
+        XCTAssertEqual(center.hyperTrigger.handleKeyDown(UInt32(kVK_ANSI_A), timestamp: 3.01), .inject)
+        XCTAssertEqual(center.hyperTrigger.handleKeyUp(UInt32(kVK_ANSI_A), timestamp: 3.02), .inject)
+        XCTAssertEqual(center.hyperTrigger.handleKeyUp(key, timestamp: 3.03), .suppress)
+        XCTAssertEqual(writes, 1)
+        center.stop()
+        XCTAssertFalse(center.capsLockHyperRemapActive)
+        XCTAssertEqual(CapsLockHyperMapping.mappings(fromPropertyValue: stored), [original])
+        XCTAssertEqual(writes, 2)
+    }
+
     func testFailedTapCreationNeverWritesCapsLockMappings() async throws {
         let tap = Tap()
         var writes = 0

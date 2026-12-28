@@ -5,6 +5,7 @@ extension SettingsStore {
     func toExport() -> SettingsExport {
         var export = SettingsExport(
             hotkeysEnabled: hotkeysEnabled,
+            capsLockTapEnabled: capsLockTapEnabled,
             focus: focus.export(),
             mouseWarp: pointer.export(),
             routing: monitors.export(),
