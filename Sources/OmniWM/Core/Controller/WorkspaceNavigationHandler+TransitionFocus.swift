@@ -29,6 +29,16 @@ extension WorkspaceNavigationHandler {
     }
 
     func clearManagedFocusAfterEmptyWorkspaceSwitch() {
+        clearManagedFocus()
+        controller?.windowFocusOperations.activateApp(getpid())
+    }
+
+    func takeKeyboardFromHiddenWindow() {
+        clearManagedFocus()
+        controller?.windowFocusOperations.activateOmniWM()
+    }
+
+    private func clearManagedFocus() {
         guard let controller else { return }
         let canceledRequest = controller.intentLedger.cancelManagedRequest()
         if let canceledRequest {
@@ -41,7 +51,6 @@ extension WorkspaceNavigationHandler {
             controller.intentLedger.discardPendingFocus(canceledRequest.token)
         }
         _ = controller.workspaceManager.clearNativeFocusOwner()
-        controller.windowFocusOperations.activateApp(getpid())
     }
 
     func commitWorkspaceTransitionFocusHandoff(

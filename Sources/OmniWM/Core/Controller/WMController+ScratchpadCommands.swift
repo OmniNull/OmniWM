@@ -206,7 +206,8 @@ extension WMController {
         _ token: WindowToken,
         index: ScratchpadIndex,
         on monitorId: Monitor.ID?,
-        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic
+        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic,
+        onFailure: (() -> Void)? = nil
     ) -> ExternalCommandResult {
         guard workspaceManager.scratchpadIndex(for: token) == index,
               workspaceManager.entry(for: token) != nil,
@@ -248,7 +249,8 @@ extension WMController {
             on: target.workspaceId,
             monitor: target.monitor,
             preferring: token,
-            focusOrigin: focusOrigin
+            focusOrigin: focusOrigin,
+            onFailure: onFailure
         ) else {
             if workspaceManager.revealedScratchpadIndex() == index {
                 workspaceManager.setRevealedScratchpad(revealedBeforeAttempt)

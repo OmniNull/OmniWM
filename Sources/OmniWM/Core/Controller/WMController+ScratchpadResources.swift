@@ -105,7 +105,8 @@ extension WMController {
         in workspaceId: WorkspaceDescriptor.ID,
         excluding tokens: Set<WindowToken>,
         on monitorId: Monitor.ID?,
-        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic
+        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic,
+        takesKeyboard: Bool
     ) {
         if let nextFocusToken = visibleFocusRecoveryToken(in: workspaceId, excluding: tokens) {
             focusWindow(nextFocusToken, origin: focusOrigin, isFocusRestoration: true)
@@ -113,6 +114,19 @@ extension WMController {
         }
 
         _ = workspaceManager.resolveAndSetWorkspaceFocusToken(in: workspaceId, onMonitor: monitorId)
+        if takesKeyboard { workspaceNavigationHandler.takeKeyboardFromHiddenWindow() }
+    }
+
+    func hasKeyboard(_ hiddenTokens: Set<WindowToken>) -> Bool {
+        if let pendingToken = workspaceManager.pendingFocusedToken, hiddenTokens.contains(pendingToken) { return true }
+        return switch workspaceManager.nativeFocusOwner {
+        case let .managed(token): hiddenTokens.contains(token)
+        case let .external(identity):
+            identity.exactToken.map(hiddenTokens.contains)
+                ?? hiddenTokens.contains { $0.pid == identity.pid }
+        case .none,
+             .ownedSurface: false
+        }
     }
 
     func cleanupScratchpadWindowResources(for token: WindowToken) {

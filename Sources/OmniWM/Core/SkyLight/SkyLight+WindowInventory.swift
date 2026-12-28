@@ -155,6 +155,14 @@ extension SkyLight {
         return ranks
     }
 
+    func isWindowOnScreen(_ windowId: Int) -> Bool {
+        guard let id = CGWindowID(exactly: windowId) else { return false }
+        return MainThreadAXSpanTrace.measure(.windowServerQuery, windowId: windowId, count: 1) {
+            let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[CFString: Any]]
+            return windows?.first?[kCGWindowIsOnscreen] as? Bool == true
+        } succeeded: { _ in true }
+    }
+
     func hasOverlappingWindowsAbove(
         _ windowId: UInt32,
         among candidates: Set<UInt32>,
