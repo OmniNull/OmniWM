@@ -75,10 +75,10 @@ final class WMController {
                 hotkeys.cancelArmedKeyboardMode()
                 layoutRefreshController.suspendForLockScreen()
                 resetWorkspaceBarReveal()
-                mouseEventHandler.handleInputSuppressionBegan()
             } else {
                 layoutRefreshController.awaitPostUnlockTopologySample()
             }
+            mouseEventHandler.lockScreenActivityChanged()
         }
     }
 

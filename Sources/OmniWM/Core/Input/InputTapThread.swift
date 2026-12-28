@@ -4,6 +4,7 @@
 import CoreGraphics
 import Foundation
 import os
+import Synchronization
 
 private struct TouchCountProviderBox: Sendable {
     var provider: (@Sendable () -> Int)?
@@ -19,6 +20,7 @@ final class InputTapThread: @unchecked Sendable {
 
     private let filterLock = OSAllocatedUnfairLock(initialState: TapFilterSnapshot())
     private let touchCountLock = OSAllocatedUnfairLock(initialState: TouchCountProviderBox())
+    let swallowedCoasting = Atomic<UInt64>(0)
 
     var touchCountProvider: (@Sendable () -> Int)? {
         get { touchCountLock.withLock { $0.provider } }
@@ -297,6 +299,10 @@ extension InputTapThread {
         snap: TapFilterSnapshot
     ) -> CGEvent? {
         let momentumPhase = UInt32(event.getIntegerValueField(.scrollWheelEventMomentumPhase))
+        if momentumPhase != 0, snap.claimsCoasting {
+            swallowCoasting(event)
+            return nil
+        }
         let phase = UInt32(event.getIntegerValueField(.scrollWheelEventScrollPhase))
         let isTrackpad = momentumPhase != 0 || phase != 0
         let location = ScreenCoordinateSpace.toAppKit(point: event.location)
@@ -317,8 +323,8 @@ extension InputTapThread {
             return suppress ? nil : event
         }
 
-        let touches = touchCountProvider?() ?? 0
-        let isGestureCandidate = snap.gestureActiveOrLatched || touches >= snap.minGestureFingers
+        let isGestureCandidate = snap.gestureActiveOrLatched
+            || (touchCountProvider?() ?? 0) >= snap.minGestureFingers
         guard isGestureCandidate else {
             return event
         }
