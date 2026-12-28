@@ -154,6 +154,20 @@ final class InputTapThreadTests: XCTestCase {
         }
     }
 
+    func testClickFramesLeaveOutDesktopElements() {
+        let frame = CGRect(x: 10, y: 20, width: 300, height: 200)
+        let desktop = CGWindowLevelForKey(.desktopIconWindow) + 1
+        let levels = [0, desktop + 1, desktop, CGWindowLevelForKey(.desktopWindow), CGWindowLevelForKey(.backstopMenu)]
+        let windows = levels.enumerated().map {
+            OnScreenWindow(id: UInt32($0.offset), pid: 7, level: $0.element, bounds: .zero, frame: frame)
+        }
+        let frames = InputTapThread.windowFrames { visit in
+            windows.forEach { XCTAssertTrue(visit($0)) }
+            return true
+        }
+        XCTAssertEqual(frames, [WindowToken(pid: 7, windowId: 0): frame, WindowToken(pid: 7, windowId: 1): frame])
+    }
+
     @MainActor
     func testFastPathPassesUnmodifiedScrollAndTwoFingerTrackpadScroll() throws {
         let controller = makeController()

@@ -190,6 +190,7 @@ extension MouseEventHandler {
                 let tapRunLoop = inputTapThread.startAndGetRunLoop()
                 state.eventTapRunLoop = tapRunLoop
                 inputTapThread.sessionTap = tap
+                inputTapThread.windowConnection = SkyLight.shared.inputConnection()
                 CFRunLoopAddSource(tapRunLoop, source, .commonModes)
                 CGEvent.tapEnable(tap: tap, enable: true)
             } else {

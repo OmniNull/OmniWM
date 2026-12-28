@@ -100,6 +100,32 @@ final class WindowInfoConnectionTests: XCTestCase {
         }
     }
 
+    func testOnScreenWindowsNeedAConnection() {
+        for (error, cid): (CGError, Int32) in [(.failure, 42), (.success, 0), (.success, 1)] {
+            let connection = SkyLight.WindowInfoConnection(
+                mainConnectionId: 1, queries: SkyLight.shared.queries, create: { (error, cid) }, release: { _ in }
+            )
+            XCTAssertFalse(connection.visitOnScreenWindows { _ in
+                XCTFail("A refused connection has no windows to visit")
+                return true
+            })
+        }
+    }
+
+    func testOnScreenWindowsWithoutTheirQueryOpenNoConnection() {
+        let probe = WindowInfoConnectionProbe()
+        let connection = SkyLight.WindowInfoConnection(
+            mainConnectionId: 1,
+            create: {
+                probe.record("create")
+                return (.success, 42)
+            },
+            release: { probe.record("release \($0)") }
+        )
+        XCTAssertFalse(connection.visitOnScreenWindows { _ in true })
+        XCTAssertTrue(probe.recorded.isEmpty)
+    }
+
     func testUnusedConnectionDoesNotCreateOrRelease() async throws {
         let probe = WindowInfoConnectionProbe()
         var connection: SkyLight.WindowInfoConnection? = SkyLight.WindowInfoConnection(

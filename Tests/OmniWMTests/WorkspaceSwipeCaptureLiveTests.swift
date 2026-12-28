@@ -37,6 +37,9 @@ import XCTest
             back.display()
             front.display()
             CATransaction.flush()
+            for window in [back, front, parked] {
+                XCTAssertEqual(SkyLight.shared.isWindowOrderedIn(UInt32(window.windowNumber)), true)
+            }
 
             let worker = try XCTUnwrap(SkyLight.shared.workspaceSwipeCapture())
             let rect = ScreenCoordinateSpace.toWindowServer(rect: frame)
