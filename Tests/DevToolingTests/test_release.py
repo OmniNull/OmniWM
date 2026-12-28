@@ -58,6 +58,18 @@ class ReleaseConfigTests(unittest.TestCase):
             self.assertEqual(RELEASE.Config.from_environment().main_repo, RELEASE.DEFAULT_MAIN_REPO)
 
 class ReleaseTests(unittest.TestCase):
+    def test_prepare_requires_an_isolated_desktop_before_changing_release_state(self):
+        with patch.dict(os.environ, {"OMNIWM_ISOLATED_DESKTOP": "0"}), \
+                patch.object(self.manager, "plan_data") as plan, patch.object(self.manager, "save_manifest") as save:
+            with self.assertRaisesRegex(RELEASE.ReleaseError, "OMNIWM_ISOLATED_DESKTOP=1"):
+                self.manager.prepare(self.version)
+            plan.assert_not_called()
+            save.assert_not_called()
+
+        workflow = (SOURCE / ".github/workflows/release.yml").read_text()
+        prepare = workflow.split("\n  prepare:\n", 1)[1].split("\n    steps:", 1)[0]
+        self.assertIn("      OMNIWM_ISOLATED_DESKTOP: '1'", prepare)
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory(prefix="omniwm-release-test-")
         self.addCleanup(self.temporary.cleanup)

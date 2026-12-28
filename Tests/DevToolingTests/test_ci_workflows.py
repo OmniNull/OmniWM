@@ -209,6 +209,13 @@ class CIWorkflowTests(unittest.TestCase):
                 self.assertEqual(marker.exists(), keep_cache)
                 self.assertTrue(audit.exists())
 
+    def test_desktop_opt_in_covers_the_build_and_all_shards(self):
+        self.assertIn("\nenv:\n  OMNIWM_ISOLATED_DESKTOP: '1'\n", self.ci.split("\njobs:\n")[0])
+        self.assertIn("env -u OMNIWM_ISOLATED_DESKTOP swift package dump-package | python3 Scripts/ci_test_plan.py verify-headless",
+                      self.jobs["verify"])
+        group = self.jobs["test-group"]
+        self.assertLess(group.index("ci_test_plan.py verify-targets"), group.index("Require the unlocked desktop cases"))
+
     def test_unlocked_desktop_runs_the_shared_tests_on_macos_27(self):
         group = self.jobs["test-group"]
         self.assertIn("runs-on: ${{ matrix.unlocked && 'xcode-27' || 'blacksmith-12vcpu-macos-27' }}", group)

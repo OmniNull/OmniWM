@@ -7,6 +7,39 @@ import unittest
 
 
 class MakeToolTests(unittest.TestCase):
+    def test_headless_command_clears_desktop_flags_and_desktop_commands_require_opt_in(self):
+        source = Path(__file__).resolve().parents[2]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            shutil.copy2(source / "Makefile", root / "Makefile")
+            scripts = root / "Scripts"
+            scripts.mkdir()
+            shutil.copy2(source / "Scripts/dev-tools.env", scripts)
+            preflight = scripts / "ghostty-preflight.sh"
+            preflight.write_text("#!/bin/sh\necho /fixture\n")
+            preflight.chmod(0o755)
+            swift = root / "swift"
+            swift.write_text(
+                '#!/bin/sh\n'
+                'test -z "${OMNIWM_ISOLATED_DESKTOP+x}${OMNIWM_LIVE_CHECKS+x}" || exit 1\n'
+                'echo "$*"\n'
+            )
+            swift.chmod(0o755)
+
+            def make(target, desktop):
+                return subprocess.run(
+                    ["/usr/bin/make", target, f"SWIFT={swift}"], cwd=root, capture_output=True, text=True,
+                    env={**os.environ, "OMNIWM_ISOLATED_DESKTOP": desktop, "OMNIWM_LIVE_CHECKS": "1"},
+                )
+
+            headless = make("test-safe", "1")
+            self.assertEqual(headless.returncode, 0, headless.stderr)
+            self.assertIn(r"--scratch-path .build/headless --filter ^OmniWMHeadlessTests\.", headless.stdout)
+            for target in ("test-desktop", "test-shards", "test-skylight-live"):
+                refused = make(target, "0")
+                self.assertNotEqual(refused.returncode, 0)
+                self.assertIn("OMNIWM_ISOLATED_DESKTOP=1", refused.stderr)
+
     def test_dev_tools_runs_both_python_suites_and_propagates_failures(self):
         source = Path(__file__).resolve().parents[2]
         for failed_suite in (None, "DevToolingTests", "KittyControlTests"):

@@ -15,7 +15,7 @@ from itertools import groupby
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TEST_TARGETS = ("OmniWMTests", "OmniWMCatalogTests")
+TEST_TARGETS = ("OmniWMTests", "OmniWMCatalogTests", "OmniWMHeadlessTests")
 SHARDS = 4
 UNLOCKED_GROUP = "unlocked desktop"
 UNLOCKED_TESTS = (
@@ -189,6 +189,26 @@ def with_unlocked_desktop(groups):
                       "shells": False, "unlocked": True}]
 
 
+def verify_headless(package):
+    headless = "OmniWMHeadlessTests"
+    targets = {t["name"]: t for t in package["targets"]}
+    if {name for name, t in targets.items() if t["type"] == "test"} != {headless}:
+        raise SystemExit(f"Default Swift tests must contain only {headless}.")
+    modules = {"OmniWMAutomation", "OmniWMIPC", "OmniWMShellCore"}
+    for name in sorted(modules | {headless}):
+        for dependency in targets[name]["dependencies"]:
+            local = dependency.get("byName") or dependency.get("target")
+            if not local or local[0] not in modules:
+                raise SystemExit(f"Unexpected headless dependency for {name}: {dependency}")
+
+
+def verify_targets(listing):
+    found = {line.partition(".")[0] for line in listing.splitlines() if "/" in line}
+    missing = set(TEST_TARGETS) - found
+    if missing:
+        raise SystemExit("Missing test targets: " + ", ".join(sorted(missing)))
+
+
 def verify_unlocked(log):
     locked = re.findall(r"Hidden menu Flex delivery, desktop locked=(\w+)", log)
     key = re.findall(r"Status menu reentry after Escape, session allows key window=(\w+)", log)
@@ -219,6 +239,12 @@ def refreshed(existing, log):
 
 
 def main():
+    if sys.argv[1:] == ["verify-headless"]:
+        verify_headless(json.load(sys.stdin))
+        return
+    if sys.argv[1:] == ["verify-targets"]:
+        verify_targets(sys.stdin.read())
+        return
     if sys.argv[1:] == ["verify-unlocked"]:
         verify_unlocked(sys.stdin.read())
         return

@@ -48,12 +48,17 @@ OmniWMCatalogTool                  (omniwm-catalog CLI)
 ├── OmniWMCatalog
 └── OmniWMMetadata
 
-OmniWMCatalogTests                 (Community catalog tests)
+OmniWMHeadlessTests                (default test target)
+├── OmniWMAutomation
+├── OmniWMIPC
+└── OmniWMShellCore
+
+OmniWMCatalogTests                 (isolated desktop)
 ├── OmniWM
 ├── OmniWMCatalog
 └── OmniWMCatalogTool
 
-OmniWMTests                        (test target)
+OmniWMTests                        (isolated desktop)
 ├── LauncherCaptureFixture
 ├── OmniWM
 ├── OmniWMAudioTap
@@ -85,6 +90,7 @@ OmniWMTests                        (test target)
 | `OmniWMCtl` | CLI tool (`omniwmctl`) | OmniWMAutomation, OmniWMIPC |
 | `OmniWMCatalog` | Community index, package formats and payload verification | None |
 | `OmniWMCatalogTool` | Builds, discovers and recovers Community catalogs (`omniwm-catalog`) | OmniWMCatalog, OmniWMMetadata |
+| `OmniWMHeadlessTests` | Default IPC and shell model tests | OmniWMAutomation, OmniWMIPC, OmniWMShellCore |
 | `OmniWMCatalogTests` | Catalog integration and tooling tests | OmniWM, OmniWMCatalog, OmniWMCatalogTool |
 | `LauncherCaptureFixture` | Executable fixture for launcher tests | None |
 | `OmniWM` | Core window manager library | OmniWMAutomation, OmniWMIPC, OmniWMLayerCorners, OmniWMLauncherSPI, OmniWMIndicatorSPI, OmniWMWiFiSPI, OmniWMAudioTap, OmniWMMaterialColor, OmniWMScriptHost, OmniWMShellCore, GhosttyKit, OmniWMCatalog, OmniWMMetadata, TOML (swift-toml), system frameworks |
@@ -192,21 +198,23 @@ rule also inserts and enforces the two-line SPDX/GPL-2.0-only header that every 
 `Sources/` and `Tests/` must carry; `Package.swift` is the exception, because its `swift-tools-version` directive
 must stay on line one.
 
-Live, private API and measurement tests compile only when `OMNIWM_LIVE_CHECKS` is set, so the default suite never skips them. CI compiles them without running them. Run the ones you need with a filter:
+Use `make test-safe` for the headless suite. SwiftPM adds the two desktop test targets only with `OMNIWM_ISOLATED_DESKTOP=1`. Set this flag only inside a disposable macOS VM or on an isolated CI runner. Desktop tests can take focus and register global shortcuts.
+
+Live, private API and measurement tests also require `OMNIWM_LIVE_CHECKS=1`. CI compiles them without running them. Inside the isolated session, select the cases you need with a filter:
 
 ```sh
 ghostty_library_dir="$(./Scripts/ghostty-preflight.sh print-library-dir)" &&
   LIBRARY_PATH="$ghostty_library_dir${LIBRARY_PATH:+:$LIBRARY_PATH}" \
-  OMNIWM_LIVE_CHECKS=1 "${SWIFTLY_HOME_DIR:-$HOME/.swiftly}/bin/swift" test --arch arm64 --filter TabRailWindowServerLiveTests
+  OMNIWM_ISOLATED_DESKTOP=1 OMNIWM_LIVE_CHECKS=1 "${SWIFTLY_HOME_DIR:-$HOME/.swiftly}/bin/swift" test --arch arm64 --scratch-path .build/live --filter TabRailWindowServerLiveTests
 ```
 
 They cover private SkyLight integration, the native border compositor, Finder Quick Look placement (with a Quick Look window open), surface presentation measurements, live Overview previews, read-only WindowServer metadata, AX write metric latency, shell render speed, installed applications and shells, native Terminal and iTerm2 Launcher sessions, and rendered Settings captures. A few need an input and fail without it: `OMNIWM_TEST_NIX_APP` for the Nix app case, `OMNI_PROBE_OUT` for `ShellGlassProbeTests`, and `OMNIWM_STEP_RENDERS` or `OMNIWM_STEP_DASHBOARD_RENDERS` for the render exports.
 
-The three slowest glass renderer sweeps (composition, premultiplication and rim band) render a reduced grid that still covers every case, opacity, scale and rim value, and the frame coverage probe renders its 1920-wide frames at 1x only. This is the default everywhere, including a plain `swift test`; `OMNIWM_GLASS_EVIDENCE` or `OMNI_F1_FRAME_PROBE_OUT` enable the whole grid.
+The three slowest glass renderer sweeps (composition, premultiplication and rim band) render a reduced grid that still covers every case, opacity, scale and rim value, and the frame coverage probe renders its 1920-wide frames at 1x only. This is the default for desktop tests; `OMNIWM_GLASS_EVIDENCE` or `OMNI_F1_FRAME_PROBE_OUT` enable the whole grid.
 
-`make test-skylight-live` runs the focused SkyLight transaction test.
+`OMNIWM_ISOLATED_DESKTOP=1 make test-skylight-live` runs the focused SkyLight transaction test.
 
-Documentation-only changes use the [website checks](/developers/website/) without an app build or Swift tests. For app runtime changes, run the [serial suite with the pinned tools and Ghostty library path](/developers/contributing/#6-verify-and-open-a-pull-request). For concurrency changes also run `make test-shards`, which runs serial XCTest shards concurrently. See [Verification](/developers/contributing/#verification).
+Documentation-only changes use the [website checks](/developers/website/) without an app build or Swift tests. For app runtime changes, run the [serial suite with the pinned tools and Ghostty library path](/developers/contributing/#6-verify-and-open-a-pull-request). For concurrency changes also run `OMNIWM_ISOLATED_DESKTOP=1 make test-shards` in the isolated session, which runs serial XCTest shards concurrently. See [Verification](/developers/contributing/#verification).
 
 Use `make run` for normal development launches. It installs `~/Applications/OmniWM Dev.app` and opens it through
 LaunchServices with the fixed `com.barut.OmniWM.dev` identity and separate settings, state, and permissions.

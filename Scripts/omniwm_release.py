@@ -1076,6 +1076,8 @@ class ReleaseManager:
             self.smoke_test(app)
 
     def prepare(self, version, ghostty_build=None):
+        require(os.environ.get("OMNIWM_ISOLATED_DESKTOP") == "1",
+                "prepare runs desktop tests. Set OMNIWM_ISOLATED_DESKTOP=1 inside a disposable macOS VM or CI runner.")
         require(not self.manifest_path(version).exists(), "release manifest already exists; use status or abort")
         plan = self.plan_data(version)
         self.print_plan(plan)
@@ -1110,7 +1112,7 @@ class ReleaseManager:
         self.write_plist_version(version, plan["next_build"])
         self.write_website_version(version)
         self.runner.run(["make", "verify"], cwd=self.main, capture=False)
-        self.runner.run(["swift", "test"], cwd=self.main, capture=False)
+        self.runner.run(["make", "test-desktop"], cwd=self.main, capture=False)
         self.runner.run(["make", "test-shards"], cwd=self.main, capture=False)
         release_files = ["Info.plist", "website/src/data/site.ts"]
         if ghostty_build is not None:

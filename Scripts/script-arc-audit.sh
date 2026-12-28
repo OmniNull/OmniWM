@@ -3,6 +3,10 @@
 # Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 set -euo pipefail
+if [[ "${OMNIWM_ISOLATED_DESKTOP:-}" != 1 ]]; then
+    echo "Run the script audit with OMNIWM_ISOLATED_DESKTOP=1 inside a disposable macOS VM or CI runner." >&2
+    exit 1
+fi
 cd "$(dirname "$0")/.."
 swiftly_bin="${SWIFTLY_HOME_DIR:-$HOME/.swiftly}/bin"
 scratch="${OMNIWM_SCRIPT_ARC_SCRATCH:-$PWD/.build/script-arc-audit}"

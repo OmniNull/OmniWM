@@ -18,6 +18,9 @@ permissions:
 
 cache-mode: read
 
+env:
+  OMNIWM_ISOLATED_DESKTOP: '1'
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || inputs.pr_number || github.ref }}
   cancel-in-progress: true
@@ -200,6 +203,9 @@ jobs:
         run: echo "$PWD/.cache/flake-tools/bin" >> "$GITHUB_PATH"
       - name: Verify package toolchain
         run: swift package dump-package > /dev/null
+      - name: Check the default test dependencies
+        shell: bash
+        run: env -u OMNIWM_ISOLATED_DESKTOP swift package dump-package | python3 Scripts/ci_test_plan.py verify-headless
       - name: Audit ARC in the shell core
         run: make arc-audit
       - name: Build the app and test bundle once
@@ -289,6 +295,11 @@ jobs:
           name: swift-tests
       - name: Restore the test runtime
         run: tar -xf swift-tests.tar && rm swift-tests.tar
+      - name: Require all test targets before filtering
+        shell: bash
+        run: |
+          swift test list --skip-build --build-system swiftbuild --arch arm64 --scratch-path .build/ci | \
+            python3 Scripts/ci_test_plan.py verify-targets
       - uses: ./.github/actions/setup-lix
         if: matrix.shells
         with:

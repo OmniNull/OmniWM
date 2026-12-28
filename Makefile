@@ -2,6 +2,8 @@
 
 include Scripts/dev-tools.env
 
+.PHONY: test-safe test-desktop require-isolated-desktop
+
 NIX_BUILD := nix --extra-experimental-features "nix-command flakes" build
 GHOSTTYKIT := Frameworks/GhosttyKit.xcframework
 DEV_TOOLS := $(if $(OMNIWM_DEV_TOOLS),$(OMNIWM_DEV_TOOLS),$(CURDIR)/.cache/flake-tools)
@@ -76,8 +78,20 @@ test-dev-tools:
 	python3 -m unittest discover -s Tests/DevToolingTests
 	python3 -m unittest discover -s Tests/KittyControlTests
 
-test-shards:
-	PATH="$(DEV_TOOLS)/bin:$$PATH" $(SWIFT_WITH_GHOSTTY) python3 Scripts/test_shards.py --swift "$(SWIFT)"$(if $(SHARDS), --shards $(SHARDS))
+test-safe:
+	$(SWIFT_WITH_GHOSTTY) env -u OMNIWM_ISOLATED_DESKTOP -u OMNIWM_LIVE_CHECKS \
+		"$(SWIFT)" test --arch arm64 --scratch-path .build/headless --filter '^OmniWMHeadlessTests\.'
+
+require-isolated-desktop:
+	@test "$$OMNIWM_ISOLATED_DESKTOP" = 1 || { echo "Use a disposable macOS VM or CI runner with OMNIWM_ISOLATED_DESKTOP=1." >&2; exit 1; }
+
+test-desktop: require-isolated-desktop
+	PATH="$(DEV_TOOLS)/bin:$$PATH" $(SWIFT_WITH_GHOSTTY) env -u OMNIWM_LIVE_CHECKS \
+		"$(SWIFT)" test --arch arm64 --scratch-path .build/desktop
+
+test-shards: require-isolated-desktop
+	PATH="$(DEV_TOOLS)/bin:$$PATH" $(SWIFT_WITH_GHOSTTY) env -u OMNIWM_LIVE_CHECKS \
+		python3 Scripts/test_shards.py --swift "$(SWIFT)"$(if $(SHARDS), --shards $(SHARDS))
 
 energy-profile:
 	./Scripts/energy-profile.sh
@@ -88,8 +102,9 @@ arc-audit:
 script-arc-audit:
 	./Scripts/script-arc-audit.sh
 
-test-skylight-live:
-	OMNIWM_LIVE_CHECKS=1 "$(SWIFT)" test --filter SkyLightNativeSpaceInventoryLiveTests/testLiveTransactionMoveIsObservedThroughWindowServerBounds
+test-skylight-live: require-isolated-desktop
+	$(SWIFT_WITH_GHOSTTY) OMNIWM_LIVE_CHECKS=1 "$(SWIFT)" test --arch arm64 --scratch-path .build/live \
+		--filter SkyLightNativeSpaceInventoryLiveTests/testLiveTransactionMoveIsObservedThroughWindowServerBounds
 
 release-check: luau-check
 

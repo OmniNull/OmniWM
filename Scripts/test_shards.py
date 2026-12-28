@@ -298,9 +298,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--shards", type=positive, default=SHARDS, help="XCTest processes to run at once")
     parser.add_argument("--swift", default=str(PINNED_SWIFT))
-    parser.add_argument("--scratch-path", type=Path, default=ROOT / ".build")
+    parser.add_argument("--scratch-path", type=Path, default=ROOT / ".build" / "desktop")
     parser.add_argument("--prebuilt", action="store_true", help="test the existing build instead of building the tests first")
     args = parser.parse_args()
+
+    if os.environ.get("OMNIWM_ISOLATED_DESKTOP") != "1":
+        raise SystemExit("Run shards with OMNIWM_ISOLATED_DESKTOP=1 inside a disposable macOS VM or CI runner.")
+    if os.environ.get("OMNIWM_LIVE_CHECKS") == "1":
+        raise SystemExit("Run live checks separately. Unset OMNIWM_LIVE_CHECKS before running shards.")
 
     scratch = args.scratch_path.resolve()
     work = scratch / "test-shards" / f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"

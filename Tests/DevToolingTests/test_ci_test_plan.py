@@ -63,6 +63,36 @@ class CITestPlanTests(unittest.TestCase):
         self.assertEqual(groups[0]["flag"], "--filter")
         return groups[0]["pattern"]
 
+    def test_default_tests_reject_a_desktop_target_or_an_indirect_app_dependency(self):
+        target = {"name": "OmniWMHeadlessTests", "type": "test", "dependencies": [{"byName": ["OmniWMIPC", None]}]}
+        libraries = [{"name": name, "type": "regular", "dependencies": []}
+                     for name in ("OmniWMAutomation", "OmniWMIPC", "OmniWMShellCore")]
+        package = {"targets": [target, *libraries]}
+        plan_module.verify_headless(package)
+        with self.assertRaisesRegex(SystemExit, "only OmniWMHeadlessTests"):
+            plan_module.verify_headless({"targets": [*package["targets"], dict(target, name="OmniWMTests")]})
+        libraries[1]["dependencies"].append({"target": ["OmniWM", None]})
+        with self.assertRaisesRegex(SystemExit, "dependency for OmniWMIPC"):
+            plan_module.verify_headless(package)
+
+    def test_desktop_discovery_requires_all_targets_before_filtering(self):
+        ids = [f"{name}.AlphaTests/testOne" for name in plan_module.TEST_TARGETS]
+        plan_module.verify_targets("\n".join(ids))
+        for missing in ids:
+            with self.assertRaisesRegex(SystemExit, missing.partition(".")[0]):
+                plan_module.verify_targets("\n".join(case for case in ids if case != missing))
+
+    def test_headless_suite_is_selected_and_runs_in_exactly_one_full_shard(self):
+        path = "Tests/OmniWMHeadlessTests/ExampleTests.swift"
+        fixture = self.root / path
+        fixture.parent.mkdir()
+        fixture.write_text("final class ExampleTests: XCTestCase {}\n")
+        case = "OmniWMHeadlessTests.ExampleTests/testExample"
+        self.assertRegex(case, self.selected(path))
+        runs = [g for g in plan_module.full(self.root)
+                if bool(re.search(g["pattern"], case)) == (g["flag"] == "--filter")]
+        self.assertEqual(len(runs), 1)
+
     def test_tooling_and_docs_changes_skip_the_suite(self):
         self.assertEqual(self.plan("docs/a.md", "README.md", "Scripts/x.py", "Tests/DevToolingTests/test_x.py"), [])
 

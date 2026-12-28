@@ -59,6 +59,8 @@ You can skip this and run Dev immediately. Without the certificate, the build us
 
 ### 5. Build and Run Dev
 
+**To test without switching window managers, skip this step and go to [verification](#6-verify-and-open-a-pull-request).**
+
 ```bash
 make run
 ```
@@ -71,17 +73,24 @@ Edit code in your preferred editor, then run `make run` again to rebuild. You ca
 
 ### 6. Verify and Open a Pull Request
 
-After `make setup`, run these checks from the repository root for app code changes.
+After `make setup`, run these checks from the repository root on your everyday Mac.
 
 ```bash
 make verify
-ghostty_library_dir="$(./Scripts/ghostty-preflight.sh print-library-dir)" &&
-  PATH="$PWD/.cache/flake-tools/bin:$PATH" \
-  LIBRARY_PATH="$ghostty_library_dir${LIBRARY_PATH:+:$LIBRARY_PATH}" \
-  "${SWIFTLY_HOME_DIR:-$HOME/.swiftly}/bin/swift" test --arch arm64
+make test-safe
 ```
 
-`make verify` checks formatting, lint, and the build. The second command runs the serial Swift tests with the pinned toolchain, Fish, Nushell and the Ghostty library path. See [Verification](#verification) for concurrency, tooling and website checks.
+`make verify` checks formatting, lint and the build. `make test-safe` runs the headless Swift tests for IPC and shell layout. It clears both desktop flags and uses its own build directory. SwiftPM can build the app during this step. It does not launch it.
+
+With no opt-in, `swift test` includes only `OmniWMHeadlessTests`. Put new headless tests there. Use only Foundation, XCTest, OmniWMAutomation, OmniWMIPC and OmniWMShellCore. Keep tests that start processes, connect to a running app or use desktop services in the desktop suite.
+
+**Run the full serial suite inside a disposable macOS VM with a logged-in desktop or on an isolated CI runner.** The desktop tests can show windows, take focus and register global shortcuts. Set up the checkout inside that environment first. Run this command there for runtime changes.
+
+```bash
+OMNIWM_ISOLATED_DESKTOP=1 make test-desktop
+```
+
+The flag confirms that you chose an isolated session. It does not create a VM or check where you run the command. Never save it in your shell profile or `.env.local`. Without an isolated session, use the PR checks and report that you did not run the serial suite. See [Verification](#verification) for additional checks.
 
 Commit your change, push your branch to your fork, and open a draft pull request targeting **`OmniNull/OmniWM:main`**. Explain the problem, the resulting behavior, and what you verified. Say what you could not check and why.
 
@@ -97,6 +106,7 @@ Please pause pushes during review. Add requested fixes as new commits so reviewe
 | `make doctor` | Diagnose tools, dependencies, signing, and app paths without changing them. |
 | `make hooks` | Enable staged checks for whitespace errors, conflict markers, Swift formatting and lint, and stale IPC encoders. Unpublished pinned downloads produce a warning. |
 | `make build` | Build the app without installing or launching it. |
+| `make test-safe` | Run only the headless Swift tests. |
 | `make run` | Build, sign, install, and switch to Dev; alias for `make dev-install`. |
 | `make use-dev` | Switch to the installed Dev app without rebuilding. |
 | `make use-release` | Switch back to the normal app at `/Applications/OmniWM.app`. |
@@ -164,21 +174,21 @@ Every Swift source and test file starts with the two-line GPL-2.0 header enforce
 
 Use a focused regression test for changed behavior. Wait for the event or state transition the test needs. Avoid sleeps and fixed delays. For visible changes, describe what you tried by hand in the running app and what you observed.
 
-Runtime changes require the [full serial suite](#6-verify-and-open-a-pull-request). For concurrency changes, also run `make test-shards`. This runs several serial XCTest processes concurrently. Avoid `swift test --parallel` on your everyday Mac. It starts a process for each test and can leave behind CursorUIViewService windows that slow down window switching.
+Runtime changes require the [full serial suite](#6-verify-and-open-a-pull-request). For concurrency changes, also run `OMNIWM_ISOLATED_DESKTOP=1 make test-shards` in the isolated session. This runs several serial XCTest processes concurrently. Avoid `swift test --parallel` on your everyday Mac. It starts a process for each test and can leave behind CursorUIViewService windows that slow down window switching.
 
-Use `make arc-audit` for `OmniWMShellCore` changes and `make script-arc-audit` for script callback changes. The shell core audit fails on any retain, release or allocation in the workload it exercises.
+Use `make arc-audit` for `OmniWMShellCore` changes and `OMNIWM_ISOLATED_DESKTOP=1 make script-arc-audit` in the isolated session for script callback changes. The shell core audit fails on any retain, release or allocation in the workload it exercises.
 
-Live tests that depend on the machine compile only when `OMNIWM_LIVE_CHECKS` is set. They run separately from the default suite.
+Live tests need both `OMNIWM_ISOLATED_DESKTOP=1` and `OMNIWM_LIVE_CHECKS=1`. Run only the cases you need inside the isolated session.
 
 Shell render speed benchmarks are opt-in because their production CPU-budget verdict depends on the machine and its load. Run them with the pinned toolchain:
 
 ```sh
 ghostty_library_dir="$(./Scripts/ghostty-preflight.sh print-library-dir)" &&
   LIBRARY_PATH="$ghostty_library_dir${LIBRARY_PATH:+:$LIBRARY_PATH}" \
-  OMNIWM_LIVE_CHECKS=1 "${SWIFTLY_HOME_DIR:-$HOME/.swiftly}/bin/swift" test --arch arm64 --filter testRenderSpeed
+  OMNIWM_ISOLATED_DESKTOP=1 OMNIWM_LIVE_CHECKS=1 "${SWIFTLY_HOME_DIR:-$HOME/.swiftly}/bin/swift" test --arch arm64 --scratch-path .build/live --filter testRenderSpeed
 ```
 
-The default suite keeps the corresponding functional assertions without a render CPU limit and still checks runaway-script containment. The app's production CPU budget is unchanged.
+The desktop suite keeps the corresponding functional assertions without a render CPU limit and still checks runaway-script containment. The app's production CPU budget is unchanged.
 
 For changes to setup, packaging, development installation, or related tooling, also run `make test-dev-tools`. This runs the Python development-tooling tests and is included in CI's **Tooling** job.
 
@@ -199,10 +209,10 @@ In **OmniWM CI**, **Changes** selects the Swift test groups. **Tooling** checks 
 | Change | Swift test coverage |
 | --- | --- |
 | PR limited to Python files directly under `Scripts/`, files under `Tests/DevToolingTests/` and optional documentation | The Swift groups are skipped. The aggregate **Tests** check still runs and verifies the skip. |
-| PR whose remaining changes after those exclusions are Swift files directly in `Tests/OmniWMTests/` or `Tests/OmniWMCatalogTests/` | **Tests (selected N)** runs the affected suites. The planner falls back to the full suite if it cannot safely determine coverage or selects more than half the suites. |
+| PR whose remaining changes after those exclusions are Swift files directly in `Tests/OmniWMHeadlessTests/`, `Tests/OmniWMTests/` or `Tests/OmniWMCatalogTests/` | **Tests (selected N)** runs the affected suites. The planner falls back to the full suite if it cannot safely determine coverage or selects more than half the suites. |
 | Other PRs, pushes that trigger CI and manual runs | Four shards run the full suite on macOS 27. |
 
-When Swift tests are selected, **Verify** builds and uploads one shared test bundle and separately compiles the opt-in live checks. The shards reuse that bundle with `swift test --skip-build`. If the plan includes `StatusMenuPanelTests` or `ShellSurfaceDesktopTests`, **Tests (unlocked desktop)** repeats five focus-sensitive cases on a GitHub-hosted macOS 27 runner. A locked desktop or a missing pass fails that job. The aggregate **Tests** check requires **Changes**, **Verify**, **Script ARC audit** and all selected groups to pass.
+CI sets `OMNIWM_ISOLATED_DESKTOP=1`. When Swift tests are selected, **Verify** builds and uploads all three test bundles and separately compiles the opt-in live checks. The shards check that all three targets have tests before filtering. If the plan includes `CommandPaletteKeyboardLossTests`, `StatusMenuPanelTests` or `ShellSurfaceDesktopTests`, **Tests (unlocked desktop)** repeats eight focus-sensitive cases on a GitHub-hosted macOS 27 runner. A locked desktop or a missing pass fails that job. The aggregate **Tests** check requires **Changes**, **Verify**, **Script ARC audit** and all selected groups to pass.
 
 #### Maintaining the test plan
 
