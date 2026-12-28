@@ -31,6 +31,7 @@ struct BorderConfig: Equatable {
     var gradient: BorderGradient?
     var glow: BorderGlow?
     var floatingColor: SettingsColor?
+    var inactiveColor: SettingsColor?
     var aboveWindows: Bool
 
     init(
@@ -40,6 +41,7 @@ struct BorderConfig: Equatable {
         gradient: BorderGradient? = nil,
         glow: BorderGlow? = nil,
         floatingColor: SettingsColor? = nil,
+        inactiveColor: SettingsColor? = nil,
         aboveWindows: Bool = false
     ) {
         self.enabled = enabled
@@ -48,6 +50,7 @@ struct BorderConfig: Equatable {
         self.gradient = gradient
         self.glow = glow
         self.floatingColor = floatingColor
+        self.inactiveColor = inactiveColor
         self.aboveWindows = aboveWindows
     }
 
@@ -63,6 +66,11 @@ struct BorderConfig: Equatable {
                 dark: settings.borders.floatingDarkColor,
                 isDark: isDark
             ),
+            inactiveColor: settings.borders.inactiveEnabled ? resolvedColor(
+                settings.borders.inactiveColor,
+                dark: settings.borders.inactiveDarkColor,
+                isDark: isDark
+            ) : nil,
             aboveWindows: settings.borders.aboveWindows
         )
     }
@@ -92,9 +100,19 @@ struct BorderConfig: Equatable {
         config.floatingColor = nil
         if let placement = effects.borderPlacement { config.aboveWindows = placement == .above }
         guard mode == .floating, let floatingColor else { return config }
-        config.color = floatingColor
+        return config.recolored(floatingColor)
+    }
+
+    func inactive(_ mode: TrackedWindowMode, _ effects: ManagedWindowRuleEffects) -> BorderConfig? {
+        guard let inactiveColor else { return nil }
+        return applying(mode, effects).recolored(inactiveColor)
+    }
+
+    private func recolored(_ color: SettingsColor) -> BorderConfig {
+        var config = self
+        config.color = color
         config.gradient = nil
-        config.glow?.color = floatingColor
+        config.glow?.color = color
         return config
     }
 

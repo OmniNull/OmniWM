@@ -27,6 +27,7 @@ final class SurfaceReconciler {
     var settledBorderBounds: SettledBorderBounds?
     var frameRegistrationsAvailableForTesting: Bool?
     fileprivate let borderApplier: BorderSurfaceApplier
+    let inactiveBorders: InactiveBorderSurfaces
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
     private let statusBarSettings: StatusBarSettings
     private let applyTabRails: TabRailApply
@@ -47,6 +48,9 @@ final class SurfaceReconciler {
     init(
         controller: WMController,
         borderApplier: BorderSurfaceApplier = BorderSurfaceApplier(),
+        makeInactiveBorderApplier: @escaping InactiveBorderSurfaces.MakeApplier = {
+            BorderSurfaceApplier(surfaceID: $0)
+        },
         applyTabRails: @escaping TabRailApply = { controller, infos, forceOrdering in
             controller.tabRailManager.updateRails(
                 infos, forceOrdering: forceOrdering, style: controller.tabRailStyle
@@ -65,6 +69,7 @@ final class SurfaceReconciler {
     ) {
         self.controller = controller
         self.borderApplier = borderApplier
+        inactiveBorders = InactiveBorderSurfaces(makeApplier: makeInactiveBorderApplier)
         statusBarSettings = controller.settings.statusBar
         self.applyTabRails = applyTabRails
         self.applyNativeFullscreenPlaceholders = applyNativeFullscreenPlaceholders
@@ -79,6 +84,9 @@ final class SurfaceReconciler {
             noteBorderChanged()
         }
         borderApplier.onCornerSampleResolved = { [weak self] in
+            self?.noteBorderChanged()
+        }
+        inactiveBorders.onNeedsReconcile = { [weak self] in
             self?.noteBorderChanged()
         }
         configureParkingEdgeCallbacks(parkingEdgeMaskManager)
@@ -151,7 +159,15 @@ final class SurfaceReconciler {
             refreshCornerRadii: false
         )
         appliedScene.border = outcome.didApply ? desiredBorder : nil
-        if outcome.needsWindowLevelRetry {
+        let inactiveNeedsRetry = inactiveBorders.apply(
+            world.hasStartedServices
+                ? SurfaceDerivation.deriveAnimationInactiveBorders(world: world, previous: inactiveBorders.applied)
+                : [],
+            retaining: world.borderFocusToken,
+            forceOrdering: false,
+            refreshCornerRadii: { _ in false }
+        )
+        if outcome.needsWindowLevelRetry || inactiveNeedsRetry {
             noteBorderChanged()
         }
     }
@@ -268,9 +284,23 @@ extension SurfaceReconciler {
             forceOrdering: forceOrdering,
             refreshCornerRadii: shouldRefreshCornerRadii(for: desired.border, controller: controller)
         )
-        if outcome.needsWindowLevelRetry {
+        let inactiveNeedsRetry = reconcileInactiveBorders(world, on: controller, forceOrdering: forceOrdering)
+        if outcome.needsWindowLevelRetry || inactiveNeedsRetry {
             noteBorderChanged()
         }
+    }
+
+    private func reconcileInactiveBorders(
+        _ world: WorldView,
+        on controller: WMController,
+        forceOrdering: Bool
+    ) -> Bool {
+        inactiveBorders.apply(
+            world.hasStartedServices ? SurfaceDerivation.deriveInactiveBorders(world: world) : [],
+            retaining: world.borderFocusToken,
+            forceOrdering: forceOrdering,
+            refreshCornerRadii: { shouldRefreshCornerRadii(for: $0, controller: controller) }
+        )
     }
 
     private func runBorderReconcile(forceOrdering: Bool, beforePreviewUncover: Bool = false) {
@@ -290,7 +320,8 @@ extension SurfaceReconciler {
             applyNativeFullscreenPlaceholders(controller, appliedScene.placeholders, true)
         }
         appliedScene.border = outcome.didApply ? desiredBorder : nil
-        if outcome.needsWindowLevelRetry {
+        let inactiveNeedsRetry = reconcileInactiveBorders(world, on: controller, forceOrdering: forceOrdering)
+        if outcome.needsWindowLevelRetry || inactiveNeedsRetry {
             noteBorderChanged()
         }
     }
@@ -437,6 +468,7 @@ extension SurfaceReconciler {
 
     func hideNativeBorder(for token: WindowToken) {
         invalidateBorderBounds(for: token.windowId)
+        inactiveBorders.hide(token)
         guard let border = appliedScene.border, border.token == token, border.presentation == nil else { return }
         borderApplier.apply(nil, forceOrdering: false)
         appliedScene.border = nil
@@ -446,6 +478,7 @@ extension SurfaceReconciler {
         invalidateBorderBounds()
         clearPendingWorkspaceBorderFade()
         borderApplier.cleanup()
+        inactiveBorders.removeAll()
         appliedScene.border = nil
     }
 

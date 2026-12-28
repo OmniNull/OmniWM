@@ -171,6 +171,7 @@ extension SettingsBlock {
              .control(.newColumn),
              .control(.centering),
              .control(.floatingColor),
+             .control(.inactiveBorderColor),
              .control(.glowColor),
              .control(.overviewBackdrop),
              .control(.overviewNormal),

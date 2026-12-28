@@ -32,6 +32,18 @@ struct WorldView {
         controller.workspaceManager.renderableFocusToken
     }
 
+    var visibleWorkspaceIds: Set<WorkspaceDescriptor.ID> {
+        controller.workspaceManager.visibleWorkspaceIds()
+    }
+
+    var hiddenAppPIDs: Set<pid_t> {
+        controller.workspaceManager.hiddenAppPIDs
+    }
+
+    func entries(in workspaceId: WorkspaceDescriptor.ID) -> [WindowState] {
+        controller.workspaceManager.entries(in: workspaceId)
+    }
+
     var borderFocusToken: WindowToken? {
         controller.workspaceManager.borderFocusToken
     }

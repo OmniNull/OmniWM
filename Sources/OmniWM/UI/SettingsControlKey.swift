@@ -16,6 +16,7 @@ enum SettingsControlKey: String, CaseIterable, Codable, Sendable {
     case tabRails, tabRailPosition, tabRailIcons
     case borderOn, borderWidth, borderStyle, borderColor, borderGradient, borderDirection, borderAbove
     case borderFade, borderFadeTime, floatingColor
+    case inactiveBorderOn, inactiveBorderColor
     case glowOn, glowRadius, glowStrength, glowColor
     case dimOn, dimDirection, dimStrength
     case mouseFocus, mouseRaise, mouseOnlyVisible, mouseLock, mouseEdge, mouseEdgeTime, edgeMasks

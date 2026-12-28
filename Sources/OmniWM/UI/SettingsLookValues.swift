@@ -75,6 +75,21 @@ extension SettingsControlContext {
         )
     }
 
+    private var inactiveBorderColor: SettingsColorValue {
+        let borders = settings.borders
+        guard isForDark else {
+            return SettingsColorValue(field: everywhere(
+                read: { borders.inactiveColor },
+                write: { if let color = $0 { borders.inactiveColor = color } },
+                field: .init(.bordersInactiveColor), apply: { controller.borderSettingsChanged() }
+            ), inherited: borders.inactiveColor)
+        }
+        return SettingsColorValue(
+            field: border(\.inactiveDarkColor, field: .init(.bordersInactiveDarkColor)),
+            inherited: borders.inactiveColor, source: "As in light"
+        )
+    }
+
     var borderOn: SettingsField<Bool> {
         border(\.enabled, field: .init(.bordersEnabled))
     }
@@ -117,6 +132,9 @@ extension SettingsControlContext {
         case .borderFadeTime:
             return .number(borderFadeTime, Self.borderFadeTimes, isActive: true)
         case .floatingColor: return .color(floatingColor)
+        case .inactiveBorderOn:
+            return .toggle(border(\.inactiveEnabled, field: .init(.bordersInactiveEnabled)))
+        case .inactiveBorderColor: return .color(inactiveBorderColor)
         case .glowOn,
              .glowRadius,
              .glowStrength,
@@ -314,8 +332,10 @@ extension SettingsControlContext {
              .glowColor: settings.borders.enabled && settings.borders.glow?.enabled == true
         case .glowOn,
              .floatingColor,
+             .inactiveBorderOn,
              .borderAbove,
              .borderDirection: settings.borders.enabled
+        case .inactiveBorderColor: settings.borders.enabled && settings.borders.inactiveEnabled
         case .dimDirection,
              .dimStrength: settings.borders.inactiveWindowDimming.enabled
         default: motionAndPermissionsActive(key)

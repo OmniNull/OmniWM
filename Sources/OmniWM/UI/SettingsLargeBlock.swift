@@ -96,6 +96,7 @@ struct SettingsLargeBlock: View {
         case .borderColor: dark.border != nil
         case .borderGradient: dark.gradient?.start != nil || dark.gradient?.end != nil
         case .floatingColor: dark.floating != nil
+        case .inactiveBorderColor: dark.inactive != nil
         case .glowColor: dark.glow != nil
         default: false
         }

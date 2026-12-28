@@ -44,7 +44,7 @@ final class BorderSurfaceApplier {
     private let surfaceCoordinator = SurfaceCoordinator.shared
     private var registeredSurfaceWindowNumber: Int?
     private let defaultCornerRadii: WindowCornerRadii
-    private let surfaceID = "border-surface"
+    private let surfaceID: String
     private var screenParametersObservers: [NSObjectProtocol] = []
     private var scaleInvalidated = false
     var onWindowLevelResolved: (@MainActor () -> Void)?
@@ -52,12 +52,14 @@ final class BorderSurfaceApplier {
     var onCornerSampleResolved: (@MainActor () -> Void)?
 
     init(
+        surfaceID: String = "border-surface",
         borderWindowOperations: BorderWindow.Operations = .live,
         defaultCornerRadii: WindowCornerRadii = .systemDefault,
         cornerSampleProvider: @escaping @MainActor (WindowToken) async throws -> WindowCornerSample? = {
             try await SkyLight.shared.cornerSampleDeferred(for: $0)
         }
     ) {
+        self.surfaceID = surfaceID
         self.borderWindowOperations = borderWindowOperations
         self.defaultCornerRadii = defaultCornerRadii
         self.cornerSampleProvider = cornerSampleProvider
