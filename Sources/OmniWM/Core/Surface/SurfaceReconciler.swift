@@ -159,14 +159,7 @@ final class SurfaceReconciler {
             refreshCornerRadii: false
         )
         appliedScene.border = outcome.didApply ? desiredBorder : nil
-        let inactiveNeedsRetry = inactiveBorders.apply(
-            world.hasStartedServices
-                ? SurfaceDerivation.deriveAnimationInactiveBorders(world: world, previous: inactiveBorders.applied)
-                : [],
-            retaining: world.borderFocusToken,
-            forceOrdering: false,
-            refreshCornerRadii: { _ in false }
-        )
+        let inactiveNeedsRetry = reconcileInactiveBordersForAnimation(world)
         if outcome.needsWindowLevelRetry || inactiveNeedsRetry {
             noteBorderChanged()
         }
@@ -295,12 +288,30 @@ extension SurfaceReconciler {
         on controller: WMController,
         forceOrdering: Bool
     ) -> Bool {
-        inactiveBorders.apply(
-            world.hasStartedServices ? SurfaceDerivation.deriveInactiveBorders(world: world) : [],
-            retaining: world.borderFocusToken,
+        guard showsInactiveBorders(world) else {
+            inactiveBorders.removeAll()
+            return false
+        }
+        return inactiveBorders.apply(
+            SurfaceDerivation.deriveInactiveBorders(world: world, bounds: &inactiveBorders.bounds),
+            isTracked: { world.entry(for: $0) != nil },
             forceOrdering: forceOrdering,
             refreshCornerRadii: { shouldRefreshCornerRadii(for: $0, controller: controller) }
         )
+    }
+
+    private func reconcileInactiveBordersForAnimation(_ world: WorldView) -> Bool {
+        guard showsInactiveBorders(world) else { return false }
+        return inactiveBorders.apply(
+            SurfaceDerivation.deriveAnimationInactiveBorders(world: world, previous: inactiveBorders.applied),
+            isTracked: { world.entry(for: $0) != nil },
+            forceOrdering: false,
+            refreshCornerRadii: { _ in false }
+        )
+    }
+
+    private func showsInactiveBorders(_ world: WorldView) -> Bool {
+        world.hasStartedServices && world.borderConfig.enabled && world.borderConfig.inactiveColor != nil
     }
 
     private func runBorderReconcile(forceOrdering: Bool, beforePreviewUncover: Bool = false) {

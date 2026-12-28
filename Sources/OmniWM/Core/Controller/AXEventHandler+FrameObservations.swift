@@ -133,6 +133,7 @@ extension AXEventHandler {
               let token = controller.surfaceReconciler.borderedToken(windowId: Int(windowId)),
               controller.workspaceManager.withEntry(token, { controller.isManagedWindowDisplayable($0) }) == true
         else { return }
+        controller.surfaceReconciler.invalidateBorderBounds(for: Int(windowId))
         controller.surfaceReconciler.noteBorderChanged()
     }
 
@@ -234,6 +235,7 @@ extension AXEventHandler {
         if controller.surfaceReconciler.borderedToken(windowId: entry.token.windowId) == entry.token,
            isWindowDisplayable(token: entry.token)
         {
+            controller.surfaceReconciler.invalidateBorderBounds(for: entry.token.windowId)
             controller.surfaceReconciler.noteBorderChanged()
         }
         if entry.mode == .tiling,

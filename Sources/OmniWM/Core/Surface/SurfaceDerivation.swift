@@ -125,12 +125,26 @@ enum SurfaceDerivation {
     }
 
     @MainActor
-    static func deriveInactiveBorders(world: borrowing WorldView) -> [DesiredBorderSurface] {
+    static func deriveInactiveBorders(
+        world: borrowing WorldView,
+        bounds: inout [WindowToken: InactiveBorderBounds]
+    ) -> [DesiredBorderSurface] {
         deriveInactiveBorders(world: world) { entry, world in
-            if world.hasMotion(in: entry.workspaceId), let planned = world.cachedBorderFrame(for: entry) {
-                return planned
+            let model = world.cachedBorderFrame(for: entry)
+            if world.hasMotion(in: entry.workspaceId) {
+                bounds[entry.token] = nil
+                return model ?? world.borderFrame(for: entry)
             }
-            return world.borderFrame(for: entry)
+            let token = entry.token
+            let admission = entry.admission
+            if let known = bounds[token], known.admission == admission, known.model == model {
+                return known.frame
+            }
+            let frame = world.borderFrame(for: entry)
+            if let frame, world.reportsFrameChanges(for: entry) {
+                bounds[token] = InactiveBorderBounds(admission: admission, model: model, frame: frame)
+            }
+            return frame
         }
     }
 

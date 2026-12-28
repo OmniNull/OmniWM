@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import CoreGraphics
+
+struct InactiveBorderBounds {
+    let admission: UInt64
+    let model: CGRect?
+    let frame: CGRect
+}
+
 @MainActor
 final class InactiveBorderSurfaces {
     typealias MakeApplier = @MainActor (_ surfaceID: String) -> BorderSurfaceApplier
 
     private var appliers: [WindowToken: BorderSurfaceApplier] = [:]
     private(set) var applied: [WindowToken: DesiredBorderSurface] = [:]
+    var bounds: [WindowToken: InactiveBorderBounds] = [:]
     private let makeApplier: MakeApplier
     var onNeedsReconcile: (@MainActor () -> Void)?
 
@@ -16,13 +25,13 @@ final class InactiveBorderSurfaces {
 
     func apply(
         _ desired: [DesiredBorderSurface],
-        retaining focusedToken: WindowToken?,
+        isTracked: (WindowToken) -> Bool,
         forceOrdering: Bool,
         refreshCornerRadii: (DesiredBorderSurface) -> Bool
     ) -> Bool {
         let wanted = Set(desired.map(\.token))
         for token in Array(appliers.keys) where !wanted.contains(token) {
-            if token == focusedToken {
+            if isTracked(token) {
                 hide(token)
             } else {
                 remove(token)
@@ -46,7 +55,16 @@ final class InactiveBorderSurfaces {
         applied[token] = nil
     }
 
+    func invalidateBounds(for windowId: Int? = nil) {
+        guard let windowId else { return bounds.removeAll() }
+        for token in bounds.keys where token.windowId == windowId {
+            bounds[token] = nil
+        }
+    }
+
     func removeAll() {
+        bounds.removeAll()
+        guard !appliers.isEmpty else { return }
         for token in Array(appliers.keys) {
             remove(token)
         }
@@ -54,6 +72,7 @@ final class InactiveBorderSurfaces {
 
     private func remove(_ token: WindowToken) {
         appliers.removeValue(forKey: token)?.cleanup()
+        bounds[token] = nil
         applied[token] = nil
     }
 

@@ -304,6 +304,13 @@ struct WorldView {
 }
 
 extension WorldView {
+    func reportsFrameChanges(for entry: borrowing WindowState) -> Bool {
+        guard frameRegistrationsAvailableForTesting ?? CGSEventObserver.shared.hasFrameNotificationRegistrations,
+              let windowId = UInt32(exactly: entry.windowId)
+        else { return false }
+        return borderLifecycle.isSubscribed(windowId)
+    }
+
     func borderFrame(for entry: borrowing WindowState) -> CGRect? {
         if let observed = observedWindowBounds(windowId: entry.windowId) {
             return observed

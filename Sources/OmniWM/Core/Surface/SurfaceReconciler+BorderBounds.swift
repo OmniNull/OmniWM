@@ -63,10 +63,12 @@ extension SurfaceReconciler {
         if settledBorderBounds?.token.windowId == windowId {
             settledBorderBounds = nil
         }
+        inactiveBorders.invalidateBounds(for: windowId)
     }
 
     func invalidateBorderBounds() {
         settledBorderBounds = nil
+        inactiveBorders.invalidateBounds()
     }
 
     func borderedToken(windowId: Int) -> WindowToken? {
