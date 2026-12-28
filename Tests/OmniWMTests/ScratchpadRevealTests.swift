@@ -186,6 +186,61 @@ final class ScratchpadRevealTests: XCTestCase {
         XCTAssertTrue(fixture.focusRecorder.focusedWindowIds.isEmpty)
     }
 
+    func testExternalFocusOfParkedScratchpadRevealsItsSlot() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let token = addFloatingWindow(pid: 971_204, windowId: 971_304, to: fixture)
+
+        XCTAssertEqual(assign(token, to: 1, in: fixture), .executed)
+        XCTAssertEqual(manager.hiddenState(for: token)?.isScratchpad, true)
+        XCTAssertNil(manager.revealedScratchpadIndex())
+
+        fixture.focusRecorder.frontmostPID = token.pid
+        controller.axEventHandler.handleManagedAppActivation(
+            entry: try XCTUnwrap(manager.entry(for: token)),
+            isWorkspaceActive: true,
+            appFullscreen: false,
+            source: .focusedWindowChanged,
+            origin: .external
+        )
+
+        XCTAssertEqual(manager.revealedScratchpadIndex(), 1)
+        try completeReveal(token, in: fixture)
+        XCTAssertNil(manager.hiddenState(for: token))
+        XCTAssertTrue(fixture.focusRecorder.focusedWindowIds.contains(UInt32(token.windowId)))
+    }
+
+    func testExternalFocusDoesNotRevealAParkedScratchpadDuringManagedFocus() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let token = addFloatingWindow(pid: 971_205, windowId: 971_305, to: fixture)
+
+        XCTAssertEqual(assign(token, to: 1, in: fixture), .executed)
+        let request = controller.intentLedger.beginManagedRequest(
+            token: token,
+            workspaceId: fixture.workspaceId
+        )
+        XCTAssertTrue(manager.beginManagedFocusRequest(
+            token,
+            in: fixture.workspaceId,
+            onMonitor: fixture.monitor.id,
+            requestId: request.requestId
+        ))
+
+        fixture.focusRecorder.frontmostPID = token.pid
+        controller.axEventHandler.handleManagedAppActivation(
+            entry: try XCTUnwrap(manager.entry(for: token)),
+            isWorkspaceActive: true,
+            appFullscreen: false,
+            source: .focusedWindowChanged,
+            origin: .external
+        )
+
+        XCTAssertNil(manager.revealedScratchpadIndex())
+    }
+
     private func makeAutoHideFixture() throws -> (Fixture, WindowToken, WindowToken) {
         let fixture = try makeFixture()
         fixture.controller.settings.scratchpadAutoHide = true
