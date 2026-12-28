@@ -20,6 +20,8 @@ extension LayoutRefreshController {
     func preserveScratchpadHiddenWindowsDuringFullRescan(
         _ entries: [WindowState],
         windowServerInfoByWindowId: [Int: WindowServerInfo],
+        parkConfirmationCount: UInt64 = 0,
+        appFrame: (Int) -> CGRect? = { _ in nil },
         seenKeys: inout Set<WindowToken>,
         hasPinnedAXElement: (UInt32) -> Bool = { AXWindowService.hasPinnedAXElement(for: $0) }
     ) {
@@ -44,7 +46,9 @@ extension LayoutRefreshController {
                         confirmedFrame: visibleFrame
                     )
                 } else {
-                    if controller.axManager.pendingParkWindowIds.contains(entry.windowId) {
+                    if holdsPark(
+                        entry, confirmationCount: parkConfirmationCount, appFrame: appFrame, controller: controller
+                    ) {
                         seenKeys.insert(entry.token)
                         continue
                     }
@@ -60,6 +64,19 @@ extension LayoutRefreshController {
                 break
             }
         }
+    }
+
+    private func holdsPark(
+        _ entry: WindowState,
+        confirmationCount: UInt64,
+        appFrame: (Int) -> CGRect?,
+        controller: WMController
+    ) -> Bool {
+        if controller.axManager.pendingParkWindowIds.contains(entry.windowId) { return true }
+        guard let confirmation = controller.axManager.parkLedger.parkConfirmation(for: entry.windowId)
+        else { return false }
+        guard confirmation <= confirmationCount, let frame = appFrame(entry.windowId) else { return true }
+        return !scratchpadFrameIsVisible(frame, for: entry)
     }
 
     private func scratchpadRescanObservation(

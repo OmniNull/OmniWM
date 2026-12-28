@@ -69,7 +69,8 @@ extension LayoutRefreshController {
             enumerationSnapshot: enumerationSnapshot,
             scope: scope,
             focusedWorkspaceId: controller.activeWorkspace()?.id,
-            screenFrames: NSScreen.screens.map(\.frame)
+            screenFrames: NSScreen.screens.map(\.frame),
+            parkConfirmationCount: start.parkConfirmationCount
         )
         reconcileFullRescanCandidates(context: mutationContext, progress: &progress)
 
