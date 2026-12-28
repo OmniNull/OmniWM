@@ -113,7 +113,8 @@ extension NiriLayoutEngine {
             let baseFrame = context.fit.usesFullscreenLayoutFrame
                 ? borderSafeFillFrame ?? fullscreenLayoutFrame ?? workingFrame
                 : workingFrame
-            return rectExpandedToMinimum(context.fit.frame(in: baseFrame), minSize: minSize)
+            let fitFrame = context.fit.frame(in: baseFrame, orientation: orientation)
+            return rectExpandedToMinimum(fitFrame, minSize: minSize)
                 .roundedToPhysicalPixels(scale: scale)
         }
 

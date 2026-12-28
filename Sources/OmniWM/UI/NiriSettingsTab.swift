@@ -245,7 +245,7 @@ private struct GlobalNiriSettingsSection: View {
                 }
             )
             SettingsCaption(
-                "How a lone window is sized: Full Screen fills the work area; Custom uses a fixed width × height; Container Primary Span keeps the configured primary span."
+                "Full Screen fills the work area. Custom uses a fixed width and height. Container Primary Span keeps the normal container size. Percentage centers a lone window at a share of the available width or, on a vertical strip, height."
             )
 
             LabeledContent("Resize Increment") {

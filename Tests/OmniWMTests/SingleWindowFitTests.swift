@@ -41,6 +41,62 @@ final class SingleWindowFitTests: XCTestCase {
         }
     }
 
+    func testPercentageIsNiriOnlyAndRequiresWholePercentagesInRange() {
+        XCTAssertTrue(SingleWindowFit.niriModes.contains(.percentage))
+        XCTAssertEqual(SingleWindowFit.dwindleModes, [.fill, .custom])
+        XCTAssertEqual(SingleWindowFit(mode: .percentage).serialized, "75%")
+        for token in ["5%", "75%", "100%"] {
+            XCTAssertEqual(SingleWindowFit(serialized: token)?.serialized, token)
+        }
+        for token in ["%", "75", "0%", "4%", "-5%", "101%", "75.5%", "75%%", "nan%", "1e2%"] {
+            XCTAssertNil(SingleWindowFit(serialized: token), token)
+        }
+    }
+
+    @MainActor
+    func testLuauRoundTripsGlobalAndDisplayPercentages() throws {
+        var export = SettingsExport.defaults()
+        export.niri.singleWindowFit = SingleWindowFit(mode: .percentage, percentage: 75)
+        export.monitorNiriSettings = [
+            MonitorNiriSettings(
+                monitorName: "Portrait",
+                singleWindowFit: SingleWindowFit(mode: .percentage, percentage: 65)
+            )
+        ]
+
+        let data = try SettingsLuauDocument.initialSource(export)
+        let source = String(decoding: data, as: UTF8.self)
+        XCTAssertTrue(source.contains(#"singleWindowFit = "75%""#))
+        XCTAssertTrue(source.contains(#"singleWindowFit = "65%""#))
+        let decoded = try SettingsLuauFixture.decode(data)
+        XCTAssertEqual(decoded.niri.singleWindowFit, export.niri.singleWindowFit)
+        var display = try XCTUnwrap(decoded.monitorNiriSettings.first)
+        let settings = NiriSettings()
+        settings.apply(decoded.niri, baseline: .defaults())
+        XCTAssertEqual(
+            settings.resolved(override: display).singleWindowFit,
+            export.monitorNiriSettings[0].singleWindowFit
+        )
+        display.singleWindowFit = nil
+        let inherited = settings.resolved(override: display)
+        XCTAssertEqual(inherited.singleWindowFit, export.niri.singleWindowFit)
+        XCTAssertEqual(inherited.defaultContainerPrimarySpan, 0.5)
+    }
+
+    func testLuauRejectsPercentageInDwindle() {
+        for (setting, path) in [
+            ("dwindle = { singleWindowFit = '75%' }", "dwindle.singleWindowFit"),
+            (
+                "monitorDwindleOverrides = {{ id = '\(UUID().uuidString)', monitorName = 'Wide', singleWindowFit = '75%' }}",
+                "monitorDwindleOverrides[0].singleWindowFit"
+            )
+        ] {
+            XCTAssertThrowsError(try SettingsLuauDocument(Data("return { \(setting) }".utf8))) { error in
+                XCTAssertTrue(error.localizedDescription.contains(path), error.localizedDescription)
+            }
+        }
+    }
+
     func testFrameFillReturnsWorkingFrame() {
         let working = CGRect(x: 100, y: 50, width: 2000, height: 1200)
         XCTAssertEqual(SingleWindowFit(mode: .fill).frame(in: working), working)
@@ -240,6 +296,33 @@ final class NiriSingleWindowFitEngineTests: XCTestCase {
             afterSelection: nil
         )
         return Fixture(engine: engine, workspaceId: workspaceId, token: token, window: window)
+    }
+
+    func testPercentageUsesSingleWindowAreaAlongStripWithoutSubtractingAnotherGap() {
+        let fixture = makeSingleWindowFixture()
+        fixture.engine.singleWindowFit = SingleWindowFit(mode: .percentage, percentage: 60)
+        let working = CGRect(x: 12, y: 8, width: 1224, height: 776)
+        let area = WorkingAreaContext(
+            workingFrame: working,
+            singleWindowFrame: CGRect(x: 24, y: 16, width: 1200, height: 760),
+            borderSafeFillFrame: CGRect(x: 8, y: 8, width: 1264, height: 784),
+            viewFrame: CGRect(x: 0, y: 0, width: 1280, height: 800),
+            scale: 2
+        )
+        for (orientation, expected) in [
+            (Monitor.Orientation.horizontal, CGRect(x: 264, y: 16, width: 720, height: 760)),
+            (.vertical, CGRect(x: 24, y: 168, width: 1200, height: 456))
+        ] {
+            let frame = fixture.engine.calculateLayout(
+                state: ViewportState(),
+                workspaceId: fixture.workspaceId,
+                monitorFrame: working,
+                gaps: (horizontal: 12, vertical: 8),
+                workingArea: area,
+                orientation: orientation
+            )[fixture.token]
+            XCTAssertEqual(frame, expected)
+        }
     }
 
     func testFillUsesBorderSafeFrame() {
@@ -491,6 +574,13 @@ final class NiriSingleWindowMinimumSizeTests: XCTestCase {
 
         XCTAssertEqual(frame.width, 600)
         XCTAssertEqual(frame.height, 500)
+    }
+
+    func testPercentageExpandsAroundCenterToRespectMinimumWidth() {
+        let fixture = makeFixture(minWidth: 1000, minHeight: 1)
+        fixture.engine.singleWindowFit = SingleWindowFit(mode: .percentage, percentage: 75)
+
+        XCTAssertEqual(layoutFrame(fixture), CGRect(x: 124, y: 16, width: 1000, height: 760))
     }
 
     func testManualWidthOverrideIsFlooredToMin() throws {

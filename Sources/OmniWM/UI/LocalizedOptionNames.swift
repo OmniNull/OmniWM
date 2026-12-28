@@ -29,6 +29,7 @@ extension SingleWindowFit.Mode {
         case .fill: "Full Screen"
         case .custom: "Custom (W:H)"
         case .containerPrimarySpan: "Container Primary Span"
+        case .percentage: "Percentage"
         }
     }
 }

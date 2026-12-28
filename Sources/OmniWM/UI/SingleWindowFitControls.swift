@@ -16,6 +16,7 @@ struct SingleWindowFitControls: View {
     var body: some View {
         marked(modePicker)
         if fit.mode == .custom { marked(sizeEditor) }
+        if fit.mode == .percentage { marked(percentageEditor) }
     }
 
     @ViewBuilder
@@ -27,20 +28,26 @@ struct SingleWindowFitControls: View {
         }
     }
 
+    private var fitBinding: Binding<SingleWindowFit> {
+        Binding(get: { fit }, set: { onChange($0) })
+    }
+
     private var modePicker: some View {
         LabeledContent(label) {
             HStack {
-                Picker(label, selection: Binding(
-                    get: { fit.mode },
-                    set: { onChange(SingleWindowFit(mode: $0, width: fit.width, height: fit.height)) }
-                )) {
+                let picker = Picker(label, selection: fitBinding.mode) {
                     ForEach(modes) { mode in
                         Text(mode.localizedDisplayName).tag(mode)
                     }
                 }
-                .pickerStyle(.segmented)
                 .labelsHidden()
                 .accessibilityLabel(label)
+
+                if modes.contains(.percentage) {
+                    picker.pickerStyle(.menu)
+                } else {
+                    picker.pickerStyle(.segmented)
+                }
 
                 if let onReset {
                     OverrideStatus(label: label, isOverridden: isOverridden, onReset: onReset)
@@ -49,23 +56,35 @@ struct SingleWindowFitControls: View {
         }
     }
 
+    private var percentageEditor: some View {
+        SettingsSliderRow(
+            label: "Single Window Percentage",
+            value: Binding(
+                get: { Double(fit.percentage) },
+                set: { value in
+                    onChange(SingleWindowFit(
+                        mode: .percentage, width: fit.width, height: fit.height, percentage: Int(value)
+                    ))
+                }
+            ),
+            range: Double(SingleWindowFit.percentageRange.lowerBound) ...
+                Double(SingleWindowFit.percentageRange.upperBound),
+            step: 1,
+            valueText: "\(fit.percentage)%"
+        )
+    }
+
     private var sizeEditor: some View {
         LabeledContent("Window Size") {
             HStack(spacing: 6) {
-                TextField("Width", value: Binding(
-                    get: { fit.width },
-                    set: { onChange(SingleWindowFit(mode: .custom, width: $0, height: fit.height)) }
-                ), format: .number)
+                TextField("Width", value: fitBinding.width, format: .number)
                     .frame(width: 70)
                     .multilineTextAlignment(.trailing)
                     .accessibilityLabel("\(label) width")
 
                 Text("×").foregroundStyle(.secondary)
 
-                TextField("Height", value: Binding(
-                    get: { fit.height },
-                    set: { onChange(SingleWindowFit(mode: .custom, width: fit.width, height: $0)) }
-                ), format: .number)
+                TextField("Height", value: fitBinding.height, format: .number)
                     .frame(width: 70)
                     .multilineTextAlignment(.trailing)
                     .accessibilityLabel("\(label) height")
