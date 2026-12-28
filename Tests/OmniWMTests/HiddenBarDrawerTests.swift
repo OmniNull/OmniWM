@@ -211,23 +211,6 @@ final class HiddenBarDrawerTests: XCTestCase {
         }
     }
 
-    func testOverlappingNativeClicksRestoreTheCurrentPanelMousePolicy() {
-        let panel = ShellFocusPanel(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
-        panel.isReleasedWhenClosed = false
-        defer { panel.close() }
-        panel.beginMousePassThrough()
-        panel.beginMousePassThrough()
-        panel.endMousePassThrough()
-        panel.ignoresMouseEvents = false
-        XCTAssertTrue(panel.ignoresMouseEvents)
-        panel.endMousePassThrough()
-        XCTAssertFalse(panel.ignoresMouseEvents)
-        panel.beginMousePassThrough()
-        panel.ignoresMouseEvents = true
-        panel.endMousePassThrough()
-        XCTAssertTrue(panel.ignoresMouseEvents)
-    }
-
     func testRevealStartsTuckedUnderItsAttachmentEdge() {
         let size = CGSize(width: 240, height: 40)
         let cases: [(PopupAttachment.Edge, CGPoint)] = [

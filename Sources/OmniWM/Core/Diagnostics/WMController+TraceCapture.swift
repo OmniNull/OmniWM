@@ -280,7 +280,7 @@ extension WMController {
             "workspaceSwipeEnabled=\(settings.gestures.workspaceSwipeEnabled)",
             "windowMoveEnabled=\(settings.gestures.windowMoveEnabled)",
             "windowResizeEnabled=\(settings.gestures.windowResizeEnabled)",
-            "mouseWarpEnabled=\(settings.pointer.enabled)",
+            "mouseWarpEnabled=\(warpsPointer)",
             "bordersEnabled=\(settings.borders.enabled)",
             "workspaceBarEnabled=\(settings.workspaceBar.enabled)",
             "hiddenBarEnabled=\(settings.hiddenBar.enabled)",

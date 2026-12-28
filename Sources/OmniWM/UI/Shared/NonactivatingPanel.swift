@@ -47,6 +47,16 @@ final class NoticePanel: NSPanel {
             suppressesManagedFocusRecovery: false
         ))
     }
+
+    func showAtTopRight() {
+        let pointer = NSEvent.mouseLocation
+        if let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) ?? NSScreen.main {
+            setFrameOrigin(CGPoint(
+                x: screen.visibleFrame.maxX - frame.width - 20, y: screen.visibleFrame.maxY - frame.height - 20
+            ))
+        }
+        orderFrontRegardless()
+    }
 }
 
 @MainActor

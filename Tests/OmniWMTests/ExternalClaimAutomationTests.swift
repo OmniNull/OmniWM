@@ -201,6 +201,23 @@ final class ExternalClaimAutomationTests: XCTestCase {
         await runtime.stop()
     }
 
+    func testDisplaysThatAreOffAreListedButNotManaged() throws {
+        let fixture = try NiriInitialPlacementFixture()
+        defer { fixture.stop() }
+        let controller = fixture.controller
+        controller.settings.monitors.unmanaged = [OutputId(from: fixture.secondary)]
+        controller.serviceLifecycleManager.monitorConfiguration.applyMonitorConfigurationChanged(
+            currentMonitors: [fixture.primary, fixture.secondary], performPostUpdateActions: false
+        )
+        let router = IPCQueryRouter(controller: controller, appVersion: nil, sessionToken: sessionToken)
+        let all = router.displaysResult(.init(name: .displays))
+        XCTAssertEqual(all.displays.map(\.name), [fixture.primary.name, fixture.secondary.name])
+        XCTAssertEqual(all.displays.map(\.externallyClaimed), [false, false])
+        XCTAssertNil(all.displays.last?.activeWorkspace)
+        let managed = router.displaysResult(.init(name: .displays, selectors: .init(managed: true)))
+        XCTAssertEqual(managed.displays, Array(all.displays.prefix(1)))
+    }
+
     func testWaitingForAnAXIdentityIsUnboundAndSharedRequestsCountOnce() async throws {
         let fixture = try NiriInitialPlacementFixture()
         defer { fixture.stop() }

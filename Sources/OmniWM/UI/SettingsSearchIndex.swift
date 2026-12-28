@@ -211,14 +211,12 @@ extension SettingsSearchIndex {
         setting("Display Name (optional)", section: .workspaces, anchor: "Display Name (optional)"),
         setting("Layout", section: .workspaces, anchor: "Layout"),
         setting("Home Monitor", section: .workspaces, anchor: "Home Monitor"),
-        setting("macOS Arrangement", section: .monitors, anchor: "macOS Arrangement"),
-        setting("OmniWM Routing Arrangement", section: .monitors, anchor: "OmniWM Routing Arrangement"),
-        setting("Arrangement", section: .monitors, anchor: "Arrangement"),
-        setting(
-            "Reset Custom Arrangement to macOS Layout",
-            section: .monitors,
-            anchor: "Reset Custom Arrangement to macOS Layout"
-        ),
+        setting("Displays", section: .monitors, anchor: "Displays"),
+        setting("Arrange Displays Automatically", section: .monitors, anchor: "Arrange Displays Automatically"),
+        setting("Run Monitor Setup", section: .monitors, anchor: "Displays"),
+        setting("Custom Map", section: .monitors, anchor: "Custom Map"),
+        setting("Use a Custom Map", section: .monitors, anchor: "Custom Map"),
+        setting("Manage This Display", section: .monitors, tab: "behavior", anchor: "Manage This Display"),
         setting("Cross-Monitor Behavior", section: .monitors, tab: "behavior", anchor: "Cross-Monitor Behavior"),
         setting(
             "Focus Across Monitor at Edge",

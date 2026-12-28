@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: GPL-2.0-only
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+local privacy = require("../../privacy")
 local palette = require("../palette")
 local buttons = require("./buttons")
 
@@ -26,14 +27,15 @@ end
 
 local function menu(ctx, name: string, size: number)
     if name == "apple" then
-        return "Apple Menu",
-            ui.symbol({ name = "apple.logo", size = size, w = size, h = size, color = palette.roles.ink })
+        local active = privacy.active(ctx)
+        return if #active > 0 then privacy.help(active) else "Apple Menu",
+            privacy.logo(active, size, palette.roles.ink), if #active > 0 then 1 else 0.65
     end
     local app = ctx.data.menuApp
     local bundle = if app.bundle ~= "" then app.bundle else nil
     return app.name, ui.icon({
         app = bundle, pid = if bundle then nil else app.pid, w = size, h = size, placeholder = "app.dashed",
-    })
+    }), 0.88
 end
 
 local function content(ctx, g, slot, name: string)
@@ -45,14 +47,14 @@ local function content(ctx, g, slot, name: string)
     local height = if vertical then 30 * bu else pill.h
     local size = sizes[name] * bu
     local a = if ctx.state.barHot == name then 1 else 0
-    local help, picture = menu(ctx, name, size)
+    local help, picture, rest = menu(ctx, name, size)
     return { ui.stack({
         key = "bar-" .. name, align = "topLeading", dx = slot.cx - zone / 2,
         dy = if vertical then slot.cy - height / 2 else pill.y, w = zone, h = height,
         cursor = "pointer", help = help, onClick = "menu " .. name, onHover = buttons.hover(name),
         ui.stack(buttons.glow({
             key = "bar-" .. name .. "-icon", decorative = true, w = size, h = size,
-            scale = 1 + 0.14 * a, opacity = if name == "app" then 0.88 + 0.12 * a else 0.65 + 0.35 * a,
+            scale = 1 + 0.14 * a, opacity = rest + (1 - rest) * a,
             animate = buttons.touch, picture,
         }, bu)),
     }) }

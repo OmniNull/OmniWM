@@ -87,6 +87,7 @@ extension ShellNotificationAccessibility {
         let app: AXUIElement
         let menu: AXUIElement
         let notificationPID: pid_t
+        let menuPID: pid_t
         let menuBarAccess: MenuBarAccess
         var holdsMenuBarAccess = false
         var clearedBundles = Set<String>()
@@ -105,6 +106,7 @@ extension ShellNotificationAccessibility {
         ) {
             self.request = request
             self.notificationPID = notificationPID
+            self.menuPID = menuPID
             self.menuBarAccess = menuBarAccess
             app = AXUIElementCreateApplication(notificationPID)
             menu = AXUIElementCreateApplication(menuPID)
@@ -318,7 +320,9 @@ extension ShellNotificationAccessibility {
             try waitUntil(checkCancellation: checkCancellation) { try read() }
         }
 
-        func waitUntil<Value>(checkCancellation: Bool = true, _ read: () throws -> Value?) throws -> Value {
+        func waitUntil<Value>(
+            checkCancellation: Bool = true, retryInterval: TimeInterval = 0.05, _ read: () throws -> Value?
+        ) throws -> Value {
             while true {
                 try check(checkCancellation)
                 do {
@@ -326,7 +330,7 @@ extension ShellNotificationAccessibility {
                 } catch is CannotCompleteAXRequest {
                     // Notification Center may briefly stop answering AX while its window animates.
                 }
-                let interval = min(0.05, max(0, deadline - ProcessInfo.processInfo.systemUptime))
+                let interval = min(retryInterval, max(0, deadline - ProcessInfo.processInfo.systemUptime))
                 let result = CFRunLoopRunInMode(.defaultMode, interval, true)
                 if result == .finished { throw ActionFailure(outcome: .unavailable) }
             }
@@ -368,12 +372,14 @@ extension ShellNotificationAccessibility.Session {
     func expand(_ target: AXUIElement) throws {
         enter("details")
         let names = try actions(target)
-        let details = names.filter { $0.hasPrefix("Name:Show Details\n") }
-        trace("native.details.matches", fields: "actions=\(names.count) matches=\(details.count)")
-        guard details.count <= 1 else { throw ShellNotificationAccessibility.ActionFailure(outcome: .ambiguous) }
-        if let detail = details.first {
+        let match = SystemActionName.showNotificationDetails.match(in: names)
+        trace("native.details.matches", fields: "actions=\(names.count) found=\(match != .none)")
+        switch match {
+        case .none: return
+        case .several: throw ShellNotificationAccessibility.ActionFailure(outcome: .ambiguous)
+        case let .one(details):
             try check()
-            let result = AXUIElementPerformAction(target, detail as CFString)
+            let result = AXUIElementPerformAction(target, details as CFString)
             trace("native.details.press", fields: "ax=\(result.rawValue)")
             guard result == .success else {
                 throw ShellNotificationAccessibility.ActionFailure(outcome: .failed)
@@ -424,8 +430,7 @@ extension ShellNotificationAccessibility.Session {
             actions: { target in
                 enter("dismiss")
                 let names = try actions(target)
-                let matches = names.lazy.filter { $0.hasPrefix("Name:Close\n") }.count
-                trace("native.dismiss.controls", fields: "matches=\(matches)")
+                trace("native.dismiss.controls", fields: "actions=\(names.count)")
                 return names
             },
             press: { target, close in

@@ -68,8 +68,7 @@ extension ShellLayerScene {
         let pulseSize = paint.frameSize.map { paint.quarter ? CGSize(width: $0.height, height: $0.width) : $0 }
             ?? layer.bounds.size
         applyPulse(slot, paint.pulse, to: layer, size: pulseSize, animated: animated)
-        playbackSettings[slot] = paint.playback
-        updatePlayback(slot, contentsReplaced: false)
+        updatePlayback(slot, paint.playback, contentsReplaced: false)
         applyFill(slot, paint, style, to: layer, animation: animation)
         layer.opacity = paint.opacity
         layoutProgress(slot, animation: nil)
@@ -334,11 +333,11 @@ extension ShellLayerScene {
         }
     }
 
-    func updatePlayback(_ slot: Int32, contentsReplaced: Bool) {
-        guard let layer = layers[slot] else { return }
+    func updatePlayback(_ slot: Int32, _ next: ShellPlayback?, contentsReplaced: Bool) {
         let frames = imageFrames[slot].flatMap { $0.animated ? $0 : nil }
-        let playback = frames == nil ? nil : playbackSettings[slot]
+        let playback = frames == nil ? nil : next
         let current = playbacks[slot]
+        guard current != nil || playback != nil, let layer = layers[slot] else { return }
         if let current, current.frames === frames, current.playback == playback {
             if contentsReplaced, current.playback.paused {
                 layer.contents = current.frames.frame(at: current.phase)

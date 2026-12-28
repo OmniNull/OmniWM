@@ -7,6 +7,7 @@ import SwiftUI
 @MainActor
 struct ShellFailureBadge: View {
     static let slot = "omniwm/failures"
+    static let priority = Int.min + 1
     static let size = NSHostingView(rootView: Icon()).fittingSize
 
     let failures: [ShellWidgetFailure]

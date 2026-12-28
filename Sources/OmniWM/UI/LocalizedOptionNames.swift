@@ -27,6 +27,7 @@ extension SingleWindowFit.Mode {
     var localizedDisplayName: String {
         switch self {
         case .fill: "Full Screen"
+        case .widthPercent: "Width %"
         case .custom: "Custom (W:H)"
         case .containerPrimarySpan: "Container Primary Span"
         }

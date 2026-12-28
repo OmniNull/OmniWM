@@ -9,7 +9,9 @@ struct SettingsExport: Equatable {
     var focus: Focus
     var mouseWarp: MouseWarp
     var routing: Routing
-    var monitorRanking: [OutputId]
+    var monitorRanking: [OutputId] = []
+    var unmanagedMonitors: [OutputId] = []
+    var arrangesMonitorsAutomatically = false
     var gaps: Gaps
 
     var niri: Niri

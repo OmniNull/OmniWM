@@ -48,6 +48,11 @@ final class CarbonHotkeyRegistration {
         Set(idToRegistration.values.map(\.command))
     }
 
+    func hasBinding(keyCode: UInt32, rawFlags: UInt64) -> Bool {
+        let modifiers = ModifierFlagMask.carbonModifiers(independent: rawFlags)
+        return activeByBinding[KeyBinding(keyCode: keyCode, modifiers: modifiers)] != nil
+    }
+
     func installEventHandler(center: HotkeyCenter) {
         guard syntheticRegistrationCounts == nil else { return }
         var eventSpecs = [

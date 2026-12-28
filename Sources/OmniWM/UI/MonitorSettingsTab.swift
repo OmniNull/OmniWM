@@ -13,8 +13,16 @@ struct MonitorSettingsTab: View {
     @State private var connectedMonitors: [Monitor] = []
     @State private var isMonitorSetupPresented = false
 
+    private var arrangesDisplays: Bool {
+        settings.monitors.arrangesAutomatically
+    }
+
     private var sortedMonitors: [Monitor] {
         MonitorSettingsTabModel.sortedMonitors(connectedMonitors)
+    }
+
+    private var managedMonitors: [Monitor] {
+        settings.monitors.managedDisplays(in: sortedMonitors)
     }
 
     private var displayLabels: [Monitor.ID: MonitorDisplayLabel] {
@@ -33,7 +41,7 @@ struct MonitorSettingsTab: View {
     private var routingEditorLayout: MonitorSettingsTabModel.RoutingEditorLayout {
         MonitorSettingsTabModel.routingEditorLayout(
             arrangements: settings.monitors.arrangements,
-            monitors: sortedMonitors
+            monitors: managedMonitors
         )
     }
 
@@ -41,7 +49,7 @@ struct MonitorSettingsTab: View {
         layout: [MonitorRoutingSettings],
         labels: [Monitor.ID: MonitorDisplayLabel]
     ) -> [RoutingArrangementCanvas.Tile] {
-        zip(sortedMonitors, layout).map { monitor, entry in
+        zip(managedMonitors, layout).map { monitor, entry in
             RoutingArrangementCanvas.Tile(
                 monitor: monitor,
                 column: entry.gridColumn,
@@ -52,7 +60,7 @@ struct MonitorSettingsTab: View {
     }
 
     private func routingRows(labels: [Monitor.ID: MonitorDisplayLabel]) -> [RoutingAccessibleEditor.Row] {
-        sortedMonitors.map { monitor in
+        managedMonitors.map { monitor in
             RoutingAccessibleEditor.Row(
                 id: monitor.id,
                 name: labels[monitor.id]?.accessibilityName ?? monitor.name
@@ -60,12 +68,11 @@ struct MonitorSettingsTab: View {
         }
     }
 
-    private var routingModeSelection: Binding<MonitorRoutingMode> {
+    private var usesCustomMap: Binding<Bool> {
         Binding(
-            get: { settings.monitors.routingMode },
-            set: { mode in
-                settings.monitors.routingMode = mode
-                guard mode == .custom else { return }
+            get: { settings.monitors.routingMode == .custom },
+            set: { isOn in
+                settings.monitors.routingMode = isOn ? .custom : .macOS
                 ensureRoutingSeeded()
             }
         )
@@ -89,6 +96,12 @@ struct MonitorSettingsTab: View {
                             }
                         }
                         .id("Configure Display")
+                        if let monitor = selectedConnectedMonitor {
+                            MonitorManagementToggle(
+                                settings: settings.monitors, monitor: monitor, connectedMonitors: connectedMonitors,
+                                onChange: controller.updateWorkspaceConfig
+                            )
+                        }
                     }
                     .id("Display")
                     behaviorSections
@@ -126,109 +139,75 @@ struct MonitorSettingsTab: View {
     @ViewBuilder
     private var arrangementSections: some View {
         let labels = displayLabels
-        MonitorSetupLaunchSection(isComplete: settings.monitorSetupStatus == .completed) {
-            isMonitorSetupPresented = true
-        }
-
-        Section("macOS Arrangement") {
-            if sortedMonitors.isEmpty {
-                Text("No monitors detected.")
-                    .foregroundStyle(.secondary)
-            } else {
-                MonitorArrangementCanvas(
-                    monitors: sortedMonitors,
-                    displayLabels: labels,
-                    selected: effectiveSelectedMonitorID,
-                    onSelect: { selectedMonitor = $0 }
-                )
-                SettingsCaption(
-                    "This is the technical macOS map used for actual window placement. For multiple displays, the setup guide shows how to arrange them as a corner-to-corner staircase."
-                )
-            }
-        }
-        .id("macOS Arrangement")
-
-        Section("OmniWM Routing Arrangement") {
-            Picker("Arrangement", selection: routingModeSelection) {
-                Text("Use macOS Arrangement").tag(MonitorRoutingMode.macOS)
-                Text("Custom Arrangement").tag(MonitorRoutingMode.custom)
-            }
-            .id("Arrangement")
-            .settingsField(.routingMode)
-            .pickerStyle(.segmented)
-
-            if settings.monitors.routingMode == .custom {
-                let layout = routingEditorLayout
-                let row = layout.arrangementID?.uuidString
-                let tiles = routingTiles(layout: layout.settings, labels: labels)
-                if tiles.isEmpty {
-                    Text(
-                        connectedMonitors.isEmpty ?
-                            "No monitors detected." :
-                            "Custom routing does not match the connected monitors."
-                    )
-                    .foregroundStyle(.secondary)
-                } else {
-                    RoutingArrangementCanvas(
-                        tiles: tiles,
-                        selected: effectiveSelectedMonitorID,
-                        onSelect: { selectedMonitor = $0 },
-                        onPlace: { placeRouting($0, column: $1, row: $2) },
-                        alignment: settings.pointer.crossingAlignment
-                    )
-                    .settingsField(.routingArrangements, row: row, leaf: "monitors")
-
-                    let neighbors = layout.neighborPreview(
-                        from: effectiveSelectedMonitorID, monitors: sortedMonitors, labels: labels
-                    )
-                    ForEach(neighbors, id: \.direction) { entry in
-                        LabeledContent(entry.direction) {
-                            Text(entry.name).foregroundStyle(.secondary)
-                        }
-                    }
-
-                    RoutingAccessibleEditor(rows: routingRows(labels: labels), onMove: { moveRouting($0, $1) })
-                        .settingsField(.routingArrangements, row: row, leaf: "monitors")
-                }
-
-                if !sortedMonitors.isEmpty {
-                    switch layout.source {
-                    case .exact:
-                        SettingsCaption(
-                            "This arrangement is saved for the connected displays. Changes update only this arrangement."
-                        )
-                    case .inherited:
-                        SettingsCaption(
-                            "Using an arrangement saved with additional displays. Editing or resetting saves a separate arrangement for the displays connected now."
-                        )
-                    case .macOS:
-                        SettingsCaption(
-                            "No valid saved arrangement covers the connected displays. The macOS arrangement is shown without changing your saved arrangements. Dragging a monitor or using the arrow controls saves an arrangement for these displays."
-                        )
-                    }
-                }
-
-                Button("Reset Custom Arrangement to macOS Layout") { seedFromMacOS() }
-                    .id("Reset Custom Arrangement to macOS Layout")
-                    .settingsField(.routingArrangements, row: row, leaf: "monitors")
-
-                SettingsCaption(
-                    "Make this look like your real desk. Displays in the same row or column can exchange focus, windows, and the pointer. OmniWM remembers an arrangement for each set of connected displays. This does not change where macOS places windows."
-                )
-            } else {
-                SettingsCaption(
-                    "Routing currently follows the technical macOS map. Run the setup guide to create a separate map that matches your desk."
-                )
-            }
-        }
-        .id("OmniWM Routing Arrangement")
+        DisplayArrangementSection(
+            settings: settings,
+            arranger: controller.serviceLifecycleManager.displayArranger,
+            monitors: sortedMonitors,
+            labels: labels,
+            selected: effectiveSelectedMonitorID,
+            onSelect: { selectedMonitor = $0 },
+            onRunSetup: { isMonitorSetupPresented = true }
+        )
 
         MonitorRolesSection(
             settings: settings.monitors,
             connectedMonitors: connectedMonitors,
+            managedMonitors: managedMonitors,
             displayLabels: labels,
             onRankingChanged: controller.updateWorkspaceConfig
         )
+
+        Section("Custom Map") { customMap(labels: labels) }
+            .id("Custom Map")
+    }
+
+    @ViewBuilder
+    private func customMap(labels: [Monitor.ID: MonitorDisplayLabel]) -> some View {
+        Toggle("Use a Custom Map", isOn: usesCustomMap)
+            .settingsField(.routingMode)
+
+        SettingsCaption(
+            "For directions that differ from your desk. Displays in the same row or column can exchange focus, windows, and the pointer. OmniWM remembers a map for each set of connected displays."
+        )
+
+        if settings.monitors.routingMode == .custom {
+            let layout = routingEditorLayout
+            let row = layout.arrangementID?.uuidString
+            let tiles = routingTiles(layout: layout.settings, labels: labels)
+            if tiles.isEmpty {
+                Text(
+                    connectedMonitors
+                        .isEmpty ? "No monitors detected." : "This map does not match the connected monitors."
+                )
+                .foregroundStyle(.secondary)
+            } else {
+                RoutingArrangementCanvas(
+                    tiles: tiles,
+                    selected: effectiveSelectedMonitorID,
+                    onSelect: { selectedMonitor = $0 },
+                    onPlace: { placeRouting($0, column: $1, row: $2) },
+                    alignment: settings.pointer.crossingAlignment
+                )
+                .settingsField(.routingArrangements, row: row, leaf: "monitors")
+
+                let neighbors = layout.neighborPreview(
+                    from: effectiveSelectedMonitorID, monitors: managedMonitors, labels: labels
+                )
+                ForEach(neighbors, id: \.direction) { entry in
+                    LabeledContent(entry.direction) {
+                        Text(entry.name).foregroundStyle(.secondary)
+                    }
+                }
+
+                RoutingAccessibleEditor(rows: routingRows(labels: labels), onMove: { moveRouting($0, $1) })
+                    .settingsField(.routingArrangements, row: row, leaf: "monitors")
+            }
+
+            if !sortedMonitors.isEmpty { SettingsCaption(layout.source.explanation) }
+
+            Button("Reset to Your Desk") { seedFromDesk() }
+                .settingsField(.routingArrangements, row: row, leaf: "monitors")
+        }
     }
 
     @ViewBuilder
@@ -243,23 +222,24 @@ struct MonitorSettingsTab: View {
             Toggle("Follow Window to Monitor", isOn: Bindable(settings.focus).followsWindowToMonitor)
                 .id("Follow Window to Monitor")
                 .settingsField(.focusFollowsWindowToMonitor)
-            Toggle(isOn: Bindable(settings.pointer).enabled) {
+            Toggle(isOn: arrangesDisplays ? .constant(true) : Bindable(settings.pointer).enabled) {
                 HStack(spacing: 8) {
                     Text("Mouse Warp")
                     MonitorBadge(text: "Recommended")
                 }
             }
             .settingsField(.mouseWarpEnabled)
+            .disabled(arrangesDisplays)
             Toggle("Constrain Cursor to Arrangement", isOn: Bindable(settings.pointer).constrainToArrangement)
                 .id("Constrain Cursor to Arrangement")
                 .settingsField(.mouseWarpConstrainToArrangement)
-                .disabled(!settings.pointer.enabled || settings.monitors.routingMode != .custom)
+                .disabled(!settings.warpsPointer || settings.monitors.routingMode != .custom)
             Picker("Line Up Displays", selection: Bindable(settings.pointer).crossingAlignment) {
                 ForEach(MouseWarpAlignment.allCases, id: \.self) { Text($0.title).tag($0) }
             }
             .id("Line Up Displays")
             .settingsField(.mouseWarpCrossingAlignment)
-            .disabled(!settings.pointer.enabled)
+            .disabled(!settings.warpsPointer)
 
             LabeledContent("Mouse Warp Margin") {
                 Stepper(value: Bindable(settings.pointer).margin, in: 1 ... 10) {
@@ -268,11 +248,13 @@ struct MonitorSettingsTab: View {
                         .monospacedDigit()
                 }
             }
-            .disabled(!settings.pointer.enabled)
+            .disabled(!settings.warpsPointer)
             .settingsField(.mouseWarpMargin)
 
             SettingsCaption(
-                "Mouse Warp moves the pointer across matching display edges using the OmniWM routing arrangement. It is recommended when the macOS displays touch only at their corners."
+                arrangesDisplays
+                    ? "Mouse Warp moves the pointer between displays the way they stand on your desk or your Custom Map. It stays on while OmniWM arranges your displays."
+                    : "Mouse Warp moves the pointer between displays the way they stand on your desk or your Custom Map, also where macOS has them touch only at a corner."
             )
         }
         .id("Cross-Monitor Behavior")
@@ -313,19 +295,19 @@ extension MonitorSettingsTab {
         guard settings.monitors.routingMode == .custom else { return }
         guard MonitorSettingsTabModel.shouldSeedRouting(
             arrangements: settings.monitors.arrangements,
-            monitors: connectedMonitors
+            monitors: managedMonitors
         ) else { return }
-        seedFromMacOS()
+        seedFromDesk()
     }
 
-    private func seedFromMacOS() {
-        settings.monitors.storeRoutingLayout(MonitorRouting.seedLayout(from: connectedMonitors), for: connectedMonitors)
+    private func seedFromDesk() {
+        settings.monitors.storeRoutingLayout(MonitorRouting.seedLayout(from: managedMonitors), for: managedMonitors)
     }
 
     private func placeRouting(_ monitorID: Monitor.ID, column: Int, row: Int) {
-        let monitors = sortedMonitors
+        let monitors = managedMonitors
         let layout = routingEditorLayout.settings
-        var cells: [Monitor.ID: MonitorSetupDraft.Cell] = [:]
+        var cells: [Monitor.ID: MonitorRoutingGridEditor.Cell] = [:]
         for (monitor, entry) in zip(monitors, layout) {
             cells[monitor.id] = .init(column: entry.gridColumn, row: entry.gridRow)
         }
@@ -342,7 +324,7 @@ extension MonitorSettingsTab {
     }
 
     private func moveRouting(_ monitorID: Monitor.ID, _ direction: Direction) {
-        let monitors = sortedMonitors
+        let monitors = managedMonitors
         let layout = routingEditorLayout.settings
         guard let index = monitors.firstIndex(where: { $0.id == monitorID }),
               layout.indices.contains(index)

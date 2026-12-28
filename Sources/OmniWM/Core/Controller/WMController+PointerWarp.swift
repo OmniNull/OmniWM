@@ -6,6 +6,10 @@ import Foundation
 import OmniWMIPC
 
 extension WMController {
+    var warpsPointer: Bool {
+        settings.pointer.enabled || displayArranging.holdsMouseWarp
+    }
+
     func shouldUseMouseWarp(for monitors: [Monitor]? = nil) -> Bool {
         let effectiveMonitors = monitors ?? workspaceManager.monitors
         return effectiveMonitors.count > 1
@@ -18,7 +22,7 @@ extension WMController {
     }
 
     func syncLiveDragPointerHold(active: Bool) {
-        guard !settings.pointer.enabled, hasStartedServices, shouldUseMouseWarp() else { return }
+        guard !warpsPointer, hasStartedServices, shouldUseMouseWarp() else { return }
         if active {
             pointerEdgeBarrier.start()
             publishPointerEdgeTopology()
@@ -28,7 +32,7 @@ extension WMController {
     }
 
     var mouseWarpOwnsPointerEdgeTap: Bool {
-        settings.pointer.enabled && shouldUseMouseWarp()
+        warpsPointer && shouldUseMouseWarp()
     }
 
     func holdPointerForEdgeResize(_ hold: PointerEdgeBarrier.ResizeHold?) {
@@ -47,9 +51,9 @@ extension WMController {
     func publishPointerEdgeTopology() {
         let monitors = workspaceManager.monitors
         var topology = PointerEdgeTopology()
-        topology.isEnabled = isEnabled && (settings.pointer.enabled || pointerEdgeBarrier.isStarted)
+        topology.isEnabled = isEnabled && (warpsPointer || pointerEdgeBarrier.isStarted)
             && monitors.count > 1 && !mouseEventHandler.isInputSuppressed
-        topology.warpsPointer = settings.pointer.enabled
+        topology.warpsPointer = warpsPointer
         guard topology.isEnabled else {
             pointerEdgeBarrier.publish(topology)
             return

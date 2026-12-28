@@ -1309,7 +1309,7 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         let units = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
         let samplesInHistory = 2
         let interval = SwipeTracker.defaultHistoryLimit * 3 / 4
-        let velocity = TrackpadGestureIntent.workspaceSwipeReleaseVelocityFloor * 3 / 4
+        let velocity = WorkspaceSwipeMotion.travelUnits * 2
         let stepUnits = velocity * interval * Double(samplesInHistory - 1) / Double(samplesInHistory)
         let step = CGFloat(stepUnits) / units
         let start: CGFloat = 0.2
@@ -1345,15 +1345,98 @@ final class TrackpadWorkspaceGestureTests: XCTestCase {
         }
     }
 
+    func testModerateFlickSwitchesWithAnimationsDisabled() throws {
+        let fixture = try makeFixture()
+        fixture.controller.motionPolicy.animationsEnabled = false
+
+        _ = performVerticalSwipe(fixture, totalUnits: 50, startTime: 100)
+
+        XCTAssertEqual(activeWorkspace(fixture), fixture.ws2)
+    }
+
+    func testAReleaseWithoutAPreviewFollowsThePreviewsRule() throws {
+        let units = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
+        let threshold = TrackpadGestureIntent.recognitionThreshold
+        let frame: TimeInterval = 0.01
+        var outcomes: Set<Bool> = []
+        for travel in stride(
+            from: threshold * 1.5,
+            to: TrackpadGestureIntent.workspaceSwipeTriggerUnits,
+            by: threshold
+        ) {
+            for (steps, slant) in [(5, 0.0), (5, 0.6), (12, 0.0)] {
+                let fixture = try makeFixture()
+                fixture.controller.motionPolicy.animationsEnabled = false
+                let step = travel / CGFloat(steps)
+                var preview: WorkspaceSwipeMotion?
+                var time: TimeInterval = 100
+                sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: 0.2, at: time)
+                for index in 1 ... steps {
+                    time += frame
+                    let y = step * CGFloat(index), x = y * slant
+                    sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5 + x / units, y: 0.2 + y / units, at: time)
+                    if preview == nil, TrackpadGestureIntent.reachedRecognitionThreshold(x: x, y: y) {
+                        preview = WorkspaceSwipeMotion(
+                            cumulativeUnits: y, timestamp: time,
+                            recognitionMovement: SwipeEvent(delta: step, timestamp: time - frame)
+                        )
+                    }
+                    preview?.update(cumulativeUnits: y, timestamp: time)
+                }
+                time += frame
+                sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: time)
+                let motion = try XCTUnwrap(preview)
+                XCTAssertTrue(motion.release(timestamp: time, allowFlick: true, animationTime: time))
+                let switches = motion.target == 1
+                XCTAssertEqual(
+                    activeWorkspace(fixture),
+                    switches ? fixture.ws2 : fixture.ws1,
+                    "\(travel) \(steps) \(slant)"
+                )
+                outcomes.insert(switches)
+            }
+        }
+        XCTAssertEqual(outcomes, [true, false])
+    }
+
+    func testReverseAfterCommitDoesNotProjectTheOriginalWorkspaceSwitch() throws {
+        let fixture = try makeFixture()
+        fixture.controller.motionPolicy.animationsEnabled = false
+
+        sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: 0.2, at: 100)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.32, at: 100.01)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.32, at: 100.10)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.30, at: 100.11)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.28, at: 100.12)
+        sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.26, at: 100.13)
+        sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: 100.14)
+
+        XCTAssertEqual(activeWorkspace(fixture), fixture.ws1)
+    }
+
     func testCommitCrossingFrameContributesExactlyOneVelocitySample() throws {
+        let units = MouseEventHandler.GestureEventSnapshot.normalizedPositionToGestureUnits
+        let steps = 3
+        let step = TrackpadGestureIntent.recognitionThreshold * 5 / 8
+        let interval = WorkspaceSwipeMotion.releaseHistory / 5
+        func projected(countingCrossingFrame count: Int) -> Double {
+            let samples = Double(steps - 1 + count)
+            let velocity = samples * Double(step) / (Double(steps) * interval)
+            return WorkspaceSwipeMotion.projectedProgress(
+                from: Double(step) / WorkspaceSwipeMotion.travelUnits,
+                velocity: velocity / WorkspaceSwipeMotion.travelUnits
+            )
+        }
+        XCTAssertLessThan(projected(countingCrossingFrame: 1), WorkspaceSwipeMotion.commitProgress)
+        XCTAssertGreaterThan(projected(countingCrossingFrame: 2), WorkspaceSwipeMotion.commitProgress)
+
         let fixture = try makeFixture()
         var time: TimeInterval = 100
         sendFrame(fixture, phase: .began, fingers: 3, x: 0.5, y: 0.2, at: time)
-        for step in 1 ... 3 {
-            time += 0.02
-            sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.2 + 0.03 * CGFloat(step), at: time)
+        for index in 1 ... steps {
+            time += interval
+            sendFrame(fixture, phase: .changed, fingers: 3, x: 0.5, y: 0.2 + step * CGFloat(index) / units, at: time)
         }
-        time += 0.02
         sendFrame(fixture, phase: .ended, fingers: 0, x: 0, y: 0, at: time)
         XCTAssertEqual(activeWorkspace(fixture), fixture.ws1)
     }

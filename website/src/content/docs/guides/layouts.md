@@ -13,7 +13,7 @@ OmniWM offers two layout engines, and each workspace picks its own. Switch the a
 
 On monitors using horizontal orientation, windows form vertical columns that scroll left and right; in vertical orientation, they form horizontal rows that scroll up and down. Each container can hold multiple windows or be "tabbed" — multiple windows with one visible at a time.
 
-**Visible Containers** starts at **Off**, so columns and rows keep their own widths or heights. Set it to a number to expand a strip with fewer containers proportionally into the unused space. Their chosen spans return when the configured count is reached. A lone window follows **Single Window Fit**.
+**Visible Containers** starts at **Off**, so columns and rows keep their own widths or heights. Set it to a number to expand a strip with fewer containers proportionally into the unused space. Their chosen spans return when the configured count is reached. A lone window follows [**Single Window**](#a-window-on-its-own).
 
 Mouse and command resizing use the usual Niri behavior and keep your chosen size, even if that leaves empty space. Automatic filling resumes when the number of containers changes.
 
@@ -24,6 +24,17 @@ Niri columns can extend into outer gaps. The gaps define the layout area; they d
 ## Hyprland Dwindle (BSP)
 
 A binary space partition layout that recursively divides screen space. New windows split existing tiles, with adjustable ratios and preselection for the next split. A tile can group multiple windows as tabs.
+
+## A window on its own
+
+**Single Window** in **Settings > Layouts** decides how big a window is while it has the workspace to itself. Niri and Dwindle each have this setting, and any display can have its own.
+
+- **Full Screen**, the default, fills the work area.
+- **Width %** takes a share of the width, 75% to start with. The window sits in the middle, at full height. **Unreleased** (available when building from `main`).
+- **Custom (W:H)** is a fixed size in points, never larger than the work area.
+- **Container Primary Span**, only in Niri, keeps the size of a normal column or row.
+
+Open a second window and both take their normal sizes. An app's minimum size can make the window larger than you set. In Niri you can also resize the lone window by hand, and it keeps that size for as long as it stays alone.
 
 ## Tabbed windows
 

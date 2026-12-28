@@ -100,7 +100,7 @@ The three workspace flags answer different questions. `is-focused` marks the wor
 | `focused-window` | — | — | Focused managed window snapshot |
 | `windows` | `--window`, `--workspace`, `--display`, `--focused`, `--visible`, `--floating`, `--scratchpad`, `--app`, `--bundle-id` | window fields | Managed windows |
 | `workspaces` | `--workspace`, `--display`, `--current`, `--visible`, `--focused` | workspace fields | Configured workspaces with occupancy |
-| `displays` | `--display`, `--main`, `--current`, `--managed` | display fields | Connected displays with geometry and external claim status |
+| `displays` | `--display`, `--main`, `--current`, `--managed` | display fields | Connected displays with geometry and external claim status, including displays that are turned off |
 | `external-claims` | — | — | External Claims status, producers, displays, reservations and pending windows |
 | `dwindle-tree` | — | — | The interaction workspace's Dwindle tree; see [Dwindle Tree](#dwindle-tree) |
 | `inactive-dimming` | — | — | [Dim Inactive Windows](/features/dim-inactive-windows/): `enabled`, `direction` (`dark` or `light`) and `strength` (`0` to `1`) |
@@ -159,7 +159,7 @@ Table, text and TSV output show a summary, producers and resource rows. The JSON
 
 Requests may overlap or be refused. Check the producer's [acknowledgement](/developers/external-claims/#verify-the-acknowledgement) for confirmation before acting. The IPC session and the file protocol session have independent identities.
 
-The default display list includes claimed displays. The field selector `externally-claimed` maps to `externallyClaimed` in JSON. Geometry, orientation and visible bar frames describe the display. Gaps and reserved insets reflect the settings OmniWM would use if it managed the display. A claimed display has no active OmniWM workspace. Use `--managed` when choosing a destination for a window. An exact action on a held window can return [`window_externally_claimed`](/reference/cli/protocol/#error-codes).
+The default display list includes claimed displays and displays turned off in **Settings > Displays**. The field selector `externally-claimed` maps to `externallyClaimed` in JSON. Geometry, orientation and visible bar frames describe the display. Gaps and reserved insets reflect the settings OmniWM would use if it managed the display. A claimed display has no active OmniWM workspace. Use `--managed` when choosing a destination for a window. An exact action on a held window can return [`window_externally_claimed`](/reference/cli/protocol/#error-codes).
 
 ## Dwindle Tree
 

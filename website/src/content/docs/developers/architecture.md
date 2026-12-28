@@ -25,6 +25,7 @@ OmniWMApp                          (@main entry point)
     │   └── OmniWMAutomation
     ├── OmniWMLayerCorners         (Objective-C native border-layer bridge)
     ├── OmniWMLauncherSPI          (Objective-C launcher integration bridge)
+    ├── OmniWMIndicatorSPI         (Objective-C bridge that follows macOS's privacy indicators)
     ├── OmniWMWiFiSPI              (Objective-C saved Wi-Fi network join bridge)
     ├── OmniWMAudioTap             (C gain renderer for per-app volume taps)
     ├── OmniWMScriptHost           (C++ Luau shell host)
@@ -72,6 +73,7 @@ OmniWMTests                        (test target)
 | `OmniWMIPC` | Shared IPC data models and wire format | OmniWMAutomation |
 | `OmniWMLayerCorners` | Objective-C bridge for native CALayer corner radii and rim properties | None |
 | `OmniWMLauncherSPI` | Objective-C bridge for launcher integration | None |
+| `OmniWMIndicatorSPI` | Objective-C bridge that follows the system log line with macOS's privacy indicators | None |
 | `OmniWMWiFiSPI` | Objective-C bridge that joins a saved personal Wi-Fi network without reading its password | None |
 | `OmniWMAudioTap` | C gain renderer for per-app volume process taps | None |
 | `OmniWMNowPlaying` | Objective-C dynamic library the Now Playing adapter loads to read and control media | None |
@@ -85,7 +87,7 @@ OmniWMTests                        (test target)
 | `OmniWMCatalogTool` | Builds, discovers and recovers Community catalogs (`omniwm-catalog`) | OmniWMCatalog, OmniWMMetadata |
 | `OmniWMCatalogTests` | Catalog integration and tooling tests | OmniWM, OmniWMCatalog, OmniWMCatalogTool |
 | `LauncherCaptureFixture` | Executable fixture for launcher tests | None |
-| `OmniWM` | Core window manager library | OmniWMAutomation, OmniWMIPC, OmniWMLayerCorners, OmniWMLauncherSPI, OmniWMWiFiSPI, OmniWMAudioTap, OmniWMMaterialColor, OmniWMScriptHost, OmniWMShellCore, GhosttyKit, OmniWMCatalog, OmniWMMetadata, TOML (swift-toml), system frameworks |
+| `OmniWM` | Core window manager library | OmniWMAutomation, OmniWMIPC, OmniWMLayerCorners, OmniWMLauncherSPI, OmniWMIndicatorSPI, OmniWMWiFiSPI, OmniWMAudioTap, OmniWMMaterialColor, OmniWMScriptHost, OmniWMShellCore, GhosttyKit, OmniWMCatalog, OmniWMMetadata, TOML (swift-toml), system frameworks |
 | `OmniWMApp` | Executable wrapper with SwiftUI scene | OmniWM |
 | `OmniWMTests` | Test target (fixtures copied as a resource bundle) | OmniWM, OmniWMAudioTap, OmniWMAutomation, OmniWMCatalog, LauncherCaptureFixture, OmniWMCtl, OmniWMLayerCorners, OmniWMMaterialColor, OmniWMScriptHost, OmniWMShellCore |
 
@@ -148,6 +150,7 @@ Sources/
 ├── OmniWMIPC/                       models, wire format, socket path, automation manifest
 ├── OmniWMLayerCorners/              Objective-C native border-layer bridge (1 .m + 1 header)
 ├── OmniWMLauncherSPI/               Objective-C launcher integration bridge
+├── OmniWMIndicatorSPI/              Objective-C bridge that follows macOS's privacy indicators
 ├── OmniWMWiFiSPI/                   Objective-C saved Wi-Fi network join bridge
 ├── OmniWMAudioTap/                  C per-app volume gain renderer
 ├── OmniWMNowPlaying/                Objective-C Now Playing library
@@ -583,7 +586,7 @@ There is one deliberate exception to "all mutation goes through commit": **per-f
 | `mouseEventHandler` / `mouseWarpHandler` | CGEvent tap, focus-follows-mouse, gestures; cursor warp |
 | `workspaceNavigationHandler` | Workspace switching, directional whole-workspace monitor moves, explicit-handle window workspace/monitor transfers, and Niri whole-column workspace transfers |
 | `windowActionHandler` | Close, fullscreen, float toggle |
-| `serviceLifecycleManager` | Observer setup, permission polling, service start/stop |
+| `serviceLifecycleManager` | Observer setup, permission polling, service start/stop, arranging displays (`DisplayArranger`) |
 | `layoutRefreshController` | Refresh scheduling, the display-link loop, frame application (owns `niriLayoutHandler`/`dwindleLayoutHandler`) |
 | `focusNotificationDispatcher` | Publishes focus-change events to IPC subscribers |
 
@@ -938,6 +941,12 @@ Native fullscreen is co-driven by two observed facts: (1) SkyLight fullscreen-sp
 
 When management is suspended, `NativeFullscreenPlaceholderManager` retains one nonactivating, normal-level panel keyed by `record.originalToken`. The panel fills the accepted reserved tile with a black app-icon placeholder drawn by one Core Graphics/Core Text view. Translation-only ticks move the panel without rebuilding or redrawing content; accepted size changes resize the panel and redraw the cached icon/text presentation. Placeholders order out during inactive workspaces, fullscreen Spaces, transitions, invalid layout visibility, and temporary entry loss; they are destroyed only with the record or service. Activation resolves `record.currentToken` at action time. The panel is excluded from OmniWM's window captures and the screenshot window picker. Capture diagnostics distinguish verified exclusion from an accepted write whose private-API readback is unavailable, and high-frequency geometry events use a separate bounded motion trace so they cannot evict lifecycle evidence.
 
+**Display arrangement.** With `monitors.arrangeAutomatically` on, `DisplayArranger` (`Core/Monitor/`) keeps the displays corner to corner. `DisplayStaircase` is the pure geometry: the desk in, positions out, or nothing when no strip could cross an edge. The move is a CoreGraphics display transaction with `.forAppOnly` on a background queue, so macOS undoes it when the process ends. Each pass reads the displays and what macOS has saved for them (`SavedArrangement`), decides on one goal and makes at most one move.
+
+`Monitor.frame` is where a display is. `Monitor.deskFrame` is where the user put it. Routing, ordering, roles and restore keys read the desk. Windows, bars, hit testing and parking read the frame.
+
+macOS can keep the staircase on its own: in memory for a set of displays it has never seen, and in the user's settings when another app saves any display change. `DisplayArrangement` tracks which displays still stand where OmniWM put them. Their desk goes back first, with `.forSession` for a new set, or with `.permanently` once macOS's saved arrangement has changed to one of OmniWM's own layouts. Then OmniWM arranges again. `DisplayArrangementTwinTests` compares every order of such changes with a world without OmniWM.
+
 ### 4.11 Surface System
 
 **Directories:** `Sources/OmniWM/Core/Surface/`, `Sources/OmniWM/Core/Border/`
@@ -991,7 +1000,7 @@ The per-frame **display link** is owned by `LayoutRefreshController` (not by `An
 | **Workspace Bar** | `UI/WorkspaceBar/WorkspaceBarManager.swift` | Per-monitor workspace bars — now **driven by `SurfaceReconciler`** via `apply([DesiredBarSurface])`, not self-polling. |
 | **Hidden Bar** | `UI/HiddenBar/HiddenBarController.swift`, `Core/Shell/ShellWidgetHost+Interaction.swift` | Per-app concealment through macOS menu-bar visibility preferences, AX item discovery and icon capture. Original visibility choices are journaled before changes and restored when released or on recovery after an interrupted session. The shell's `hidden-bar` widget draws the icon strip; `HiddenBarMenuSession` acquires native menu pages and `hidden-bar-menu` renders them while the strip remains open. Native activation remains the fallback for items without menus. |
 | **Status Bar** | `UI/StatusBar/StatusBarController.swift` | Menu-bar icon, settings access, manual update checks. |
-| **Scratchpad** | `Core/World/ScratchpadState.swift`, `Core/Controller/WMController+Scratchpad*.swift` | Ten slots of floating windows (`membersBySlot` / `revealedIndex` in `WorldStore.scratchpads`); at most one slot revealed, show/hide coordinated by `WMController`. |
+| **Scratchpad** | `Core/World/ScratchpadState.swift`, `Core/Controller/WMController+Scratchpad*.swift`, `Core/Controller/AXEventHandler+HiddenScratchpadFocus.swift` | Ten slots of floating windows (`membersBySlot` / `revealedIndex` in `WorldStore.scratchpads`); at most one slot revealed, show/hide coordinated by `WMController`. When focus from outside lands on a hidden member, `AXEventHandler` reveals its slot, or returns the focus if macOS only fell back to that app. |
 | **Monitors** | `Core/Monitor/` | Display detection (`Monitor.current()`), UUID-first durable identity (`OutputId`), and `resolveWorkspaceRestoreAssignments` in `MonitorRestoreAssignments.swift` (re-maps saved per-monitor workspaces by unique display UUID, then uses runtime ID/name only for UUID-less displays before geometry/name best-match; `MonitorRestoreKey` is the data-only identity it matches on). Duplicate live UUID claims fail closed to session-only runtime identity. Orientation reported over IPC is the **effective** orientation (`settings.effectiveOrientation` — override or auto). |
 | **Sleep / Lock** | `Core/Sleep/`, `Core/LockScreen/` | `SleepPreventionManager` (IOPM assertion), `LockScreenObserver` (DistributedNotificationCenter lock/unlock). |
 | **System Stats** | `Core/Shell/SystemStatsSampler.swift` | CPU, memory-pressure, GPU, disk, uptime, host, and display readings that shell widgets read as `ctx.data`; the bundled `system-stats` widget draws the button and popout. |
@@ -1250,6 +1259,7 @@ CLIRenderer displays the result
 | `FocusSessionSnapshot` | Value type holding focused token, pending managed focus, per-workspace last-focused, lease, etc. (on `WorldStore.focus`). |
 | `MonitorSession` | Per-monitor visible/previous workspace (on `WorldStore.monitorSessions`). |
 | `ViewportState` | Niri per-workspace scroll/selection state, stored in `WorldStore.viewports`. |
+| `DisplayArranger` | Keeps the displays corner to corner while OmniWM runs and puts the user's desk back. |
 | `LayoutRefreshController` | The effector: schedules refreshes, runs the display-link loop, executes `EffectPlan`s. |
 | `RefreshReason` / `RefreshRequestRoute` | Why a refresh was requested, and which route it maps to (`fullRescan`/`relayout`/`immediateRelayout`/`visibilityRefresh`/`windowRemoval`). |
 | `AXManager` | Per-app AX frame writer; owns `AXFrameApplicationLedger`. `applyFramesParallel` = per-app thread fan-out. |

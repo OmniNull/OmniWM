@@ -97,6 +97,10 @@ final class ExternalClaims {
         }
     }
 
+    func retryReturningWindows() {
+        if windows.bindings.values.contains(where: { $0.state == .returning }) { requestApplication() }
+    }
+
     func apply(_ next: ClaimSnapshot) async {
         guard let controller, !stopping else { return }
         if controller.axEventHandler.hasPendingManagedReplacementBursts {
@@ -159,8 +163,9 @@ final class ExternalClaims {
             if claimsDisplays {
                 if controller.hasStartedServices {
                     controller.serviceLifecycleManager.monitorConfiguration.applyExternalTopology(effectiveMonitors)
+                } else {
+                    controller.publishParkingObstacles()
                 }
-                controller.layoutRefreshController.updateParkingObstacles(screens.bounds)
             }
             releaseWithdrawn(controller)
             if !transfers.isEmpty { await settle(transfers, controller: controller) }
@@ -176,9 +181,10 @@ final class ExternalClaims {
         let previousBounds = screens.bounds
         effectiveMonitors = screens.resolve(next, on: raw, outcomes: &displayOutcomes)
         if let controller {
-            controller.mouseWarpHandler.publishExternalDisplays(screens.bounds)
+            controller.publishClaimedDisplays(screens.bounds)
             if previousBounds != screens.bounds, controller.hasStartedServices,
-               effectiveMonitors == controller.workspaceManager.monitors
+               controller.settings.monitors.managedDisplays(in: effectiveMonitors)
+               == controller.workspaceManager.monitors
             {
                 controller.publishDisplayChanged()
             }
@@ -226,21 +232,22 @@ final class ExternalClaims {
     }
 
     private func restoreDisplayRoute(_ controller: WMController) {
-        if !screens.bounds.isEmpty {
-            controller.mouseWarpHandler.publishExternalDisplays([])
-            controller.layoutRefreshController.updateParkingObstacles([])
-        }
+        let hadClaimedDisplays = !screens.bounds.isEmpty
+        if hadClaimedDisplays { controller.publishClaimedDisplays([]) }
         screens = ClaimedScreens()
         displayOutcomes = ClaimOutcomes()
         effectiveMonitors = []
-        guard let originalMonitorProvider else { return }
-        let lifecycle = controller.serviceLifecycleManager
-        self.originalMonitorProvider = nil
-        lifecycle.monitorConfiguration.stopObserving()
-        lifecycle.monitorConfiguration.currentMonitorsProvider = originalMonitorProvider
-        if controller.hasStartedServices {
-            lifecycle.monitorConfiguration.applyExternalTopology(originalMonitorProvider())
-            lifecycle.monitorConfiguration.startObserving()
+        if let originalMonitorProvider {
+            let lifecycle = controller.serviceLifecycleManager
+            self.originalMonitorProvider = nil
+            lifecycle.monitorConfiguration.stopObserving()
+            lifecycle.monitorConfiguration.currentMonitorsProvider = originalMonitorProvider
+            if controller.hasStartedServices {
+                lifecycle.monitorConfiguration.applyExternalTopology(originalMonitorProvider())
+                lifecycle.monitorConfiguration.startObserving()
+                return
+            }
         }
+        if hadClaimedDisplays { controller.publishParkingObstacles() }
     }
 }

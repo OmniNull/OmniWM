@@ -6,6 +6,7 @@ import SwiftUI
 struct MonitorRolesSection: View {
     let settings: MonitorConfigurationSettings
     let connectedMonitors: [Monitor]
+    let managedMonitors: [Monitor]
     let displayLabels: [Monitor.ID: MonitorDisplayLabel]
     let onRankingChanged: () -> Void
 
@@ -54,7 +55,7 @@ struct MonitorRolesSection: View {
     }
 
     private func rankedMonitorRoleLabel(at index: Int) -> String {
-        let ranks = MonitorRanking.effectiveRanks(ranking: settings.ranking, monitors: connectedMonitors)
+        let ranks = MonitorRanking.effectiveRanks(ranking: settings.ranking, monitors: managedMonitors)
         guard ranks.indices.contains(index), let rank = ranks[index] else {
             return "No role"
         }
@@ -62,7 +63,7 @@ struct MonitorRolesSection: View {
     }
 
     private var addableRankingEntries: [OutputId] {
-        MonitorRanking.addable(connected: connectedMonitors, ranking: settings.ranking)
+        MonitorRanking.addable(connected: managedMonitors, ranking: settings.ranking)
     }
 
     private func rankedMonitorLabel(for entry: OutputId) -> String {

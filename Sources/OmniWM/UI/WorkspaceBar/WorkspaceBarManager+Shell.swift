@@ -411,11 +411,7 @@ extension WorkspaceBarManager {
 extension WorkspaceBarManager {
     func appTheme() -> ShellTheme {
         guard let shellHost else { return appThemeFallbackTheme() }
-        return ShellWidgetHost.paletteTheme(
-            config: shellHost.config,
-            accent: shellHost.barColors.accent,
-            foreground: shellHost.barColors.foreground
-        )
+        return ShellWidgetHost.paletteTheme(config: shellHost.config, accent: shellHost.barColors.accent)
     }
 
     func offerAppTheme(to service: AppThemeService) {
@@ -435,9 +431,7 @@ extension WorkspaceBarManager {
 
     func appThemeFallbackTheme() -> ShellTheme {
         ShellWidgetHost.paletteTheme(
-            config: commandPaletteConfig,
-            accent: controller?.settings.workspaceBar.accentColor,
-            foreground: controller?.settings.workspaceBar.textColor
+            config: commandPaletteConfig, accent: controller?.settings.workspaceBar.accentColor
         )
     }
 

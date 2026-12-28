@@ -13,11 +13,11 @@ final class SkyLightWindowOrderTests: XCTestCase {
         let distant = windowInfo(id: 101, frame: CGRect(x: 1600, y: 38, width: 200, height: 200))
         let edge = windowInfo(id: 101, frame: CGRect(x: 1428, y: 38, width: 200, height: 200))
 
-        XCTAssertEqual(SkyLight.hasOverlappingWindowsAbove(100, among: [101], in: [floating, target]), true)
-        XCTAssertEqual(SkyLight.hasOverlappingWindowsAbove(100, among: [101], in: [target, floating]), false)
-        XCTAssertEqual(SkyLight.hasOverlappingWindowsAbove(100, among: [102], in: [floating, target]), false)
-        XCTAssertEqual(SkyLight.hasOverlappingWindowsAbove(100, among: [101], in: [distant, target]), false)
-        XCTAssertEqual(SkyLight.hasOverlappingWindowsAbove(100, among: [101], in: [edge, target]), false)
+        XCTAssertEqual(isCovered(100, among: [101], in: [floating, target]), true)
+        XCTAssertEqual(isCovered(100, among: [101], in: [target, floating]), false)
+        XCTAssertEqual(isCovered(100, among: [102], in: [floating, target]), false)
+        XCTAssertEqual(isCovered(100, among: [101], in: [distant, target]), false)
+        XCTAssertEqual(isCovered(100, among: [101], in: [edge, target]), false)
     }
 
     @MainActor
@@ -25,13 +25,21 @@ final class SkyLightWindowOrderTests: XCTestCase {
         let target = windowInfo(id: 100, frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         let unreadable: [String: Any] = [kCGWindowNumber as String: UInt32(101)]
 
-        XCTAssertNil(SkyLight.hasOverlappingWindowsAbove(100, among: [101], in: []))
-        XCTAssertNil(SkyLight.hasOverlappingWindowsAbove(101, among: [100], in: [target, unreadable]))
-        XCTAssertNil(SkyLight.hasOverlappingWindowsAbove(100, among: [101], in: [unreadable, target]))
+        XCTAssertNil(isCovered(100, among: [101], in: []))
+        XCTAssertNil(isCovered(101, among: [100], in: [target, unreadable]))
+        XCTAssertNil(isCovered(100, among: [101], in: [unreadable, target]))
     }
 
     private func windowInfo(id: UInt32, frame: CGRect) -> [String: Any] {
-        [kCGWindowNumber as String: id, kCGWindowBounds as String: frame.dictionaryRepresentation]
+        [
+            kCGWindowNumber as String: id, kCGWindowOwnerPID as String: pid_t(1), kCGWindowLayer as String: Int32(0),
+            kCGWindowBounds as String: frame.dictionaryRepresentation
+        ]
+    }
+
+    @MainActor
+    private func isCovered(_ target: UInt32, among candidates: Set<UInt32>, in rows: [[String: Any]]) -> Bool? {
+        SkyLight.hasOverlappingWindowsAbove(target, among: candidates) { OnScreenWindow.visit(rows, $0) }
     }
 
     func testOrderingModesMatchSkyLightContract() {

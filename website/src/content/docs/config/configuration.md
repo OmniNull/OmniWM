@@ -106,9 +106,9 @@ The full schema is documented key by key in the [Settings Reference](/config/set
 | --- | --- |
 | [`general`](/config/settings-reference/#general) | Hotkeys master switch, Hyper key, default layout, updates, IPC, animations |
 | [`focus`](/config/settings-reference/#focus) | Focus-follows-mouse and monitor-edge focus behavior |
-| [`mouseWarp`](/config/settings-reference/#mousewarp) | Cursor warping between monitors |
-| [`routing`](/config/settings-reference/#routing) | macOS vs. custom routing and saved arrangements per connected display set |
-| [`monitors`](/config/settings-reference/#monitors) | Optional ranking that decides which connected display is Main, Secondary, and so on |
+| [`mouseWarp`](/config/settings-reference/#mousewarp) | Moving the cursor between monitors |
+| [`routing`](/config/settings-reference/#routing) | Directions that follow your desk or a custom map, saved per set of connected displays |
+| [`monitors`](/config/settings-reference/#monitors) | Optional automatic arranging, displays to leave alone, and ranking that decides which connected display is Main, Secondary, and so on |
 | [`gaps`](/config/settings-reference/#gaps) | Inner and outer gaps |
 | [`niri`](/config/settings-reference/#niri) | Scrolling (Niri) layout options |
 | [`dwindle`](/config/settings-reference/#dwindle) | Dwindle (BSP) layout options |

@@ -21,25 +21,37 @@ struct MonitorConfigurationHandler {
 
     mutating func startObserving() {
         guard let controller else { return }
+        let connected = controller.serviceLifecycleManager.withheldDisplays.connected
         let observer = DisplayConfigurationObserver(
-            initialMonitors: controller.workspaceManager.monitors,
+            initialMonitors: connected.isEmpty ? controller.workspaceManager.monitors : connected,
             monitorSampler: currentMonitorsProvider
         )
         observer.setEventHandler { event in
             EventIntake.post(.display(event))
         }
+        observer.onSampleWithoutChange = { [weak controller] in
+            controller?.serviceLifecycleManager.reconcileDisplayArrangement()
+        }
         displayObserver = observer
         observer.sampleNow()
     }
 
-    func applyExternalTopology(_ monitors: [Monitor]) {
-        guard let controller, Monitor.isUsableConfiguration(monitors),
-              monitors != controller.workspaceManager.monitors else { return }
+    @discardableResult
+    func applyExternalTopology(_ connected: [Monitor]) -> Bool {
+        guard let controller else { return false }
         let old = controller.workspaceManager.monitors
+        let monitors = Monitor.isUsableConfiguration(connected)
+            ? controller.withholdUnmanagedDisplays(from: connected) : old
+        guard monitors != old else {
+            controller.publishParkingObstacles()
+            return false
+        }
         for monitor in old where !monitors.contains(where: { $0.id == monitor.id }) {
             handleMonitorDisconnect(monitorId: monitor.id)
         }
-        applyMonitorConfigurationChanged(currentMonitors: monitors)
+        commit(monitors, performPostUpdateActions: true)
+        controller.serviceLifecycleManager.reconcileDisplayArrangement()
+        return true
     }
 
     func handle(_ event: DisplayConfigurationObserver.DisplayEvent) {
@@ -51,6 +63,7 @@ struct MonitorConfigurationHandler {
             handleMonitorDisconnect(monitorId: monitorId)
         }
         applyMonitorConfigurationChanged(currentMonitors: currentMonitors)
+        controller?.serviceLifecycleManager.reconcileDisplayArrangement()
     }
 
     private func handleMonitorDisconnect(monitorId: Monitor.ID) {
@@ -69,9 +82,11 @@ struct MonitorConfigurationHandler {
     func refreshForServiceStart(currentMonitors: [Monitor]) -> Bool {
         guard let controller else { return false }
         guard Monitor.isUsableConfiguration(currentMonitors) else { return false }
-        guard controller.workspaceManager.monitors != currentMonitors else { return false }
-        controller.workspaceManager.applyMonitorConfigurationChange(currentMonitors)
-        return true
+        let monitors = controller.withholdUnmanagedDisplays(from: currentMonitors)
+        let topologyChanged = controller.workspaceManager.monitors != monitors
+        if topologyChanged { controller.workspaceManager.applyMonitorConfigurationChange(monitors) }
+        controller.publishParkingObstacles()
+        return topologyChanged
     }
 
     func applyMonitorConfigurationChanged(
@@ -86,12 +101,21 @@ struct MonitorConfigurationHandler {
             return
         }
 
+        commit(
+            controller.withholdUnmanagedDisplays(from: currentMonitors),
+            performPostUpdateActions: performPostUpdateActions
+        )
+    }
+
+    private func commit(_ currentMonitors: [Monitor], performPostUpdateActions: Bool) {
+        guard let controller else { return }
         let topologyChanged = controller.workspaceManager.monitors != currentMonitors
         if topologyChanged {
             controller.workspaceManager.borderBoundsObservation.invalidate()
             controller.axEventHandler.frameObservations.parkedWindowGeometryRevision &+= 1
         }
         controller.workspaceManager.applyMonitorConfigurationChange(currentMonitors)
+        controller.publishParkingObstacles()
         controller.resetMouseWarpTransientState()
         controller.syncMouseWarpPolicy(for: controller.workspaceManager.monitors)
         if topologyChanged {

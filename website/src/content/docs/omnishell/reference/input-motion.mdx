@@ -115,7 +115,7 @@ The editable `lake` profile keeps transition recipes in `lib/lake/motion.luau`. 
 
 ## Motion recipes
 
-`animate` accepts a motion preset, curve name, duration in seconds, duration/curve table, or spring table. `hoverAnimate` accepts a motion preset or duration. `loop` repeats native paint motion as `{from, to, seconds}` for each of `dx`, `dy`, and `rotate`, with an optional `paused`; it does not schedule Luau renders. `trail = true` makes a moving indicator’s trailing edge settle 1.5 times slower.
+`animate` accepts a motion preset, curve name, duration in seconds, duration/curve table, or spring table. `hoverAnimate` accepts a motion preset or duration. `loop` repeats native paint motion as `{from, to, seconds}` for each of `dx`, `dy`, and `rotate`, with an optional `paused`; it does not schedule Luau renders, requests 60 to 72 frames a second, and rests in Low Power Mode and while animations are off. `trail = true` makes a moving indicator’s trailing edge settle 1.5 times slower.
 
 `enter` is for popout/drawer opening; `appear`/`exit` are for keyed element insertion/removal. `enter.from/to` are fractions of opening progress. `stretch` adds native squash along a slide; `d` can start a path morph, whose endpoints need compatible commands. See [effects and shader timing](/omnishell/reference/effects-shaders/) for custom curves and masks.
 

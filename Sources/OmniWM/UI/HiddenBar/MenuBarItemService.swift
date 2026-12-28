@@ -96,8 +96,7 @@ final class MenuBarItemService {
 
     func isHitTarget(
         _ target: ResolvedMenuBarItem,
-        before deadline: ContinuousClock.Instant,
-        retrying: Bool
+        before deadline: ContinuousClock.Instant
     ) async -> Bool {
         let timeout = ContinuousClock.now.duration(to: deadline)
         guard !stopped, timeout > .zero else { return false }
@@ -105,11 +104,10 @@ final class MenuBarItemService {
         let worker = hitTestThread ?? makeThread(name: "OmniWM-MenuBarHitTest")
         hitTestThread = worker
         let jobs = inFlightJobs
-        let retryDeadline = retrying ? deadline : nil
         let matches = (try? await worker.runInLoop(timeout: timeout) { job in
             jobs.insert(job)
             defer { jobs.remove(job) }
-            return MenuBarItemLocator.isHitTarget(target, retryingUntil: retryDeadline, job: job)
+            return MenuBarItemLocator.isHitTarget(target, retryingUntil: deadline, job: job)
         }) ?? false
         return matches && ContinuousClock.now < deadline && !Task.isCancelled && isCurrent(epoch)
     }

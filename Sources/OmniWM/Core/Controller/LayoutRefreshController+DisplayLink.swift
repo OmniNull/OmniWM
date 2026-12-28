@@ -451,11 +451,10 @@ extension LayoutRefreshController {
         }
 
         SkyLight.shared.withTransactionScope {
-            let hadSwipe = workspaceSwipe.hasPresentation
-            workspaceSwipe.tick(displayId: displayId, timestamp: displayLink.targetTimestamp)
+            let swipeMoved = workspaceSwipe.tick(displayId: displayId, timestamp: displayLink.targetTimestamp)
             let scroll = niriHandler.tickScrollAnimation(targetTime: displayLink.targetTimestamp, displayId: displayId)
             scrollEndTime = traceActive ? CACurrentMediaTime() : 0
-            let reconcileSurfaces = scroll == .reconcileSurfaces || hadSwipe
+            let reconcileSurfaces = scroll == .reconcileSurfaces || swipeMoved
                 || layoutState.modifierResizeDisplayId == displayId
                 || dwindleHandler.dwindleAnimationByDisplay[displayId] != nil
                 || layoutState.closingAnimationsByDisplay[displayId] != nil

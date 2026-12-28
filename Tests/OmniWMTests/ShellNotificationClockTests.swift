@@ -5,26 +5,46 @@ import ApplicationServices
 @testable import OmniWM
 import XCTest
 
-@MainActor
 final class ShellNotificationClockTests: XCTestCase {
-    func testClockHitRunsOnMainFromTheNotificationQueue() async throws {
-        func probe(on _: isolated ShellNotificationAccessibility) throws {
-            XCTAssertFalse(Thread.isMainThread)
-            let point = CGPoint(x: 80, y: 12)
-            let hit = ShellNotificationAccessibility.Session.clockHit(at: point) { location in
-                XCTAssertTrue(Thread.isMainThread)
-                XCTAssertEqual(location, point)
-                return AXUIElementCreateApplication(getpid())
-            }
-            var pid: pid_t = 0
-            XCTAssertEqual(AXUIElementGetPid(try XCTUnwrap(hit), &pid), .success)
-            XCTAssertEqual(pid, getpid())
-            XCTAssertFalse(Thread.isMainThread)
-        }
-        try await probe(on: ShellNotificationAccessibility())
+    private let controlCenter: pid_t = 101
+    private let menuBarAgent: pid_t = 102
+    private let otherApp: pid_t = 103
+
+    func testABarOfOursOverTheClockIsWaitedForWithoutAskingAnyone() {
+        XCTAssertEqual(route([getpid()], asking: false), .undecided)
+        XCTAssertEqual(route([getpid(), menuBarAgent, otherApp], asking: false), .undecided)
     }
 
-    func testMissingClockHitOnMainReturnsNil() {
-        XCTAssertNil(ShellNotificationAccessibility.Session.clockHit(at: .zero) { _ in nil })
+    func testTheClockIsFoundWhicheverAppIsFrontmost() {
+        XCTAssertEqual(route([controlCenter, menuBarAgent, otherApp], asking: true), .clock)
+        XCTAssertEqual(route([controlCenter, menuBarAgent, getpid()], asking: true), .clock)
+    }
+
+    func testAnotherAppAtThatPointIsNotAsked() {
+        XCTAssertEqual(route([otherApp], asking: false), .elsewhere)
+        XCTAssertEqual(route([controlCenter, otherApp], asking: false), .elsewhere)
+    }
+
+    func testAnUnknownReceiverIsWaitedForWithoutAskingAnyone() {
+        XCTAssertEqual(route([], asking: false), .undecided)
+        XCTAssertEqual(route([nil, menuBarAgent, otherApp], asking: false), .undecided)
+    }
+
+    func testTheMenuBarWithoutTheClockAtThatPointIsUndecided() {
+        XCTAssertEqual(route([controlCenter, menuBarAgent, otherApp], asking: true, showsClock: false), .undecided)
+    }
+
+    private func route(
+        _ receivers: [pid_t?], asking: Bool, showsClock: Bool = true, line: UInt = #line
+    ) -> ShellNotificationAccessibility.Session.ClockRoute {
+        var asked = false
+        let route = ShellNotificationAccessibility.Session.route(
+            through: receivers, menuBarAgent: menuBarAgent
+        ) {
+            asked = true
+            return showsClock
+        }
+        XCTAssertEqual(asked, asking, line: line)
+        return route
     }
 }

@@ -181,6 +181,7 @@ struct StatusMenuPrimaryView: View {
                             onHoverChanged: handleHoverChanged,
                             onFocusChanged: handleFocusChanged
                         )
+                        .disabled(tile.isHeldOn)
                     }
                 }
                 .padding(10)

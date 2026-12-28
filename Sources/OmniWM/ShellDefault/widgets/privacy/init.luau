@@ -2,25 +2,14 @@
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 local look = require("../lib/look")
-
-local INDICATORS = {
-    { key = "microphone", symbol = "microphone.fill", color = "orange", help = "Microphone in use" },
-    { key = "camera", symbol = "video.fill", color = "green", help = "Camera in use" },
-}
+local privacy = require("../lib/privacy")
 
 local function model(ctx)
-    local privacy = ctx.data.privacy or {}
-    local indicators, help = {}, {}
-    for _, indicator in INDICATORS do
-        if privacy[indicator.key] then
-            indicators[#indicators + 1] = indicator
-            help[#help + 1] = indicator.help
-        end
-    end
+    local indicators = privacy.active(ctx)
     if #indicators == 0 then
         return nil
     end
-    return { indicators = indicators, icons = (ctx.data.settings or {}).icons == true, help = table.concat(help, ", ") }
+    return { indicators = indicators, icons = (ctx.data.settings or {}).icons == true, help = privacy.help(indicators) }
 end
 
 function render(ctx)

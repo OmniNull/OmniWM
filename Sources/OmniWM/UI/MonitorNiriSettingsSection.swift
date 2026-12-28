@@ -145,10 +145,15 @@ struct MonitorNiriSettingsSection: View {
                 label: "Single Window",
                 field: .monitorNiriOverrides,
                 row: row,
-                fit: ms?.singleWindowFit ?? settings.niri.singleWindowFit,
+                fit: Binding(
+                    get: {
+                        monitor.settings(in: settings.niri.monitorOverrides)?.singleWindowFit
+                            ?? settings.niri.singleWindowFit
+                    },
+                    set: { newValue in updateSetting { $0.singleWindowFit = newValue } }
+                ),
                 modes: SingleWindowFit.niriModes,
                 isOverridden: ms?.singleWindowFit != nil,
-                onChange: { newValue in updateSetting { $0.singleWindowFit = newValue } },
                 onReset: { updateSetting { $0.singleWindowFit = nil } }
             )
 

@@ -22,7 +22,7 @@ return {
 
 - Rows in an explicit list must supply their required fields. A supplied `hotkeys` list can assign each action once. See [hotkeys](#hotkeys) for the behavior of omitted bindings.
 - **Colors** have `red`, `green`, `blue` and `alpha` values between `0` and `1`.
-- **`singleWindowFit`** accepts `"fill"`, a size such as `"1920x1080"`, and, in Niri, `"container_primary_span"`. The Settings window calls `"fill"` **Full Screen**. It follows `fullscreenUsesOuterGaps`.
+- **`singleWindowFit`** accepts `"fill"`, a width such as `"75%"` (**Unreleased**), a size such as `"1920x1080"`, and, in Niri, `"container_primary_span"`. The Settings window calls `"fill"` **Full Screen**. It follows `fullscreenUsesOuterGaps`.
 - Enums accept the strings shown. An unknown key, wrong type, invalid enum or conflicting trackpad finger-count assignment rejects the edit. See [Configuration](/config/configuration/#live-reload-and-recovery) for recovery.
 
 ## general
@@ -73,13 +73,13 @@ Pointer-driven focus and monitor-edge focus/move behavior.
 
 ## mouseWarp
 
-Cursor warping across the monitor arrangement (used with `routing.mode = "custom"`).
+Moves the cursor between monitors the way they stand on your desk, or along your custom map.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `margin` | integer | `1` | Edge margin in pixels used when warping the cursor between monitors. |
-| `enabled` | boolean | `true` | Enables cursor warping between monitors. At an edge showing a Niri parked-column fin, the pointer rests on the fin; keep pushing outward to cross. |
-| `constrainToArrangement` | boolean | `false` | Constrains the cursor to the configured monitor arrangement. |
+| `enabled` | boolean | `true` | Enables cursor warping between monitors. Always on while [`monitors.arrangeAutomatically`](#monitors) is on. At an edge showing a Niri parked-column fin, the pointer rests on the fin; keep pushing outward to cross. |
+| `constrainToArrangement` | boolean | `false` | Constrains the cursor to your custom map. |
 | `crossingAlignment` | string | `"proportional"` | Where the cursor lands on the next monitor: `proportional` keeps its relative position along the shared edge; `start`, `center` and `end` keep its real distance from the top or left edges, the centers, or the bottom or right edges, using each monitor's physical size (points when a monitor reports no size). |
 
 ## routing
@@ -88,14 +88,14 @@ How monitors are arranged for cross-monitor focus, move, and warp.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `mode` | string | `"macOS"` | `macOS` follows the system display arrangement; `custom` selects a saved arrangement for the connected displays. |
+| `mode` | string | `"macOS"` | `macOS` follows your desk, the arrangement in System Settings. `custom` uses a saved map for the connected displays, **Settings > Displays > Custom Map**. |
 | `arrangements` | array of tables | `{}` | Saved custom routing grids, written as `routing.arrangements` with nested `routing.arrangements.monitors` rows. |
 
 Each arrangement has a required `id` UUID and a required `monitors` array. Each monitor row requires `monitorName`, `gridColumn`, and `gridRow`; `monitorDisplayUUID` and `monitorDisplayId` are optional identity fields. Grid coordinates are integers. Settings records display UUIDs automatically; matching uses UUID first and the existing display-ID/name fallback for displays without UUIDs.
 
 OmniWM selects the first exact connected-set match. Otherwise, it selects the arrangement with the fewest total rows that contains every connected display; the first arrangement wins ties. It then uses only the connected displays' grid positions. An uncovered set or an invalid selected grid follows macOS. Resolution, enumeration order, and macOS placement do not affect selection.
 
-Editing, resetting, or finishing Monitor Setup saves exactly the connected set and retains an existing exact arrangement's ID. An edit to an inherited grid creates a separate arrangement without changing its larger source. Connecting displays or opening Settings does not create arrangements. Keep arrangement IDs stable when editing by hand so the same arrangement is recognized after a change.
+Editing or resetting a map saves exactly the connected set and retains an existing exact arrangement's ID. Finishing Monitor Setup sets `mode` to `macOS` and keeps your saved arrangements. An edit to an inherited grid creates a separate arrangement without changing its larger source. Connecting displays or opening Settings does not create arrangements. Keep arrangement IDs stable when editing by hand so the same arrangement is recognized after a change.
 
 ```lua
 return {
@@ -128,11 +128,13 @@ For no saved arrangements, use `arrangements = {}` inside `routing`. The example
 
 ## monitors
 
-Optional table that ranks displays for OmniWM's monitor roles. Omit it to keep the default roles: **Main** is the display with the macOS menu bar, and **Secondary** and **Tertiary** are the next displays in arrangement order.
+Optional table that arranges your displays while OmniWM runs, ranks them for OmniWM's monitor roles and lists displays OmniWM leaves alone. Without a `ranking`, OmniWM keeps the default roles: **Main** is the display with the macOS menu bar, and **Secondary** and **Tertiary** are the next displays in arrangement order.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
+| `arrangeAutomatically` | boolean | `false` | **Unreleased** (available when building from `main`). Keeps your displays corner to corner while OmniWM runs, so Niri windows can scroll past their edges. Directions and the cursor still follow your desk, and macOS puts the displays back when OmniWM quits. See [Automatic arranging](/guides/multi-monitor/#automatic-arranging). |
 | `ranking` | array of tables | unset | Displays in preference order, written as `monitors.ranking` rows. The highest-ranked connected display is Main, the next connected one is Secondary, the third is Tertiary, and unranked displays follow in the default order. |
+| `unmanaged` | array of tables | unset | **Unreleased** (available when building from `main`). Displays OmniWM leaves alone, written as `monitors.unmanaged` rows. See [Unmanaged displays](#unmanaged-displays). |
 
 Each row requires `name`; `displayUUID` and `displayId` are optional identity fields that Settings records automatically. A row with a `displayUUID` matches only that display. A row without one falls back to the display-ID/name pair, and then to a case-insensitive name match when it identifies exactly one connected display. A row whose display is disconnected is skipped, so a docked external display can outrank the built-in display while the built-in display becomes Main again when undocked.
 
@@ -154,6 +156,26 @@ return {
 ```
 
 Workspaces whose home is Main, Secondary, or Tertiary follow this ranking, and so does the Quake terminal's `mainMonitor` mode. The `is-main` field and selector in `omniwmctl` keep reporting the macOS main display.
+
+### Unmanaged displays
+
+OmniWM manages every connected display until you turn one off, for example a virtual display that an automation tool creates. Turn off **Settings > Displays > Behavior > Manage This Display**, or add a row to `unmanaged`:
+
+```lua
+return {
+    monitors = {
+        unmanaged = {
+            { name = "Agent Desktop" },
+        },
+    },
+}
+```
+
+- A display that is off gets no role, workspaces, bar or tiling, even if it is ranked or a workspace names it. Its workspaces and their windows move to your other displays, and they return when you turn it on again.
+- Rows use the same fields as `ranking`. A row with a `displayUUID` or `displayId` covers only that display. A row with only a `name` covers every display with that name, so it also works when a tool creates its display again or creates several. Settings records the display's UUID when it has one. Turning on one of several displays a name covers replaces that row with one for each of the others.
+- The display with the macOS menu bar is always managed.
+- Windows opened on a display that is off are left alone. OmniWM takes one over when you move it to a managed display and focus it, or at the next full scan of open windows. A window OmniWM already tiles is pulled back if something moves it there.
+- OmniWM parks hidden windows away from these displays where it can. With displays that are off on both sides of a managed one, a parked window can still cover part of one of them.
 
 ## gaps
 
@@ -181,11 +203,11 @@ Options for the scrolling (Niri) layout.
 | `infiniteLoop` | boolean | `false` | Treats the column strip as a loop instead of a bounded row. |
 | `centerFocusedColumn` | string | `"never"` | When to center the focused column: `never`, `always`, `onOverflow`. |
 | `alwaysCenterSingleColumn` | boolean | `false` | Centers the column when a workspace holds only one, and centers the whole strip when all its columns fit on the display. |
-| `showSharedEdgePreviews` *(optional)* | boolean | `false` | Shows the part of a parked window on this display at a shared edge of a horizontal Niri strip. Requires Screen Recording permission. Click the preview to select the window. |
+| `showSharedEdgePreviews` *(optional)* | boolean | `false` | Shows the part of a parked window on this display at a shared edge of a horizontal Niri strip. Requires Screen Recording permission. Click the preview to select the window. Not needed while [OmniWM arranges your displays](#monitors), because they share no edge then. |
 | `keepStripEndsOnScreen` *(optional)* | boolean | `false` | Focusing or closing the first or last column leaves no empty space past the end of the strip, unless the focused column is always centered. |
 | `allowOverscroll` *(optional)* | boolean | `false` | Allows trackpad scrolling past the first or last container to leave the desktop exposed after release. Applies to both snap and continuous scrolling, including single-window workspaces. Explicit focus navigation reveals the target normally. |
 | `overscrollVisibleStripPercent` *(optional)* | integer | `5` | Minimum visible strip at either overscroll limit, as a percentage of the edge container's primary span capped at the viewport span. Clamped to 1–100; used only when `allowOverscroll` is enabled. |
-| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Full Screen" fit, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`), `container_primary_span`, or `WIDTHxHEIGHT`. |
+| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Full Screen" fit, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`), a width from `5%` to `100%` of the area inside the gaps, centered at full height (**Unreleased**, available when building from `main`), `container_primary_span`, or `WIDTHxHEIGHT` in points. |
 | `containerPrimarySpanPresets` *(optional)* | float array | `{ 1/3, 1/2, 2/3 }` | Span fractions the span-cycling actions step through. See [cycling widths](/features/macos-fusion/#resizing). |
 | `defaultContainerPrimarySpan` *(optional)* | float or string | `0.5` | Primary-axis span fraction for new containers. Set it to `"auto"` to divide the primary axis by Visible Containers, or use Preset 1 when Visible Containers is Off. `"app"` opens a new window at its app’s width in a horizontal strip or height in a vertical strip. A window with an opening-size rule keeps its rule. |
 | `keepExistingWindowWidth` *(optional)* | boolean | `false` | A window already open when OmniWM first tiles it keeps its width in a horizontal strip or height in a vertical strip. Settings calls this **Keep Existing Window Sizes**. |
@@ -209,7 +231,7 @@ Options for the Dwindle (BSP) layout.
 | `smartSplit` | boolean | `false` | Automatically chooses the split direction from the active window's center relative to the target tile's center and aspect ratio. |
 | `defaultSplitRatio` | float | `1.0` | `1.0` = equal split, `<1.0` = first window smaller, `>1.0` = first window larger. |
 | `splitWidthMultiplier` | float | `1.0` | Biases when vertical vs. horizontal splits are preferred. |
-| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Full Screen" fit, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`) or `WIDTHxHEIGHT` (no span mode in Dwindle). |
+| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Full Screen" fit, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`), a width from `5%` to `100%` of the area inside the gaps, centered at full height (**Unreleased**, available when building from `main`), or `WIDTHxHEIGHT` in points (no span mode in Dwindle). |
 | `useGlobalGaps` | boolean | `true` | Uses the [`gaps`](#gaps) values; when `false`, the inner gap comes from a per-monitor `innerGap` override (falling back to `gaps.size`), clamped to the same 0–64 range as `gaps.size`. |
 | `moveToRootStable` | boolean | `true` | Keeps a window on the same screen side when moving it to the root. |
 | `resizeStepPercent` *(optional)* | integer | `5` | Increment for Dwindle grow/shrink actions in percentage points, clamped to 1–100. |
@@ -330,7 +352,7 @@ The per-monitor workspace bar. Per-monitor exceptions live in [`monitorBarOverri
 | `xOffset` | float | `0.0` | Horizontal offset in points. |
 | `yOffset` | float | `0.0` | Vertical offset in points; positive values move the bar up, negative values move it down. |
 | `accentColor` *(optional)* | color table | unset | Accent color override; unset uses the built-in accent. |
-| `textColor` *(optional)* | color table | unset | Text color override; unset uses the built-in text color. |
+| `textColor` *(optional)* | color table | unset | Text color override for the bar itself, not its popouts or the command palette; unset uses the built-in text color. |
 
 `iconOverrides` maps a bundle ID to either an image file path — absolute, `~/`-relative, or relative to the `omniwm` config directory — or `bundle-resource:NAME` for an image resource inside that app's own bundle:
 

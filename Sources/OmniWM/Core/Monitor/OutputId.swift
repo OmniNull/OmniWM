@@ -40,6 +40,13 @@ struct OutputId: Hashable, Codable {
         }
     }
 
+    func displays(in monitors: [Monitor]) -> [Monitor] {
+        if displayUUID == nil, displayId == nil {
+            return monitors.filter { Monitor.namesMatch($0.name, name) }
+        }
+        return resolveMonitor(in: monitors).map { [$0] } ?? []
+    }
+
     static func == (lhs: OutputId, rhs: OutputId) -> Bool {
         if lhs.displayUUID != nil || rhs.displayUUID != nil {
             return lhs.displayUUID == rhs.displayUUID

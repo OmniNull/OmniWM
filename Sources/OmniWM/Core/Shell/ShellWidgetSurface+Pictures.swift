@@ -74,7 +74,7 @@ extension ShellWidgetSurface {
     private func imageCommand(_ binding: FileImageBinding) -> ShellLayerCommand {
         .image(
             slot: binding.handle.slot, image: binding.frames?.frames.first, animation: animation(for: binding.handle),
-            frames: binding.frames
+            frames: binding.frames, playback: playback(layout.core.paint(of: binding.handle))
         )
     }
 

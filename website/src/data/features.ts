@@ -100,7 +100,7 @@ export const features: Feature[] = [
     title: 'Move edge',
     kicker: 'Across displays',
     blurb:
-      'Enable Move Window Across Monitor at Edge and your monitors become one big canvas. At the edge of a layout, the same Move keystroke carries the window onto the adjacent routed display — layouts on both sides adapt, and focus travels with it.',
+      'Enable Move Window Across Monitor at Edge and your monitors become one big canvas. At the edge of a layout, the same Move keystroke carries the window onto the next display — layouts on both sides adapt, and focus travels with it.',
     kbHref: '/guides/multi-monitor/#per-monitor-behavior',
   },
 ];

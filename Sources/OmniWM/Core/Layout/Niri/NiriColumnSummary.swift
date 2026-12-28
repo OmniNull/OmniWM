@@ -32,12 +32,6 @@ struct NiriViewportScratch {
     fileprivate(set) var relations: [NiriColumnViewportRelation] = []
     fileprivate var spans: [CGFloat] = []
     fileprivate var positions: [CGFloat] = []
-    fileprivate var placementMonitors: [HiddenPlacementMonitorContext] = []
-    fileprivate var placementMonitorsCollected = false
-
-    mutating func recollectPlacementMonitors() {
-        placementMonitorsCollected = false
-    }
 }
 
 private struct NiriViewportWindow {
@@ -161,14 +155,6 @@ extension NiriLayoutEngine {
         guard !columns.isEmpty else { return }
         let projected = columns.span
         measure(projected, geometry: geometry, into: &scratch)
-        if !scratch.placementMonitorsCollected {
-            scratch.placementMonitors.removeAll(keepingCapacity: true)
-            scratch.placementMonitors.reserveCapacity(monitors.count)
-            for monitor in monitors.values {
-                scratch.placementMonitors.append(HiddenPlacementMonitorContext(monitor))
-            }
-            scratch.placementMonitorsCollected = true
-        }
         let activeIndex = projectedActiveColumnIndex(state: state, columns: columns, in: workspaceId)
         let frame = geometry.workingFrame
         let viewport = NiriViewportWindow(
@@ -183,12 +169,13 @@ extension NiriLayoutEngine {
             tolerance: 0.5 / max(displayScale(in: workspaceId), 1),
             placementMonitor: monitorForWorkspace(workspaceId).map(HiddenPlacementMonitorContext.init)
         )
+        let placementMonitors = placementContexts
         scratch.relations.reserveCapacity(projected.count)
         for index in projected.indices {
             let relation = index == activeIndex ? .intersecting : viewport.relation(
                 start: scratch.positions[index], span: scratch.spans[index],
                 parks: Self.parksOutsideContent(projected[index].windows.span, selected: state.selectedNodeId),
-                monitors: scratch.placementMonitors
+                monitors: placementMonitors
             )
             scratch.relations.append(relation)
         }

@@ -143,7 +143,7 @@ Besides the base roles, the palette has Material 3 style `highestSurface`, `acce
 
 `shell.luau`'s `workspaceBar` wins over the theme's. There, `barFill = "surface"` paints the bar with a palette role instead of its Settings background, and `barBorder = "border"` adds a 1 pt edge to that fill; add `/0.8` to a role for 80% opacity.
 
-**Custom Accent Color** and **Custom Text Color** work with every palette. Resetting a color restores the palette value. The native material and motion appear on the live desktop; Settings previews use the actual widget sources with sample data.
+**Custom Accent Color** and **Custom Text Color** work with every palette. The accent color also reaches popouts, the command palette and the themes OmniWM writes for [other apps](/features/app-theming/). The text color stays on the bar, so white text for a dark wallpaper doesn't end up on a light panel. Resetting a color restores the palette value. The native material and motion appear on the live desktop; Settings previews use the actual widget sources with sample data.
 
 Styles that declare an effect expose its controls under **Styles & Widgets > Bar**. To make your own effects, see [Effects and shaders](/omnishell/reference/effects-shaders/).
 

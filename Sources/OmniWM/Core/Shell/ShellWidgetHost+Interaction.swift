@@ -383,7 +383,7 @@ extension ShellWidgetHost {
         surface.onTooltip = { [weak self] event in
             guard let self else { return }
             if let event {
-                tooltip.show(event.text, at: event.location)
+                tooltip.show(event.text, at: event.location, above: event.level)
             } else {
                 tooltip.hide()
             }

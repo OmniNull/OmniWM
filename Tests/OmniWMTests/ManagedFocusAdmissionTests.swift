@@ -202,6 +202,7 @@ final class ManagedFocusAdmissionTests: XCTestCase {
             )
         )
         controller.factResolver.factProvider = { _ in nil }
+        controller.axEventHandler.applicationIsTerminatedProvider = { _ in false }
         controller.hasStartedServices = true
         controller.axEventHandler.handleAppActivation(pid: firstPID, source: .workspaceDidActivateApplication)
         controller.axEventHandler.handleAppActivation(pid: secondPID, source: .workspaceDidActivateApplication)

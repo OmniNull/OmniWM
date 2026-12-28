@@ -38,6 +38,7 @@ final class CommandPalettePanel {
         height: CommandPalettePanel.expandedHeight
     )
     private var transitionID = 0
+    private var powerState: PowerStateListener?
     private var dismissalCompletion: (@MainActor () -> Void)?
 
     var animatesPresentation: Bool {
@@ -56,6 +57,11 @@ final class CommandPalettePanel {
         self.motionPolicy = motionPolicy
         ownedWindowRegistry = registry
         self.pointer = pointer
+        powerState = PowerStateListener { [weak self] in self?.refreshMotion() }
+    }
+
+    func refreshMotion() {
+        shell?.surface.refreshShaders()
     }
 
     func create(controller: CommandPaletteController) {

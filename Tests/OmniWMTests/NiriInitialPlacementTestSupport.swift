@@ -6,6 +6,12 @@ import Foundation
 @testable import OmniWM
 import XCTest
 
+extension CGRect {
+    var unsizedAtCenter: CGRect {
+        CGRect(x: midX, y: midY, width: 1, height: 1)
+    }
+}
+
 @MainActor
 final class NiriInitialPlacementFixture {
     struct Window {
@@ -18,6 +24,16 @@ final class NiriInitialPlacementFixture {
 
         var windowId: UInt32 {
             UInt32(token.windowId)
+        }
+
+        func reporting(serverFrame: CGRect, axFrame: CGRect? = nil) -> Window {
+            Window(
+                token: token, axRef: axRef,
+                info: WindowServerInfo(id: info.id, pid: info.pid, level: info.level, frame: serverFrame),
+                decisionEvidence: decisionEvidence,
+                geometry: axFrame.map { .init(isSizeSettable: geometry.isSizeSettable, frame: $0) } ?? geometry,
+                fullscreen: fullscreen
+            )
         }
     }
 
@@ -37,6 +53,7 @@ final class NiriInitialPlacementFixture {
     let secondary: Monitor
     private var staged: [UInt32: Window] = [:]
     private var nextWindowId = 881_000
+    private var nextDisplayId: CGDirectDisplayID = 531_012
 
     var controller: WMController {
         base.controller
@@ -122,7 +139,11 @@ final class NiriInitialPlacementFixture {
     private func installAdmissionFacts() {
         handler.windowSubscriptionProvider = { _ in true }
         handler.frontmostApplicationPIDProvider = { nil }
+        handler.applicationIsTerminatedProvider = { _ in false }
         handler.windowInfoProvider = { [weak self] in self?.staged[$0]?.info }
+        handler.windowInfoBatchProvider = { [weak self] ids in
+            ids.reduce(into: [:]) { $0[$1] = self?.staged[$1]?.info }
+        }
         handler.lifecycleQueries.query = { [weak self] in self?.staged[$0]?.info }
         controller.windowDispositionEvaluationForTests = { [weak self] token in
             guard let self, let window = staged[UInt32(token.windowId)] else { return nil }
@@ -137,6 +158,15 @@ final class NiriInitialPlacementFixture {
         Monitor(
             id: .init(displayId: id), displayId: id, frame: frame, visibleFrame: frame,
             hasNotch: false, name: "Placement Display \(id)", isMain: isMain
+        )
+    }
+
+    func display(named name: String, leftOf neighbor: Monitor, displayUUID: String? = nil) -> Monitor {
+        defer { nextDisplayId += 1 }
+        let frame = neighbor.frame.offsetBy(dx: -neighbor.frame.width, dy: 0)
+        return Monitor(
+            id: .init(displayId: nextDisplayId), displayId: nextDisplayId, frame: frame, visibleFrame: frame,
+            hasNotch: false, name: name, displayUUID: displayUUID, isMain: false
         )
     }
 
@@ -188,8 +218,12 @@ final class NiriInitialPlacementFixture {
         )
     }
 
-    func captureCreate(_ window: Window, viaCGSEvent: Bool = false) {
+    func stage(_ window: Window) {
         staged[window.windowId] = window
+    }
+
+    func captureCreate(_ window: Window, viaCGSEvent: Bool = false) {
+        stage(window)
         if viaCGSEvent {
             let refresh = controller.layoutRefreshController
             refresh.layoutState.activeFullEnumerationCount += 1
@@ -243,7 +277,7 @@ final class NiriInitialPlacementFixture {
     }
 
     func finishViaRescan(_ window: Window) {
-        staged[window.windowId] = window
+        stage(window)
         let evidence = window.decisionEvidence
         let candidate = FullRescanWindowCandidate(
             enumeratedWindow: AXEnumeratedWindow(

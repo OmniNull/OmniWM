@@ -30,6 +30,21 @@ final class MonitorConfigurationSettings {
         }
     }
 
+    var unmanaged: [OutputId] = [] {
+        didSet {
+            let normalized = MonitorRanking.normalized(unmanaged)
+            if normalized != unmanaged {
+                unmanaged = normalized
+                return
+            }
+            onChange?()
+        }
+    }
+
+    var arrangesAutomatically = false {
+        didSet { onChange?() }
+    }
+
     var orientationOverrides: [MonitorOrientationSettings] = [] {
         didSet { onChange?() }
     }
@@ -39,6 +54,30 @@ final class MonitorConfigurationSettings {
             mode: routingMode,
             arrangements: arrangements
         )
+    }
+
+    func exportDisplays(into export: inout SettingsExport) {
+        export.monitorRanking = ranking
+        export.unmanagedMonitors = unmanaged
+        export.arrangesMonitorsAutomatically = arrangesAutomatically
+    }
+
+    func managedDisplays(in connected: [Monitor]) -> [Monitor] {
+        guard !unmanaged.isEmpty else { return connected }
+        let excluded = Set(unmanaged.flatMap { $0.displays(in: connected) }.map(\.id))
+        return connected.filter { $0.isMain || !excluded.contains($0.id) }
+    }
+
+    func setManaged(_ managed: Bool, for monitor: Monitor, among connected: [Monitor]) {
+        guard managed else {
+            unmanaged.append(OutputId(from: monitor))
+            return
+        }
+        unmanaged = unmanaged.flatMap { entry in
+            let covered = entry.displays(in: connected)
+            guard covered.contains(where: { $0.id == monitor.id }) else { return [entry] }
+            return covered.filter { $0.id != monitor.id }.map(OutputId.init(from:))
+        }
     }
 
     func orientationSettings(for monitor: Monitor) -> MonitorOrientationSettings? {
@@ -68,15 +107,13 @@ final class MonitorConfigurationSettings {
 }
 
 extension SettingsStore {
-    func applyMonitorSetup(
-        routingSettings: [MonitorRoutingSettings],
-        monitors: [Monitor],
-        mouseWarpEnabled: Bool,
-        workspaceConfigurations: [WorkspaceConfiguration]
-    ) {
-        self.monitors.storeRoutingLayout(routingSettings, for: monitors)
-        self.monitors.routingMode = .custom
-        self.pointer.enabled = mouseWarpEnabled
+    var warpsPointer: Bool {
+        pointer.enabled || monitors.arrangesAutomatically
+    }
+
+    func applyMonitorSetup(arrangesDisplays: Bool, workspaceConfigurations: [WorkspaceConfiguration]) {
+        monitors.routingMode = .macOS
+        monitors.arrangesAutomatically = arrangesDisplays
         if workspaces.configurations != workspaceConfigurations {
             workspaces.configurations = workspaceConfigurations
         }

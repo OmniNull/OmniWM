@@ -333,13 +333,6 @@ private struct AppAudioProcess {
     let name: String
     let playing: Bool
 
-    private typealias ResponsiblePID = @convention(c) (pid_t) -> pid_t
-
-    private static let responsiblePID: ResponsiblePID? = dlsym(
-        UnsafeMutableRawPointer(bitPattern: -2),
-        "responsibility_get_pid_responsible_for_pid"
-    ).map { unsafeBitCast($0, to: ResponsiblePID.self) }
-
     static var listAddress: AudioObjectPropertyAddress {
         AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyProcessObjectList,
@@ -363,48 +356,11 @@ private struct AppAudioProcess {
         guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
         var objects = [AudioObjectID](repeating: 0, count: Int(size) / MemoryLayout<AudioObjectID>.size)
         guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &objects) == noErr else { return [] }
-        let own = getpid()
         return objects.prefix(Int(size) / MemoryLayout<AudioObjectID>.size).compactMap { object in
-            var pid: pid_t = 0
-            guard read(kAudioProcessPropertyPID, of: object, into: &pid), pid > 0, pid != own else { return nil }
-            let owner = responsiblePID?(pid) ?? pid
-            guard owner != own else { return nil }
-            let application = NSRunningApplication(processIdentifier: owner > 0 ? owner : pid)
-            guard let bundle = application?.bundleIdentifier ?? bundleID(of: object) else { return nil }
-            var running: UInt32 = 0
-            _ = read(kAudioProcessPropertyIsRunningOutput, of: object, into: &running)
+            guard let app = ShellAudio.app(of: object) else { return nil }
             return AppAudioProcess(
-                object: object,
-                app: bundle,
-                name: application?.localizedName ?? bundle,
-                playing: running != 0
+                object: object, app: app.bundle, name: app.name, playing: ShellAudio.isRunningOutput(object)
             )
         }
-    }
-
-    private static func read<Value>(
-        _ selector: AudioObjectPropertySelector,
-        of object: AudioObjectID,
-        into value: inout Value
-    ) -> Bool {
-        var address = AudioObjectPropertyAddress(
-            mSelector: selector,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        var size = UInt32(MemoryLayout<Value>.size)
-        return withUnsafeMutablePointer(to: &value) {
-            AudioObjectGetPropertyData(object, &address, 0, nil, &size, $0)
-        } == noErr
-    }
-
-    private static func bundleID(of object: AudioObjectID) -> String? {
-        var bundle: Unmanaged<CFString>?
-        guard read(kAudioProcessPropertyBundleID, of: object, into: &bundle),
-              let bundle = bundle?.takeRetainedValue() as String?, !bundle.isEmpty
-        else {
-            return nil
-        }
-        return bundle
     }
 }

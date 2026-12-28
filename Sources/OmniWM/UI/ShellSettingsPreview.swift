@@ -149,9 +149,8 @@ enum ShellSettingsPreview {
         guard request.surface == .bar, request.style.transparent, !request.style.solidBlack,
               request.config.desktopThemeName != nil else { return nil }
         let resolved = request.display?.resolved
-        let theme = ShellWidgetHost.paletteTheme(
-            config: request.config, accent: resolved?.accentColor, foreground: resolved?.textColor
-        )
+        var theme = ShellWidgetHost.paletteTheme(config: request.config, accent: resolved?.accentColor)
+        theme.set(.foreground, to: ShellWidgetHost.barTextColor(config: request.config, fallback: resolved?.textColor))
         return ShellPalette(
             theme: theme, appearance: request.dark ? ShellPalette.darkAppearance : ShellPalette.lightAppearance,
             forTransparentBar: true

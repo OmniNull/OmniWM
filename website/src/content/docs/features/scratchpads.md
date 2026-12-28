@@ -32,6 +32,16 @@ Turn on **Settings > Workspaces > Hide Scratchpad When I Focus Another Window**,
 
 macOS does not always report who moved focus, so an app that brings one of its own windows forward hides the scratchpad too. An app that becomes active without one of its windows taking focus does not.
 
+## When something asks for a hidden window
+
+**Unreleased** (available when building from `main`). When an app comes forward and its window sits in a hidden slot, OmniWM reveals that slot on the workspace you're looking at, with that window in front, as if you had clicked its icon in the slot's pill. That covers clicking a notification or a Dock icon, opening the app from Spotlight, Command-Tab and a link another app opens.
+
+- The app decides which of its windows it brings forward. If it picks a visible one, the slot stays hidden.
+- macOS doesn't say who asked. An app that comes forward by itself, for example for a call, reveals its slot too.
+- When macOS only falls back to the app, because the one in front quit or you left native full screen, the slot stays hidden and focus goes to a window you can see.
+- When nothing else is visible after a slot hides, OmniWM takes the keyboard, so what you type doesn't reach the hidden window. App shortcuts such as Command-N do nothing until you open or click something.
+- One case stays open: if you close an app's last normal window and only its hidden one is left, macOS gives that one the keyboard, and a click on its notification does nothing until another app was in front.
+
 ## Joining by App Rule
 
 An [App Rule](/features/app-rules/#rule-destination) with a **Scratchpad** destination adds each matching window to that slot when OmniWM starts managing it. The rule names the slot by number, not by label:

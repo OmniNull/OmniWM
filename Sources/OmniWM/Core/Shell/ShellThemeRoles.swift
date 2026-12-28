@@ -86,6 +86,13 @@ struct ShellRGBA: Equatable {
 }
 
 extension ShellTheme {
+    mutating func set(_ role: ShellRole, to color: SettingsColor?) {
+        guard let color else { return }
+        let resolved = NSColor(deviceRed: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
+        light[role.rawValue] = resolved
+        dark[role.rawValue] = resolved
+    }
+
     static let derivedRoles: Set<ShellRole> = [
         .highestSurface, .accentContainer, .accentContainerForeground, .secondaryAccent, .secondaryContainer,
         .secondaryContainerForeground, .tertiaryAccent, .tertiaryContainer, .tertiaryContainerForeground

@@ -10,6 +10,19 @@ import XCTest
 
 let failureBound: TimeInterval = 30
 
+func assertRepeatsForever(
+    _ animation: CAAnimation?, file: StaticString = #filePath, line: UInt = #line
+) throws {
+    let animation = try XCTUnwrap(animation, file: file, line: line)
+    let range = animation.preferredFrameRateRange
+    let expected = CAAnimation.endlessFrameRates
+    XCTAssertEqual(animation.repeatCount, .infinity, file: file, line: line)
+    XCTAssertEqual(
+        [range.minimum, range.maximum, range.preferred], [expected.minimum, expected.maximum, expected.preferred],
+        file: file, line: line
+    )
+}
+
 func serialTestQueue(_ label: String) -> DispatchSerialQueue {
     DispatchSerialQueue(label: label, qos: .unspecified, attributes: [], autoreleaseFrequency: .workItem, target: nil)
 }

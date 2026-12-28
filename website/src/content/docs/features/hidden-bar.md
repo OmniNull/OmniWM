@@ -46,11 +46,11 @@ The menu opens with nothing selected. Down or Tab selects the first item, Up or 
 | **Workspace Bar** | Shows the clickable [workspace bar](/features/workspace-bar/) on each display. |
 | **Keep Awake** | Prevents idle display sleep while your user session is active; manual sleep and closing the laptop lid still work. |
 | **Focus Mouse** | Focus follows mouse — a managed window gains focus when the pointer enters it, no click needed. |
-| **Focus Edge** | At the last window in any direction, focus continues onto the adjacent display in OmniWM's Routing Arrangement. |
+| **Focus Edge** | At the last window in any direction, focus continues onto the display beside it, on your desk or your Custom Map. |
 | **Mouse to Focused** | Moves the pointer into a window after OmniWM navigation changes focus; it stays put if already inside or if the pointer caused the focus. |
 | **Follow Monitor** | After moving a window or column to another workspace, switches there and keeps it focused. |
-| **Move Edge** | At a workspace edge, Move Window sends the focused window to the adjacent routed display and follows it. |
-| **Mouse Warp** | Moves the pointer across matching display edges using OmniWM's Routing Arrangement. On by default; available only with multiple displays. |
+| **Move Edge** | At a workspace edge, Move Window sends the focused window to the next display and follows it. |
+| **Mouse Warp** | Moves the pointer between displays the way they stand on your desk or your Custom Map. On by default, and always on while OmniWM [arranges your displays](/guides/multi-monitor/#automatic-arranging); available only with multiple displays. |
 | **Hide Menu Icons** | Hides the menu-bar items selected in Settings (shown only where Hidden Bar concealment is available). |
 | **Dim Inactive** | Turns [Dim Inactive Windows](/features/dim-inactive-windows/) on or off. |
 

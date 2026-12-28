@@ -6,11 +6,12 @@ import CoreHID
 import Foundation
 import IOKit
 import os
+import QuartzCore
 import Synchronization
 
-private let multitouchLiftTimeout = 0.12
-
 final class MultitouchFrameMailbox: @unchecked Sendable {
+    static let liftTimeout: TimeInterval = 0.12
+
     enum Kind: Equatable, Sendable {
         case began
         case changed
@@ -29,6 +30,7 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
         let kind: Kind
         let slot: Int
         let contactSession: UInt64
+        let clockOffset: TimeInterval?
     }
 
     struct Batch: Sendable {
@@ -45,6 +47,7 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
         var contactsChanged = false
         var ownerSlot: Int?
         var ownerTimestamp: Double = 0
+        var clocks = InlineArray<64, FingerClock>(repeating: FingerClock())
         var contactOrigin = CGPoint.zero
         var steadyFrameFloor = 0
         var drainScheduled = false
@@ -68,6 +71,7 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
             value.contacts = MultitouchContactSessions(generation: generation)
             value.contactsChanged = true
             value.ownerSlot = nil
+            value.clocks = InlineArray(repeating: FingerClock())
             value.drainScheduled = false
             value.pending.removeAll(keepingCapacity: true)
             TrackpadScrollTrace.record(.reset(generation: generation))
@@ -95,7 +99,10 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
         }
     }
 
-    func offer(_ frame: MultitouchGestureSource.RawFrame, generation: UInt, slot: Int) -> Bool {
+    func offer(
+        _ frame: MultitouchGestureSource.RawFrame, generation: UInt, slot: Int,
+        arrival: TimeInterval = CACurrentMediaTime()
+    ) -> Bool {
         state.withLock { value in
             if let counters = value.performanceCounters {
                 _ = counters.rawCallbacks.wrappingAdd(1, ordering: .relaxed)
@@ -106,6 +113,7 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
                 }
                 return false
             }
+            value.clocks[slot].note(report: frame.timestamp, arrivingAt: arrival)
             let fingerCount = frame.touches.count
             let previousFingerCount = value.physicalFingerCounts[slot]
             let hasTouches = fingerCount > 0
@@ -125,7 +133,7 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
             }
             var scheduled = false
             if let owner = value.ownerSlot, hasTouches,
-               frame.timestamp - value.ownerTimestamp > multitouchLiftTimeout
+               frame.timestamp - value.ownerTimestamp > Self.liftTimeout
             {
                 value.touchingSlots &= ~(1 << UInt64(owner))
                 value.ownerSlot = nil
@@ -196,7 +204,8 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
                 lastBelowThreshold: lastBelowThreshold,
                 kind: .changed,
                 slot: slot,
-                contactSession: value.contacts.sessions[slot]
+                contactSession: value.contacts.sessions[slot],
+                clockOffset: value.clocks[slot].offset
             )
             if let counters = value.performanceCounters {
                 _ = counters.overwrittenChanges.wrappingAdd(1, ordering: .relaxed)
@@ -227,7 +236,8 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
             generation: generation,
             kind: kind,
             slot: slot,
-            contactSession: value.contacts.sessions[slot]
+            contactSession: value.contacts.sessions[slot],
+            clockOffset: value.clocks[slot].offset
         ))
         if let counters = value.performanceCounters {
             if kind != .changed {
@@ -283,6 +293,32 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
         }
     }
 
+    private func scheduleDrainIfNeeded(in value: inout State) -> Bool {
+        guard !value.drainScheduled, !value.pending.isEmpty || value.contactsChanged else { return false }
+        value.drainScheduled = true
+        return true
+    }
+
+    private func makeRoomForGesture(in value: inout State) {
+        while value.pending.count > capacity - 3 {
+            guard let endIndex = value.pending.firstIndex(where: { $0.kind.isTerminal }) else {
+                value.pending.removeAll(keepingCapacity: true)
+                return
+            }
+            value.pending.removeFirst(endIndex + 1)
+        }
+    }
+
+    private func makeRoomForEnd(in value: inout State) {
+        while value.pending.count >= capacity,
+              let endIndex = value.pending.firstIndex(where: { $0.kind.isTerminal })
+        {
+            value.pending.removeFirst(endIndex + 1)
+        }
+    }
+}
+
+extension MultitouchFrameMailbox {
     func recordCursorSample() {
         state.withLock { value in
             _ = value.performanceCounters?.cursorSamples.wrappingAdd(1, ordering: .relaxed)
@@ -311,32 +347,6 @@ final class MultitouchFrameMailbox: @unchecked Sendable {
         }
     }
 
-    private func scheduleDrainIfNeeded(in value: inout State) -> Bool {
-        guard !value.drainScheduled, !value.pending.isEmpty || value.contactsChanged else { return false }
-        value.drainScheduled = true
-        return true
-    }
-
-    private func makeRoomForGesture(in value: inout State) {
-        while value.pending.count > capacity - 3 {
-            guard let endIndex = value.pending.firstIndex(where: { $0.kind.isTerminal }) else {
-                value.pending.removeAll(keepingCapacity: true)
-                return
-            }
-            value.pending.removeFirst(endIndex + 1)
-        }
-    }
-
-    private func makeRoomForEnd(in value: inout State) {
-        while value.pending.count >= capacity,
-              let endIndex = value.pending.firstIndex(where: { $0.kind.isTerminal })
-        {
-            value.pending.removeFirst(endIndex + 1)
-        }
-    }
-}
-
-extension MultitouchFrameMailbox {
     struct PerformanceSnapshot: Equatable, Sendable {
         let rawCallbacks: UInt64
         let staleCallbacks: UInt64

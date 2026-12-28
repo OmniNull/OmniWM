@@ -346,14 +346,4 @@ extension ShellDevicesTests {
         await changes.wait { monitor.value?.joining == nil && monitor.value?.known == [] }
         XCTAssertEqual(monitor.value?.other, [targets.cafe])
     }
-
-    func testWiFiSettingsConnectActionPreservesOpaqueNamesAndRejectsAmbiguity() {
-        let action = "Name:Connect\nTarget:0x0\nSelector:(null)"
-        XCTAssertEqual(WiFiSettingsJoiner.connectAction(in: [action], title: "Connect"), action)
-        let translated = "Name:Připojit\nTarget:0x0\nSelector:(null)"
-        XCTAssertEqual(WiFiSettingsJoiner.connectAction(in: [translated], title: "Připojit"), translated)
-        XCTAssertNil(WiFiSettingsJoiner.connectAction(in: ["Name:Disconnect\nTarget:0x0"], title: "Connect"))
-        XCTAssertNil(WiFiSettingsJoiner.connectAction(in: ["Name:Connect elsewhere\nTarget:0x0"], title: "Connect"))
-        XCTAssertNil(WiFiSettingsJoiner.connectAction(in: [action, action], title: "Connect"))
-    }
 }

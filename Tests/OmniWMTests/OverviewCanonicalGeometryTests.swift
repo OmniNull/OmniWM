@@ -41,7 +41,11 @@ final class OverviewCanonicalGeometryTests: XCTestCase {
 
     func testSingleWindowFitMatchesSolverInBothOrientationsWithoutChangingLiveFrames() throws {
         for orientation in [Monitor.Orientation.horizontal, .vertical] {
-            for fit in [SingleWindowFit.fullScreen, SingleWindowFit(mode: .custom, width: 530, height: 410)] {
+            for fit in [
+                SingleWindowFit.fullScreen,
+                SingleWindowFit(mode: .custom, width: 530, height: 410),
+                SingleWindowFit(mode: .widthPercent, widthPercent: 73)
+            ] {
                 let fixture = makeFixture(count: 1, orientation: orientation)
                 fixture.engine.singleWindowFit = fit
                 let window = fixture.windows[0]

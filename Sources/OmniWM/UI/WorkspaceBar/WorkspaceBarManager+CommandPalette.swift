@@ -73,11 +73,6 @@ extension WorkspaceBarManager {
     }
 
     private func resolvedCommandPaletteTheme(_ config: ShellConfig) -> ShellTheme {
-        let bar = controller?.settings.workspaceBar
-        return ShellWidgetHost.paletteTheme(
-            config: config,
-            accent: bar?.accentColor,
-            foreground: bar?.textColor
-        )
+        ShellWidgetHost.paletteTheme(config: config, accent: controller?.settings.workspaceBar.accentColor)
     }
 }

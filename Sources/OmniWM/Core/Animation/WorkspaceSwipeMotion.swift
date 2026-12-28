@@ -5,6 +5,8 @@ import Foundation
 
 final class WorkspaceSwipeMotion {
     static let travelUnits = 300.0
+    static let releaseHistory: TimeInterval = 0.150
+    static let commitProgress = 0.5
     static let progressBounds = -0.30 ... 1.30
     private static let resistance = 0.55
     private static let stretch = 0.30
@@ -16,7 +18,7 @@ final class WorkspaceSwipeMotion {
         velocityEpsilon: 0.01
     )
 
-    private let tracker = SwipeTracker(historyLimit: 0.150)
+    private let tracker = SwipeTracker(historyLimit: releaseHistory)
     private var originUnits: Double
     private var baselineProgress = 0.0
     private var trackedProgress = 0.0
@@ -32,9 +34,22 @@ final class WorkspaceSwipeMotion {
         }, endingAt: lastTimestamp)
     }
 
-    func progress(at timestamp: TimeInterval) -> Double {
-        guard let spring, timestamp.isFinite else { return trackedProgress }
+    static func projectedProgress(from progress: Double, velocity: Double) -> Double {
+        progress - velocity / projectionDecay
+    }
+
+    func progress(at timestamp: TimeInterval, fingerTime: TimeInterval? = nil) -> Double {
+        guard let spring else {
+            guard let fingerTime else { return trackedProgress }
+            return (trackedProgress + tracker.position(seenAt: fingerTime) - tracker.position)
+                .clamped(to: Self.progressBounds)
+        }
+        guard timestamp.isFinite else { return trackedProgress }
         return spring.value(at: timestamp).clamped(to: Self.progressBounds)
+    }
+
+    func outruns(_ correction: Double) -> Bool {
+        tracker.outruns(correction)
     }
 
     func velocity(at timestamp: TimeInterval) -> Double {
@@ -65,13 +80,14 @@ final class WorkspaceSwipeMotion {
         timestamp: TimeInterval,
         allowFlick: Bool,
         animationTime: TimeInterval,
-        motion: MotionSnapshot = .enabled
+        motion: MotionSnapshot = .enabled,
+        shownProgress: Double? = nil
     ) -> Bool {
         guard spring == nil, timestamp.isFinite, timestamp >= lastTimestamp,
               animationTime.isFinite else { return false }
         let velocity = allowFlick ? tracker.velocity(atRelease: timestamp) : 0
-        let projected = trackedProgress - velocity / Self.projectionDecay
-        let destination = allowFlick && projected >= 0.5 ? 1.0 : 0.0
+        let projected = Self.projectedProgress(from: trackedProgress, velocity: velocity)
+        let destination = allowFlick && projected >= Self.commitProgress ? 1.0 : 0.0
         TrackpadScrollTrace.record(.workspacePresentation(
             renderer: "preview", action: "released", progress: trackedProgress, velocity: velocity,
             projectedProgress: projected, target: destination, allowFlick: allowFlick
@@ -79,7 +95,7 @@ final class WorkspaceSwipeMotion {
         target = destination
         lastTimestamp = timestamp
         spring = SpringAnimation(
-            from: trackedProgress,
+            from: shownProgress ?? trackedProgress,
             to: destination,
             initialVelocity: velocity,
             startTime: animationTime,

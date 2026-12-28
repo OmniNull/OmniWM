@@ -278,6 +278,7 @@ extension WMController {
         let holdsFocus = workspaceManager.selectedManagedToken == entry.token
             || workspaceManager.pendingFocusedToken == entry.token
             || workspaceManager.nativeManagedFocusToken == entry.token
+        let takesKeyboard = hasKeyboard([entry.token])
         guard parkScratchpadWindow(entry, monitor: monitor, captureGeometry: false, admission: parkAdmission) else {
             return false
         }
@@ -291,7 +292,9 @@ extension WMController {
             focusWindow(previousFocusToken, isFocusRestoration: true)
             return true
         }
-        recoverFocusAfterScratchpadHide(in: workspaceId, excluding: [entry.token], on: monitor.id)
+        recoverFocusAfterScratchpadHide(
+            in: workspaceId, excluding: [entry.token], on: monitor.id, takesKeyboard: takesKeyboard
+        )
         return true
     }
 

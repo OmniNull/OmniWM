@@ -52,76 +52,32 @@ final class MonitorSetupPresentationTests: XCTestCase {
         XCTAssertEqual(reloaded.monitorSetupStatus, .completed)
     }
 
-    func testApplyMonitorSetupCommitsRoutingMouseWarpAndWorkspaces() {
+    func testFinishingSetupFollowsTheDeskAndKeepsASavedCustomMap() {
         let root = temporaryRoot()
         defer { try? FileManager.default.removeItem(at: root) }
         let settings = makeSettingsStore(root: root)
         let displays = monitors(count: 2)
-        let routing = MonitorRouting.seedLayout(from: displays)
+        settings.monitors.storeRoutingLayout(MonitorRouting.seedLayout(from: displays), for: displays)
+        settings.monitors.routingMode = .custom
+        settings.pointer.enabled = false
+        let saved = settings.monitors.arrangements
         let workspaceConfigurations = [
             WorkspaceConfiguration(name: "1", monitorAssignment: .main),
             WorkspaceConfiguration(name: "2", monitorAssignment: .secondary)
         ]
-        settings.monitors.routingMode = .macOS
-        settings.pointer.enabled = true
 
-        settings.applyMonitorSetup(
-            routingSettings: routing,
-            monitors: displays,
-            mouseWarpEnabled: false,
-            workspaceConfigurations: workspaceConfigurations
-        )
+        settings.applyMonitorSetup(arrangesDisplays: true, workspaceConfigurations: workspaceConfigurations)
 
-        XCTAssertEqual(settings.monitors.arrangements.map(\.monitors), [routing])
-        XCTAssertEqual(settings.monitors.routingMode, .custom)
-        XCTAssertFalse(settings.pointer.enabled)
+        XCTAssertTrue(settings.monitors.arrangesAutomatically)
+        XCTAssertEqual(settings.monitors.routingMode, .macOS)
+        XCTAssertEqual(settings.monitors.arrangements, saved)
         XCTAssertEqual(settings.workspaces.configurations, workspaceConfigurations)
-    }
+        XCTAssertTrue(settings.warpsPointer)
 
-    func testApplyMonitorSetupCreatesExactSubsetWithoutChangingLargerArrangement() throws {
-        let root = temporaryRoot()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let settings = makeSettingsStore(root: root)
-        let displays = monitors(count: 3)
-        let fullRouting = MonitorRouting.seedLayout(from: displays)
-        settings.applyMonitorSetup(
-            routingSettings: fullRouting,
-            monitors: displays,
-            mouseWarpEnabled: true,
-            workspaceConfigurations: []
-        )
-        let original = try XCTUnwrap(settings.monitors.arrangements.first)
-        let connected = Array(displays.prefix(2))
-        var subsetRouting = MonitorRouting.seedLayout(from: connected)
-        subsetRouting[1].gridColumn = 0
-        subsetRouting[1].gridRow = 1
+        settings.applyMonitorSetup(arrangesDisplays: false, workspaceConfigurations: workspaceConfigurations)
 
-        settings.applyMonitorSetup(
-            routingSettings: subsetRouting,
-            monitors: connected,
-            mouseWarpEnabled: true,
-            workspaceConfigurations: []
-        )
-
-        XCTAssertEqual(settings.monitors.arrangements.count, 2)
-        XCTAssertEqual(settings.monitors.arrangements[0], original)
-        XCTAssertEqual(settings.monitors.arrangements[1].monitors, subsetRouting)
-        XCTAssertNotEqual(settings.monitors.arrangements[1].id, original.id)
-
-        let subsetID = settings.monitors.arrangements[1].id
-        let resetRouting = MonitorRouting.seedLayout(from: connected)
-        settings.applyMonitorSetup(
-            routingSettings: resetRouting,
-            monitors: connected,
-            mouseWarpEnabled: false,
-            workspaceConfigurations: []
-        )
-
-        XCTAssertEqual(settings.monitors.arrangements.count, 2)
-        XCTAssertEqual(settings.monitors.arrangements[0], original)
-        XCTAssertEqual(settings.monitors.arrangements[1].id, subsetID)
-        XCTAssertEqual(settings.monitors.arrangements[1].monitors, resetRouting)
-        XCTAssertFalse(settings.pointer.enabled)
+        XCTAssertFalse(settings.monitors.arrangesAutomatically)
+        XCTAssertFalse(settings.warpsPointer)
     }
 
     func testNavigationRequestIsConsumedOnceAndSelectsMonitors() {

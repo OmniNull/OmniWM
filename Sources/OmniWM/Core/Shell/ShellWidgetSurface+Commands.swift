@@ -240,6 +240,10 @@ extension ShellWidgetSurface {
         motionPolicy.animationsEnabled && !Self.savesPower
     }
 
+    func playback(_ paint: Paint) -> ShellPlayback? {
+        loops || paint.loopPaused ? ShellPlayback(speed: Double(paint.speed), paused: paint.loopPaused) : nil
+    }
+
     func shaderInput(_ content: Content) -> ShellShaderInput {
         let animates = loops
         let rate = content.audio && content.rate == 0 ? 30 : Int(content.rate)
@@ -344,7 +348,7 @@ extension ShellWidgetSurface {
             quarter: layout.core.content(of: handle).style & OMNI_STYLE_QUARTER != 0,
             loop: loops && !paint.loopPaused && paint.loop != 0 ? text
                 .flatMap { ShellLoop($0.string(paint.loop)) } : nil,
-            playback: loops ? ShellPlayback(speed: Double(paint.speed), paused: paint.loopPaused) : nil,
+            playback: playback(paint),
             appear: presence(paint.appear, for: handle),
             exit: presence(paint.exit, for: handle),
             reveal: reveal(paint.reveal),

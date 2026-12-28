@@ -118,6 +118,8 @@ If a receipt write fails, OmniWM retries only the failed writes with bounded bac
 
 Move a window back to a managed display and omit it from the next generation. Wait for that generation's receipt. A window that still has its center on a claimed display can remain held until a physical frame arrives. OmniWM rechecks the window's identity and uses its previous workspace and mode when possible. Other producers can still hold the same resource.
 
+A display the user has turned off in **Settings > Displays** stays unmanaged after you release it, so move windows to another display first.
+
 To withdraw everything, publish empty lists with a higher generation and wait for acknowledgement before deleting the claim file. Deletion or process exit also withdraws that producer. Disabling External Claims removes the advertisement and returns resources to normal management.
 
 ## Implementation notes

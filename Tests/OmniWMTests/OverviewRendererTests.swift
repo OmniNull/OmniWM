@@ -523,7 +523,7 @@ final class OverviewRendererTests: XCTestCase {
     }
 
     @MainActor
-    func testCaretBlinksWithOrWithoutQueryAndStopsForDisabledMotion() {
+    func testCaretBlinksWithOrWithoutQueryAndStopsForDisabledMotion() throws {
         let renderer = OverviewLayerRenderer()
         var layout = OverviewLayout()
         layout.searchBarFrame = CGRect(x: 20, y: 400, width: 400, height: 44)
@@ -539,7 +539,7 @@ final class OverviewRendererTests: XCTestCase {
             )
         }
         renderer.updateLayout(layout, state: state("term"), caretAnimated: true)
-        XCTAssertNotNil(renderer.caret.animation(forKey: "blink"))
+        try assertRepeatsForever(renderer.caret.animation(forKey: "blink"))
         XCTAssertFalse(renderer.caret.isHidden)
 
         renderer.updateLayout(layout, state: state("term"), caretAnimated: false)

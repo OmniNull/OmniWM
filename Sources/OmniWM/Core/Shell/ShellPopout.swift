@@ -328,6 +328,7 @@ final class ShellPopout {
         surface.blurDeclaredFocus()
         onKeyboardFocus?(false)
         surface.cancelInput()
+        surface.hideTooltip()
         dismissal.stop()
         removePointerMonitors()
         surface.onShapeChange = nil

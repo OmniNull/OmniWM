@@ -7,12 +7,12 @@ import ApplicationServices
 actor WiFiSettingsJoiner {
     private static let shared = WiFiSettingsJoiner()
     private static let settingsBundle = "com.apple.systempreferences"
+    static let settingsKitPath = "/System/Library/PrivateFrameworks/WiFiSettingsKit.framework"
+    static let connect = SystemActionName("Connect", bundle: settingsKitPath)
     private static let handoffSeconds: TimeInterval = 8
     private static let retryInterval = Duration.milliseconds(200)
     private static let messagingTimeout: Float = 0.2
     private let queue = DispatchSerialQueue(label: "com.barut.OmniWM.shell.wifi.settings", qos: .userInitiated)
-    private let connectTitle = Bundle(path: "/System/Library/PrivateFrameworks/WiFiSettingsKit.framework")?
-        .localizedString(forKey: "Connect", value: "Connect", table: nil) ?? "Connect"
 
     nonisolated var unownedExecutor: UnownedSerialExecutor {
         queue.asUnownedSerialExecutor()
@@ -42,17 +42,6 @@ actor WiFiSettingsJoiner {
             catch { return failure }
         }
         return failure
-    }
-
-    static func connectAction(in actions: [String], title: String) -> String? {
-        var match: String?
-        for action in actions {
-            let name = action.prefix { $0 != "\n" }
-            guard name == "Name:\(title)" || name == "Name:Connect" else { continue }
-            guard match == nil else { return nil }
-            match = action
-        }
-        return match
     }
 
     enum RowSecurity: Equatable {
@@ -112,7 +101,7 @@ actor WiFiSettingsJoiner {
             var names: CFArray?
             guard AXUIElementCopyActionNames(label, &names) == .success,
                   let actions = names as? [String],
-                  let action = Self.connectAction(in: actions, title: connectTitle)
+                  case let .one(action) = Self.connect.match(in: actions)
             else { return .blocked }
             guard try Self.rowSecurity(in: search.recheck(label, app: app), ssid: ssid, secured: network.secured)
                 == .matches

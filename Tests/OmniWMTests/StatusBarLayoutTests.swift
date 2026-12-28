@@ -399,6 +399,16 @@ final class StatusBarLayoutTests: XCTestCase {
         }
     }
 
+    func testTheRecordingPulseStopsWithTheAnimations() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "StatusBarPulse")
+        let (statusBar, button) = try makeStatusBar(for: controller, showIcon: true)
+        button.wantsLayer = true
+        statusBar.applyRecordingPulse(to: button, animationsEnabled: true)
+        try assertRepeatsForever(button.layer?.animation(forKey: statusBar.recordingPulseKey))
+        statusBar.applyRecordingPulse(to: button, animationsEnabled: false)
+        XCTAssertNil(button.layer?.animation(forKey: statusBar.recordingPulseKey))
+    }
+
     func testTheUpdateDotIsDrawnOnceAndTheButtonImageIsWrittenOnlyWhenItAppearsOrClears() throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "StatusBarCommunityDot")
         let service = CommunityCatalogService()

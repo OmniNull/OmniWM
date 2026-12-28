@@ -71,7 +71,7 @@ struct WindowSwitcherInput {
         keyCode: Int,
         flags: CGEventFlags,
         isRepeat: Bool,
-        canBegin: Bool,
+        canBegin: @autoclosure () -> Bool,
         source: Source = .shortcut
     ) -> Decision {
         switch type {
@@ -91,7 +91,7 @@ struct WindowSwitcherInput {
     }
 
     private mutating func handleKeyDown(
-        keyCode: Int, flags: CGEventFlags, isRepeat: Bool, canBegin: Bool, source: Source
+        keyCode: Int, flags: CGEventFlags, isRepeat: Bool, canBegin: () -> Bool, source: Source
     ) -> Decision {
         if let owner = suppressedKeys[keyCode], owner != source { return Decision() }
         if activeSource == source {
@@ -100,8 +100,8 @@ struct WindowSwitcherInput {
             return decision
         }
         if suppressedKeys[keyCode] == source { return Decision(consumed: true) }
-        guard activeSource == nil, source == .shortcut, canBegin, keyCode == kVK_Tab, !isRepeat,
-              let shortcut = shortcut(for: flags)
+        guard activeSource == nil, source == .shortcut, keyCode == kVK_Tab, !isRepeat,
+              let shortcut = shortcut(for: flags), canBegin()
         else { return Decision() }
         heldModifiers = flags.contains(.maskCommand) ? .maskCommand : .maskAlternate
         activeSource = .shortcut

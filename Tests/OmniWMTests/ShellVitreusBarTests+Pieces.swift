@@ -343,7 +343,7 @@ extension ShellVitreusBarTests {
         let left = center - 45 * unit
         let step = 24 * unit
         let top = rounded(pill.midY - 9 * unit)
-        for (index, key) in ["microphone", "camera"].enumerated() {
+        for (index, key) in ["camera", "microphone"].enumerated() {
             let light = try VitreusFixture.frame(widget, key: "tray-" + key)
             Self.assertRect(light, CGRect(x: rounded(left + Double(index) * step), y: top, width: 24, height: 24), key)
         }

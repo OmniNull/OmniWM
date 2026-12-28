@@ -134,13 +134,7 @@ struct WindowRuleReevaluation {
             token, axRef: axRef, isTracked: isTracked,
             evidence: evidence, windowServerLookupAttempted: windowServerLookupAttempted
         )
-        let ruleEffects = evaluation.decision.disposition == .undecided
-            ? existingEntry?.ruleEffects ?? evaluation.decision.ruleEffects
-            : evaluation.decision.ruleEffects
-        let admissionHints = evaluation.decision.disposition == .undecided
-            ? existingEntry?.admissionHints ?? evaluation.decision.admissionHints
-            : evaluation.decision.admissionHints
-
+        let (ruleEffects, admissionHints) = retainedRuleState(evaluation, existingEntry: existingEntry)
         guard let decidedMode = controller.trackedModePreservingAutomaticFallbackState(
             decision: evaluation.decision,
             existingEntry: existingEntry,
@@ -164,6 +158,9 @@ struct WindowRuleReevaluation {
             )
             return nil
         }
+        if !isTracked, controller.axEventHandler.isExternallyHeld(
+            token, axRef: axRef, serverFrame: evidence?.windowInfo?.frame, admission: admission
+        ) { return nil }
         return RuleReevaluationWindow(
             token: token, axRef: axRef, existingEntry: existingEntry,
             evaluation: evaluation, ruleEffects: ruleEffects, admissionHints: admissionHints,

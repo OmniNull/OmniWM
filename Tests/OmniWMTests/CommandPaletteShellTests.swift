@@ -317,6 +317,37 @@ final class CommandPaletteShellTests: XCTestCase {
         XCTAssertTrue(fixture.palette.presentation.shell === shell)
     }
 
+    func testALoopStopsAndStartsWithTheAnimationsAndThePowerState() throws {
+        ShellWidgetSurface.savesPowerOverride = false
+        defer { ShellWidgetSurface.savesPowerOverride = nil }
+        let fixture = CommandPaletteFocusFixture()
+        defer { fixture.cleanup() }
+        fixture.controller.commandPaletteController = fixture.palette
+        fixture.controller.setAnimationsEnabled(true, persist: false)
+        _ = try fixture.show(mode: .windows)
+        let shell = try XCTUnwrap(fixture.palette.presentation.shell)
+        try awaitPaletteTree(shell) { shell.hasTree }
+        let loop = try ShellRenderedWidget(name: "loop", source: """
+        function render(ctx) return ui.box{ w = 4, h = 4, loop = { rotate = { 0, 360, 20 } } } end
+        """)
+        XCTAssertTrue(shell.surface.apply(loop.barTree(), text: loop.text))
+        let runs = { ShellLayerScene.engineQueue.sync { !shell.surface.scene.loops.isEmpty } }
+        XCTAssertTrue(runs())
+        let rests: [(Bool) -> Void] = [
+            { fixture.controller.setAnimationsEnabled(!$0, persist: false) },
+            {
+                ShellWidgetSurface.savesPowerOverride = $0
+                NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+            }
+        ]
+        for rest in rests {
+            for stops in [true, false] {
+                rest(stops)
+                XCTAssertNotEqual(runs(), stops)
+            }
+        }
+    }
+
     func testRepeatedRenderFailuresFallBackOnlyAtTheHostLimitAndResetOnSuccess() throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

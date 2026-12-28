@@ -1254,7 +1254,9 @@ final class ShellMistakeReportTests: XCTestCase {
         let surface = try XCTUnwrap(view.surface)
         let (loads, loaded) = boundedChanges()
         let refresh = host.resources.shaders.onAssetChange
+        var drawnShader: String?
         host.resources.shaders.onAssetChange = { refresh?($0)
+            drawnShader = $0.lastPathComponent
             loaded.yield()
         }
         let refreshImages = host.resources.images.onAssetChange
@@ -1265,7 +1267,7 @@ final class ShellMistakeReportTests: XCTestCase {
             surface.shaders.values.allSatisfy { $0.program.pipeline != nil }
                 && surface.fileImages.values.allSatisfy { $0.frames != nil } && !host.resources.images.isLoading
         }
-        await loads.wait { ready() }
+        await loads.wait { ready() && drawnShader.map(files[0].hasSuffix) == true }
         let scene = surface.scene
         func effects() -> Int {
             ShellLayerScene.engineQueue.sync { scene.effects.count }

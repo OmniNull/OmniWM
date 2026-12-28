@@ -237,15 +237,17 @@ private struct GlobalNiriSettingsSection: View {
             SingleWindowFitControls(
                 label: "Single Window",
                 field: .niriSingleWindowFit,
-                fit: settings.niri.singleWindowFit,
-                modes: SingleWindowFit.niriModes,
-                onChange: { newValue in
-                    settings.niri.singleWindowFit = newValue
-                    controller.updateNiriConfig(singleWindowFit: newValue)
-                }
+                fit: Binding(
+                    get: { settings.niri.singleWindowFit },
+                    set: {
+                        settings.niri.singleWindowFit = $0
+                        controller.updateNiriConfig(singleWindowFit: $0)
+                    }
+                ),
+                modes: SingleWindowFit.niriModes
             )
             SettingsCaption(
-                "How a lone window is sized: Full Screen fills the work area; Custom uses a fixed width × height; Container Primary Span keeps the configured primary span."
+                "How a lone window is sized. Full Screen fills the work area. Width % takes a share of its width, centered at full height. Custom uses a fixed width × height. Container Primary Span keeps the size of a normal column or row."
             )
 
             LabeledContent("Resize Increment") {

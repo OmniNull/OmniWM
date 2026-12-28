@@ -15,6 +15,7 @@ final class DisplayConfigurationObserver: NSObject {
 
     typealias EventHandler = @MainActor (DisplayEvent) -> Void
 
+    var onSampleWithoutChange: (@MainActor () -> Void)?
     private var onEvent: EventHandler?
     private var previousMonitors: [Monitor.ID: Monitor] = [:]
     private var debounceTask: Task<Void, Never>?
@@ -72,6 +73,10 @@ final class DisplayConfigurationObserver: NSObject {
         let currentMonitors = monitorSampler()
         guard Monitor.isUsableConfiguration(currentMonitors) else { return }
         let currentById = Dictionary(uniqueKeysWithValues: currentMonitors.map { ($0.id, $0) })
+        guard currentById != previousMonitors else {
+            onSampleWithoutChange?()
+            return
+        }
         let currentIds = Set(currentById.keys)
         let previousIds = Set(previousMonitors.keys)
 

@@ -211,7 +211,7 @@ final class ShellBackingScaleTests: XCTestCase {
         paint.playback = playback
         await ShellBackingScaleFixture.submit([
             .paint(slot: handle.slot, paint, animation: nil),
-            .image(slot: handle.slot, image: frames.frames.first, animation: nil, frames: frames)
+            .image(slot: handle.slot, image: frames.frames.first, animation: nil, frames: frames, playback: playback)
         ], to: scene)
         let original = try ShellLayerScene.engineQueue.sync { try XCTUnwrap(scene.playbacks[handle.slot]) }
         XCTAssertTrue(original.frames === frames)
@@ -231,7 +231,6 @@ final class ShellBackingScaleTests: XCTestCase {
             XCTAssertEqual(retained.phase, original.phase)
             XCTAssertEqual(retained.playback, playback)
             XCTAssertEqual(retained.phase(at: observedAt), expectedPhase)
-            XCTAssertEqual(scene.playbackSettings[handle.slot], playback)
             let layer = try XCTUnwrap(scene.layers[handle.slot])
             XCTAssertTrue((layer.contents as AnyObject?) === frames.frames.first)
             XCTAssertEqual(layer.contentsScale, nextScale)

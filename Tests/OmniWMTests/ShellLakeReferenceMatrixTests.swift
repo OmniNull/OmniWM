@@ -39,10 +39,11 @@ final class ShellLakeReferenceMatrixTests: XCTestCase {
         ) + widgets.flatMap { widget in
             ShellWidgetSourceLoader.entries(in: profile.appendingPathComponent("widgets/\(widget)"), directories: false)
         }
+        let shared = try XCTUnwrap(ShellDefaults.bundled).appendingPathComponent("lib/privacy.luau")
         let modules = try files.sorted { $0.path < $1.path }.map { file in
             let relative = file.standardizedFileURL.path.dropFirst(profile.path.count + 1)
             return (path: "profile/" + relative, source: try String(contentsOf: file, encoding: .utf8))
-        }
+        } + [(path: "profile/lib/privacy.luau", source: String(contentsOf: shared, encoding: .utf8))]
         for widget in widgets {
             let descriptor = try ShellComponentCatalog.load(widget, directories: [profile])
             XCTAssertFalse(descriptor.views.isEmpty, widget)

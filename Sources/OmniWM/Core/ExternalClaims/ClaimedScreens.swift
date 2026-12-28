@@ -77,22 +77,6 @@ struct ClaimedScreens: ~Copyable {
         return displays
     }
 
-    @inline(never)
-    borrowing func containsCenter(of window: CGRect, inAppKit: Bool = false) -> Bool {
-        guard window.size.width > 0, window.size.height > 0 else { return false }
-        let x = window.origin.x + window.size.width / 2
-        let y = window.origin.y + window.size.height / 2
-        for display in bounds {
-            let frame = inAppKit ? display.appKit : display.windowServer
-            if x >= frame.origin.x, x < frame.origin.x + frame.size.width,
-               y >= frame.origin.y, y < frame.origin.y + frame.size.height
-            {
-                return true
-            }
-        }
-        return false
-    }
-
     mutating func resolve(
         _ snapshot: ClaimSnapshot, on screens: [ClaimDisplay], outcomes: inout ClaimOutcomes
     ) -> [Monitor] {
@@ -175,5 +159,33 @@ struct ClaimedScreens: ~Copyable {
             return
         }
         excluded.insert(display.id)
+    }
+}
+
+extension [ExternalDisplayBounds] {
+    @inline(never)
+    func containsCenter(of window: CGRect, inAppKit: Bool = false) -> Bool {
+        guard window.size.width > 0, window.size.height > 0 else { return false }
+        let x = window.origin.x + window.size.width / 2
+        let y = window.origin.y + window.size.height / 2
+        for display in self {
+            let frame = inAppKit ? display.appKit : display.windowServer
+            if x >= frame.origin.x, x < frame.origin.x + frame.size.width,
+               y >= frame.origin.y, y < frame.origin.y + frame.size.height
+            {
+                return true
+            }
+        }
+        return false
+    }
+
+    func containsWindow(_ frame: CGRect?, fallbackAppKitFrame: CGRect?) -> Bool {
+        guard !isEmpty else { return false }
+        if let fallbackAppKitFrame, WindowAdmissionGeometryEvidence.usableFrame(frame) == nil {
+            guard let usable = WindowAdmissionGeometryEvidence.usableFrame(fallbackAppKitFrame) else { return false }
+            return containsCenter(of: usable, inAppKit: true)
+        }
+        guard let frame else { return false }
+        return containsCenter(of: frame)
     }
 }

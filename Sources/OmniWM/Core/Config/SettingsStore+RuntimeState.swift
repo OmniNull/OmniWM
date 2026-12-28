@@ -68,3 +68,13 @@ extension SettingsStore {
         set { runtimeState.appVolumes = newValue }
     }
 }
+
+extension SettingsStore {
+    func hasAnsweredDisplayArrangement(for desk: [DisplayPosition]) -> Bool {
+        runtimeState.hasAnsweredDisplayArrangement(desk.signature)
+    }
+
+    func answerDisplayArrangement(for desk: [DisplayPosition]) {
+        runtimeState.answerDisplayArrangement(desk.signature)
+    }
+}

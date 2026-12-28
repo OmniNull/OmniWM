@@ -105,13 +105,15 @@ extension ShellWidgetSurface {
         shaders.values.contains(where: \.program.isCompiling) || effects.values.contains(where: \.program.isCompiling)
     }
 
-    func refreshShaders(includingAssets: Bool = true) {
-        let titles = layout.core.elements(matching: \.marquee).map { paintCommand($0, interactionPaint($0)) }
-        scene.submit([.spectrumMotion(motionPolicy.snapshot())] + titles, animated: false)
+    func refreshShaders(motionChanged: Bool = true) {
+        let repeating = motionChanged ? layout.core.elements { _ in true }.filter(repeats) : []
+        scene.submit([.spectrumMotion(motionPolicy.snapshot())] + repeating.map {
+            paintCommand($0, interactionPaint($0))
+        }, animated: false)
         guard !shaders.isEmpty || !effects.isEmpty else { return }
         var commands: [ShellLayerCommand] = []
         for (slot, binding) in shaders where layout.core.contains(binding.handle)
-            && (includingAssets || !binding.source.hasPrefix(ShellAsset.prefix))
+            && (motionChanged || !binding.source.hasPrefix(ShellAsset.prefix))
         {
             let program = resources.shaders.program(
                 source: binding.source,
@@ -131,6 +133,11 @@ extension ShellWidgetSurface {
         scene.submit(commands, animated: false)
         programsChanged = true
         noteShaderFailure()
+    }
+
+    private func repeats(_ handle: ElementHandle) -> Bool {
+        layout.core.content(of: handle).marquee || layout.core.paint(of: handle).loop != 0
+            || fileImages[handle.slot]?.frames?.animated == true
     }
 
     var animatesShaders: Bool {

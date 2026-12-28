@@ -179,13 +179,13 @@ final class PointerEdgeBarrier: Sendable {
         tapState.withLock { $0.placement }
     }
 
-    func publishExternalDisplays(_ bounds: [ExternalDisplayBounds]) {
+    func publishExternalDisplays(_ bounds: [ExternalDisplayBounds], claimed: Bool) {
         state.withLock { current in
             current.recognizer.externalDisplays = bounds
             current.recognizer.reset()
             current.liveDragPush = .init()
         }
-        tapState.withLock { $0.setPlacement(bounds.isEmpty ? .headInsertEventTap : .tailAppendEventTap) }
+        tapState.withLock { $0.setPlacement(claimed ? .tailAppendEventTap : .headInsertEventTap) }
     }
 
     func publishBarRevealTargets(_ targets: [WorkspaceBarAutoHideTarget]) {
@@ -396,6 +396,10 @@ final class PointerEdgeBarrier: Sendable {
 }
 
 extension PointerEdgeBarrier {
+    var topology: PointerEdgeTopology {
+        state.withLock { $0.topology }
+    }
+
     var liveDragHold: LiveDragHold? {
         state.withLock { $0.liveDragHold }
     }

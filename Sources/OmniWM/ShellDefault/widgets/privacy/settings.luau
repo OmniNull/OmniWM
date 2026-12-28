@@ -5,7 +5,7 @@ return {
     options = {
         icons = {
             type = "boolean",
-            title = "Use microphone and camera symbols",
+            title = "Use symbols",
             default = false,
         },
     },

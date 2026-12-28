@@ -6,6 +6,8 @@ import Foundation
 extension AXEventHandler {
     func handleWindowTitleChanged(windowId: UInt32, pid: pid_t) {
         guard let controller else { return }
+        let isSystemSettings = pid == AppAXContextRegistry.systemSettingsPid
+        defer { if isSystemSettings { controller.serviceLifecycleManager.updateDisplaySettingsPage() } }
         let token: WindowToken
         let windowServerTitle: String?
         let surfaceScope: SessionSurfaceInvalidationScope
@@ -18,6 +20,7 @@ extension AXEventHandler {
             guard case let .exact(resolvedToken, windowInfo) = resolveWindowServerIdentity(windowId),
                   let scope = Self.titleSurfaceScope(for: resolvedToken, controller: controller)
             else {
+                if isSystemSettings { AXWindowService.invalidateCachedTitle(windowId: windowId) }
                 return
             }
             token = resolvedToken
