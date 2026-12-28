@@ -132,9 +132,9 @@ Optional table that arranges your displays while OmniWM runs, ranks them for Omn
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `arrangeAutomatically` | boolean | `false` | Keeps your displays corner to corner while OmniWM runs, so Niri windows can scroll past their edges. Directions and the cursor still follow your desk, and macOS puts the displays back when OmniWM quits. See [Automatic arranging](/guides/multi-monitor/#automatic-arranging). |
+| `arrangeAutomatically` | boolean | `false` | **Unreleased** (available when building from `main`). Keeps your displays corner to corner while OmniWM runs, so Niri windows can scroll past their edges. Directions and the cursor still follow your desk, and macOS puts the displays back when OmniWM quits. See [Automatic arranging](/guides/multi-monitor/#automatic-arranging). |
 | `ranking` | array of tables | unset | Displays in preference order, written as `monitors.ranking` rows. The highest-ranked connected display is Main, the next connected one is Secondary, the third is Tertiary, and unranked displays follow in the default order. |
-| `unmanaged` | array of tables | unset | Displays OmniWM leaves alone, written as `monitors.unmanaged` rows. See [Unmanaged displays](#unmanaged-displays). |
+| `unmanaged` | array of tables | unset | **Unreleased** (available when building from `main`). Displays OmniWM leaves alone, written as `monitors.unmanaged` rows. See [Unmanaged displays](#unmanaged-displays). |
 
 Each row requires `name`; `displayUUID` and `displayId` are optional identity fields that Settings records automatically. A row with a `displayUUID` matches only that display. A row without one falls back to the display-ID/name pair, and then to a case-insensitive name match when it identifies exactly one connected display. A row whose display is disconnected is skipped, so a docked external display can outrank the built-in display while the built-in display becomes Main again when undocked.
 
