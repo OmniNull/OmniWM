@@ -106,7 +106,10 @@ extension LayoutRefreshController {
         return controller.workspaceManager.resolvedFloatingFrame(for: entry.token, preferredMonitor: monitor)
     }
 
-    func hideInactiveWorkspaces(activeWorkspaceIds: Set<WorkspaceDescriptor.ID>) {
+    func hideInactiveWorkspaces(
+        activeWorkspaceIds: Set<WorkspaceDescriptor.ID>,
+        waitsForActiveFrameWritesBeforeParking: Bool = true
+    ) {
         guard let controller else { return }
         reconcileSteamUpdaterVisibility(activeWorkspaceIds: activeWorkspaceIds)
         controller.niriEdgePictures.retainWorkspaces(activeWorkspaceIds)
@@ -142,8 +145,10 @@ extension LayoutRefreshController {
             guard let monitor = controller.workspaceManager.monitor(for: snapshot.workspace.id) else { continue }
             targets += hideTargets(snapshot.entries, monitor: monitor, side: preferredSides[monitor.id] ?? .right)
         }
-        let activeWindowIds = workspaceEntries.filter { activeWorkspaceIds.contains($0.workspace.id) }
+        let activeWindowIds = waitsForActiveFrameWritesBeforeParking
+            ? workspaceEntries.filter { activeWorkspaceIds.contains($0.workspace.id) }
             .flatMap { $0.entries.map(\.windowId) }
+            : []
         applyHides(
             targets,
             reason: .workspaceInactive,

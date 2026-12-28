@@ -117,14 +117,22 @@ import QuartzCore
         super.init()
     }
 
-    func executeEffectPlan(_ plan: EffectPlan, generation: UInt64) -> Bool {
+    func executeEffectPlan(
+        _ plan: EffectPlan,
+        generation: UInt64,
+        waitsForActiveFrameWritesBeforeParking: Bool = true
+    ) -> Bool {
         guard let controller else { return false }
         guard isCurrentRefreshGeneration(generation) else { return false }
 
         activeFrameContext = LayoutRefreshFrameContext()
         defer { activeFrameContext = nil }
 
-        applyEffectPlan(plan, controller: controller)
+        applyEffectPlan(
+            plan,
+            controller: controller,
+            waitsForActiveFrameWritesBeforeParking: waitsForActiveFrameWritesBeforeParking
+        )
 
         return true
     }

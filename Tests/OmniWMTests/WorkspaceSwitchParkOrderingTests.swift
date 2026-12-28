@@ -103,6 +103,31 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         XCTAssertTrue(FrameApplyTrace.shared.dump().contains("outcome=sls-park-submission"))
     }
 
+    func testDirectWorkspaceSwitchParksAfterSkyLightRevealWithoutAXConfirmation() throws {
+        let staged = try stageWorkspaceSwitch(hideInactiveWorkspace: false)
+        let controller = staged.controller
+        let incoming = WindowToken(pid: incomingPid, windowId: incomingWindowId)
+        controller.axManager.applyPositionsViaSkyLight(
+            [SkyLightPositionTarget(token: incoming, frame: staged.incomingFrame)],
+            allowInactive: true
+        )
+
+        var plan = EffectPlan()
+        plan.effects.visibility = .init()
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        XCTAssertTrue(
+            controller.layoutRefreshController.executeEffectPlan(
+                plan,
+                generation: controller.layoutRefreshController.layoutState.refreshGeneration,
+                waitsForActiveFrameWritesBeforeParking: false
+            )
+        )
+
+        XCTAssertNil(controller.axManager.pendingParkFrameRequest(for: staged.outgoing.windowId))
+        XCTAssertTrue(FrameApplyTrace.shared.dump().contains("outcome=sls-park-submission"))
+    }
+
     func testExternalHandoffCancelsUnsubmittedParkBeforeIncomingWriteCompletes() async throws {
         let staged = try stageWorkspaceSwitch()
         let controller = staged.controller
@@ -199,7 +224,7 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         let incomingParkedFrame: CGRect
     }
 
-    private func stageWorkspaceSwitch() throws -> StagedSwitch {
+    private func stageWorkspaceSwitch(hideInactiveWorkspace: Bool = true) throws -> StagedSwitch {
         let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMWorkspaceSwitchParkOrderingTests")
         let monitor = Monitor(
             id: .init(displayId: displayId),
@@ -231,7 +256,6 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         let incomingWrite = try XCTUnwrap(controller.axManager.stageFrameWrite(
             for: AXFrameApplicationTarget(pid: incomingPid, window: incomingRef, frame: onscreenFrame)
         ))
-        controller.layoutRefreshController.hideInactiveWorkspacesSync()
         let parkedOrigin = try XCTUnwrap(controller.layoutRefreshController.liveFrameHideOrigin(
             for: onscreenFrame,
             monitor: monitor,
@@ -239,8 +263,14 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
             reason: .workspaceInactive
         ))
 
-        XCTAssertEqual(controller.workspaceManager.hiddenState(for: outgoing)?.workspaceInactive, true)
-        XCTAssertNotNil(controller.axManager.pendingParkFrameRequest(for: outgoing.windowId))
+        if hideInactiveWorkspace {
+            controller.layoutRefreshController.hideInactiveWorkspacesSync()
+        }
+
+        if hideInactiveWorkspace {
+            XCTAssertEqual(controller.workspaceManager.hiddenState(for: outgoing)?.workspaceInactive, true)
+            XCTAssertNotNil(controller.axManager.pendingParkFrameRequest(for: outgoing.windowId))
+        }
         return StagedSwitch(
             controller: controller,
             outgoing: outgoing,

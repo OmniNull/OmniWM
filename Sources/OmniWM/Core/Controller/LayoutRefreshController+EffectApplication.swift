@@ -40,7 +40,11 @@ extension LayoutRefreshController {
         )
     }
 
-    func applyEffectPlan(_ plan: EffectPlan, controller: WMController) {
+    func applyEffectPlan(
+        _ plan: EffectPlan,
+        controller: WMController,
+        waitsForActiveFrameWritesBeforeParking: Bool = true
+    ) {
         var currentEffectActiveWorkspaceIds: Set<WorkspaceDescriptor.ID>?
         if plan.effects.visibility != nil {
             let activeWorkspaceIds = currentActiveWorkspaceIds()
@@ -66,7 +70,9 @@ extension LayoutRefreshController {
 
         applyEffectVisibility(
             plan, controller: controller,
-            activeWorkspaceIds: &currentEffectActiveWorkspaceIds, acceptedSeqs: &acceptedSeqs
+            activeWorkspaceIds: &currentEffectActiveWorkspaceIds,
+            acceptedSeqs: &acceptedSeqs,
+            waitsForActiveFrameWritesBeforeParking: waitsForActiveFrameWritesBeforeParking
         )
         forwardPendingPostLayoutActions(pendingAtEntry, by: acceptedSeqs)
 
@@ -211,7 +217,8 @@ extension LayoutRefreshController {
         _ plan: EffectPlan,
         controller: WMController,
         activeWorkspaceIds: inout Set<WorkspaceDescriptor.ID>?,
-        acceptedSeqs: inout [WorkspaceDescriptor.ID: AcceptedSeq]
+        acceptedSeqs: inout [WorkspaceDescriptor.ID: AcceptedSeq],
+        waitsForActiveFrameWritesBeforeParking: Bool
     ) {
         if plan.effects.visibility != nil {
             let resolvedActiveWorkspaceIds = activeWorkspaceIds ?? currentActiveWorkspaceIds()
@@ -219,7 +226,10 @@ extension LayoutRefreshController {
             controller.withRuntimeFrameJobCancellationSuppressed {
                 controller.scratchpadStacking.rehomeRevealedScratchpad(activeWorkspaceIds: resolvedActiveWorkspaceIds)
                 restoreWorkspaceInactiveFloatingWindows(activeWorkspaceIds: resolvedActiveWorkspaceIds)
-                hideInactiveWorkspaces(activeWorkspaceIds: resolvedActiveWorkspaceIds)
+                hideInactiveWorkspaces(
+                    activeWorkspaceIds: resolvedActiveWorkspaceIds,
+                    waitsForActiveFrameWritesBeforeParking: waitsForActiveFrameWritesBeforeParking
+                )
             }
             for workspaceId in Array(acceptedSeqs.keys) {
                 guard let accepted = acceptedSeqs[workspaceId] else { continue }
