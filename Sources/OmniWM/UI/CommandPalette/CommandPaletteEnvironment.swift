@@ -50,6 +50,7 @@ struct CommandPaletteEnvironment {
     var captureFocusTarget: (NSRunningApplication) -> CommandPaletteFocusTarget = {
         CommandPaletteFocusSession.captureFocusTarget(for: $0)
     }
+
     var runningApplication: (pid_t) -> NSRunningApplication? = { NSRunningApplication(processIdentifier: $0) }
     var windowApplicationForPID: (pid_t) -> LauncherApplicationResult? = { pid in
         guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
