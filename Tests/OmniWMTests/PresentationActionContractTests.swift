@@ -40,7 +40,9 @@ final class PresentationActionContractTests: XCTestCase {
         ]
         let registeredOrder: [String] = ActionCatalog.allSpecs().compactMap { spec in
             switch spec.command {
-            case .presentation, .workspace(.toggleLayout): spec.id
+            case .presentation,
+                 .workspace(.toggleLayout):
+                spec.id
             default: nil
             }
         }
