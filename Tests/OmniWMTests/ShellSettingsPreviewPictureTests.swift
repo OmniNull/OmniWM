@@ -184,7 +184,7 @@ final class ShellSettingsPreviewPictureTests: XCTestCase {
         widget.surface.view.setFrameSize(canvas)
         widget.render(ShellBarData())
         return ShellSettingsPreviewRaster.textInputs(of: widget.surface, scale: scale).compactMap { command in
-            guard case let .image(_, image?, _, _) = command else { return nil }
+            guard case let .image(_, image?, _, _, _) = command else { return nil }
             return CGSize(width: image.width, height: image.height)
         }
     }
