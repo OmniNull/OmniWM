@@ -208,6 +208,24 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertEqual(restored.hotkeyBindings.first { $0.id == defaultLeft.id }?.binding, tilingLeft)
     }
 
+    func testReapplyingAnUnchangedPresetKeepsTheOriginalUndo() {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        fixture.settings.gaps.size = 12
+        fixture.settings.flushNow()
+
+        let setup = WelcomeSetup(settings: fixture.settings)
+        setup.preset.replaceShortcuts = false
+        XCTAssertTrue(setup.apply(), setup.errorMessage ?? "")
+        XCTAssertTrue(setup.canUndo)
+        XCTAssertEqual(fixture.reloadSettings().gaps.size, 24)
+
+        XCTAssertTrue(setup.apply(), setup.errorMessage ?? "")
+        XCTAssertTrue(setup.canUndo)
+        XCTAssertTrue(setup.undo(), setup.errorMessage ?? "")
+        XCTAssertEqual(fixture.reloadSettings().gaps.size, 12)
+    }
+
     func testUndoRestoresSwappedBuiltInShortcuts() throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }

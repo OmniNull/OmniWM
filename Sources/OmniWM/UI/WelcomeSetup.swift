@@ -146,7 +146,7 @@ final class WelcomeSetup {
         preset.apply(to: &draft)
         do {
             try settings.commitSettingsDraft(draft)
-            undoEdit = before == draft ? nil : WelcomeSetupUndo(before: before, after: draft)
+            if before != draft { undoEdit = WelcomeSetupUndo(before: before, after: draft) }
             errorMessage = nil
             return true
         } catch {
