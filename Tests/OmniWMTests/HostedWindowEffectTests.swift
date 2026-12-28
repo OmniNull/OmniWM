@@ -130,7 +130,7 @@ final class HostedWindowEffectTests: XCTestCase {
         )
 
         controller.layoutRefreshController.applyParkPositionPlans(
-            [parked], movablePlans: [parked], animationTick: false
+            [parked], animationTick: false
         )
         XCTAssertEqual(window.ordering, [.out])
         XCTAssertEqual(window.frame, initialFrame)

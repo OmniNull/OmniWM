@@ -1506,7 +1506,7 @@ final class ScratchpadRuleAdmissionTests: XCTestCase {
 
     private func parkIntents(of token: WindowToken) -> Int {
         FrameApplyTrace.shared.dump().split(separator: "\n").filter { line in
-            line.contains("win=\(token.windowId) ") && line.contains("event=outcome=sls-park-intent/")
+            line.contains("win=\(token.windowId) ") && line.contains("event=outcome=park-intent/")
         }.count
     }
 

@@ -216,7 +216,9 @@ extension SkyLight {
         return !overlap.isNull && overlap.width > 4 && overlap.height > 4
     }
 
-    func queryAfterSubmittedMoves(windowIds: Set<UInt32>) async throws -> [UInt32: WindowServerInfo]? {
+    func queryAfterSubmittedWindowOperations(
+        windowIds: Set<UInt32>
+    ) async throws -> [UInt32: WindowServerInfo]? {
         try Task.checkCancellation()
         guard !isTransactionScopeActive, let connection = windowInfoConnection() else { return nil }
         let main = getMainConnectionID()

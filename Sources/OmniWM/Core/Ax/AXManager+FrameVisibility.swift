@@ -5,9 +5,6 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
-#if OMNIWM_SCRIPT_ARC_AUDIT
-    import ScriptARCCounters
-#endif
 
 extension AXManager {
     func isWindowNativeSuppressed(_ token: WindowToken) -> Bool {
@@ -16,7 +13,7 @@ extension AXManager {
 
     func setWindowNativeSuppressed(_ suppressed: Bool, token: WindowToken) {
         guard AppAXContextRegistry.setWindowNativeSuppressed(suppressed, token: token) else { return }
-        clearSkyLightLivePosition(for: token.windowId)
+        clearParkIntent(for: token.windowId)
         if suppressed {
             let deliveries = frameLedger.suppressFrameWrite(windowId: token.windowId)
             cancelPendingFrameRetry(for: token.windowId)
@@ -80,7 +77,7 @@ extension AXManager {
         for (_, windowId) in entries {
             deliveries.append(contentsOf: frameLedger.suppressFrameWrite(windowId: windowId))
             cancelPendingFrameRetry(for: windowId)
-            clearSkyLightLivePosition(for: windowId)
+            clearParkIntent(for: windowId)
         }
         for delivery in deliveries {
             delivery.deliver()
@@ -94,7 +91,7 @@ extension AXManager {
             AppAXContextRegistry.contexts[pid]?.unsuppressFrameWrites(for: windowIds)
         }
         for (_, windowId) in entries {
-            clearSkyLightLivePosition(for: windowId)
+            clearParkIntent(for: windowId)
         }
     }
 
@@ -112,7 +109,7 @@ extension AXManager {
             for (_, windowId) in entries {
                 deliveries.append(contentsOf: frameLedger.suppressFrameWrite(windowId: windowId))
                 cancelPendingFrameRetry(for: windowId)
-                clearSkyLightLivePosition(for: windowId)
+                clearParkIntent(for: windowId)
             }
             parkLedger.cancelParkFrameJobs(entries, reason: "app-hidden")
             for delivery in deliveries {
@@ -122,7 +119,7 @@ extension AXManager {
             markAppShown(pid)
             AppAXContextRegistry.setMacOSAppHidden(false, pid: pid, windowIds: Array(windowIds))
             for (_, windowId) in entries {
-                clearSkyLightLivePosition(for: windowId)
+                clearParkIntent(for: windowId)
             }
         }
         if AppVisibilityTrace.isActive {
@@ -144,60 +141,5 @@ extension AXManager {
             grouped[pid, default: []].append(windowId)
         }
         return grouped
-    }
-
-    @discardableResult
-    func applyPositionsViaSkyLight(
-        _ positions: [SkyLightPositionTarget],
-        allowInactive: Bool = false,
-        tracingPark: Bool = false
-    ) -> SkyLight.TransactionSubmissionResult {
-        let filtered = positionsAllowedToWrite(positions, allowInactive: allowInactive)
-        #if OMNIWM_SCRIPT_ARC_AUDIT
-            if !filtered.isEmpty, script_arc_placement_skylight(UInt32(filtered.count)) { return .submitted }
-        #endif
-        if let windowId = borderBoundsObservation.token?.windowId {
-            let positions = filtered.span
-            for index in positions.indices where positions[index].token.windowId == windowId {
-                borderBoundsObservation.invalidate()
-                break
-            }
-        }
-        let result: SkyLight.TransactionSubmissionResult = filtered.isEmpty
-            ? .submitted : SkyLight.shared.batchMoveWindows(Self.windowServerPositions(filtered))
-        if tracingPark, FrameApplyTrace.shared.isActive {
-            for position in positions {
-                let eligible = filtered.contains { $0.token == position.token }
-                FrameApplyTrace.recordEvent(
-                    pid: position.token.pid, windowId: position.token.windowId,
-                    outcome: "outcome=sls-park-submission/\(eligible ? String(describing: result) : "filtered")",
-                    target: position.frame, lane: .park
-                )
-            }
-        }
-        return result
-    }
-
-    func positionsAllowedToWrite(
-        _ positions: [SkyLightPositionTarget],
-        allowInactive: Bool
-    ) -> [SkyLightPositionTarget] {
-        positions.filter {
-            (allowInactive || !inactiveWorkspaceWindowIds.contains($0.token.windowId))
-                && !macOSHiddenAppPIDs.contains($0.token.pid)
-                && !isWindowNativeSuppressed($0.token)
-                && !excludeFrameWriteForNativeTitleBarDrag(pid: $0.token.pid, windowId: $0.token.windowId)
-        }
-    }
-
-    static func windowServerPositions(
-        _ positions: [SkyLightPositionTarget]
-    ) -> [(windowId: UInt32, origin: CGPoint)] {
-        positions.map {
-            (
-                windowId: UInt32($0.token.windowId),
-                origin: ScreenCoordinateSpace.toWindowServer(rect: $0.frame).origin
-            )
-        }
     }
 }

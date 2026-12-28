@@ -7,19 +7,14 @@ import CoreGraphics
 import Foundation
 
 extension AXManager {
-    func handleFrameApplyResults(
-        _ results: [AXFrameApplyResult],
-        applyParkPosition: (SkyLightPositionTarget) -> SkyLight.TransactionSubmissionResult = {
-            SkyLight.shared.batchMoveWindows(AXManager.windowServerPositions([$0]))
-        }
-    ) {
+    func handleFrameApplyResults(_ results: [AXFrameApplyResult]) {
         for result in results {
             FrameApplyTrace.recordResult(result)
         }
         let outcome = frameLedger.handleFrameApplyResults(results, onAcceptedSuccess: { [weak self] result in
             self?.handleAcceptedFrameApplySuccess(result)
         }, onDiscardedResult: { [weak self] result in
-            self?.restoreParkAfterDiscardedWrite(result, applyPosition: applyParkPosition)
+            self?.restoreParkAfterDiscardedWrite(result)
         })
         for retry in outcome.retries {
             FrameApplyTrace.recordEvent(
@@ -58,31 +53,20 @@ extension AXManager {
         }
     }
 
-    private func restoreParkAfterDiscardedWrite(
-        _ result: AXFrameApplyResult,
-        applyPosition: (SkyLightPositionTarget) -> SkyLight.TransactionSubmissionResult
-    ) {
+    private func restoreParkAfterDiscardedWrite(_ result: AXFrameApplyResult) {
         guard result.didAttemptWrite,
               isWindowParked?(result.windowId) == true,
               !hasDeferredPark(for: result.windowId),
-              let target = parkLedger.parkTarget(matching: result)
+              let target = parkLedger.parkTarget(matching: result),
+              isFrameAllowedToWrite(target)
         else { return }
-        let position = SkyLightPositionTarget(
-            token: WindowToken(pid: target.pid, windowId: target.windowId),
-            frame: target.frame
-        )
-        guard !positionsAllowedToWrite([position], allowInactive: true).isEmpty else { return }
-        clearSkyLightLivePosition(for: target.windowId)
         parkLedger.markParkPending(target)
         borderBoundsObservation.windowChanged(target.windowId)
-        let submission = applyPosition(position)
-        if submission == .submitted {
-            recordSkyLightMove(windowId: target.windowId, origin: target.frame.origin)
-        }
+        recordParkIntent(windowId: target.windowId, origin: target.frame.origin)
         FrameApplyTrace.recordEvent(
             pid: target.pid,
             windowId: target.windowId,
-            outcome: "outcome=park-reasserted/stale-write/\(submission)",
+            outcome: "outcome=park-reasserted/stale-write",
             target: target.frame,
             requestId: result.requestId,
             traceRequestId: result.traceRequestId,
@@ -92,7 +76,7 @@ extension AXManager {
     }
 
     func handleAcceptedFrameApplySuccess(_ result: AXFrameApplyResult) {
-        clearSkyLightLivePosition(for: result.windowId)
+        clearParkIntent(for: result.windowId)
         if isWindowParked?(result.windowId) == true {
             parkLedger.markParkPending(
                 for: result.windowId,

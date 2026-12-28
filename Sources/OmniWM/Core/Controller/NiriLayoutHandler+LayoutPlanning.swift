@@ -140,7 +140,7 @@ extension NiriLayoutHandler {
                 canRestoreHiddenWorkspaceWindows: snapshot.isActiveWorkspace,
                 reassertHidden: (animationTime == nil || settlesAnimation) && !isInteractiveMove,
                 excludedTokens: snapshot.excludedTokens,
-                pendingParkWindowIds: controller?.axManager.pendingParks(includingMoved: animationTime == nil) ?? [],
+                pendingParkWindowIds: controller?.axManager.pendingParks(includingIntended: animationTime == nil) ?? [],
                 settledContext: isSettled ? (snapshot.monitor, snapshot.viewportState) : nil
             )
         )

@@ -43,7 +43,7 @@ final class AXManager {
     let managedWindowBindings = AXManagedWindowBindings()
     let frameLedger = AXFrameApplicationLedger()
     var workspaceFrameSettlements: [AXFrameSettlement] = []
-    var deferredParkRequests: [(request: AXFrameApplicationRequest, moveViaSkyLight: Bool)] = []
+    var deferredParkRequests: [AXFrameApplicationRequest] = []
     var deferredParkAwaitedWindowIds: Set<Int> = []
     var deferredParkTimeout: Task<Void, Never>?
     private var pendingFrameRetryTasksByWindowId: [Int: Task<Void, Never>] = [:]
@@ -54,7 +54,7 @@ final class AXManager {
     private(set) var inactiveWorkspaceWindowIds: Set<Int> = []
     private(set) var macOSHiddenAppPIDs: Set<pid_t> = []
 
-    private var skyLightLivePositionByWindowId: [Int: CGPoint] = [:]
+    private var parkIntentOriginByWindowId: [Int: CGPoint] = [:]
 
     let parkLedger = AXParkFrameLedger()
 
@@ -62,12 +62,12 @@ final class AXManager {
         parkLedger.pendingParkWindowIds
     }
 
-    var pendingParkWindowIdsAwaitingSkyLightMove: Set<Int> {
-        parkLedger.pendingParkWindowIds.filter { skyLightLivePositionByWindowId[$0] == nil }
+    var pendingParkWindowIdsWithoutIntent: Set<Int> {
+        parkLedger.pendingParkWindowIds.filter { parkIntentOriginByWindowId[$0] == nil }
     }
 
-    func pendingParks(includingMoved: Bool) -> Set<Int> {
-        includingMoved ? pendingParkWindowIds : pendingParkWindowIdsAwaitingSkyLightMove
+    func pendingParks(includingIntended: Bool) -> Set<Int> {
+        includingIntended ? pendingParkWindowIds : pendingParkWindowIdsWithoutIntent
     }
 
     func prepareParkFrameApplications(_ frames: [AXFrameApplicationTarget]) -> [AXFrameApplicationRequest] {
@@ -241,8 +241,8 @@ final class AXManager {
             parkLedger.resetIncarnationAuxiliaryState(oldWindowId: oldWindowId, newWindowId: newWindowId)
         }
         frameLedger.forceApplyNextFrame(for: newWindowId)
-        clearSkyLightLivePosition(for: oldWindowId)
-        clearSkyLightLivePosition(for: newWindowId)
+        clearParkIntent(for: oldWindowId)
+        clearParkIntent(for: newWindowId)
         return deliveries
     }
 
@@ -287,7 +287,7 @@ final class AXManager {
         let deliveries = frameLedger.removeWindowState(windowId: windowId)
         cancelPendingFrameRetry(for: windowId)
         inactiveWorkspaceWindowIds.remove(windowId)
-        clearSkyLightLivePosition(for: windowId)
+        clearParkIntent(for: windowId)
 
         return deliveries
     }
@@ -325,13 +325,14 @@ final class AXManager {
 
         cancelAllPendingFrameState()
         frameLedger.invalidateAllAppliedFrames()
-        skyLightLivePositionByWindowId.removeAll(keepingCapacity: true)
+        parkIntentOriginByWindowId.removeAll(keepingCapacity: true)
         managedWindowBindings.shutdown()
         frameBatchBuffer.clear()
 
         AppAXContextRegistry.shutdownAll(completion: completion)
     }
 
+    @discardableResult
     func excludeFrameWriteForNativeTitleBarDrag(pid: pid_t, windowId: Int) -> Bool {
         guard nativeTitleBarDrag?.token == WindowToken(pid: pid, windowId: windowId) else {
             return false
@@ -342,16 +343,16 @@ final class AXManager {
 }
 
 extension AXManager {
-    func recordSkyLightMove(windowId: Int, origin: CGPoint) {
-        skyLightLivePositionByWindowId[windowId] = origin
+    func recordParkIntent(windowId: Int, origin: CGPoint) {
+        parkIntentOriginByWindowId[windowId] = origin
     }
 
-    func skyLightLivePosition(for windowId: Int) -> CGPoint? {
-        skyLightLivePositionByWindowId[windowId]
+    func parkIntentOrigin(for windowId: Int) -> CGPoint? {
+        parkIntentOriginByWindowId[windowId]
     }
 
-    func clearSkyLightLivePosition(for windowId: Int) {
-        skyLightLivePositionByWindowId.removeValue(forKey: windowId)
+    func clearParkIntent(for windowId: Int) {
+        parkIntentOriginByWindowId.removeValue(forKey: windowId)
     }
 
     func isAwaitingFrameWrite(_ windowId: Int) -> Bool {
