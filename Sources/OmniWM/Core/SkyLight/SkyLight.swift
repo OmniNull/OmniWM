@@ -100,7 +100,9 @@ final class SkyLight {
     nonisolated static func visitOnScreenWindows(
         on connection: WindowInfoConnection?, _ visit: (OnScreenWindow) -> Bool
     ) -> Bool {
-        connection?.visitOnScreenWindows(visit) == true || OnScreenWindow.visitWindowList(visit)
+        if connection?.visitOnScreenWindows(visit) == true { return true }
+        FallbackFiringRecorder.shared.note(.skylight, "onScreenWindowQueryFailed")
+        return OnScreenWindow.visitWindowList(visit)
     }
 
     func workspaceSwipeCapture() -> SkyLightSwipeCapture? {

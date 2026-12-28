@@ -19,6 +19,14 @@ private final class WindowInfoConnectionProbe: Sendable {
     }
 }
 
+extension FallbackFiringRecorder {
+    func firings(of key: String) -> Int {
+        let entry = "  \(key)="
+        return dump().split(separator: "\n").first { $0.hasPrefix(entry) }
+            .flatMap { Int($0.dropFirst(entry.count)) } ?? 0
+    }
+}
+
 @MainActor
 final class WindowInfoConnectionTests: XCTestCase {
     func testConnectionIsCreatedLazilyReusedAndReleasedOffMain() async throws {
@@ -124,6 +132,15 @@ final class WindowInfoConnectionTests: XCTestCase {
         )
         XCTAssertFalse(connection.visitOnScreenWindows { _ in true })
         XCTAssertTrue(probe.recorded.isEmpty)
+    }
+
+    func testTheWindowListTakingOverIsRecorded() {
+        let recorded = FallbackFiringRecorder.shared.firings(of: "onScreenWindowQueryFailed")
+        XCTAssertEqual(
+            SkyLight.visitOnScreenWindows(on: nil) { _ in true },
+            OnScreenWindow.visitWindowList { _ in true }
+        )
+        XCTAssertEqual(FallbackFiringRecorder.shared.firings(of: "onScreenWindowQueryFailed"), recorded + 1)
     }
 
     func testUnusedConnectionDoesNotCreateOrRelease() async throws {

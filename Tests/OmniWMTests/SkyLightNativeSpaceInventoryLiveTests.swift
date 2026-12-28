@@ -394,7 +394,9 @@ import XCTest
                 visited.append($0)
                 return true
             })
+            let takeovers = FallbackFiringRecorder.shared.firings(of: "onScreenWindowQueryFailed")
             let clicked = clickedFrames(on: connection)
+            XCTAssertEqual(FallbackFiringRecorder.shared.firings(of: "onScreenWindowQueryFailed"), takeovers)
             let after = listedWindows()
 
             let listed = before.filter {
