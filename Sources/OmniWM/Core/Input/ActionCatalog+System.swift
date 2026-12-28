@@ -14,7 +14,7 @@ extension ActionCatalog {
 extension IPCSystemCommand {
     func actionDisplayName() -> String {
         switch self {
-        case .emptyTrash: "Empty Trash"
+        case .emptyTrash: "Empty Home Trash"
         case .lockScreen: "Lock Screen"
         case .sleep: "Sleep"
         case .logOut: "Log Out"

@@ -18,6 +18,7 @@ final class CommandHandler {
     var chooseWindowMarkNameToRemove: ([String]) -> String? = {
         CommandPaletteMarkRemovalPrompt.requestName(from: $0)
     }
+
     var confirmEmptyTrash: () -> Bool = { SystemCommandPrompt.confirmEmptyTrash() }
     var emptyTrash: () -> String? = { TrashEmptying.empty() }
     var runSessionCommand: (ShellSessionCommand) -> Void = { ShellSession.perform($0) }

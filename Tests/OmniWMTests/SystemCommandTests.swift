@@ -3,14 +3,14 @@
 
 import Foundation
 @testable import OmniWM
-@testable import OmniWMCtl
 import OmniWMAutomation
+@testable import OmniWMCtl
 import OmniWMIPC
 import XCTest
 
 final class SystemCommandTests: XCTestCase {
     private let expected: [(IPCSystemCommand, String, String)] = [
-        (.emptyTrash, "emptyTrash", "Empty Trash"),
+        (.emptyTrash, "emptyTrash", "Empty Home Trash"),
         (.lockScreen, "lockScreen", "Lock Screen"),
         (.sleep, "sleep", "Sleep"),
         (.logOut, "logOut", "Log Out"),
@@ -95,21 +95,36 @@ final class SystemCommandTests: XCTestCase {
         XCTAssertEqual(attempts, 2)
     }
 
-    func testEmptyingRemovesEveryItemInEachDirectory() throws {
+    func testEmptyingRemovesNestedItemsWithoutFollowingSymlinks() throws {
         let fileManager = FileManager.default
-        let first = try makeDirectory()
-        let second = try makeDirectory()
-        try "old".write(to: first.appendingPathComponent("old.txt"), atomically: true, encoding: .utf8)
-        try fileManager.createDirectory(
-            at: first.appendingPathComponent("folder", isDirectory: true),
-            withIntermediateDirectories: true
-        )
-        try "y".write(to: second.appendingPathComponent("y.txt"), atomically: true, encoding: .utf8)
+        let trash = try makeDirectory()
+        let outside = try makeDirectory()
+        let sentinel = outside.appendingPathComponent("sentinel")
+        try "safe".write(to: sentinel, atomically: true, encoding: .utf8)
+        try "old".write(to: trash.appendingPathComponent("old.txt"), atomically: true, encoding: .utf8)
+        let nested = trash.appendingPathComponent("folder/nested", isDirectory: true)
+        try fileManager.createDirectory(at: nested, withIntermediateDirectories: true)
+        try "old".write(to: nested.appendingPathComponent("item"), atomically: true, encoding: .utf8)
+        try fileManager.createSymbolicLink(at: trash.appendingPathComponent("link"), withDestinationURL: outside)
 
-        XCTAssertNil(TrashEmptying.empty(in: [first, second]))
+        XCTAssertNil(TrashEmptying.empty(in: trash))
+        XCTAssertEqual(try fileManager.contentsOfDirectory(atPath: trash.path), [])
+        XCTAssertEqual(try String(contentsOf: sentinel, encoding: .utf8), "safe")
+    }
 
-        XCTAssertEqual(try fileManager.contentsOfDirectory(atPath: first.path), [])
-        XCTAssertEqual(try fileManager.contentsOfDirectory(atPath: second.path), [])
+    func testEmptyingRefusesRedirectedOrMissingRoot() throws {
+        let fileManager = FileManager.default
+        let parent = try makeDirectory()
+        let outside = try makeDirectory()
+        let sentinel = outside.appendingPathComponent("sentinel")
+        try "safe".write(to: sentinel, atomically: true, encoding: .utf8)
+        let link = parent.appendingPathComponent("trash")
+        try fileManager.createSymbolicLink(at: link, withDestinationURL: outside)
+
+        XCTAssertEqual(TrashEmptying.empty(in: link), TrashEmptying.unreadableTrash)
+        XCTAssertEqual(TrashEmptying.empty(in: parent.appendingPathComponent("missing")), TrashEmptying.unreadableTrash)
+        XCTAssertEqual(TrashEmptying.empty(in: sentinel), TrashEmptying.unreadableTrash)
+        XCTAssertEqual(try String(contentsOf: sentinel, encoding: .utf8), "safe")
     }
 
     func testEmptyingReportsUnreadableAndUnremovedItems() throws {
@@ -117,14 +132,32 @@ final class SystemCommandTests: XCTestCase {
         let unreadable = try makeDirectory()
         try fileManager.setAttributes([.posixPermissions: 0o000], ofItemAtPath: unreadable.path)
         defer { _ = try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: unreadable.path) }
-        XCTAssertEqual(TrashEmptying.empty(in: [unreadable]), TrashEmptying.unreadableTrash)
+        XCTAssertEqual(TrashEmptying.empty(in: unreadable), TrashEmptying.unreadableTrash)
 
         let locked = try makeDirectory()
         try "kept".write(to: locked.appendingPathComponent("kept.txt"), atomically: true, encoding: .utf8)
         try fileManager.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked.path)
         defer { _ = try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path) }
-        XCTAssertEqual(TrashEmptying.empty(in: [locked]), TrashEmptying.remainingItems)
+        XCTAssertEqual(TrashEmptying.empty(in: locked), TrashEmptying.remainingItems)
         XCTAssertTrue(fileManager.fileExists(atPath: locked.appendingPathComponent("kept.txt").path))
+    }
+
+    func testEmptyingRemovesOtherItemsWhenOneDirectoryCannotBeRead() throws {
+        let fileManager = FileManager.default
+        let trash = try makeDirectory()
+        let locked = trash.appendingPathComponent("locked", isDirectory: true)
+        try fileManager.createDirectory(at: locked, withIntermediateDirectories: false)
+        let kept = locked.appendingPathComponent("kept")
+        let removed = trash.appendingPathComponent("removed")
+        try "keep".write(to: kept, atomically: true, encoding: .utf8)
+        try "remove".write(to: removed, atomically: true, encoding: .utf8)
+        try fileManager.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
+        defer { _ = try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path) }
+
+        XCTAssertEqual(TrashEmptying.empty(in: trash), TrashEmptying.remainingItems)
+        try fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path)
+        XCTAssertEqual(try String(contentsOf: kept, encoding: .utf8), "keep")
+        XCTAssertFalse(fileManager.fileExists(atPath: removed.path))
     }
 
     private func makeDirectory() throws -> URL {

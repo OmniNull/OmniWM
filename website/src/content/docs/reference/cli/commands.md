@@ -275,7 +275,7 @@ These are also available as hotkey actions in Settings.
 
 | Command | Arguments | Layout | Description |
 |---------|-----------|--------|-------------|
-| `command empty-trash` | — | shared | Ask for confirmation, then delete everything in your Trash for good; returns `no_change` when you cancel and `window_action_failed` when OmniWM cannot read the Trash or some items remain |
+| `command empty-trash` | — | shared | Ask for confirmation, then permanently empty the Home Trash (`~/.Trash`), not Trash on other volumes; returns `no_change` when you cancel and `window_action_failed` when OmniWM cannot read the Home Trash or some items remain |
 | `command lock-screen` | — | shared | Lock the screen immediately |
 | `command sleep` | — | shared | Put the Mac to sleep |
 | `command log-out` | — | shared | Log out; macOS shows its usual confirmation |
