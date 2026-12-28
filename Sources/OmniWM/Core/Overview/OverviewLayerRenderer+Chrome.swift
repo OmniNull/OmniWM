@@ -315,7 +315,7 @@ extension OverviewLayerRenderer {
                 animation.toValue = 0
                 animation.duration = .pi / 3
                 animation.autoreverses = true
-                animation.repeatCount = .infinity
+                animation.repeatForever()
                 animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 caret.add(animation, forKey: "blink")
             }

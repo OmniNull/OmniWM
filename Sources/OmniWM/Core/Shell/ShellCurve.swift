@@ -316,7 +316,7 @@ struct ShellLoop: Equatable, Sendable {
             }
             animation.isAdditive = true
             animation.duration = channel.duration
-            animation.repeatCount = .infinity
+            animation.repeatForever()
             return ("loop.\(channel.name)", animation)
         }
     }

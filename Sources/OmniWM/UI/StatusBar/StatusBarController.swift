@@ -21,7 +21,7 @@ final class StatusBarController: NSObject {
     private let updateCoordinator: (any AppUpdateCoordinating)?
     private let statusItemDefaults: UserDefaults
     private let communityService: CommunityCatalogService
-    private let recordingPulseKey = "omniwm.recordingPulse"
+    let recordingPulseKey = "omniwm.recordingPulse"
     private weak var controller: WMController?
     private(set) var communityBadge = StatusBadgeCache<StatusIconKey>()
     private var communityUpdatesWaiting = false
@@ -204,7 +204,7 @@ final class StatusBarController: NSObject {
         updateButtonAccessibility(button, controller: controller, summary: summary, layout: icon.layout, pills: pills)
     }
 
-    private func applyRecordingPulse(to button: NSStatusBarButton, animationsEnabled: Bool) {
+    func applyRecordingPulse(to button: NSStatusBarButton, animationsEnabled: Bool) {
         guard animationsEnabled else {
             button.layer?.removeAnimation(forKey: recordingPulseKey)
             button.layer?.opacity = 1
@@ -216,7 +216,7 @@ final class StatusBarController: NSObject {
         pulse.toValue = 0.3
         pulse.duration = 0.7
         pulse.autoreverses = true
-        pulse.repeatCount = .infinity
+        pulse.repeatForever()
         pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         button.layer?.add(pulse, forKey: recordingPulseKey)
     }

@@ -27,7 +27,7 @@ extension ShellWidgetHost {
         onConfigChange?(config)
         refreshPalettes()
         resources.shaders.onChange = { [weak self] in
-            self?.shadersChanged(includingAssets: false)
+            self?.shadersChanged(motionChanged: false)
         }
         resources.images.onAssetChange = { [weak self] url in
             self?.refreshAssets(at: url)
@@ -82,15 +82,7 @@ extension ShellWidgetHost {
     }
 
     private func observeSystem() {
-        powerStateObserver = NotificationCenter.default.addObserver(
-            forName: .NSProcessInfoPowerStateDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.shadersChanged()
-            }
-        }
+        powerState = PowerStateListener { [weak self] in self?.shadersChanged() }
         systemColorsObserver = NotificationCenter.default.addObserver(
             forName: NSColor.systemColorsDidChangeNotification,
             object: nil,
@@ -117,10 +109,7 @@ extension ShellWidgetHost {
             NotificationCenter.default.removeObserver(systemColorsObserver)
             self.systemColorsObserver = nil
         }
-        if let powerStateObserver {
-            NotificationCenter.default.removeObserver(powerStateObserver)
-            self.powerStateObserver = nil
-        }
+        powerState = nil
         displaysAsleep = false
         outbox = nil
         closePopout()
@@ -252,7 +241,7 @@ extension ShellWidgetHost {
         resources.images.refresh()
         retryMissingFiles()
         showFailures()
-        shadersChanged(includingAssets: false)
+        shadersChanged(motionChanged: false)
         refreshSlots()
         refreshConfigurationCatalog()
         publishToggleNames()
@@ -298,17 +287,18 @@ extension ShellWidgetHost {
         observation.sync(paths: paths, recursivePaths: paths)
     }
 
-    private func shadersChanged(includingAssets: Bool = true) {
+    private func shadersChanged(motionChanged: Bool = true) {
         refreshBarShaders()
         watchFiles()
         for state in widgets.values {
             for instance in state.instances.values {
-                instance.surface?.refreshShaders(includingAssets: includingAssets)
+                instance.surface?.refreshShaders(motionChanged: motionChanged)
             }
         }
-        popout?.surface.refreshShaders(includingAssets: includingAssets)
+        popout?.surface.refreshShaders(motionChanged: motionChanged)
+        hiddenBarMenu?.popout.surface.refreshShaders(motionChanged: motionChanged)
         for section in drawer?.sections ?? [] {
-            section.surface.refreshShaders(includingAssets: includingAssets)
+            section.surface.refreshShaders(motionChanged: motionChanged)
         }
         let previous = placedSlots
         refreshSlots()

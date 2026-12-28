@@ -5625,6 +5625,42 @@ final class ShellWidgetClickTests: XCTestCase {
         }
     }
 
+    func testTheHiddenBarMenuStopsItsLoopsWithTheBar() async throws {
+        guard let screen = NSScreen.screens.first else { throw MissingTestPrerequisite("menu panels need a screen") }
+        ShellWidgetSurface.savesPowerOverride = false
+        defer { ShellWidgetSurface.savesPowerOverride = nil }
+        let harness = try harness("function render(ctx) return ui.row{} end", animations: true)
+        defer { harness.close() }
+        let host = harness.host
+        let anchor = ShellAnchor(frame: screen.visibleFrame, level: .statusBar)
+        let parent = ShellPopout(
+            widget: "icons", key: ShellBarKey(monitor: .fallback), anchor: anchor, screen: screen,
+            resources: host.resources, directories: [], onDismiss: {}
+        )
+        defer { parent.close(animated: false) }
+        let menu = ShellHiddenBarMenu(
+            page: HiddenBarMenuPage(title: nil, rows: [], backID: nil), anchor: anchor, parent: parent,
+            key: parent.key, screen: screen, resources: host.resources, source: ShellWidgetSource(
+                chunk: "=loop",
+                main: """
+                function render(ctx) return ui.row{} end
+                function popout(ctx) return ui.box{ w = 4, h = 4, loop = { rotate = { 0, 360, 20 } } } end
+                """,
+                modules: []
+            ), directories: [], onSelect: { _ in }, onFailure: { XCTFail("Menu failed to render") }
+        )
+        defer { menu.close() }
+        host.hiddenBarMenu = menu
+        let surface = menu.popout.surface
+        let runs = { ShellLayerScene.engineQueue.sync { !surface.scene.loops.isEmpty } }
+        await waitForApply(to: [surface]) { runs() }
+        for saves in [true, false] {
+            ShellWidgetSurface.savesPowerOverride = saves
+            host.refreshShaders()
+            XCTAssertNotEqual(runs(), saves)
+        }
+    }
+
     func testPopoutsHangOffTheBarEdgeCenteredOnTheirElement() async throws {
         executionTimeAllowance = failureBound
         let element = CGRect(x: 4, y: 500, width: 22, height: 22)

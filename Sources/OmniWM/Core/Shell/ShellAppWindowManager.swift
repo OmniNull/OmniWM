@@ -28,7 +28,7 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     var pendingSettingsWindow: PendingSettingsWindow?
     private(set) var isShuttingDown = false
     private var preparedForOpening = false
-    private var powerStateObserver: NSObjectProtocol?
+    private var powerState: PowerStateListener?
     var makeWindow: @MainActor (ShellAppDefinition) -> NSWindow = ShellAppWindowManager.makeWindow
     var activateApplication: () -> Void = { NSApp.activate() }
     var focusWithoutRaising: (WindowToken) -> Void = { token in
@@ -45,11 +45,7 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     func prepareForOpening() {
         guard !preparedForOpening else { return }
         preparedForOpening = true
-        powerStateObserver = NotificationCenter.default.addObserver(
-            forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshMotion() }
-        }
+        powerState = PowerStateListener { [weak self] in self?.refreshMotion() }
         ShellAppSnapshot.removeAll(apps: controller.shellAppCatalog.directory)
         controller.workspaceBarManager.shellConfiguration.onAppPackageChange = { [weak self] id, held in
             self?.packageChange(id, held: held)
@@ -212,7 +208,7 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     func shutdown() {
         guard !isShuttingDown else { return }
         isShuttingDown = true
-        powerStateObserver.map(NotificationCenter.default.removeObserver)
+        powerState = nil
         controller.shellAppCatalog.stopObserving()
         controller.layoutRefreshController.workspaceSwipe.cancelAll(reason: "quit")
         if let request = controller.intentLedger.activeManagedRequest, windows[request.token] != nil {

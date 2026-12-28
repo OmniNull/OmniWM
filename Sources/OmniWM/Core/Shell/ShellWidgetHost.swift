@@ -381,7 +381,7 @@ final class ShellWidgetHost {
     var feed: ShellDataFeed?
     var observation: ShellDirectoryObservation?
     var systemColorsObserver: NSObjectProtocol?
-    var powerStateObserver: NSObjectProtocol?
+    var powerState: PowerStateListener?
     var watchedPaths: [URL] = []
     var failedConfigHelpers: Set<URL> = []
     var barColors: (accent: SettingsColor?, foreground: SettingsColor?) = (nil, nil)

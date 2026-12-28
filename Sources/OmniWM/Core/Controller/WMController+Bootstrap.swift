@@ -67,6 +67,7 @@ extension WMController {
             layoutRefreshController.workspaceSwipe.syncAvailability()
             workspaceBarManager.refreshShellShaders()
             shellAppWindowManager.refreshMotion()
+            commandPaletteController.presentation.refreshMotion()
         }
     }
 

@@ -214,7 +214,7 @@ extension ShellWidgetSurface {
     }
 
     func playback(_ paint: Paint) -> ShellPlayback? {
-        loops ? ShellPlayback(speed: Double(paint.speed), paused: paint.loopPaused) : nil
+        loops || paint.loopPaused ? ShellPlayback(speed: Double(paint.speed), paused: paint.loopPaused) : nil
     }
 
     func shaderInput(_ content: Content) -> ShellShaderInput {
