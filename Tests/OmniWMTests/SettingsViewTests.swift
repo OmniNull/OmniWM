@@ -21,8 +21,8 @@ final class SettingsViewTests: XCTestCase {
         let navigation = SettingsNavigationModel()
         let result = try XCTUnwrap(SettingsSearchIndex.results(for: "Caps Lock").first { $0.route.section == .hotkeys })
         navigation.request(result.route)
-        let host = NSHostingView(rootView: HotkeySettingsView(settings: settings, controller: controller)
-            .environment(navigation))
+        let view = HotkeySettingsView(settings: settings, controller: controller).environment(navigation)
+        let host = NSHostingView(rootView: view)
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 720, height: 600),
             styleMask: [.titled], backing: .buffered, defer: false

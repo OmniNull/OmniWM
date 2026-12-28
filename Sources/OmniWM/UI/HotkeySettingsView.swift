@@ -90,7 +90,9 @@ struct HotkeySettingsView: View {
                     .onChange(of: settings.capsLockTapEnabled) { _, _ in
                         controller.updateHotkeyBindings(settings.hotkeyBindings)
                     }
-                SettingsCaption("When Caps Lock is the Hyper trigger, turn this off to ignore solo taps. Hyper shortcuts still work immediately.")
+                SettingsCaption(
+                    "When Caps Lock is the Hyper trigger, turn this off to ignore solo taps. Hyper shortcuts still work immediately."
+                )
 
                 LabeledContent("Hyper Key Modifiers") {
                     HStack(spacing: 12) {
