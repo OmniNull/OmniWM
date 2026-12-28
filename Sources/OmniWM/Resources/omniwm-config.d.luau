@@ -136,6 +136,7 @@ export type OmniWMSettings = {
         maxTotalBytes: number?,
     }?,
     commandPalette: {
+        clipboardPasteOnEnter: boolean?,
         disabledModes: { "windows" | "menu" | "clipboard" | "commands" | "applications" | "files" }?,
         openExpanded: boolean?,
         searchedModes: { "windows" | "menu" | "clipboard" | "commands" | "applications" | "files" }?,

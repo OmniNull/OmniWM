@@ -178,8 +178,19 @@ extension CommandPaletteController {
         guard unifiedPendingSearches.isEmpty, let pending = pendingUnifiedSelection else { return }
         pendingUnifiedSelection = nil
         switch pending {
-        case let .current(trigger):
-            selectCurrent(trigger: trigger)
+        case let .current(trigger, fromKeyboard, priorClipboardItems):
+            if let priorClipboardItems,
+               case let .clipboard(id)? = selectedItemID,
+               keyboardSelectionTrigger(for: trigger) == .alternate
+            {
+                // A paste queued before search completed must not use new clipboard content.
+                guard let original = priorClipboardItems.first(where: { $0.id == id }),
+                      clipboardItems.contains(original)
+                else {
+                    return
+                }
+            }
+            selectCurrent(trigger: trigger, fromKeyboard: fromKeyboard)
         case let .topHit(index):
             openUnifiedTopHit(at: index)
         }

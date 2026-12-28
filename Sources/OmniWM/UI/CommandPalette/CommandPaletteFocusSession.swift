@@ -61,7 +61,7 @@ final class CommandPaletteFocusSession {
             return nil
         }
 
-        return captureFocusTarget(for: app)
+        return environment.captureFocusTarget(app)
     }
 
     private func resolveMenuFocusTarget() -> CommandPaletteFocusTarget? {
@@ -120,7 +120,7 @@ final class CommandPaletteFocusSession {
         return liveTarget
     }
 
-    private func captureFocusTarget(for app: NSRunningApplication) -> CommandPaletteFocusTarget {
+    static func captureFocusTarget(for app: NSRunningApplication) -> CommandPaletteFocusTarget {
         let focusedWindow = focusedWindow(for: app)
         return CommandPaletteFocusTarget(
             app: CommandPaletteAppSnapshot(app: app),
@@ -139,10 +139,10 @@ final class CommandPaletteFocusSession {
             return nil
         }
 
-        return captureFocusTarget(for: app)
+        return environment.captureFocusTarget(app)
     }
 
-    private func focusedWindow(for app: NSRunningApplication) -> AXUIElement? {
+    private static func focusedWindow(for app: NSRunningApplication) -> AXUIElement? {
         let appElement = AXUIElementCreateApplication(app.processIdentifier)
         var windowValue: AnyObject?
         guard AXUIElementCopyAttributeValue(

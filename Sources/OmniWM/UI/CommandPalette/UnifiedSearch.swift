@@ -74,7 +74,11 @@ struct UnifiedSearchResults: Equatable {
 }
 
 enum PendingUnifiedSelection: Equatable {
-    case current(CommandPaletteSelectionTrigger)
+    case current(
+        CommandPaletteSelectionTrigger,
+        fromKeyboard: Bool,
+        priorClipboardItems: [ClipboardPaletteItem]? = nil
+    )
     case topHit(Int)
 }
 
