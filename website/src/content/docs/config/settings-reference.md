@@ -352,7 +352,7 @@ The per-monitor workspace bar. Per-monitor exceptions live in [`monitorBarOverri
 | `xOffset` | float | `0.0` | Horizontal offset in points. |
 | `yOffset` | float | `0.0` | Vertical offset in points; positive values move the bar up, negative values move it down. |
 | `accentColor` *(optional)* | color table | unset | Accent color override; unset uses the built-in accent. |
-| `textColor` *(optional)* | color table | unset | Text color override; unset uses the built-in text color. |
+| `textColor` *(optional)* | color table | unset | Text color override for the bar itself, not its popouts or the command palette; unset uses the built-in text color. |
 
 `iconOverrides` maps a bundle ID to either an image file path — absolute, `~/`-relative, or relative to the `omniwm` config directory — or `bundle-resource:NAME` for an image resource inside that app's own bundle:
 

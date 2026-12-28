@@ -170,27 +170,25 @@ extension ShellWidgetHost {
         if config.themeName == "native" {
             appearanceDidChange()
         } else {
-            onPaletteChange?(Self.paletteTheme(config: config, accent: accent, foreground: foreground))
+            onPaletteChange?(Self.paletteTheme(config: config, accent: accent))
         }
     }
 
-    static func paletteTheme(config: ShellConfig, accent: SettingsColor?, foreground: SettingsColor?) -> ShellTheme {
-        var theme = config.theme
+    static func paletteTheme(config: ShellConfig, accent: SettingsColor?) -> ShellTheme {
         let profile = config.barOverride
-        let accent = profile?.accentColor ?? (profile?.usesThemeColors == true ? nil : accent)
-        let foreground = profile?.textColor ?? (profile?.usesThemeColors == true ? nil : foreground)
-        for (role, color) in [(ShellRole.accent, accent), (.foreground, foreground)] {
-            guard let color else { continue }
-            let resolved = NSColor(deviceRed: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
-            theme.light[role.rawValue] = resolved
-            theme.dark[role.rawValue] = resolved
-        }
+        var theme = config.theme
+        theme.set(.accent, to: profile?.accentColor ?? (profile?.usesThemeColors == true ? nil : accent))
         return theme
     }
 
     private func refreshPalettes() {
-        let theme = Self.paletteTheme(config: config, accent: barColors.accent, foreground: barColors.foreground)
-        resources.refreshPalettes(theme: theme)
+        let profile = config.barOverride
+        let theme = Self.paletteTheme(config: config, accent: barColors.accent)
+        resources.refreshPalettes(
+            theme: theme,
+            barText: profile?.textColor ?? (profile?.usesThemeColors == true ? nil : barColors.foreground)
+        )
+        syncBarPalettes(redraws: false)
         onPaletteChange?(theme)
     }
 

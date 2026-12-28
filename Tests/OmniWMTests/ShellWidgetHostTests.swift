@@ -3516,12 +3516,53 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertEqual(harness.slot?.size.width, 122)
     }
 
-    func testProfileColorsReachNativeAndNamedPalettesAndReset() throws {
-        let green = SettingsColor(red: 0, green: 1, blue: 0, alpha: 1)
-        let device = NSColor(deviceRed: green.red, green: green.green, blue: green.blue, alpha: green.alpha).cgColor
+    private func shaderColor(_ color: SettingsColor) throws -> SIMD4<Float> {
+        let device = NSColor(deviceRed: color.red, green: color.green, blue: color.blue, alpha: color.alpha).cgColor
         let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
         let components = try XCTUnwrap(device.converted(to: sRGB, intent: .defaultIntent, options: nil)?.components)
-        let expected = SIMD4(Float(components[0]), Float(components[1]), Float(components[2]), Float(components[3]))
+        return SIMD4(Float(components[0]), Float(components[1]), Float(components[2]), Float(components[3]))
+    }
+
+    func testProfileTextColorStaysOnTheBarAndResets() async throws {
+        executionTimeAllowance = failureBound
+        let green = SettingsColor(red: 0, green: 1, blue: 0, alpha: 1)
+        let expected = try shaderColor(green)
+        let text = ShellRole.foreground.rawValue
+        let textColorKey = ["profiles", "default", "workspaceBar", "textColor"]
+        for theme in ["native", "look"] {
+            let harness = try harness("function render(ctx) return ui.box{ w = 10, h = 10 } end", files: [
+                "shell.luau": "return { profiles = { default = { trailing = { \"test\" }, theme = \"\(theme)\" } } }\n",
+                "themes/look.luau": "return { light = { accent = \"#0000FF\" }, dark = { accent = \"#0000FF\" } }\n"
+            ])
+            defer { harness.close() }
+            var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+            try await layoutChanges.change()
+            let directory = harness.root.appendingPathComponent("shell", isDirectory: true)
+            let island = ShellBarKey(monitor: Harness.bar.monitor, placement: .island)
+            let resources = harness.resources
+            let surface = try harness.barSurface()
+            let original = resources.palette.shaderColors[text]
+            let originalDark = resources.darkPalette.shaderColors[text]
+            XCTAssertTrue(surface.palette === resources.palette)
+
+            XCTAssertTrue(try ShellProfiles.setValue(green, at: textColorKey, in: directory))
+            harness.host.reloadConfig()
+            XCTAssertEqual(surface.palette.shaderColors[text], expected)
+            XCTAssertEqual(resources.darkPalette.shaderColors[text], expected)
+            XCTAssertEqual(resources.palette.shaderColors[text], original)
+            XCTAssertTrue(harness.host.palette(for: island) === resources.palette)
+
+            XCTAssertTrue(try ShellProfiles.setNodes([(textColorKey, nil)], in: directory))
+            harness.host.reloadConfig()
+            XCTAssertTrue(surface.palette === resources.palette)
+            XCTAssertEqual(resources.palette.shaderColors[text], original)
+            XCTAssertEqual(resources.darkPalette.shaderColors[text], originalDark)
+        }
+    }
+
+    func testProfileColorsReachNativeAndNamedPalettesAndReset() throws {
+        let green = SettingsColor(red: 0, green: 1, blue: 0, alpha: 1)
+        let expected = try shaderColor(green)
         for theme in ["native", "look"] {
             let harness = try harness("function render(ctx) return ui.box{ w = 10, h = 10 } end", files: [
                 "shell.luau": "return { profiles = { default = { trailing = { \"test\" }, theme = \"\(theme)\" } } }\n",

@@ -54,7 +54,8 @@ extension ShellWidgetHost {
     }
 
     private func palette(for key: ShellBarKey, dark: Set<ShellBarKey>) -> ShellPalette {
-        dark.contains(key) ? resources.darkPalette : resources.palette
+        if dark.contains(key) { return resources.darkPalette }
+        return key.placement == .bar ? resources.barPalette ?? resources.palette : resources.palette
     }
 
     func darkBarKeys() -> Set<ShellBarKey> {
@@ -65,7 +66,7 @@ extension ShellWidgetHost {
         return keys
     }
 
-    func syncBarPalettes() {
+    func syncBarPalettes(redraws: Bool = true) {
         let dark = darkBarKeys()
         for state in widgets.values {
             for (key, instance) in state.instances {
@@ -73,7 +74,7 @@ extension ShellWidgetHost {
                 let palette = palette(for: key, dark: dark)
                 guard surface.palette !== palette else { continue }
                 surface.palette = palette
-                instance.redraw(text: state.text)
+                if redraws { instance.redraw(text: state.text) }
             }
         }
     }
