@@ -58,7 +58,8 @@ extension MouseEventHandler {
             delta: Double(delta),
             timestamp: timestamp,
             isTrackpad: true,
-            viewportWidth: Double(viewportSpan)
+            viewportWidth: Double(viewportSpan),
+            clockOffset: state.gestureClockOffset
         )
         controller.layoutRefreshController.startScrollAnimation(for: wsId, forGesture: true)
         if moved, state.viewportGestureSessionID == gestureSessionID,

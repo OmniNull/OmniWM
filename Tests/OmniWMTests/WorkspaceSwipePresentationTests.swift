@@ -87,6 +87,101 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertEqual(swipe.makePreparation(monitorId: monitor.id)?.frame, monitor.visibleFrame)
     }
 
+    func testASwipeMovesOnARefreshBetweenTwoFingerReports() throws {
+        let interval = 0.015, travel = 40.0
+        var now: TimeInterval = 1
+        let (controller, swipe, monitor, _) = try fixture(mediaTimeProvider: { now })
+        defer { swipe.cancelAll(reason: "test-complete") }
+        _ = swipe.prepare(monitorId: monitor.id, timestamp: now)
+        XCTAssertTrue(swipe.begin(axis: .vertical, cumulative: travel, timestamp: now, clockOffset: 0))
+        XCTAssertTrue(controller.layoutRefreshController.workspaceSwipe.hasDisplayWork(monitor.displayId))
+        for report in 2 ... 4 {
+            now += interval
+            XCTAssertTrue(swipe.update(cumulative: travel * Double(report), timestamp: now, clockOffset: 0))
+        }
+        let flight = try XCTUnwrap(swipe.flight)
+        let step = travel / WorkspaceSwipeMotion.travelUnits
+        let caughtUp = now + interval * SwipeTracker.trailingShare
+        for refresh in [caughtUp - interval / 3, caughtUp, caughtUp + interval / 3] {
+            swipe.tick(displayId: monitor.displayId, timestamp: refresh)
+            XCTAssertEqual(flight.progress, step * (3 + (refresh - caughtUp) / interval), accuracy: 1e-9)
+        }
+        XCTAssertFalse(swipe.tick(displayId: monitor.displayId, timestamp: caughtUp + interval / 3))
+        let shown = flight.progress
+        XCTAssertTrue(swipe.release(timestamp: now, allowFlick: true))
+        XCTAssertTrue(swipe.tick(displayId: monitor.displayId, timestamp: caughtUp + interval / 3))
+        XCTAssertEqual(flight.progress, shown, accuracy: 1e-9)
+        XCTAssertEqual(flight.motion.target, 1)
+    }
+
+    func testASwipeHoldsBackASmallStepBackUntilTheNextRefresh() throws {
+        let interval = 0.015, travel = 40.0
+        for (keptSpeed, waits) in [(0.75, true), (0.25, false)] {
+            var now: TimeInterval = 1
+            let (controller, swipe, monitor, _) = try fixture(mediaTimeProvider: { now })
+            defer { swipe.cancelAll(reason: "test-complete") }
+            _ = swipe.prepare(monitorId: monitor.id, timestamp: now)
+            XCTAssertTrue(swipe.begin(axis: .vertical, cumulative: travel, timestamp: now, clockOffset: 0))
+            XCTAssertTrue(controller.layoutRefreshController.workspaceSwipe.hasDisplayWork(monitor.displayId))
+            for report in 2 ... 3 {
+                now += interval
+                XCTAssertTrue(swipe.update(cumulative: travel * Double(report), timestamp: now, clockOffset: 0))
+            }
+            let flight = try XCTUnwrap(swipe.flight)
+            let farthest = now + interval * (SwipeTracker.trailingShare + SwipeTracker.reachShare)
+            swipe.tick(displayId: monitor.displayId, timestamp: farthest)
+            let ahead = flight.progress
+            now += interval
+            XCTAssertTrue(swipe.update(cumulative: travel * (3 + keptSpeed), timestamp: now, clockOffset: 0))
+            if waits { XCTAssertEqual(flight.progress, ahead) } else { XCTAssertLessThan(flight.progress, ahead) }
+            let shown = flight.progress
+            swipe.tick(displayId: monitor.displayId, timestamp: farthest + interval / 2)
+            XCTAssertGreaterThan(flight.progress, shown)
+        }
+    }
+
+    func testACaughtSwipeFollowsTheFingerBeforeItsFirstReport() throws {
+        let interval = 0.015, travel = 40.0
+        var now: TimeInterval = 1
+        let (controller, swipe, monitor, _) = try fixture(mediaTimeProvider: { now })
+        defer { swipe.cancelAll(reason: "test-complete") }
+        _ = swipe.prepare(monitorId: monitor.id, timestamp: now)
+        XCTAssertTrue(swipe.begin(axis: .vertical, cumulative: travel, timestamp: now, clockOffset: 0))
+        for report in 2 ... 4 {
+            now += interval
+            XCTAssertTrue(swipe.update(cumulative: travel * Double(report), timestamp: now, clockOffset: 0))
+        }
+        XCTAssertTrue(swipe.release(timestamp: now, allowFlick: false))
+        XCTAssertEqual(swipe.flight?.motion.target, 0)
+        now += interval
+        swipe.tick(displayId: monitor.displayId, timestamp: now)
+        XCTAssertTrue(swipe.prepare(monitorId: monitor.id, timestamp: now, clockOffset: 0))
+        let flight = try XCTUnwrap(swipe.flight)
+        let caught = flight.progress
+        XCTAssertGreaterThan(caught, 0)
+        XCTAssertTrue(controller.layoutRefreshController.workspaceSwipe.hasDisplayWork(monitor.displayId))
+        swipe.tick(displayId: monitor.displayId, timestamp: now + interval / 2)
+        XCTAssertTrue(swipe.hasDisplayWork(monitor.displayId))
+        XCTAssertEqual(flight.progress, caught)
+        for report in 1 ... 2 {
+            now += interval
+            XCTAssertTrue(swipe.update(cumulative: travel * Double(report), timestamp: now, clockOffset: 0))
+        }
+        swipe.tick(displayId: monitor.displayId, timestamp: now + interval * SwipeTracker.trailingShare)
+        XCTAssertEqual(flight.progress, caught + travel * 2 / WorkspaceSwipeMotion.travelUnits, accuracy: 1e-9)
+    }
+
+    func testWithoutAFingerClockASwipeShowsTheNewestReport() throws {
+        let (controller, swipe, monitor, _) = try fixture()
+        defer { swipe.cancelAll(reason: "test-complete") }
+        let travel = 40.0
+        _ = swipe.prepare(monitorId: monitor.id, timestamp: 1)
+        XCTAssertTrue(swipe.begin(axis: .vertical, cumulative: travel, timestamp: 1))
+        XCTAssertTrue(swipe.update(cumulative: travel * 2, timestamp: 1.015))
+        XCTAssertEqual(try XCTUnwrap(swipe.flight).progress, travel / WorkspaceSwipeMotion.travelUnits, accuracy: 1e-9)
+        XCTAssertFalse(controller.layoutRefreshController.workspaceSwipe.hasDisplayWork(monitor.displayId))
+    }
+
     func testPreparedDynamicDestinationSurvivesRefreshUntilContactEnds() throws {
         let (controller, swipe, monitor, _) = try fixture()
         let manager = controller.workspaceManager

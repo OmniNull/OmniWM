@@ -70,7 +70,7 @@ final class AnimationDriver {
     ) -> (liveOffset: CGFloat?, settledVisibilityOffset: CGFloat?) {
         switch motions[workspaceId] {
         case let .gesture(gesture):
-            (semanticOffset + CGFloat(gesture.relativeOffset), nil)
+            (semanticOffset + CGFloat(gesture.shownOffset), nil)
         case let .spring(animation):
             (CGFloat(animation.value(at: time)), semanticOffset)
         case let .deceleration(animation):
@@ -125,7 +125,7 @@ final class AnimationDriver {
         case nil:
             switch motions[workspaceId] {
             case let .gesture(gesture):
-                return (localState.viewOffset + CGFloat(gesture.relativeOffset), time)
+                return (localState.viewOffset + CGFloat(gesture.shownOffset), time)
             case let .spring(animation):
                 let sampleTime = max(time, animation.latestTickTime)
                 return (CGFloat(animation.value(at: sampleTime)) + transition.rebaseDelta, sampleTime)
@@ -170,14 +170,16 @@ final class AnimationDriver {
     @discardableResult
     func updateGesture(
         in workspaceId: WorkspaceDescriptor.ID, delta: Double, timestamp: TimeInterval,
-        isTrackpad: Bool, viewportWidth: Double
+        isTrackpad: Bool, viewportWidth: Double, clockOffset: TimeInterval? = nil
     ) -> Bool {
         guard case let .gesture(gesture) = motions[workspaceId], gesture.isTrackpad == isTrackpad else { return false }
-        let previousOffset = gesture.relativeOffset
-        gesture.update(
-            delta: delta, timestamp: timestamp, viewportWidth: viewportWidth, livenessTimestamp: gestureLivenessNow()
-        )
-        guard isTrackpad, gesture.relativeOffset != previousOffset else { return false }
+        let previousOffset = gesture.shownOffset
+        let now = gestureLivenessNow()
+        gesture.update(delta: delta, timestamp: timestamp, viewportWidth: viewportWidth, livenessTimestamp: now)
+        guard isTrackpad else { return false }
+        gesture.clockOffset = clockOffset
+        gesture.follow(max(now, gesture.followedRefresh ?? 0), onReport: true)
+        guard gesture.shownOffset != previousOffset else { return false }
         gesture.needsLayout = false
         return true
     }
@@ -216,6 +218,9 @@ final class AnimationDriver {
         switch motions[workspaceId] {
         case let .gesture(gesture):
             if gesture.isTrackpad {
+                let previousOffset = gesture.shownOffset
+                gesture.follow(time)
+                if gesture.shownOffset != previousOffset { gesture.needsLayout = true }
                 trackpad = (gesture.sessionID, gesture.needsLayout)
                 if gesture.needsLayout { gesture.needsLayout = false }
             }
@@ -269,62 +274,6 @@ extension AnimationDriver {
         fileprivate let rawValue: UInt64
     }
 
-    final class ViewportGesture {
-        private static let minimumFlingVelocity: Double = 100.0
-
-        let tracker = SwipeTracker()
-        let isTrackpad: Bool
-        let sessionID: GestureSessionID
-        private(set) var normFactor: Double = 1.0
-        private(set) var lastUpdateTime: TimeInterval
-        var needsLayout = false
-
-        init(
-            isTrackpad: Bool,
-            sessionID: GestureSessionID,
-            livenessTimestamp: TimeInterval
-        ) {
-            self.isTrackpad = isTrackpad
-            self.sessionID = sessionID
-            lastUpdateTime = livenessTimestamp
-        }
-
-        var relativeOffset: Double {
-            let offset = tracker.position * normFactor
-            return offset.isFinite ? offset : 0
-        }
-
-        var velocity: Double {
-            let scaledVelocity = tracker.velocity() * normFactor
-            guard scaledVelocity.isFinite else { return 0 }
-            return abs(scaledVelocity) < Self.minimumFlingVelocity ? 0 : scaledVelocity
-        }
-
-        var relativeProjectedOffset: Double {
-            let projectedOffset = relativeOffset - velocity / DecelerationAnimation.decayRate
-            return projectedOffset.isFinite ? projectedOffset : relativeOffset
-        }
-
-        func update(
-            delta: Double,
-            timestamp: TimeInterval,
-            viewportWidth: Double,
-            livenessTimestamp: TimeInterval
-        ) {
-            guard delta.isFinite,
-                  timestamp.isFinite,
-                  viewportWidth.isFinite,
-                  livenessTimestamp.isFinite
-            else { return }
-            guard tracker.push(delta: delta, timestamp: timestamp) else { return }
-            lastUpdateTime = livenessTimestamp
-            if isTrackpad {
-                let nextNormFactor = viewportWidth / AnimationDriver.gestureWorkingAreaMovement
-                normFactor = nextNormFactor.isFinite ? nextNormFactor : 1
-            }
-        }
-    }
-
     enum ViewportMotion {
         case gesture(ViewportGesture)
         case spring(SpringAnimation)
@@ -370,15 +319,22 @@ extension AnimationDriver {
             rebaseMotion(in: workspaceId, by: rebaseDelta)
         }
 
-        let origin = gestureCommitOrigin(
+        var origin = gestureCommitOrigin(
             workspaceId: workspaceId,
             previous: previous,
             next: next,
             rebaseDelta: rebaseDelta,
             at: time
         )
+        var start = time
+        if case let .gesture(gesture) = motions[workspaceId], let refresh = gesture.followedRefresh {
+            start = max(time, refresh)
+            if case .deceleration = transition.kind {
+                origin.velocity -= (gesture.relativeOffset - gesture.shownOffset) * DecelerationAnimation.decayRate
+            }
+        }
 
-        startMotion(transition.kind, from: origin, to: next, at: time, in: workspaceId)
+        startMotion(transition.kind, from: origin, to: next, at: start, in: workspaceId)
     }
 
     @inline(__always)
@@ -485,7 +441,7 @@ extension AnimationDriver {
     ) -> (from: Double, velocity: Double) {
         switch motions[workspaceId] {
         case let .gesture(gesture):
-            (Double(previous?.viewOffset ?? next.viewOffset) + rebaseDelta + gesture.relativeOffset, gesture.velocity)
+            (Double(previous?.viewOffset ?? next.viewOffset) + rebaseDelta + gesture.shownOffset, gesture.velocity)
         case let .spring(animation):
             (animation.value(at: time), animation.velocity(at: time))
         case let .deceleration(animation):

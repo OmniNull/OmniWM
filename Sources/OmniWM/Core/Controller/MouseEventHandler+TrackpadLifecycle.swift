@@ -71,7 +71,8 @@ extension MouseEventHandler {
             recognitionMovement: SwipeEvent(
                 delta: workspaceSwipeTravel(axis, x: metrics.rawDeltaX, y: metrics.rawDeltaY),
                 timestamp: metrics.previousTimestamp
-            )
+            ),
+            clockOffset: state.gestureClockOffset
         ) { state.workspaceSwipeFired = true }
     }
 
@@ -165,7 +166,8 @@ extension MouseEventHandler {
         let cumulative = workspaceSwipeTravel(axis, x: metrics.cumulativeX, y: metrics.cumulativeY)
         if controller.layoutRefreshController.workspaceSwipe.update(
             cumulative: cumulative,
-            timestamp: timestamp
+            timestamp: timestamp,
+            clockOffset: state.gestureClockOffset
         ) {
             state.workspaceSwipeFired = true
             return

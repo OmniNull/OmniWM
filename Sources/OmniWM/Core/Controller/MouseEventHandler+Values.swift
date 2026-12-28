@@ -79,6 +79,7 @@ extension MouseEventHandler {
         let touches: [GestureTouchSample]
         let contactSession: MultitouchContactSession?
         var lastBelowThreshold: CGPoint?
+        var clockOffset: TimeInterval?
         let hasPendingFourthContact: Bool
         var surfaceAspectRatio: CGFloat = 1
 

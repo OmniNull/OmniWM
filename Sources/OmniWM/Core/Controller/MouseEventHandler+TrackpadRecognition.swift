@@ -41,6 +41,7 @@ extension MouseEventHandler {
         let phase = NSEvent.Phase(rawValue: snapshot.phaseRawValue)
         let activeTouchCount = Self.activeTouchCount(in: snapshot.touches)
         state.gestureSurfaceAspectRatio = snapshot.surfaceAspectRatio
+        state.gestureClockOffset = snapshot.clockOffset
 
         if phase == .ended || phase == .cancelled {
             retainConsumedTrackpadSession()
@@ -227,7 +228,8 @@ extension MouseEventHandler {
         }
         if let axis = context.workspaceAxis,
            controller?.layoutRefreshController.workspaceSwipe.prepare(
-               monitorId: context.monitorId, timestamp: timestamp, waitForDirection: context.columnScrollCandidate
+               monitorId: context.monitorId, timestamp: timestamp, waitForDirection: context.columnScrollCandidate,
+               clockOffset: state.gestureClockOffset
            ) == true
         {
             tapInputs.gesturePhase = .committed
