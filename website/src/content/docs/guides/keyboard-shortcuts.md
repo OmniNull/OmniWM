@@ -242,6 +242,7 @@ These are the default shortcuts inside the [Quake Terminal](/features/quake-term
 
 | Action | Default Shortcut |
 |--------|----------|
+| Toggle between Quake and a tiled window | `Cmd + Shift + P` |
 | New Tab | `Cmd + T` |
 | Close Tab | `Cmd + W` |
 | Next Tab | `Cmd + Shift + ]` |

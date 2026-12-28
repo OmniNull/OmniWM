@@ -232,8 +232,9 @@ final class GhosttySurfaceView: NSView {
 
     override func becomeFirstResponder() -> Bool {
         let result = super.becomeFirstResponder()
-        if result, let surface = ghosttySurface {
-            ghostty_surface_set_focus(surface, true)
+        if result {
+            (superview as? QuakeSplitContainer)?.rememberFocusedPane(self)
+            if let surface = ghosttySurface { ghostty_surface_set_focus(surface, true) }
         }
         return result
     }

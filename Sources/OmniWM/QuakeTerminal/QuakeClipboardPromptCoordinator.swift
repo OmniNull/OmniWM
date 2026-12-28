@@ -169,7 +169,7 @@ final class QuakeClipboardPromptCoordinator {
                 return self.canPromptForClipboard(from: view)
             },
             present: { [weak self] completion in
-                guard let self, let window = self.controller?.window else {
+                guard let self, let window = self.controller?.activeWindow else {
                     completion(false)
                     return
                 }
@@ -190,7 +190,8 @@ final class QuakeClipboardPromptCoordinator {
     }
 
     private func canPromptForClipboard(from view: GhosttySurfaceView) -> Bool {
-        guard let controller, let window = controller.window, controller.visible, window.isVisible else { return false }
+        guard let controller, let window = controller.activeWindow, controller.visible,
+              window.isVisible else { return false }
         return view.ghosttySurface != nil && view.window === window && controller.isActiveSurface(view)
     }
 

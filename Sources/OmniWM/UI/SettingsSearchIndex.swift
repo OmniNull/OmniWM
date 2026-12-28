@@ -305,6 +305,7 @@ extension SettingsSearchIndex {
         setting("Background Effect", section: .quakeTerminal, anchor: "Background Effect"),
         setting("Quake Background Opacity", section: .quakeTerminal, anchor: "Quake Background Opacity"),
         setting("Background Blur", section: .quakeTerminal, anchor: "Background Blur"),
+        setting("Transparent Pop-Out Title Bar", section: .quakeTerminal, anchor: "Transparent Pop-Out Title Bar"),
         setting("Behavior", section: .quakeTerminal, anchor: "Behavior"),
         setting("Animation Duration", section: .quakeTerminal, anchor: "Animation Duration"),
         setting("Auto-hide on Focus Loss", section: .quakeTerminal, anchor: "Auto-hide on Focus Loss"),

@@ -174,6 +174,7 @@ enum SettingsFieldID: String, CaseIterable {
     case overviewZoom = "overview.zoom"
     case quakeTerminalAnimationDuration = "quakeTerminal.animationDuration"
     case quakeTerminalAutoHide = "quakeTerminal.autoHide"
+    case quakeTerminalTransparentPopOutTitleBar = "quakeTerminal.transparentPopOutTitleBar"
     case quakeTerminalBackgroundBlurRadius = "quakeTerminal.backgroundBlurRadius"
     case quakeTerminalBackgroundEffect = "quakeTerminal.backgroundEffect"
     case quakeTerminalEnabled = "quakeTerminal.enabled"

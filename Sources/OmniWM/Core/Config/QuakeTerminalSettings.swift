@@ -67,6 +67,10 @@ final class QuakeTerminalSettings {
         }
     }
 
+    var transparentPopOutTitleBar = QuakeTerminalSettings.defaults.transparentPopOutTitleBar ?? false {
+        didSet { onChange?() }
+    }
+
     var monitorMode = QuakeTerminalSettings.defaults.monitorMode ?? .focusedWindow {
         didSet { onChange?() }
     }
@@ -108,6 +112,7 @@ final class QuakeTerminalSettings {
             opacity: opacity,
             backgroundEffect: backgroundEffect,
             backgroundBlurRadius: backgroundBlurRadius,
+            transparentPopOutTitleBar: transparentPopOutTitleBar,
             monitorMode: monitorMode,
             provider: provider,
             kitty: kitty.isNative ? nil : kitty,
@@ -129,6 +134,7 @@ final class QuakeTerminalSettings {
                 ?? baseline.backgroundBlurRadius
                 ?? QuakeTerminalAppearancePolicy.disabledBackgroundBlurRadius
         )
+        transparentPopOutTitleBar = values.transparentPopOutTitleBar ?? baseline.transparentPopOutTitleBar ?? false
         monitorMode = values.monitorMode ?? baseline.monitorMode ?? .focusedWindow
         provider = values.provider ?? baseline.provider ?? .ghostty
         kitty = values.kitty ?? baseline.kitty ?? KittyQuakeSettings()

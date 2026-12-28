@@ -6,6 +6,23 @@ import Foundation
 import XCTest
 
 final class QuakeTerminalAppearanceSettingsTests: XCTestCase {
+    @MainActor
+    func testTransparentTitleBarIsOptInAndRoundTripsWithoutChangingOpacity() throws {
+        let settings = makeSettingsStore()
+        let legacy = try SettingsLuauFixture.decode(Data("return { quakeTerminal = { opacity = 0.75 } }".utf8))
+        settings.applyExport(legacy)
+        XCTAssertFalse(settings.quakeTerminal.transparentPopOutTitleBar)
+        settings.quakeTerminal.transparentPopOutTitleBar = true
+        let source = try SettingsLuauDocument.initialSource(settings.toExport())
+        let decoded = try SettingsLuauFixture.decode(source)
+        XCTAssertEqual(decoded.quakeTerminal.transparentPopOutTitleBar, true)
+        XCTAssertEqual(decoded.quakeTerminal.opacity, 0.75)
+        settings.applyExport(legacy)
+        XCTAssertFalse(settings.quakeTerminal.transparentPopOutTitleBar)
+        settings.applyExport(decoded)
+        XCTAssertTrue(settings.quakeTerminal.transparentPopOutTitleBar)
+    }
+
     func testBackgroundEffectDefaultsToStandardBlur() {
         XCTAssertEqual(SettingsExport.defaults().quakeTerminal.backgroundEffect, .standardBlur)
     }

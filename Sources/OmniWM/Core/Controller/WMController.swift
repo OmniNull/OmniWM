@@ -170,6 +170,7 @@ final class WMController {
     private(set) lazy var quakeTerminalController: QuakeTerminalController = .init(
         settings: settings,
         motionPolicy: motionPolicy,
+        windowManager: shellAppWindowManager,
         captureRestoreTarget: { [weak self] in
             guard let self else { return nil }
             return self.captureQuakeTerminalRestoreTarget()

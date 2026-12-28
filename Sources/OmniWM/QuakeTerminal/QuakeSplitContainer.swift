@@ -63,8 +63,14 @@ final class QuakeSplitContainer: NSView {
     }
 
     func focus(view: GhosttySurfaceView) {
-        focusedView = view
+        rememberFocusedPane(view)
         window?.makeFirstResponder(view)
+    }
+
+    // AppKit can change the first responder directly when a pane is clicked.
+    func rememberFocusedPane(_ view: GhosttySurfaceView) {
+        guard focusedView !== view else { return }
+        focusedView = view
         onFocusChanged?(view)
     }
 

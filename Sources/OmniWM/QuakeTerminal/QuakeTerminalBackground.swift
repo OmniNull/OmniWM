@@ -7,6 +7,7 @@ import AppKit
 final class QuakeTerminalBackground {
     private var glassEffectView: QuakeTerminalGlassView?
     private var ghosttyAppearance: QuakeGhosttyAppearance?
+    private weak var blurWindow: NSWindow?
     private var appliedBackgroundBlurRadius: Int?
     private let settings: SettingsStore
 
@@ -95,8 +96,9 @@ final class QuakeTerminalBackground {
         guard let window, window.isVisible else { return }
         let windowNumber = window.windowNumber
         guard windowNumber > 0 else { return }
-        guard appliedBackgroundBlurRadius != radius else { return }
+        guard window !== blurWindow || appliedBackgroundBlurRadius != radius else { return }
         guard SkyLight.shared.setWindowBackgroundBlurRadius(UInt32(windowNumber), radius: radius) else { return }
+        blurWindow = window
         appliedBackgroundBlurRadius = radius
     }
 

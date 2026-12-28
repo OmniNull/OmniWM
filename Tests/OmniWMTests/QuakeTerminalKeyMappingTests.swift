@@ -118,6 +118,47 @@ final class QuakeTerminalKeyMappingTests: XCTestCase {
         }
     }
 
+    func testPopOutRetainsSplitTreeAndRoutesPaneFocusToCurrentWindow() async throws {
+        let fixture = try HostedSettingsWindowFixture()
+        defer { fixture.close() }
+        let popOut = QuakeTerminalPopOut(manager: fixture.manager)
+        let (tabs, panel) = makeTabs()
+        defer {
+            popOut.window?.close()
+            tabs.removeAll()
+            panel.close()
+        }
+        let tab = try XCTUnwrap(tabs.createTab())
+        let left = try XCTUnwrap(tabs.surfaceView)
+        var split = action(GHOSTTY_ACTION_NEW_SPLIT)
+        split.action.new_split = GHOSTTY_SPLIT_DIRECTION_RIGHT
+        XCTAssertTrue(tabs.handleGhosttyAction(split, from: left))
+        await drainMainQueue()
+        let right = try XCTUnwrap(tabs.surfaceView)
+        XCTAssertFalse(left === right)
+
+        fixture.controller.hasStartedServices = false
+        XCTAssertFalse(popOut.present(from: panel, focusedView: right))
+        XCTAssertTrue(right.window === panel)
+        fixture.controller.hasStartedServices = true
+        XCTAssertTrue(popOut.present(from: panel, focusedView: right))
+        let tile = try XCTUnwrap(popOut.window)
+        XCTAssertTrue(right.window === tile)
+        XCTAssertTrue(left.window === tile)
+        XCTAssertTrue(tile.firstResponder === right)
+        var focus = action(GHOSTTY_ACTION_GOTO_SPLIT)
+        focus.action.goto_split = GHOSTTY_GOTO_SPLIT_LEFT
+        XCTAssertTrue(tabs.handleGhosttyAction(focus, from: right))
+        XCTAssertTrue(tile.firstResponder === left)
+        XCTAssertTrue(tile.makeFirstResponder(right))
+
+        tile.close()
+        XCTAssertTrue(left.window === panel)
+        XCTAssertTrue(right.window === panel)
+        XCTAssertTrue(tab.splitContainer.focusedView === right)
+        XCTAssertEqual(tab.splitContainer.root.leafCount(), 2)
+    }
+
     func testCloseTabDefersSurfaceRemovalAndKeepsItsOriginalTarget() async throws {
         let (tabs, window) = makeTabs()
         defer { tabs.removeAll()
@@ -192,7 +233,7 @@ final class QuakeTerminalKeyMappingTests: XCTestCase {
         let window = QuakeTerminalWindow()
         let container = NSView(frame: CGRect(x: 0, y: 0, width: 800, height: 400))
         window.contentView = container
-        tabs.attach(to: window, container: container)
+        tabs.attach(to: container)
         tabs.connect(makeSurfaceView: { self.makeView() }, onLastTabClosed: {})
         return (tabs, window)
     }

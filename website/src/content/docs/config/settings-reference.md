@@ -566,6 +566,7 @@ The drop-down (Quake) terminal. `enabled` and `provider` apply to every provider
 | `opacity` *(optional)* | float | `1.0` | Terminal background opacity (`0.0`–`1.0`). |
 | `backgroundEffect` | string | `"standardBlur"` | Background material: `standardBlur`, `glassRegular`, `glassClear`. |
 | `backgroundBlurRadius` *(optional)* | integer | `0` | Background blur radius; `0` disables the extra blur. |
+| `transparentPopOutTitleBar` *(optional)* | boolean | `false` | Show the desktop through the title bar of the popped-out Ghostty window. |
 | `monitorMode` *(optional)* | string | `"focusedWindow"` | Which monitor it appears on: `mouseCursor`, `focusedWindow`, `mainMonitor`. |
 | `provider` *(optional)* | string | `"ghostty"` | Terminal that provides the Quake terminal: `ghostty` (embedded), `kitty` (Kitty's quick-access terminal, configured in Kitty's `quick-access-terminal.conf`) or `foot` (foot for macOS 1.28.0-macos.8 or newer, configured in `foot.ini`). |
 

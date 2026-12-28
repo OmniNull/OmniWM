@@ -12,7 +12,10 @@ final class QuakeTerminalTabs: QuakeTerminalTabBarDelegate {
         case split(SplitDirection, before: Bool)
     }
 
-    private weak var window: QuakeTerminalWindow?
+    private var window: NSWindow? {
+        containerView?.window
+    }
+
     private var containerView: NSView?
     private var tabBar: QuakeTerminalTabBar?
     private var makeSurfaceView: (() -> GhosttySurfaceView?)?
@@ -63,7 +66,6 @@ final class QuakeTerminalTabs: QuakeTerminalTabBarDelegate {
         activeTabIndex = 0
         containerView = nil
         tabBar = nil
-        window = nil
     }
 
     var launcherSurfaces: [GhosttySurfaceView] {
@@ -81,13 +83,12 @@ final class QuakeTerminalTabs: QuakeTerminalTabBarDelegate {
         }
     }
 
-    func attach(to window: QuakeTerminalWindow, container: NSView) {
-        self.window = window
+    func attach(to container: NSView) {
         containerView = container
         let bar = QuakeTerminalTabBar()
         bar.delegate = self
         bar.isHidden = true
-        bar.autoresizingMask = [.width]
+        bar.autoresizingMask = [.width, .minYMargin]
         bar.frame = NSRect(
             x: 0,
             y: container.bounds.height - QuakeTerminalTabBar.barHeight,

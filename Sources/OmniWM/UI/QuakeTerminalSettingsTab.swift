@@ -126,6 +126,16 @@ struct QuakeTerminalSettingsTab: View {
                 .id("Position & Size")
 
                 Section("Appearance") {
+                    Toggle(
+                        "Transparent Pop-Out Title Bar",
+                        isOn: Bindable(settings.quakeTerminal).transparentPopOutTitleBar
+                    )
+                    .id("Transparent Pop-Out Title Bar")
+                    .settingsField(.quakeTerminalTransparentPopOutTitleBar)
+                    .onChange(of: settings.quakeTerminal.transparentPopOutTitleBar) { _, _ in
+                        controller.quakeTerminalController.updatePopOutTitleBar()
+                    }
+
                     Picker("Background Effect", selection: Bindable(settings.quakeTerminal).backgroundEffect) {
                         ForEach(QuakeTerminalBackgroundEffect.allCases, id: \.self) { effect in
                             Text(effect.localizedDisplayName).tag(effect)
@@ -207,6 +217,10 @@ struct QuakeTerminalSettingsTab: View {
                         .foregroundStyle(.secondary)
 
                     if settings.quakeTerminal.provider == .ghostty {
+                        Label("Cmd + Shift + P toggles between Quake and a tiled window", systemImage: "macwindow")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+
                         SettingsCaption(
                             "Customize terminal tab and pane shortcuts in ~/.config/ghostty/config.ghostty. Reload with Cmd + Shift + , or relaunch OmniWM."
                         )

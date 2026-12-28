@@ -42,6 +42,7 @@ You can also adjust the terminal directly with the mouse: drag its edges to resi
 Quake Terminal loads Ghostty's normal configuration files and their included files, so your font, theme, and other terminal preferences can be shared. To color it from OmniWM's palette, turn on Ghostty in [App Theming](/features/app-theming/) and select its themes in your Ghostty config; **Add to Ghostty Config…** on the Ghostty row does that for you. OmniWM applies its Quake background opacity and background effect afterward; configure those controls in **Settings → Quake Terminal**.
 
 - **Background Effect** — choose `Standard Blur`, `Regular Glass`, or `Clear Glass`. `Standard Blur` comes with an adjustable blur radius; the native glass effects do not, but switching effects preserves the saved Standard Blur radius so it becomes active again when you return to it.
+- **Transparent Pop-Out Title Bar** — off by default. Enable it to see through the title bar of the tiled window.
 - **Quake Background Opacity** — 10–100%.
 
 :::tip
@@ -57,6 +58,12 @@ Command-click an OSC 8 web or email hyperlink printed by a terminal application 
 - **Animation Duration** — 0 to 1 second, default 0.2s, also used for foot. Ignored while global animations are disabled.
 - **Auto-hide on Focus Loss** — optionally hide the terminal whenever it loses focus.
 
+## Pop out into a tiled window
+
+With the embedded Ghostty terminal focused, press **Cmd + Shift + P** to move all tabs and splits into a normal OmniWM window on the active workspace. The same shells keep running, with their scrollback intact. The window stays open when it loses focus.
+
+Press **Cmd + Shift + P** again or use the global Quake shortcut to return to the panel. The red window button hides the session. Use the global shortcut to bring it back. Closing a tab with **Cmd + W** still closes that tab.
+
 ## Inside-terminal shortcuts
 
 Customize tab and pane shortcuts with Ghostty `keybind` entries in `~/.config/ghostty/config.ghostty` (or your existing Ghostty config). User bindings override the defaults below; `unbind` removes a binding. Reload inside Quake with `Cmd + Shift + ,`, or relaunch OmniWM. The global toggle stays in **Settings → Keyboard Shortcuts** and OmniWM's `settings.luau`.
@@ -68,10 +75,11 @@ keybind = cmd+enter=new_split:right
 keybind = cmd+shift+enter=close_surface
 ```
 
-See [Ghostty's keybinding syntax](https://ghostty.org/docs/config/keybind). Quake supports `new_tab`, `close_tab`, `goto_tab`, `next_tab`, `previous_tab`, `last_tab`, `new_split`, `goto_split`, `close_surface`, and `equalize_splits`, alongside Ghostty's terminal actions such as copy, paste, and font sizing.
+See [Ghostty's keybinding syntax](https://ghostty.org/docs/config/keybind). Quake supports `toggle_quick_terminal` (pop out or return), `new_tab`, `close_tab`, `goto_tab`, `next_tab`, `previous_tab`, `last_tab`, `new_split`, `goto_split`, `close_surface`, and `equalize_splits`, alongside Ghostty's terminal actions such as copy, paste, and font sizing.
 
 | Action | Default Shortcut |
 |--------|----------|
+| Toggle between Quake and a tiled window | `Cmd + Shift + P` |
 | New Tab | `Cmd + T` |
 | Close Tab | `Cmd + W` |
 | Next Tab | `Cmd + Shift + ]` |

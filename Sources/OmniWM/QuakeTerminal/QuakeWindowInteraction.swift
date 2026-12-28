@@ -17,7 +17,7 @@ final class QuakeWindowInteraction {
     private(set) var isInteracting: Bool = false
 
     func handleMouseDown(_ event: NSEvent, in view: NSView) -> Bool {
-        guard let window = view.window else { return false }
+        guard let window = view.window as? QuakeTerminalWindow else { return false }
 
         let point = view.convert(event.locationInWindow, from: nil)
         let edges = detectResizeEdges(at: point, in: view)
@@ -73,6 +73,7 @@ final class QuakeWindowInteraction {
     }
 
     func updateCursor(for event: NSEvent, in view: NSView) {
+        guard view.window is QuakeTerminalWindow else { return }
         let point = view.convert(event.locationInWindow, from: nil)
         let edges = detectResizeEdges(at: point, in: view)
 

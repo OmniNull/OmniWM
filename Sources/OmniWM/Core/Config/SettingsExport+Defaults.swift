@@ -185,6 +185,7 @@ extension SettingsExport.QuakeTerminal {
             opacity: 1.0,
             backgroundEffect: .standardBlur,
             backgroundBlurRadius: QuakeTerminalAppearancePolicy.disabledBackgroundBlurRadius,
+            transparentPopOutTitleBar: false,
             monitorMode: .focusedWindow,
             provider: .ghostty,
             kitty: nil,

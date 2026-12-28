@@ -34,6 +34,10 @@ final class GhosttyAppCallbackContext {
                 let context = Unmanaged<GhosttySurfaceCallbackContext>.fromOpaque(userdata).takeUnretainedValue()
                 DispatchQueue.main.async { context.view?.onCommandExit?() }
                 return false
+            case GHOSTTY_ACTION_TOGGLE_QUICK_TERMINAL:
+                let context = Unmanaged<GhosttyAppCallbackContext>.fromOpaque(userdata).takeUnretainedValue()
+                DispatchQueue.main.async { context.controller?.togglePopOut() }
+                return true
             case GHOSTTY_ACTION_NEW_TAB,
                  GHOSTTY_ACTION_CLOSE_TAB,
                  GHOSTTY_ACTION_NEW_SPLIT,

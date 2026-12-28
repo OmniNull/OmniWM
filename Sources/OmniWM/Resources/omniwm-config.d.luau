@@ -458,6 +458,7 @@ export type OmniWMSettings = {
         opacity: number?,
         position: ("top" | "bottom" | "left" | "right" | "center")?,
         provider: ("ghostty" | "kitty" | "foot")?,
+        transparentPopOutTitleBar: boolean?,
         widthPercent: number?,
     }?,
     routing: {

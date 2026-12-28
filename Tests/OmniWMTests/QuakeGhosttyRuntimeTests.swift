@@ -46,6 +46,9 @@ final class QuakeGhosttyRuntimeTests: XCTestCase {
             var confirmation: UnsafePointer<CChar>?
             XCTAssertTrue(ghostty_config_get(config, &confirmation, "confirm-close-surface", 21))
             XCTAssertEqual(confirmation.map { String(cString: $0) }, "false")
+            let popOut = ghostty_config_trigger(config, "toggle_quick_terminal", 21)
+            XCTAssertEqual(popOut.key.unicode, 112)
+            XCTAssertEqual(popOut.mods.rawValue, GHOSTTY_MODS_SUPER.rawValue | GHOSTTY_MODS_SHIFT.rawValue)
             let closeTab = ghostty_config_trigger(config, "close_tab", 9)
             XCTAssertEqual(closeTab.key.unicode, 119)
             XCTAssertEqual(closeTab.mods, GHOSTTY_MODS_SUPER)
