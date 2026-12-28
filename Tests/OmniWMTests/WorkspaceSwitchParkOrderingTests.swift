@@ -114,6 +114,92 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
 
         var plan = EffectPlan()
         plan.effects.visibility = .init()
+        let refresh = LayoutRefreshController.ScheduledRefresh(
+            kind: .relayout, reason: .workspaceTransition
+        )
+        let waits = controller.layoutRefreshController.waitsForActiveFrameWritesBeforeParking(
+            refresh: refresh, plan: plan
+        )
+        XCTAssertFalse(waits)
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        XCTAssertTrue(
+            controller.layoutRefreshController.executeEffectPlan(
+                plan,
+                generation: controller.layoutRefreshController.layoutState.refreshGeneration,
+                waitsForActiveFrameWritesBeforeParking: waits
+            )
+        )
+
+        XCTAssertNil(controller.axManager.pendingParkFrameRequest(for: staged.outgoing.windowId))
+        XCTAssertTrue(FrameApplyTrace.shared.dump().contains("outcome=sls-park-submission"))
+    }
+
+    func testWorkspaceTransitionWaitsForExplicitScopesAndSlideInPlans() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMWorkspaceSwitchWaitDecisionTests")
+        let monitor = Monitor(
+            id: .init(displayId: displayId), displayId: displayId,
+            frame: CGRect(x: 0, y: 0, width: 2560, height: 1440),
+            visibleFrame: CGRect(x: 0, y: 0, width: 2560, height: 1410),
+            hasNotch: false, name: "WaitDecision"
+        )
+        controller.workspaceManager.applyMonitorConfigurationChange([monitor])
+        let workspaceId = try XCTUnwrap(
+            controller.workspaceManager.workspaceId(for: "1", createIfMissing: true)
+        )
+        let refreshController = controller.layoutRefreshController
+        let direct = LayoutRefreshController.ScheduledRefresh(
+            kind: .relayout, reason: .workspaceTransition
+        )
+        XCTAssertFalse(
+            refreshController.waitsForActiveFrameWritesBeforeParking(
+                refresh: direct, plan: .init()
+            )
+        )
+
+        var explicit = direct
+        explicit.additionalAffectedWorkspaceIds = [workspaceId]
+        XCTAssertTrue(
+            refreshController.waitsForActiveFrameWritesBeforeParking(
+                refresh: explicit, plan: .init()
+            )
+        )
+
+        let slideInPlan = WorkspaceLayoutPlan(
+            workspaceId: workspaceId,
+            monitor: refreshController.buildMonitorSnapshot(for: monitor),
+            sessionPatch: .init(workspaceId: workspaceId),
+            diff: .init(),
+            isSlideInFlight: true
+        )
+        XCTAssertTrue(
+            refreshController.waitsForActiveFrameWritesBeforeParking(
+                refresh: direct, plan: .init(workspacePlans: [slideInPlan])
+            )
+        )
+    }
+
+    func testDirectWorkspaceSwitchWaitsForAXOnlyFloatingRestore() throws {
+        let staged = try stageWorkspaceSwitch(hideInactiveWorkspace: false)
+        let controller = staged.controller
+        let manager = controller.workspaceManager
+        XCTAssertTrue(manager.setWindowMode(.floating, for: staged.incoming))
+        manager.updateFloatingGeometry(
+            frame: staged.incomingFrame,
+            for: staged.incoming,
+            referenceMonitor: manager.monitor(for: staged.incomingWorkspace)
+        )
+        manager.setHiddenState(
+            HiddenState(
+                proportionalPosition: .zero,
+                referenceMonitorId: manager.monitor(for: staged.incomingWorkspace)?.id,
+                reason: .workspaceInactive
+            ),
+            for: staged.incoming
+        )
+
+        var plan = EffectPlan()
+        plan.effects.visibility = .init()
         FrameApplyTrace.shared.beginCapture()
         defer { FrameApplyTrace.shared.endCapture() }
         XCTAssertTrue(
@@ -124,8 +210,8 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
             )
         )
 
-        XCTAssertNil(controller.axManager.pendingParkFrameRequest(for: staged.outgoing.windowId))
-        XCTAssertTrue(FrameApplyTrace.shared.dump().contains("outcome=sls-park-submission"))
+        XCTAssertTrue(controller.axManager.isAwaitingFrameWrite(staged.incoming.windowId))
+        XCTAssertTrue(controller.axManager.hasDeferredPark(for: staged.outgoing.windowId))
     }
 
     func testExternalHandoffCancelsUnsubmittedParkBeforeIncomingWriteCompletes() async throws {
@@ -218,6 +304,8 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
     private struct StagedSwitch {
         let controller: WMController
         let outgoing: WindowToken
+        let incoming: WindowToken
+        let incomingWorkspace: WorkspaceDescriptor.ID
         let incomingWrite: AXFrameApplicationRequest
         let incomingFrame: CGRect
         let incomingTitle: String
@@ -245,7 +333,7 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         )
         let incomingTitle = "Original title"
         let incomingRef = AXWindowRef(element: AXUIElementCreateApplication(incomingPid), windowId: incomingWindowId)
-        _ = controller.workspaceManager.addWindow(
+        let incoming = controller.workspaceManager.addWindow(
             incomingRef, pid: incomingPid, windowId: incomingWindowId, to: incomingWorkspace,
             managedReplacementMetadata: .init(workspaceId: incomingWorkspace, mode: .tiling, title: incomingTitle)
         )
@@ -274,6 +362,8 @@ final class WorkspaceSwitchParkOrderingTests: XCTestCase {
         return StagedSwitch(
             controller: controller,
             outgoing: outgoing,
+            incoming: incoming,
+            incomingWorkspace: incomingWorkspace,
             incomingWrite: incomingWrite,
             incomingFrame: onscreenFrame,
             incomingTitle: incomingTitle,

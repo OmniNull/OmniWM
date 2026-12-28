@@ -225,10 +225,17 @@ extension LayoutRefreshController {
             activeWorkspaceIds = resolvedActiveWorkspaceIds
             controller.withRuntimeFrameJobCancellationSuppressed {
                 controller.scratchpadStacking.rehomeRevealedScratchpad(activeWorkspaceIds: resolvedActiveWorkspaceIds)
-                restoreWorkspaceInactiveFloatingWindows(activeWorkspaceIds: resolvedActiveWorkspaceIds)
+                _ = restoreWorkspaceInactiveFloatingWindows(activeWorkspaceIds: resolvedActiveWorkspaceIds)
+                let restoredFloatingWindowNeedsWait = resolvedActiveWorkspaceIds.contains { workspaceId in
+                    controller.workspaceManager.floatingEntries(in: workspaceId).contains { entry in
+                        entry.axRef != nil && controller.axManager.isAwaitingFrameWrite(entry.windowId)
+                    }
+                }
                 hideInactiveWorkspaces(
                     activeWorkspaceIds: resolvedActiveWorkspaceIds,
                     waitsForActiveFrameWritesBeforeParking: waitsForActiveFrameWritesBeforeParking
+                        || restoredFloatingWindowNeedsWait
+                        || destinationSkyLightPlacementRequiresFrameWait
                 )
             }
             for workspaceId in Array(acceptedSeqs.keys) {

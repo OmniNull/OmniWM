@@ -103,6 +103,14 @@ import QuartzCore
             ?? fastFrameProvider(token, axRef)
     }
 
+    func noteDestinationSkyLightPlacement(_ result: SkyLight.TransactionSubmissionResult) {
+        activeFrameContext?.noteSkyLightPlacement(result)
+    }
+
+    var destinationSkyLightPlacementRequiresFrameWait: Bool {
+        activeFrameContext?.requiresFrameWriteWaitBeforeParking == true
+    }
+
     private(set) lazy var niriHandler = NiriLayoutHandler(controller: controller)
     lazy var workspaceSwipe = WorkspaceSwipePresentation(refreshController: self)
     private(set) lazy var dwindleHandler = DwindleLayoutHandler(controller: controller)

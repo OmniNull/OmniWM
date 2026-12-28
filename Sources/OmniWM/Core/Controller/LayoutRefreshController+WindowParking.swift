@@ -156,10 +156,11 @@ extension LayoutRefreshController {
             plans.map { (pid: $0.entry.pid, windowId: $0.entry.windowId) },
             reason: "revealed"
         )
-        controller.axManager.applyPositionsViaSkyLight(
+        let skyLightSubmission = controller.axManager.applyPositionsViaSkyLight(
             plans.map { SkyLightPositionTarget(token: $0.entry.token, frame: $0.frame) },
             allowInactive: true
         )
+        noteDestinationSkyLightPlacement(skyLightSubmission)
         let visibleFrames = plans.compactMap { plan -> AXFrameApplicationTarget? in
             guard let axRef = plan.entry.axRef, requiresVisibleAXTokens.contains(plan.entry.token) else { return nil }
             if deferredTokens.contains(plan.entry.token) {

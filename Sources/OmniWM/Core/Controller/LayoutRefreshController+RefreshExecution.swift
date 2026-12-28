@@ -62,17 +62,27 @@ extension LayoutRefreshController {
             }
             forwardPendingPostLayoutActions(pendingBeforeBuild, by: builtSeqs)
         }
-        let hasWorkspaceSwipePresentation = workspaceSwipe.hasPresentation
-            || plan.workspacePlans.contains { $0.isSlideInFlight }
-        let waitsForActiveFrameWritesBeforeParking = !(
-            refresh.reason == .workspaceTransition
-                && refresh.affectedWorkspaceIds.isEmpty
-                && !hasWorkspaceSwipePresentation
+        let waitsForActiveFrameWritesBeforeParking = waitsForActiveFrameWritesBeforeParking(
+            refresh: refresh, plan: plan
         )
         return executeEffectPlan(
             plan,
             generation: generation,
             waitsForActiveFrameWritesBeforeParking: waitsForActiveFrameWritesBeforeParking
+        )
+    }
+
+    func waitsForActiveFrameWritesBeforeParking(
+        refresh: ScheduledRefresh,
+        plan: EffectPlan
+    ) -> Bool {
+        let hasWorkspaceSwipePresentation = workspaceSwipe.hasPresentation
+            || plan.workspacePlans.contains { $0.isSlideInFlight }
+        return !(
+            refresh.reason == .workspaceTransition
+                && refresh.affectedWorkspaceIds.isEmpty
+                && refresh.additionalAffectedWorkspaceIds.isEmpty
+                && !hasWorkspaceSwipePresentation
         )
     }
 

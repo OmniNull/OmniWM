@@ -6,6 +6,13 @@ import CoreGraphics
 @MainActor
 final class LayoutRefreshFrameContext {
     private var cache: [WindowToken: CGRect?] = [:]
+    private(set) var requiresFrameWriteWaitBeforeParking = false
+
+    func noteSkyLightPlacement(_ result: SkyLight.TransactionSubmissionResult) {
+        if result == .unavailable {
+            requiresFrameWriteWaitBeforeParking = true
+        }
+    }
 
     func fastFrame(for token: WindowToken, axRef: AXWindowRef) -> CGRect? {
         if let cached = cache[token] {
