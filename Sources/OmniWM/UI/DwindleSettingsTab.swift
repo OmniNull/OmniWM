@@ -104,12 +104,14 @@ private struct GlobalDwindleSettingsSection: View {
             SingleWindowFitControls(
                 label: "Single Window",
                 field: .dwindleSingleWindowFit,
-                fit: settings.dwindle.singleWindowFit,
-                modes: SingleWindowFit.dwindleModes,
-                onChange: { newValue in
-                    settings.dwindle.singleWindowFit = newValue
-                    controller.updateDwindleConfig(singleWindowFit: newValue)
-                }
+                fit: Binding(
+                    get: { settings.dwindle.singleWindowFit },
+                    set: {
+                        settings.dwindle.singleWindowFit = $0
+                        controller.updateDwindleConfig(singleWindowFit: $0)
+                    }
+                ),
+                modes: SingleWindowFit.dwindleModes
             )
             SettingsCaption(
                 "How a lone window is sized. Full Screen fills the work area. Width % takes a share of its width, centered at full height. Custom uses a fixed width × height."
@@ -201,10 +203,15 @@ private struct MonitorDwindleSettingsSection: View {
                 label: "Single Window",
                 field: .monitorDwindleOverrides,
                 row: row,
-                fit: ms.singleWindowFit ?? settings.dwindle.singleWindowFit,
+                fit: Binding(
+                    get: {
+                        monitor.settings(in: settings.dwindle.monitorOverrides)?.singleWindowFit
+                            ?? settings.dwindle.singleWindowFit
+                    },
+                    set: { newValue in updateSetting { $0.singleWindowFit = newValue } }
+                ),
                 modes: SingleWindowFit.dwindleModes,
                 isOverridden: ms.singleWindowFit != nil,
-                onChange: { newValue in updateSetting { $0.singleWindowFit = newValue } },
                 onReset: { updateSetting { $0.singleWindowFit = nil } }
             )
 
