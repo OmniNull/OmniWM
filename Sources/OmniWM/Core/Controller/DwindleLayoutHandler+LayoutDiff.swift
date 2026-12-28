@@ -20,8 +20,7 @@ extension DwindleLayoutHandler {
             scale: snapshot.monitor.scale,
             reassertHidden: reassertHidden,
             pendingParkWindowIds: controller?.axManager.pendingParks(includingMoved: animationTime == nil) ?? [],
-            animationTime: animationTime,
-            allowsPostConfirmationReversion: snapshot.settings.singleWindowFit.mode == .fill
+            animationTime: animationTime
         )
     }
 
@@ -39,8 +38,7 @@ extension DwindleLayoutHandler {
         let move = context.engine.interactiveMove
         let floatingFrame = liveFloatingFrame ?? (move?.workspaceId == context.workspaceId ? move?.floatingFrame : nil)
         let floatingToken = liveFloatingFrame != nil ? context.engine.liveTabMoveToken : move?.token
-        let allowsReversion = context.allowsPostConfirmationReversion && frames.count == 1
-            && context.animationTime == nil && floatingFrame == nil
+        let allowsReversion = frames.count == 1 && context.animationTime == nil && floatingFrame == nil
         func frame(for token: WindowToken) -> CGRect? {
             guard let target = frames[token] else { return nil }
             guard let time = context.animationTime else { return target }

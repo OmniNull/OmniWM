@@ -17,10 +17,10 @@ final class NiriSingleWindowOverrideTransitionTests: NiriInteractionTestCase {
     private let customFit = SingleWindowFit(mode: .custom, width: 600, height: 500)
     private let customFrame = CGRect(x: 500, y: 200, width: 600, height: 500)
 
-    func testPercentageFitLeavesNormalColumnPresetIntactAcrossOpenAndClose() throws {
+    func testWidthPercentLeavesTheColumnPresetAloneAcrossOpenAndClose() throws {
         let engine = NiriLayoutEngine()
         engine.defaultContainerPrimarySpan = 0.5
-        engine.singleWindowFit = SingleWindowFit(mode: .percentage, percentage: 75)
+        engine.singleWindowFit = SingleWindowFit(mode: .widthPercent, widthPercent: 75)
         let workspaceId = WorkspaceDescriptor.ID()
         let first = addWindow(engine, pid: 6_815, to: workspaceId)
         let column = try XCTUnwrap(engine.column(of: first))
@@ -41,8 +41,8 @@ final class NiriSingleWindowOverrideTransitionTests: NiriInteractionTestCase {
         XCTAssertEqual(column.presetWidthIdx, 1)
     }
 
-    func testManualResizeOverridesPercentageUntilWindowCountChanges() throws {
-        let fixture = try makePair(fit: SingleWindowFit(mode: .percentage, percentage: 75))
+    func testManualResizeOverridesWidthPercentUntilAnotherWindowComesAndGoes() throws {
+        let fixture = try makePair(fit: SingleWindowFit(mode: .widthPercent, widthPercent: 75))
         let engine = fixture.engine
         let workspaceId = fixture.workspaceId
         engine.removeWindow(token: fixture.neighbor.token, in: workspaceId)

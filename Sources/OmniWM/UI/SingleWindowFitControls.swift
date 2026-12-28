@@ -15,8 +15,8 @@ struct SingleWindowFitControls: View {
 
     var body: some View {
         marked(modePicker)
+        if fit.mode == .widthPercent { marked(widthEditor) }
         if fit.mode == .custom { marked(sizeEditor) }
-        if fit.mode == .percentage { marked(percentageEditor) }
     }
 
     @ViewBuilder
@@ -33,22 +33,18 @@ struct SingleWindowFitControls: View {
     }
 
     private var modePicker: some View {
-        LabeledContent(label) {
+        LabeledContent {
+            Picker(label, selection: fitBinding.mode) {
+                ForEach(modes) { mode in
+                    Text(mode.localizedDisplayName).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .accessibilityLabel(label)
+        } label: {
             HStack {
-                let picker = Picker(label, selection: fitBinding.mode) {
-                    ForEach(modes) { mode in
-                        Text(mode.localizedDisplayName).tag(mode)
-                    }
-                }
-                .labelsHidden()
-                .accessibilityLabel(label)
-
-                if modes.contains(.percentage) {
-                    picker.pickerStyle(.menu)
-                } else {
-                    picker.pickerStyle(.segmented)
-                }
-
+                Text(label)
                 if let onReset {
                     OverrideStatus(label: label, isOverridden: isOverridden, onReset: onReset)
                 }
@@ -56,21 +52,17 @@ struct SingleWindowFitControls: View {
         }
     }
 
-    private var percentageEditor: some View {
+    private var widthEditor: some View {
         SettingsSliderRow(
-            label: "Single Window Percentage",
+            label: "Window Width",
             value: Binding(
-                get: { Double(fit.percentage) },
-                set: { value in
-                    onChange(SingleWindowFit(
-                        mode: .percentage, width: fit.width, height: fit.height, percentage: Int(value)
-                    ))
-                }
+                get: { Double(fit.widthPercent) },
+                set: { fitBinding.wrappedValue.widthPercent = Int($0) }
             ),
-            range: Double(SingleWindowFit.percentageRange.lowerBound) ...
-                Double(SingleWindowFit.percentageRange.upperBound),
+            range: Double(SingleWindowFit.widthPercentRange.lowerBound) ...
+                Double(SingleWindowFit.widthPercentRange.upperBound),
             step: 1,
-            valueText: "\(fit.percentage)%"
+            valueText: "\(fit.widthPercent)%"
         )
     }
 
@@ -91,6 +83,8 @@ struct SingleWindowFitControls: View {
 
                 Text("pt").foregroundStyle(.secondary)
             }
+            .labelsHidden()
+            .textFieldStyle(.bordered)
         }
     }
 }

@@ -22,7 +22,7 @@ return {
 
 - Rows in an explicit list must supply their required fields. A supplied `hotkeys` list can assign each action once. See [hotkeys](#hotkeys) for the behavior of omitted bindings.
 - **Colors** have `red`, `green`, `blue` and `alpha` values between `0` and `1`.
-- **`singleWindowFit`** accepts `"fill"` or a size such as `"1920x1080"`. Niri also accepts `"container_primary_span"` and a percentage such as `"75%"` (**Unreleased**). The Settings window calls `"fill"` **Full Screen**. It follows `fullscreenUsesOuterGaps`.
+- **`singleWindowFit`** accepts `"fill"`, a width such as `"75%"` (**Unreleased**), a size such as `"1920x1080"`, and, in Niri, `"container_primary_span"`. The Settings window calls `"fill"` **Full Screen**. It follows `fullscreenUsesOuterGaps`.
 - Enums accept the strings shown. An unknown key, wrong type, invalid enum or conflicting trackpad finger-count assignment rejects the edit. See [Configuration](/config/configuration/#live-reload-and-recovery) for recovery.
 
 ## general
@@ -207,7 +207,7 @@ Options for the scrolling (Niri) layout.
 | `keepStripEndsOnScreen` *(optional)* | boolean | `false` | Focusing or closing the first or last column leaves no empty space past the end of the strip, unless the focused column is always centered. |
 | `allowOverscroll` *(optional)* | boolean | `false` | Allows trackpad scrolling past the first or last container to leave the desktop exposed after release. Applies to both snap and continuous scrolling, including single-window workspaces. Explicit focus navigation reveals the target normally. |
 | `overscrollVisibleStripPercent` *(optional)* | integer | `5` | Minimum visible strip at either overscroll limit, as a percentage of the edge container's primary span capped at the viewport span. Clamped to 1–100; used only when `allowOverscroll` is enabled. |
-| `singleWindowFit` | string | `"fill"` | `"fill"` follows `fullscreenUsesOuterGaps`. `"WIDTHxHEIGHT"` sets a fixed size in points. `"container_primary_span"` keeps the normal container size. A whole percentage from `"5%"` to `"100%"` (**Unreleased**) centers a lone window within the available area after gaps. It sets the width on a horizontal strip or the height on a vertical strip. |
+| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Full Screen" fit, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`), a width from `5%` to `100%` of the area inside the gaps, centered at full height (**Unreleased**, available when building from `main`), `container_primary_span`, or `WIDTHxHEIGHT` in points. |
 | `containerPrimarySpanPresets` *(optional)* | float array | `{ 1/3, 1/2, 2/3 }` | Span fractions the span-cycling actions step through. See [cycling widths](/features/macos-fusion/#resizing). |
 | `defaultContainerPrimarySpan` *(optional)* | float or string | `0.5` | Primary-axis span fraction for new containers. Set it to `"auto"` to divide the primary axis by Visible Containers, or use Preset 1 when Visible Containers is Off. `"app"` opens a new window at its app’s width in a horizontal strip or height in a vertical strip. A window with an opening-size rule keeps its rule. |
 | `keepExistingWindowWidth` *(optional)* | boolean | `false` | A window already open when OmniWM first tiles it keeps its width in a horizontal strip or height in a vertical strip. Settings calls this **Keep Existing Window Sizes**. |
@@ -220,21 +220,6 @@ Options for the scrolling (Niri) layout.
 | `moveWindowStacksIntoColumn` *(optional)* | boolean | `true` | Moving a lone window left or right stacks it into the adjacent column, or swaps the two columns when the windows' minimum sizes don't fit in one. `false` swaps its column with the adjacent one instead, unless the adjacent column is tabbed: then the window joins its tabs. A window that shares a column still moves out into its own column. With `false`, Move Window to Monitor gives the window its own column on the destination display. |
 | `edgePeekPercent` *(optional)* | float | `0.0` | Peripheral Vision: keeps a strip of the next column showing at each screen edge that has more columns beyond it, as a percentage of the display's width for horizontal strips or height for vertical strips, clamped to 0–10. `0` shows none. Columns are laid out no larger along the strip than the display minus these strips, unless a window's minimum size or the size it is known to settle at needs more; the strip is then smaller or absent. An edge shared with another display shows none. A display can set its own value with `edgePeekPercent` in its monitor Niri settings. |
 
-On a horizontal strip, these settings give a lone window 75% of the available width and new columns 50% each. On a vertical strip, the percentages apply to height.
-
-```lua
-return {
-    niri = {
-        singleWindowFit = "75%",
-        defaultContainerPrimarySpan = 0.5,
-    },
-}
-```
-
-You can set `singleWindowFit` in a [`monitorNiriOverrides`](#per-monitor-overrides) row for one display. Omit it to use the global fit.
-
-Older versions cannot read percentage values. Before switching back, replace each percentage in `singleWindowFit` with `"fill"` or another supported fit, including any display overrides.
-
 The resize increment defaults to 5% instead of the previous fixed 10%.
 
 ## dwindle
@@ -246,7 +231,7 @@ Options for the Dwindle (BSP) layout.
 | `smartSplit` | boolean | `false` | Automatically chooses the split direction from the active window's center relative to the target tile's center and aspect ratio. |
 | `defaultSplitRatio` | float | `1.0` | `1.0` = equal split, `<1.0` = first window smaller, `>1.0` = first window larger. |
 | `splitWidthMultiplier` | float | `1.0` | Biases when vertical vs. horizontal splits are preferred. |
-| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Full Screen" fit, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`) or `WIDTHxHEIGHT` (no span mode in Dwindle). |
+| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Full Screen" fit, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`), a width from `5%` to `100%` of the area inside the gaps, centered at full height (**Unreleased**, available when building from `main`), or `WIDTHxHEIGHT` in points (no span mode in Dwindle). |
 | `useGlobalGaps` | boolean | `true` | Uses the [`gaps`](#gaps) values; when `false`, the inner gap comes from a per-monitor `innerGap` override (falling back to `gaps.size`), clamped to the same 0–64 range as `gaps.size`. |
 | `moveToRootStable` | boolean | `true` | Keeps a window on the same screen side when moving it to the root. |
 | `resizeStepPercent` *(optional)* | integer | `5` | Increment for Dwindle grow/shrink actions in percentage points, clamped to 1–100. |

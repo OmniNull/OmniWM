@@ -44,7 +44,7 @@ final class OverviewCanonicalGeometryTests: XCTestCase {
             for fit in [
                 SingleWindowFit.fullScreen,
                 SingleWindowFit(mode: .custom, width: 530, height: 410),
-                SingleWindowFit(mode: .percentage, percentage: 73)
+                SingleWindowFit(mode: .widthPercent, widthPercent: 73)
             ] {
                 let fixture = makeFixture(count: 1, orientation: orientation)
                 fixture.engine.singleWindowFit = fit

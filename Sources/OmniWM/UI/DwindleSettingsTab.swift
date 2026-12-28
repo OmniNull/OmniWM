@@ -112,7 +112,7 @@ private struct GlobalDwindleSettingsSection: View {
                 }
             )
             SettingsCaption(
-                "How a lone window is sized: Full Screen fills the work area; Custom uses a fixed width × height"
+                "How a lone window is sized. Full Screen fills the work area. Width % takes a share of its width, centered at full height. Custom uses a fixed width × height."
             )
 
             Toggle("Use Global Gap Settings", isOn: Bindable(settings.dwindle).useGlobalGaps)
