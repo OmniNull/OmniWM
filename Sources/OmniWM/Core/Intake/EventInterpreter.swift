@@ -63,7 +63,7 @@ final class EventInterpreter: EventIntakeSink {
 
         case let .ipcCommand(intake):
             controller.noteUserAction()
-            intake.completion(intake.perform(controller))
+            intake.run(on: controller)
 
         case .leftMouseDown,
              .leftMouseUp,

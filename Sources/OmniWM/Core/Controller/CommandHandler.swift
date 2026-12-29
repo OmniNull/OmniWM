@@ -20,7 +20,8 @@ final class CommandHandler {
     }
 
     var confirmEmptyTrash: () -> Bool = { SystemCommandPrompt.confirmEmptyTrash() }
-    var emptyTrash: () -> String? = { TrashEmptying.empty() }
+    var emptyTrash: @Sendable () -> String? = { TrashEmptying.empty() }
+    var isEmptyingTrash = false
     var runSessionCommand: (ShellSessionCommand) -> Void = { ShellSession.perform($0) }
     var reportSystemCommandFailure: ((String) -> Void)?
 

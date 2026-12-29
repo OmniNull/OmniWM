@@ -71,28 +71,69 @@ final class SystemCommandTests: XCTestCase {
     }
 
     @MainActor
-    func testEmptyTrashAsksFirstAndReportsWhatRemains() {
-        let handler = CommandHandler(controller: WindowAdmissionTestSupport.controller(prefix: "SystemCommandTests"))
-        var confirmations = 0
-        var attempts = 0
+    func testEmptyTrashAsksFirstAndReportsWhatRemains() async {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "SystemCommandTests")
+        let handler = controller.commandHandler
         var reports: [String] = []
-        handler.confirmEmptyTrash = {
-            confirmations += 1
-            return confirmations > 1
-        }
-        handler.emptyTrash = {
-            attempts += 1
-            return attempts == 1 ? TrashEmptying.remainingItems : nil
-        }
         handler.reportSystemCommandFailure = { reports.append($0) }
+        handler.confirmEmptyTrash = { false }
+        handler.emptyTrash = { XCTFail("Cancelled removal"); return nil }
+        XCTAssertEqual(handler.performSystemCommand(.emptyTrash), .noChange)
+
+        handler.confirmEmptyTrash = { true }
+        handler.emptyTrash = {
+            XCTAssertFalse(Thread.isMainThread)
+            return TrashEmptying.remainingItems
+        }
+        let bridge = IPCApplicationBridge(controller: controller, sessionToken: "test", authorizationToken: "test")
+        let request = IPCRequest(id: "trash", command: .init(.system(.emptyTrash)), authorizationToken: "test")
+        let failed = await bridge.response(for: request)
+        XCTAssertEqual(failed.code, .windowActionFailed)
+        XCTAssertEqual(reports, [TrashEmptying.remainingItems])
+
+        handler.emptyTrash = { nil }
+        let success = await bridge.response(for: request)
+        XCTAssertEqual(success.status, .executed)
+        XCTAssertEqual(reports, [TrashEmptying.remainingItems])
+    }
+
+    @MainActor
+    func testEmptyTrashRejectsReentryDuringConfirmationAndAllowsRetryAfterCancel() async {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "SystemCommandTests")
+        let handler = controller.commandHandler
+        var prompts = 0
+        handler.emptyTrash = { nil }
+        handler.confirmEmptyTrash = { [unowned handler] in
+            prompts += 1
+            if prompts == 1 {
+                XCTAssertEqual(handler.performSystemCommand(.emptyTrash), .noChange)
+                return false
+            }
+            return true
+        }
 
         XCTAssertEqual(handler.performSystemCommand(.emptyTrash), .noChange)
-        XCTAssertEqual(attempts, 0)
-        XCTAssertEqual(handler.performSystemCommand(.emptyTrash), .windowActionFailed)
-        XCTAssertEqual(reports, [TrashEmptying.remainingItems])
-        XCTAssertEqual(handler.performSystemCommand(.emptyTrash), .executed)
-        XCTAssertEqual(confirmations, 3)
-        XCTAssertEqual(attempts, 2)
+        XCTAssertEqual(prompts, 1)
+        guard case let .pending(task) = handler.performSystemCommand(.emptyTrash) else {
+            return XCTFail("Cancelling must allow a new request")
+        }
+        let result = await task.value
+        XCTAssertEqual(result, .executed)
+        XCTAssertEqual(prompts, 2)
+    }
+
+    @MainActor
+    func testEmptyTrashDoesNotStartAnotherRemovalWhilePending() async {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "SystemCommandTests")
+        let handler = controller.commandHandler
+        handler.confirmEmptyTrash = { true }
+        handler.emptyTrash = { nil }
+        guard case let .pending(task) = handler.performSystemCommand(.emptyTrash) else {
+            return XCTFail("Expected asynchronous removal")
+        }
+        XCTAssertEqual(handler.performSystemCommand(.emptyTrash), .noChange)
+        let result = await task.value
+        XCTAssertEqual(result, .executed)
     }
 
     func testEmptyingRemovesNestedItemsWithoutFollowingSymlinks() throws {

@@ -112,8 +112,9 @@ extension WorkspaceBarManager {
             if let reportFailure { reportFailure(message) }
             else if let widget { self?.shellHost?.logCommandFailure(message, widget: widget) }
         }
-        if !EventIntake.post(.ipcCommand(IPCCommandIntake(perform: perform, completion: report))) {
-            report(perform(controller))
+        let intake = IPCCommandIntake(perform: perform, completion: report)
+        if !EventIntake.post(.ipcCommand(intake)) {
+            intake.run(on: controller)
         }
     }
 
