@@ -8,10 +8,29 @@ import XCTest
 
 @MainActor
 final class HotkeyRecordingLifecycleTests: XCTestCase {
+    func testGoingBackToSearchStopsKeyCapture() async throws {
+        let window = RecordingWindow()
+        let view = KeyRecorderNSView()
+        let search = NSSearchField()
+        let focused = expectation(description: "Recording has keyboard focus")
+        window.onRecorderFocused = { focused.fulfill() }
+        let content = try XCTUnwrap(window.contentView)
+        var cancelled = false
+        view.onCancel = { cancelled = true }
+        content.addSubview(view)
+        content.addSubview(search)
+        await fulfillment(of: [focused], timeout: failureBound)
+        XCTAssertTrue(window.makeFirstResponder(search))
+        XCTAssertTrue(cancelled)
+    }
+
     func testScrollingRecordingRowOffscreenCancelsRecording() async throws {
         let bindings = HotkeyBindingRegistry.defaults()
         let binding = try XCTUnwrap(bindings.first)
-        let state = RecordingState(target: .chord(binding.id))
+        let fixture = SettingsControlFixture(prefix: "ShortcutRecording")
+        defer { fixture.close() }
+        let recorderState = SettingsShortcutRecorder(id: binding.id, context: fixture.context())
+        recorderState.start()
         let focused = expectation(description: "Native recorder receives keyboard focus")
         let cancelled = expectation(description: "Offscreen recording is cancelled")
         let window = RecordingWindow(
@@ -22,10 +41,11 @@ final class HotkeyRecordingLifecycleTests: XCTestCase {
         )
         defer { window.orderOut(nil) }
         window.onRecorderFocused = { focused.fulfill() }
-        let host = NSHostingView(rootView: RecordingFixture(state: state, bindings: bindings) {
-            state.target = nil
-            cancelled.fulfill()
-        })
+        let host = NSHostingView(rootView: RecordingFixture(
+            recorder: recorderState,
+            bindings: bindings,
+            onCancel: { cancelled.fulfill() }
+        ))
         window.contentView = host
         host.layoutSubtreeIfNeeded()
         await fulfillment(of: [focused], timeout: failureBound)
@@ -33,7 +53,8 @@ final class HotkeyRecordingLifecycleTests: XCTestCase {
         let recorder = try XCTUnwrap(window.firstResponder as? KeyRecorderNSView)
         let scroll = try XCTUnwrap(recorder.enclosingScrollView)
         let document = try XCTUnwrap(scroll.documentView)
-        XCTAssertEqual(state.target, .chord(binding.id))
+        XCTAssertEqual(recorderState.target, .shortcut)
+        XCTAssertEqual(recorderState.id, binding.id)
         scroll.contentView.scroll(to: CGPoint(
             x: 0,
             y: max(0, document.bounds.height - scroll.contentView.bounds.height)
@@ -42,51 +63,30 @@ final class HotkeyRecordingLifecycleTests: XCTestCase {
         host.layoutSubtreeIfNeeded()
         await fulfillment(of: [cancelled], timeout: failureBound)
 
-        XCTAssertNil(state.target)
+        XCTAssertNil(recorderState.target)
         XCTAssertFalse(window.firstResponder === recorder)
     }
 }
 
-@MainActor
-@Observable
-private final class RecordingState {
-    var target: HotkeyRecordingTarget?
-
-    init(target: HotkeyRecordingTarget?) {
-        self.target = target
-    }
-}
-
 private struct RecordingFixture: View {
-    @Bindable var state: RecordingState
+    let recorder: SettingsShortcutRecorder
     let bindings: [HotkeyBinding]
     let onCancel: () -> Void
 
     var body: some View {
-        HotkeySettingsPage(subtitle: "Shortcuts") {
-            EmptyView()
-        } results: {
-            Section("Commands") {
+        ScrollView {
+            LazyVStack {
                 ForEach(bindings) { binding in
-                    HotkeyBindingRow(
-                        binding: binding,
-                        recordingTarget: $state.target,
-                        failureReason: nil,
-                        modeKeyFailure: nil,
-                        showsModeKey: false,
-                        pausedDuringSecureInput: false,
-                        isHyperActive: { false },
-                        onStartChordRecording: { state.target = .chord($0) },
-                        onChordCaptured: { _, _ in },
-                        onCancelRecording: onCancel,
-                        onClearBinding: { _ in },
-                        onResetBindings: { _ in },
-                        onSetSide: { _, _ in },
-                        onModeKeyCaptured: { _, _ in },
-                        onClearModeKey: { _ in }
-                    )
+                    if binding.id == recorder.id {
+                        HotkeyEditRow(recorder: recorder, binding: binding)
+                    } else {
+                        Text(binding.command.displayName)
+                    }
                 }
             }
+        }
+        .onChange(of: recorder.isRecording) {
+            if !recorder.isRecording { onCancel() }
         }
     }
 }

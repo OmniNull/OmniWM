@@ -80,6 +80,7 @@ class KeyRecorderNSView: NSView {
     var allowsMouseButtons = true
     var isHyperActive: () -> Bool = { false }
 
+    private var listening = false
     private let label = NSTextField(labelWithString: "")
 
     override init(frame frameRect: NSRect) {
@@ -130,12 +131,14 @@ class KeyRecorderNSView: NSView {
 
     override func becomeFirstResponder() -> Bool {
         let accepted = super.becomeFirstResponder()
+        listening = accepted
         needsDisplay = true
         return accepted
     }
 
     override func resignFirstResponder() -> Bool {
         let resigned = super.resignFirstResponder()
+        if resigned, listening { cancelRecording() }
         needsDisplay = true
         return resigned
     }
@@ -159,13 +162,19 @@ class KeyRecorderNSView: NSView {
         }
     }
 
-    private func stopRecording() {}
+    private func stopRecording() {
+        listening = false
+    }
+
+    private func cancelRecording() {
+        stopRecording()
+        onCancel?()
+    }
 
     @discardableResult
     private func handleKeyEvent(_ event: NSEvent) -> Bool {
         if event.keyCode == UInt16(kVK_Escape) {
-            stopRecording()
-            onCancel?()
+            cancelRecording()
             return true
         }
 

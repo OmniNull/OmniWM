@@ -238,7 +238,7 @@ final class ShellDesktopEditor {
     }
 
     func syncRoute() {
-        guard navigation?.section == .styles else { return }
+        guard let navigation, navigation.showsPage, navigation.section == .styles else { return }
         let route = switch surface {
         case .bar: SettingsRoute(section: .styles, itemID: selectedWidget)
         case .island: SettingsRoute(
@@ -247,7 +247,7 @@ final class ShellDesktopEditor {
             )
         case .drawers: SettingsRoute(section: .styles, tab: "drawers", itemID: selectedDrawer)
         }
-        navigation?.reflect(route)
+        navigation.reflect(route)
     }
 
     func attach(_ navigation: SettingsNavigationModel) {
@@ -381,7 +381,7 @@ extension ShellDesktopEditor {
         case drawer(String?)
         case destination(Destination)
         case useStyle
-        case leave(SettingsRoute?)
+        case leave(SettingsDestination?)
 
         var selection: Bool {
             switch self {

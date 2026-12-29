@@ -12,7 +12,7 @@ extension ShellDesktopEditorTests {
         let added = await fixture.editor.addDrawer(name: "tools", edge: .right, widget: "clock")
         XCTAssertTrue(added)
         let navigation = SettingsNavigationModel()
-        navigation.proceed(to: SettingsRoute(section: .styles))
+        navigation.proceed(to: .page(SettingsRoute(section: .styles)))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         navigation.request(SettingsRoute(section: .styles, tab: "drawers", itemID: "tools"))
@@ -36,7 +36,7 @@ extension ShellDesktopEditorTests {
         for island in [false, true] {
             let fixture = try await fixture()
             let navigation = SettingsNavigationModel()
-            navigation.proceed(to: SettingsRoute(section: .styles))
+            navigation.proceed(to: .page(SettingsRoute(section: .styles)))
             fixture.editor.attach(navigation)
             defer { fixture.editor.detach() }
             let key: ShellEditorDraft.Key

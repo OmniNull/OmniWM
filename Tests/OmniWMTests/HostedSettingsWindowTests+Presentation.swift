@@ -39,6 +39,22 @@ extension HostedSettingsWindowTests {
         XCTAssertEqual(entry.target.hostedMetadata?.minimumSize, window.minSize)
     }
 
+    func testANewWindowStartsOnTheBoardAndALinkOpensItsPage() throws {
+        let fixture = try HostedSettingsWindowFixture()
+        defer { fixture.close() }
+        let controller = fixture.controller
+        let settings = fixture.makeSettingsController()
+        settings.show(settings: controller.settings, controller: controller, section: .layouts)
+        let page = SettingsTopic.windows.title
+        XCTAssertEqual(settings.window?.title, page)
+        settings.show(settings: controller.settings, controller: controller)
+        XCTAssertEqual(settings.window?.title, page)
+        settings.window?.close()
+        XCTAssertNil(settings.window)
+        settings.show(settings: controller.settings, controller: controller)
+        XCTAssertEqual(settings.window?.title, HostedWindowMetadata.settingsTitle)
+    }
+
     func testReshowingAnAdmittedSettingsWindowFocusesItWithoutASecondEntry() async throws {
         let fixture = try HostedSettingsWindowFixture()
         defer { fixture.close() }

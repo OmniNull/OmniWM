@@ -31,7 +31,7 @@ final class StatusMenuSettingsTests: XCTestCase {
         }
     }
 
-    func testControlsMasterToggleKeepsPerTileChoices() {
+    func testControlsGroupToggleKeepsPerTileChoices() {
         let settings = StatusMenuSettings()
         settings.setControl(StatusMenuControl.bordersEnabled.rawValue, isVisible: false)
         settings.setControl(StatusMenuControl.workspaceBarEnabled.rawValue, isVisible: true)
@@ -44,7 +44,7 @@ final class StatusMenuSettingsTests: XCTestCase {
         XCTAssertTrue(settings.isControlVisible(StatusMenuControl.workspaceBarEnabled.rawValue))
     }
 
-    func testMenuItemsMasterToggleKeepsPerItemChoices() {
+    func testMenuItemsGroupToggleKeepsPerItemChoices() {
         let settings = StatusMenuSettings()
         settings.setMenuItem(.appRules, isVisible: false)
         settings.setMenuItem(.settings, isVisible: true)
@@ -125,6 +125,29 @@ final class StatusMenuSettingsTests: XCTestCase {
         XCTAssertEqual(settings.hiddenMenuItems, Set(try XCTUnwrap(defaults.hiddenMenuItems)))
     }
 
+    func testMenuUndoRestoresBothWorkspaceFlagsAndOnlyTheEditedEntry() throws {
+        let fixture = SettingsControlFixture(prefix: "StatusMenu")
+        defer { fixture.close() }
+        let settings = fixture.settings
+        settings.statusBar.pillStyle = true
+        settings.statusBar.showWorkspaceName = true
+        let context = fixture.context().control(.statusShows)
+        guard case let .choice(field, labels) = context.value(of: .statusShows) else { return XCTFail("Missing mode") }
+        context.choose(try XCTUnwrap(labels.firstIndex(of: "Icon")), in: field)
+        XCTAssertFalse(settings.statusBar.showWorkspaceName)
+        fixture.undo.undo()
+        XCTAssertTrue(settings.statusBar.pillStyle)
+        XCTAssertTrue(settings.statusBar.showWorkspaceName)
+        let entries = SettingsStatusMenuEntries(settings: settings, undo: fixture.undo)
+        let item = entries.menuItemVisibilityBinding(for: .appRules)
+        let visible = item.wrappedValue
+        item.wrappedValue.toggle()
+        settings.statusMenu.setMenuItem(.settings, isVisible: false)
+        fixture.undo.undo()
+        XCTAssertEqual(item.wrappedValue, visible)
+        XCTAssertFalse(entries.menuItemVisibilityBinding(for: .settings).wrappedValue)
+    }
+
     func testDisabledControlSwitchKeepsItsStoredChoice() {
         let hidden = StatusMenuControl.bordersEnabled
         withStatusMenuSettings(source: "return {statusMenu = {hiddenControls = {'\(hidden.rawValue)'}}}") { settings, _ in
@@ -132,7 +155,7 @@ final class StatusMenuSettingsTests: XCTestCase {
             let featureState = settings.borders.enabled
             settings.statusMenu.setControl(hidden.rawValue, isVisible: false)
             settings.statusMenu.setControl(shown.rawValue, isVisible: true)
-            let tab = StatusMenuSettingsTab(settings: settings)
+            let tab = SettingsStatusMenuEntries(settings: settings, undo: SettingsUndo())
             let hiddenBinding = tab.visibilityBinding(for: hidden)
             let shownBinding = tab.visibilityBinding(for: shown)
 
@@ -156,7 +179,7 @@ final class StatusMenuSettingsTests: XCTestCase {
             let shown = StatusMenuItem.settings
             settings.statusMenu.setMenuItem(hidden, isVisible: false)
             settings.statusMenu.setMenuItem(shown, isVisible: true)
-            let tab = StatusMenuSettingsTab(settings: settings)
+            let tab = SettingsStatusMenuEntries(settings: settings, undo: SettingsUndo())
             let hiddenBinding = tab.menuItemVisibilityBinding(for: hidden)
             let shownBinding = tab.menuItemVisibilityBinding(for: shown)
 

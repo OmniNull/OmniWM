@@ -10,7 +10,7 @@ extension ShellDesktopEditorTests {
     func testIslandRoutesSelectTheirSurfaceGroupAndInstanceWithoutLosingTheBarSelection() async throws {
         let fixture = try await fixture()
         let navigation = SettingsNavigationModel()
-        navigation.proceed(to: SettingsRoute(section: .styles))
+        navigation.proceed(to: .page(SettingsRoute(section: .styles)))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         let selected = await fixture.editor.selectWidget("clock")
@@ -43,7 +43,7 @@ extension ShellDesktopEditorTests {
     func testDirtyBarToIslandRouteIsAtomicAndCancelAllowsTheSameSearchResultAgain() async throws {
         let fixture = try await fixture()
         let navigation = SettingsNavigationModel()
-        navigation.proceed(to: SettingsRoute(section: .styles))
+        navigation.proceed(to: .page(SettingsRoute(section: .styles)))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         let key = await dirtyText(fixture.editor)
@@ -81,7 +81,7 @@ extension ShellDesktopEditorTests {
     func testDirtyIslandToBarRoutePersistsTheCapturedComponentOnceAndReflectsTheDestination() async throws {
         let fixture = try await fixture()
         let navigation = SettingsNavigationModel()
-        navigation.proceed(to: SettingsRoute(section: .styles, tab: "island", itemID: "london"))
+        navigation.proceed(to: .page(SettingsRoute(section: .styles, tab: "island", itemID: "london")))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         await fixture.editor.open(navigation.route)
@@ -142,7 +142,7 @@ extension ShellDesktopEditorTests {
     func testDirectSurfaceAndComponentSelectionsReflectCanonicalRoutesWithoutClearingSearch() async throws {
         let fixture = try await fixture()
         let navigation = SettingsNavigationModel()
-        navigation.proceed(to: SettingsRoute(section: .styles))
+        navigation.proceed(to: .page(SettingsRoute(section: .styles)))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         navigation.searchText = "Clock"

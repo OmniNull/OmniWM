@@ -185,7 +185,7 @@ extension WorkspaceBarManager {
     ) -> [WorkspaceBarMenuItem] {
         var links = [WorkspaceBarMenuItem.action("Bar Widgets…", .openBarWidgetSettings)]
         if permissions {
-            links.append(.action("Network & Permissions…", .openNetworkPermissions(name)))
+            links.append(.action("Permissions…", .openNetworkPermissions(name)))
         }
         guard let layout else { return [.header(ShellBarLayout.title(of: name))] + links }
         let lane = layout.lane(of: name) ?? .trailing

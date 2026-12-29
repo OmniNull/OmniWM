@@ -6,85 +6,72 @@ import SwiftUI
 struct LayoutHistoryHotkeyRow: View {
     let actionId: String
     let anchor: String
-    @Bindable var settings: SettingsStore
-    @Bindable var controller: WMController
-    @State private var recordingTarget: HotkeyRecordingTarget?
-    @State private var conflictAlert: ConflictAlert?
-    @State private var captureRejection: String?
+    let settings: SettingsStore
+    let controller: WMController
+    @Environment(SettingsNavigationModel.self) private var navigation
+    @State private var recorder: SettingsShortcutRecorder?
 
     var body: some View {
-        if let binding = settings.hotkeyBindings.first(where: { $0.id == actionId }) {
-            HotkeyBindingRow(
-                binding: binding,
-                recordingTarget: $recordingTarget,
-                failureReason: controller.hotkeyRegistrationFailures[binding.command],
-                modeKeyFailure: nil,
-                showsModeKey: false,
-                pausedDuringSecureInput: SecureInputShortcutRisk.isPaused(
+        Group {
+            if let binding = settings.hotkeyBindings.first(where: { $0.id == actionId }), let recorder {
+                row(binding, recorder: recorder)
+            }
+        }
+        .id(anchor)
+        .onAppear {
+            recorder = SettingsShortcutRecorder(
+                id: actionId, context: SettingsControlContext(
+                    settings: settings, controller: controller, undo: navigation.undo, undoName: anchor + " Shortcut"
+                )
+            )
+        }
+        .onDisappear { recorder?.stop() }
+    }
+
+    private func row(_ binding: HotkeyBinding, recorder: SettingsShortcutRecorder) -> some View {
+        @Bindable var recorder = recorder
+        return LabeledContent {
+            if recorder.isRecording {
+                KeyRecorderView(
+                    accessibilityLabel: "Record \(anchor)", isHyperActive: { controller.isHyperTriggerActive },
+                    onCapture: recorder.capture, onCancel: recorder.stop
+                ).frame(width: 190, height: 32)
+            } else {
+                HStack {
+                    Button { recorder.start() } label: {
+                        Text(HotkeySettingsDisplayModel.displayString(for: binding.binding))
+                    }
+                    if !binding.binding.isUnassigned {
+                        Button { recorder.clear() } label: { Image(systemName: "xmark.circle") }.help("Clear shortcut")
+                    }
+                    if let chord = binding.binding.chordBinding, chord.modifiers != 0 {
+                        HotkeyModifierSide(chord: chord, recorder: recorder).labelsHidden().fixedSize()
+                    }
+                    ResetIconButton(title: "Reset \(anchor) to default", action: recorder.reset)
+                }
+            }
+        } label: {
+            VStack(alignment: .leading) {
+                Text(binding.command.displayName)
+                if SecureInputShortcutRisk.isPaused(
                     binding.binding,
                     hyperTriggerConfigured: settings.systemHyperTrigger != .none,
                     hyperModifiers: settings.hyperKeyModifiers.carbonMask,
                     shiftedCharacters: SecureInputShortcutRisk.currentLayoutShiftedCharacters()
-                ),
-                isHyperActive: { controller.isHyperTriggerActive },
-                onStartChordRecording: { recordingTarget = .chord($0) },
-                onChordCaptured: handleChordCaptured,
-                onCancelRecording: cancelRecording,
-                onClearBinding: { actionId in
-                    settings.clearBinding(for: actionId)
-                    applyBindings()
-                },
-                onResetBindings: { actionId in
-                    settings.resetBindings(for: actionId)
-                    applyBindings()
-                },
-                onSetSide: setSide,
-                onModeKeyCaptured: { _, _ in },
-                onClearModeKey: { _ in }
-            )
-            .id(anchor)
-            .onChange(of: recordingTarget) { _, _ in
-                controller.setHotkeyRecordingActive(recordingTarget != nil)
+                ) {
+                    SettingsCaption("Pauses during Secure Input")
+                }
+                if let failure = controller.hotkeyRegistrationFailures[binding.command] {
+                    SettingsCaption(HotkeyCommandCard.failureMessage(for: failure))
+                }
             }
-            .modifier(HotkeyConflictAlerts(
-                conflictAlert: $conflictAlert,
-                captureRejection: $captureRejection,
-                settings: settings,
-                onReplaced: applyBindings,
-                onCancelled: cancelRecording
-            ))
         }
-    }
-
-    private func handleChordCaptured(actionId: String, newTrigger: HotkeyTrigger) {
-        capture(HotkeyBindingEditor.triggerKeepingSide(newTrigger, for: actionId, settings: settings), for: actionId)
-    }
-
-    private func setSide(actionId: String, side: ModifierSide) {
-        guard let trigger = HotkeyBindingEditor.trigger(for: actionId, side: side, settings: settings) else { return }
-        capture(trigger, for: actionId)
-    }
-
-    private func capture(_ trigger: HotkeyTrigger, for actionId: String) {
-        switch HotkeyBindingEditor.capture(trigger, for: actionId, settings: settings) {
-        case .applied:
-            applyBindings()
-        case let .conflict(alert):
-            conflictAlert = alert
-            cancelRecording()
-        case let .rejected(message):
-            captureRejection = message
-            cancelRecording()
-        }
-    }
-
-    private func applyBindings() {
-        controller.updateHotkeyBindings(settings.hotkeyBindings)
-        cancelRecording()
-    }
-
-    private func cancelRecording() {
-        recordingTarget = nil
-        controller.setHotkeyRecordingActive(false)
+        .settingsField(.hotkeys, row: actionId)
+        .modifier(HotkeyConflictAlerts(
+            conflictAlert: $recorder.conflict,
+            captureRejection: $recorder.rejection,
+            onReplace: recorder.replaceConflict,
+            onCancelled: recorder.stop
+        ))
     }
 }

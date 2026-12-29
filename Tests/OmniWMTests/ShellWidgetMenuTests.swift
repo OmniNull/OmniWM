@@ -63,7 +63,7 @@ final class ShellWidgetMenuTests: XCTestCase {
             .action("Remove from Bar", .editShellWidget("omniwm", .remove)),
             .separator,
             .action("Bar Widgets…", .openBarWidgetSettings),
-            .action("Network & Permissions…", .openNetworkPermissions("omniwm"))
+            .action("Permissions…", .openNetworkPermissions("omniwm"))
         ])
         let vertical = WorkspaceBarManager.widgetMenuItems(
             for: "clock", layout: layout, vertical: true, permissions: false

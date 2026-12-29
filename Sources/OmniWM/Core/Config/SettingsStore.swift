@@ -26,6 +26,7 @@ final class SettingsStore {
     private let autosaveEnabled: Bool
     private(set) var isApplyingExport = false
     @ObservationIgnored private var restoringFormulaDraft = false
+    @ObservationIgnored var hasGroupedEdit: Bool?
     private var isApplyingRuntimeState = false
     @ObservationIgnored private var lastEffectiveTrackpadAvailability: Bool?
     @ObservationIgnored private(set) var layoutConfigurationRevision: UInt64 = 0
@@ -409,6 +410,7 @@ extension SettingsStore {
 
     func scheduleSave() {
         guard autosaveEnabled, !isApplyingExport else { return }
+        guard hasGroupedEdit == nil else { return hasGroupedEdit = true }
         persistence.scheduleSave(toExport())
     }
 }

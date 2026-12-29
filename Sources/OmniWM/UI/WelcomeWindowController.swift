@@ -59,7 +59,7 @@ enum WelcomeFeature: CaseIterable, Identifiable {
         case .barMenus: "Read Guide"
         case .commandPalette: "Keyboard Shortcuts…"
         case .quakeTerminal: "Quake Terminal Settings…"
-        case .widgetPermissions: "Network & Permissions…"
+        case .widgetPermissions: "Permissions…"
         }
     }
 

@@ -81,6 +81,7 @@ struct RuntimeState: Codable, Equatable, Sendable {
     var menuBarHideHold: MenuBarHideHold?
     var statusItemDisplay: CGDirectDisplayID?
     var inactiveDimmingRecords: [InactiveDimmingRecord]?
+    var settingsPins: SavedSettingsPins?
 }
 
 @MainActor
@@ -191,29 +192,28 @@ final class RuntimeStateStore {
 
     var communityLastCheckedAt: Date? {
         get { state.communityLastCheckedAt }
-        set {
-            guard state.communityLastCheckedAt != newValue else { return }
-            state.communityLastCheckedAt = newValue
-            scheduleSave()
-        }
+        set { update(\.communityLastCheckedAt, to: newValue) }
     }
 
     var communityUpdates: RuntimeCommunityUpdates? {
         get { state.communityUpdates }
-        set {
-            guard state.communityUpdates != newValue else { return }
-            state.communityUpdates = newValue
-            scheduleSave()
-        }
+        set { update(\.communityUpdates, to: newValue) }
     }
 
     var updaterSkippedReleaseTag: String? {
         get { state.updaterSkippedReleaseTag }
-        set {
-            guard state.updaterSkippedReleaseTag != newValue else { return }
-            state.updaterSkippedReleaseTag = newValue
-            scheduleSave()
-        }
+        set { update(\.updaterSkippedReleaseTag, to: newValue) }
+    }
+
+    var settingsPins: SavedSettingsPins? {
+        get { state.settingsPins }
+        set { update(\.settingsPins, to: newValue) }
+    }
+
+    private func update<Value: Equatable>(_ path: WritableKeyPath<RuntimeState, Value>, to value: Value) {
+        guard state[keyPath: path] != value else { return }
+        state[keyPath: path] = value
+        scheduleSave()
     }
 
     var commandPaletteLastMode: CommandPaletteMode {

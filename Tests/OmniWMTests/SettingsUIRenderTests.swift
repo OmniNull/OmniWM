@@ -116,38 +116,42 @@ import XCTest
                         ]
                     )
                 }
-                for kind in LauncherEntry.Kind.allCases {
-                    var draft = entry
-                    draft.kind = kind
-                    draft.path = kind == .application ? "/Applications/Ghostty.app" : "/usr/bin/printf"
-                    if kind == .script || kind == .executable { draft.arguments = ["%s", "hello world"] }
-                    if kind == .script { draft.interpreter = "/bin/sh" }
-                    for dark in [true, false] {
-                        try await render(
-                            LauncherEntryEditor(
-                                entry: draft, runOnly: kind == .executable, configuration: fixture.settings.launcher,
-                                save: { _, _ in }, run: { _ in }
-                            ),
-                            fixture: fixture, windowClass: WindowClass(
-                                size: CGSize(width: 620, height: 600),
-                                dark: dark
-                            ),
-                            section: .launcher, name: "launcher-entry-\(kind.rawValue)-\(dark ? "dark" : "light")",
-                            requiredText: [
-                                kind == .executable ? "Run CLI" : "Launcher Entry",
-                                "Build Project",
-                                "Advanced Options",
-                                "Cancel",
-                                kind == .executable ? "Save Entry" : "Save"
-                            ]
-                        )
-                    }
-                }
+                try await renderEntries(entry, fixture: fixture)
             } catch {
                 await fixture.close()
                 throw error
             }
             await fixture.close()
+        }
+
+        private func renderEntries(_ entry: LauncherEntry, fixture: Fixture) async throws {
+            for kind in LauncherEntry.Kind.allCases {
+                var draft = entry
+                draft.kind = kind
+                draft.path = kind == .application ? "/Applications/Ghostty.app" : "/usr/bin/printf"
+                if kind == .script || kind == .executable { draft.arguments = ["%s", "hello world"] }
+                if kind == .script { draft.interpreter = "/bin/sh" }
+                for dark in [true, false] {
+                    try await render(
+                        LauncherEntryEditor(
+                            entry: draft, runOnly: kind == .executable, configuration: fixture.settings.launcher,
+                            save: { _, _ in }, run: { _ in }
+                        ),
+                        fixture: fixture, windowClass: WindowClass(
+                            size: CGSize(width: 620, height: 600),
+                            dark: dark
+                        ),
+                        section: .launcher, name: "launcher-entry-\(kind.rawValue)-\(dark ? "dark" : "light")",
+                        requiredText: [
+                            kind == .executable ? "Run CLI" : "Launcher Entry",
+                            "Build Project",
+                            "Advanced Options",
+                            "Cancel",
+                            kind == .executable ? "Save Entry" : "Save"
+                        ]
+                    )
+                }
+            }
         }
 
         func testEverySettingsDestinationRendersNativeContentAtBothWindowClasses() async throws {
@@ -168,11 +172,7 @@ import XCTest
                             root, fixture: fixture, windowClass: windowClass,
                             section: section,
                             name: "settings-\(section.rawValue)-\(windowClass.suffix)",
-                            requiredText: [
-                                "Search settings",
-                                section.subtitle,
-                                contentLabel(section)
-                            ],
+                            requiredText: [contentLabel(section)],
                             requiredObservations: paneLabels(section)
                         )
                         XCTAssertNil(fixture.controller.workspaceBarManager.shellHost, section.rawValue)
@@ -180,6 +180,39 @@ import XCTest
                             fixture.controller.workspaceBarManager.shellConfiguration.config,
                             originalConfiguration, section.rawValue
                         )
+                    }
+                }
+            } catch {
+                await fixture.close()
+                throw error
+            }
+            await fixture.close()
+        }
+
+        func testPinnedBlocksAndPageIconsRenderAtBothWindowClasses() async throws {
+            try requireNativeRendering()
+            let fixture = try Fixture()
+            try await fixture.prepare()
+            do {
+                for windowClass in windowClasses {
+                    let isWide = SettingsGrid.columnCount(in: windowClass.size.width) > 2
+                    let first = SettingsBlock.first(layout: .niri).prefix(isWide ? 9 : 3).map {
+                        $0.block.title(in: fixture.settings, apps: SettingsApps())
+                    }
+                    let rows = SettingsAllView.rows
+                    let names = rows.prefix(isWide ? rows.count : 2).flatMap(\.pages).map(\.title)
+                    for (tab, text) in [(SettingsTab.pinned, first), (.all, names)] {
+                        let navigation = SettingsNavigationModel()
+                        navigation.request(.tab(tab))
+                        let root = SettingsView(
+                            settings: fixture.settings, controller: fixture.controller,
+                            windowCornerPreferences: fixture.corners, updateCoordinator: nil, navigation: navigation
+                        )
+                        try await render(
+                            root, fixture: fixture, windowClass: windowClass,
+                            name: "settings-\(tab)-\(windowClass.suffix)", requiredText: text
+                        )
+                        XCTAssertEqual(navigation.destination, .tab(tab))
                     }
                 }
             } catch {
@@ -204,7 +237,7 @@ import XCTest
                     try await render(
                         root, fixture: fixture, windowClass: windowClass, section: .network,
                         name: "settings-network-permissions-\(windowClass.suffix)",
-                        requiredText: [SettingsSection.network.subtitle, "CI status", "api.github.com"],
+                        requiredText: ["CI status", "api.github.com"],
                         requiredObservations: ["Widgets", "Not asked"]
                     )
                     XCTAssertNil(fixture.controller.workspaceBarManager.shellHost)
@@ -215,7 +248,9 @@ import XCTest
             }
             await fixture.close()
         }
+    }
 
+    extension SettingsUIRenderTests {
         func testPopulatedAppRulesAndItsEditorRenderAtNarrowAndWideSizes() async throws {
             try requireNativeRendering()
             let fixture = try Fixture()
@@ -228,7 +263,7 @@ import XCTest
                             settings: fixture.settings,
                             controller: fixture.controller,
                             editorState: editorState
-                        ),
+                        ).environment(SettingsNavigationModel()),
                         fixture: fixture, windowClass: windowClass,
                         name: "app-rules-populated-\(windowClass.suffix)",
                         requiredText: ["Add Rule", "com.example.Chat"]
@@ -239,15 +274,19 @@ import XCTest
                     let rule = try XCTUnwrap(fixture.settings.appRules.first)
                     try await render(
                         AppRuleDetailView(
-                            rule: .constant(rule), workspaceNames: ["1", "2"], controller: fixture.controller,
-                            editorState: editorState, onCreateRuleFromSnapshot: { _ in }, onDelete: {}
+                            editor: AppRuleEdit(rule: rule),
+                            context: SettingsControlContext(
+                                settings: fixture.settings,
+                                controller: fixture.controller,
+                                undo: SettingsUndo()
+                            ),
+                            remove: { _ in XCTFail("Rendering must not delete a rule") }
                         ),
                         fixture: fixture, windowClass: editorClass,
                         name: "app-rule-editor-\(editorClass.suffix)",
-                        requiredText: ["Save", "Revert", "com.example.Editor"]
+                        requiredText: ["Which windows", "Window layout", "com.example.Editor"]
                     )
                     XCTAssertEqual(fixture.settings.appRules.first, rule)
-                    XCTAssertFalse(editorState.isDirty)
                 }
             } catch {
                 await fixture.close()
@@ -276,7 +315,7 @@ import XCTest
                         requiredText: ["Island Widgets", "Island Appearance"]
                     )
                     XCTAssertEqual(configuration.config, original)
-                    XCTAssertEqual(navigation.section, .general)
+                    XCTAssertFalse(navigation.showsPage)
                 }
             } catch {
                 await fixture.close()
@@ -307,22 +346,18 @@ import XCTest
                 XCTAssertNotNil(editor.proposal)
                 let navigation = SettingsNavigationModel()
                 navigation.section = .mouseTrackpad
-                let root = MouseTrackpadSettingsTab(
-                    settings: fixture.settings, controller: fixture.controller, gestureEditor: editor
-                ).environment(navigation)
+                let root = TrackpadSettingsPage(
+                    settings: fixture.settings, controller: fixture.controller, navigation: navigation, editor: editor
+                )
                 try await render(
                     root, fixture: fixture, windowClass: windowClasses[1], name: "gesture-proposal-tab-round-trip",
-                    requiredText: ["Cancel"],
+                    requiredText: ["Leave it as it was"],
                     beforeCapture: { _ in
                         let window = try XCTUnwrap(
                             NSApp.windows
-                                .first { $0.isVisible && $0.title == "OmniWM Settings" }
+                                .first { $0.isVisible && $0.title == navigation.title }
                         )
-                        navigation.selectTab("mouse")
-                        await self.display(window, appearance: window.effectiveAppearance)
                         gestures.dwindleGroupDragAcrossDisplays = .window
-                        await self.display(window, appearance: window.effectiveAppearance)
-                        navigation.selectTab("trackpad")
                         await self.display(window, appearance: window.effectiveAppearance)
                     }
                 )
@@ -340,7 +375,7 @@ import XCTest
             try await fixture.prepare()
             do {
                 let navigation = SettingsNavigationModel()
-                navigation.request(SettingsRoute(section: .layouts, tab: "niri"))
+                navigation.request(SettingsRoute(section: .mouseTrackpad, tab: "trackpad"))
                 let root = SettingsView(
                     settings: fixture.settings, controller: fixture.controller,
                     windowCornerPreferences: fixture.corners, updateCoordinator: nil, navigation: navigation
@@ -354,23 +389,20 @@ import XCTest
                         }
                         let window = try XCTUnwrap(
                             NSApp.windows
-                                .first { $0.isVisible && $0.title == "OmniWM Settings" }
+                                .first { $0.isVisible && $0.title == navigation.title }
                         )
                         let content = try XCTUnwrap(window.contentView)
                         let scroll = try XCTUnwrap(scrollViews(in: content).first { view in
-                            view.convert(view.bounds, to: content).minX >= 220
-                                && (view.documentView?.bounds.height ?? 0) > view.contentView.bounds.height + 300
+                            (view.documentView?.bounds.height ?? 0) > view.contentView.bounds.height + 300
                         })
                         let clip = scroll.contentView
                         let offset = try XCTUnwrap(scroll.documentView).isFlipped
                             ? 300 : try XCTUnwrap(scroll.documentView).bounds.height - clip.bounds.height - 300
                         clip.scroll(to: CGPoint(x: clip.bounds.minX, y: offset))
                         scroll.reflectScrolledClipView(clip)
-                        navigation.selectTab("dwindle")
+                        navigation.selectTab("trackpad")
                         await self.display(window, appearance: window.effectiveAppearance)
-                        navigation.selectTab("niri")
-                        await self.display(window, appearance: window.effectiveAppearance)
-                        XCTAssertNotNil(scroll.window, "Niri's form was rebuilt")
+                        XCTAssertNotNil(scroll.window, "The Trackpad form was rebuilt")
                         XCTAssertEqual(clip.bounds.minY, offset)
                     }
                 )
@@ -386,19 +418,22 @@ import XCTest
             let fixture = try Fixture()
             try await fixture.prepare()
             do {
-                let searchResult = try XCTUnwrap(SettingsSearchIndex.results(for: "gap").first {
-                    $0.route.section == .layouts && $0.route.tab == "spacing"
-                })
-                let destinations: [(search: String, route: SettingsRoute, tabs: [String])] = [
-                    ("gap", searchResult.route, ["Spacing", "Niri", "Dwindle"]),
-                    (
-                        "", SettingsRoute(section: .appearance, tab: "app", anchor: "Tab Rails"),
-                        ["App & Motion", "Window Borders", "Tab Rails"]
+                let searchResult = try XCTUnwrap(SettingsSearchIndex.results(for: "gap").first)
+                struct Destination {
+                    var search = ""
+                    let route: SettingsRoute
+                    let tabs: [String]
+                }
+                let destinations: [Destination] = [
+                    .init(search: "gap", route: searchResult.route, tabs: ["Columns", "Splits"]),
+                    .init(
+                        route: SettingsRoute(section: .appearance, tab: "app", anchor: "Tab Rails"),
+                        tabs: ["App & Motion", "Window Borders", "Tab Rails"]
                     ),
-                    ("", SettingsRoute(section: .styles), ["Bar", "Island", "Drawers"]),
-                    ("", SettingsRoute(section: .menuBar), ["macOS Status Item", "Hidden Bar"]),
-                    ("", SettingsRoute(section: .monitors), ["Arrangement", "Behavior"]),
-                    ("", SettingsRoute(section: .mouseTrackpad), ["Trackpad", "Mouse & Focus"])
+                    .init(route: SettingsRoute(section: .styles), tabs: ["Bar", "Island", "Drawers"]),
+                    .init(route: SettingsRoute(section: .menuBar), tabs: ["macOS Status Item", "Hidden Bar"]),
+                    .init(route: SettingsRoute(section: .monitors), tabs: ["Arrangement", "Behavior"]),
+                    .init(route: SettingsRoute(section: .mouseTrackpad), tabs: ["Trackpad", "Mouse & Focus"])
                 ]
                 for windowClass in windowClasses {
                     for destination in destinations {
@@ -426,245 +461,6 @@ import XCTest
             await fixture.close()
         }
 
-        func render<Content: View>(
-            _ content: Content, fixture: Fixture, windowClass: WindowClass, section: SettingsSection? = nil,
-            name: String, requiredText: [String], requiredObservations: [String] = [],
-            forbiddenText: [String] = [], editorFormAnchor: String? = nil,
-            beforeCapture: (@MainActor (CGFloat) async throws -> Void)? = nil
-        ) async throws {
-            let appearance = try XCTUnwrap(NSAppearance(named: windowClass.dark ? .darkAqua : .aqua))
-            let originalAppearance = NSApp.appearance
-            let originalActivationPolicy = NSApp.activationPolicy()
-            XCTAssertTrue(NSApp.setActivationPolicy(.accessory))
-            NSApp.appearance = appearance
-            defer { NSApp.appearance = originalAppearance
-                _ = NSApp.setActivationPolicy(originalActivationPolicy)
-            }
-            let hostingController = NSHostingController(
-                rootView: content
-                    .environment(\.locale, Locale(identifier: "en"))
-                    .environment(\.colorScheme, windowClass.dark ? .dark : .light)
-                    .transaction { $0.animation = nil }
-            )
-            let window = NSWindow(contentViewController: hostingController)
-            window.styleMask = [.titled, .closable, .resizable]
-            window.title = "OmniWM Settings"
-            window.animationBehavior = .none
-            window.hasShadow = false
-            window.setContentSize(windowClass.size)
-            window.isReleasedWhenClosed = false
-            window.appearance = appearance
-            let hosting = hostingController.view
-            defer { window.contentViewController = nil
-                window.close()
-            }
-            window.center()
-            window.orderBack(nil)
-            hosting.layoutSubtreeIfNeeded()
-            await fixture.controller.workspaceBarManager.shellConfiguration.flush()
-            await display(window, appearance: appearance)
-            await fixture.controller.workspaceBarManager.shellConfiguration.flush()
-            try await preparePreviews(
-                fixture: fixture, section: section, dark: windowClass.dark, scale: window.backingScaleFactor
-            )
-            try await beforeCapture?(window.backingScaleFactor)
-            if section == .styles {
-                let configuration = fixture.controller.workspaceBarManager.shellConfiguration
-                let revision = configuration.revision
-                NotificationCenter.default.post(name: .shellWidgetsDidChange, object: nil)
-                await display(window, appearance: appearance)
-                await configuration.flush()
-                XCTAssertEqual(configuration.revision, revision, "Widget runtime status must preserve preview identity")
-            }
-            let currentSize = window.contentRect(forFrameRect: window.frame).size
-            let layoutSize = window.contentLayoutRect.size
-            window.setContentSize(CGSize(
-                width: currentSize.width + windowClass.size.width - layoutSize.width,
-                height: currentSize.height + windowClass.size.height - layoutSize.height
-            ))
-            window.center()
-            hosting.layoutSubtreeIfNeeded()
-            await display(window, appearance: appearance)
-            let viewport = hosting.convert(window.contentLayoutRect, from: nil)
-            XCTAssertEqual(viewport.size, windowClass.size, name)
-            if let editorFormAnchor {
-                try positionEditorForm(in: hosting, revealing: editorFormAnchor)
-                await display(window, appearance: appearance)
-            }
-            let bitmap = try await capture(window)
-            XCTAssertEqual(bitmap.pixelsWide, Int(windowClass.size.width * window.backingScaleFactor), name)
-            XCTAssertEqual(bitmap.pixelsHigh, Int(windowClass.size.height * window.backingScaleFactor), name)
-            let renderedImage = try XCTUnwrap(bitmap.cgImage)
-            var texts = try recognizedText(in: renderedImage)
-            XCTAssertFalse(texts.isEmpty, "\(name): no native content was produced")
-            var renderedText = normalizedText(texts.joined(separator: " "))
-            if section == .styles, requiredText.contains(where: { !renderedText.contains(normalizedText($0)) })
-                || !containsObservations(requiredObservations, in: texts)
-            {
-                let sidebar = 220 * window.backingScaleFactor
-                let detail = try XCTUnwrap(renderedImage.cropping(to: CGRect(
-                    x: sidebar, y: 0, width: CGFloat(bitmap.pixelsWide) - sidebar, height: CGFloat(bitmap.pixelsHigh)
-                )))
-                texts += try recognizedText(in: detail)
-                renderedText = normalizedText(texts.joined(separator: " "))
-            }
-            for text in requiredText {
-                XCTAssertTrue(
-                    renderedText.contains(normalizedText(text)),
-                    "\(name): missing \(text); rendered \(texts)"
-                )
-            }
-            XCTAssertTrue(
-                containsObservations(requiredObservations, in: texts),
-                "\(name): missing labels \(requiredObservations); rendered \(texts)"
-            )
-            for text in forbiddenText {
-                XCTAssertFalse(
-                    renderedText.contains(normalizedText(text)),
-                    "\(name): unexpected \(text); rendered \(texts)"
-                )
-            }
-            var colors: Set<Int> = []
-            for y in stride(from: 0, to: bitmap.pixelsHigh, by: max(1, bitmap.pixelsHigh / 32)) {
-                for x in stride(from: 0, to: bitmap.pixelsWide, by: max(1, bitmap.pixelsWide / 32)) {
-                    if let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) {
-                        let red = Int((color.redComponent * 255).rounded())
-                        let green = Int((color.greenComponent * 255).rounded())
-                        let blue = Int((color.blueComponent * 255).rounded())
-                        colors.insert(red << 16 | green << 8 | blue)
-                    }
-                }
-            }
-            XCTAssertGreaterThan(colors.count, 4, "\(name): the rendered image is empty or uniform")
-            if let path = ProcessInfo.processInfo.environment["OMNIWM_SETTINGS_SNAPSHOTS"] {
-                let directory = URL(fileURLWithPath: path, isDirectory: true)
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-                    .write(to: directory.appendingPathComponent(name + ".png"))
-            }
-            withExtendedLifetime(window) {}
-        }
-
-        private func positionEditorForm(in hosting: NSView, revealing label: String) throws {
-            func scrollViews(in view: NSView) -> [NSScrollView] {
-                let current = (view as? NSScrollView).map { [$0] } ?? []
-                return current + view.subviews.flatMap { scrollViews(in: $0) }
-            }
-            let forms = scrollViews(in: hosting).filter { view in
-                (view.documentView?.bounds.height ?? 0) > view.contentView.bounds.height
-            }
-            let scroll = try XCTUnwrap(forms.max { $0.bounds.width < $1.bounds.width }, "Missing scrollable editor")
-            let document = try XCTUnwrap(scroll.documentView)
-            let bounds = document.bounds
-            let bitmap = try XCTUnwrap(document.bitmapImageRepForCachingDisplay(in: bounds))
-            document.cacheDisplay(in: bounds, to: bitmap)
-            let target = normalizedText(label)
-            let matches = try recognizedLines(in: XCTUnwrap(bitmap.cgImage)).filter { line in
-                normalizedText(line.text).contains(target)
-            }
-            let line = try XCTUnwrap(matches.max { $0.box.midY < $1.box.midY }, "Missing editor row: \(label)")
-            let y = bounds.minY + (document.isFlipped ? 1 - line.box.midY : line.box.midY) * bounds.height
-            let clip = scroll.contentView
-            let offset = min(max(bounds.minY, y - clip.bounds.height / 2), bounds.maxY - clip.bounds.height)
-            clip.scroll(to: CGPoint(x: clip.bounds.minX, y: offset))
-            scroll.reflectScrolledClipView(clip)
-            XCTAssertTrue((scroll.documentVisibleRect.minY ... scroll.documentVisibleRect.maxY).contains(y))
-        }
-
-        private func preparePreviews(
-            fixture: Fixture, section: SettingsSection?, dark: Bool, scale: CGFloat
-        ) async throws {
-            guard section == .styles else { return }
-            let configuration = fixture.controller.workspaceBarManager.shellConfiguration
-            let profiles = configuration.profiles
-            for profile in profiles {
-                let config = try await configuration.previewConfig(profile: profile)
-                if config.leading.isEmpty, config.center.isEmpty, config.trailing.isEmpty {
-                    XCTAssertNotNil(config.island, profile)
-                    continue
-                }
-                _ = try await ShellSettingsPreview.cachedImage(for: .init(
-                    config: config, surface: .bar,
-                    style: ShellSettingsPreview.style(settings: fixture.settings.workspaceBar, config: config),
-                    scale: scale, dark: dark,
-                    fullWidth: config.barOverride?.settings.fullWidth ?? fixture.settings.workspaceBar.fullWidth,
-                    sourceGeneration: configuration.sourceGeneration
-                ))
-            }
-        }
-
-        func requireNativeRendering() throws {
-            _ = try XCTUnwrap(CGPreflightScreenCaptureAccess() ? true : nil, "Screen Recording permission is required")
-        }
-
-        private func recognizedText(in image: CGImage) throws -> [String] {
-            try recognizedLines(in: image).map(\.text)
-        }
-
-        private func recognizedLines(in image: CGImage) throws -> [(text: String, box: CGRect)] {
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.recognitionLanguages = ["en-US"]
-            request.usesLanguageCorrection = true
-            request.customWords = ["OmniWM", "Niri", "Dwindle", "Luau", "OmniShell"]
-            try VNImageRequestHandler(cgImage: image).perform([request])
-            return (request.results ?? []).compactMap { observation in
-                observation.topCandidates(1).first.map { ($0.string, observation.boundingBox) }
-            }
-        }
-
-        private func containsObservations(_ required: [String], in texts: [String]) -> Bool {
-            let observations = Set(texts.map(normalizedText))
-            let labels = required.map(normalizedText)
-            func matches(_ remaining: ArraySlice<String>) -> Bool {
-                if remaining.isEmpty { return true }
-                return remaining.indices.contains { end in
-                    observations.contains(remaining[...end].joined(separator: " ")) && matches(remaining[(end + 1)...])
-                }
-            }
-            return matches(labels[...])
-        }
-
-        private func normalizedText(_ text: String) -> String {
-            text.lowercased().components(separatedBy: CharacterSet.alphanumerics.inverted)
-                .filter { !$0.isEmpty }.joined(separator: " ")
-        }
-
-        private func display(_ window: NSWindow, appearance: NSAppearance) async {
-            await withCheckedContinuation { continuation in
-                CATransaction.begin()
-                CATransaction.setDisableActions(true)
-                CATransaction.setCompletionBlock { continuation.resume() }
-                appearance.performAsCurrentDrawingAppearance {
-                    NSApp.updateWindows()
-                    window.contentView?.layoutSubtreeIfNeeded()
-                    window.display()
-                }
-                CATransaction.commit()
-                CATransaction.flush()
-            }
-        }
-
-        private func capture(_ window: NSWindow) async throws -> NSBitmapImageRep {
-            let content = try await SCShareableContent.currentProcess
-            let captureWindow = try XCTUnwrap(content.windows.first { Int($0.windowID) == window.windowNumber })
-            let configuration = SCStreamConfiguration()
-            let scale = window.backingScaleFactor
-            configuration.width = Int(window.frame.width * scale)
-            configuration.height = Int(window.frame.height * scale)
-            configuration.showsCursor = false
-            configuration.ignoreShadowsSingleWindow = true
-            configuration.shouldBeOpaque = true
-            let filter = SCContentFilter(desktopIndependentWindow: captureWindow)
-            let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
-            let layout = window.contentLayoutRect
-            let crop = CGRect(
-                x: layout.minX * scale, y: (window.frame.height - layout.maxY) * scale,
-                width: layout.width * scale, height: layout.height * scale
-            )
-            return NSBitmapImageRep(cgImage: try XCTUnwrap(image.cropping(to: crop)))
-        }
-
         private func paneLabels(_ section: SettingsSection) -> [String] {
             switch section {
             case .styles: ["Bar", "Island", "Drawers"]
@@ -681,18 +477,17 @@ import XCTest
             case .menuBar: "Show Workspace"
             case .network: "Built-in Services"
             case .workspaces: "Layout Algorithm"
-            case .layouts: "Spacing"
+            case .layouts: SettingsControlKey.space.title
             case .monitors: "Arrangement"
             case .appRules: "Add Rule"
             case .overview: "Enable Overview"
             case .windowSwitcher: "Enable Window Switcher"
-            case .hotkeys: "System Hyper Trigger"
+            case .hotkeys: "Find command"
             case .mouseTrackpad: "Trackpad"
             case .commandPalette: "Show Results on Open"
             case .launcher: "Saved Entries"
             case .quakeTerminal: "Enable Quake Terminal"
             case .diagnostics: "Health"
-            case .advanced: "Reveal Settings File"
             }
         }
     }

@@ -52,8 +52,8 @@ extension ShellAppWindowManager {
         guard let workspace = workspace ?? controller.activeWorkspace()?.id,
               let token = admit(
                   window, metadata: HostedWindowMetadata(
-                      appId: HostedWindowMetadata.settingsAppID, title: window.title, minimumSize: window.minSize,
-                      icon: HostedWindowMetadata.settingsIcon, admitsFloating: floats
+                      appId: HostedWindowMetadata.settingsAppID, title: HostedWindowMetadata.settingsTitle,
+                      minimumSize: window.minSize, icon: HostedWindowMetadata.settingsIcon, admitsFloating: floats
                   ),
                   to: workspace
               ) else { return nil }

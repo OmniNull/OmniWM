@@ -100,7 +100,7 @@ struct ShellDesktopWidgetInspector: View {
                 Button("Remove from Bar", role: .destructive) { editor.remove(widget) }
             }
             if schema?.network.isEmpty == false {
-                Button("Network & Permissions…") { editor.openPermissions(.bar, ShellSlotID.base(widget)) }
+                Button("Permissions…") { editor.openPermissions(.bar, ShellSlotID.base(widget)) }
             }
         }
     }

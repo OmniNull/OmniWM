@@ -104,29 +104,20 @@ final class MonitorOverrideLuauTests: XCTestCase {
             let panel = OverridePickerPanel()
             defer { panel.close() }
             var expected = settings.toExport()
-            let pages: [(String, AnyView, String)] = [
-                ("spacing", AnyView(SpacingSettingsPage(settings: settings, controller: controller)), "17 px"),
-                (
-                    "niri",
-                    AnyView(NiriSettingsTab(settings: settings, controller: controller)),
-                    "Saved Visible Container Count"
-                ),
-                ("dwindle", AnyView(DwindleSettingsTab(settings: settings, controller: controller)), "1.3")
-            ]
-            for (name, page, value) in pages {
-                await panel.present(page)
-                try await panel.selectSavedDisplay(from: "All Displays")
-                try panel.observe(["Offline Test Panel (Disconnected)", "Custom", value], snapshot: name)
-                try panel.click("Reset Display Overrides")
-                await panel.draw()
-                switch name {
-                case "spacing": expected.monitorGapSettings = []
-                case "niri": expected.monitorNiriSettings = []
-                default: expected.monitorDwindleSettings = []
-                }
-                XCTAssertEqual(try SettingsLuauFixture.decode(Data(contentsOf: persistence.fileURL)), expected)
-                try panel.observe(["All Displays"], snapshot: "\(name)-reset")
-            }
+            let layouts = SettingsNavigationModel()
+            await panel.present(WindowsSettingsPage(settings: settings, controller: controller, navigation: layouts))
+            try await panel.selectSavedDisplay(from: "All displays")
+            try panel.observe(["Offline Test Panel", "Only here", "17"], snapshot: "windows")
+            layouts.request(SettingsRoute(section: .layouts, tab: "dwindle"))
+            await panel.draw()
+            try panel.observe(["Offline Test Panel", "Only here", "1.3"], snapshot: "splits")
+            try panel.click("Forget this display")
+            await panel.draw()
+            expected.monitorGapSettings = []
+            expected.monitorNiriSettings = []
+            expected.monitorDwindleSettings = []
+            XCTAssertEqual(try SettingsLuauFixture.decode(Data(contentsOf: persistence.fileURL)), expected)
+            try panel.observe(["changing all displays"], snapshot: "windows-reset")
 
             let shell = directory.appendingPathComponent("shell")
             try ShellStyleFixture.installAll(into: shell)
@@ -141,7 +132,7 @@ final class MonitorOverrideLuauTests: XCTestCase {
             let editor = ShellDesktopEditor(configuration: configuration, settings: settings, controller: controller)
             _ = await editor.selectStyle("lake")
             let navigation = SettingsNavigationModel()
-            navigation.proceed(to: SettingsRoute(section: .styles))
+            navigation.proceed(to: .page(SettingsRoute(section: .styles)))
             let ready = expectation(description: "Bar editor loaded")
             await panel.present(
                 ShellDesktopEditorPage(editor: editor)
@@ -256,7 +247,7 @@ final class MonitorOverrideLuauTests: XCTestCase {
                 object: nil
             )
             defer { NotificationCenter.default.removeObserver(self, name: name, object: nil) }
-            try click("All Displays")
+            try click(current)
             await draw()
             XCTAssertEqual(menuTitles.first, current)
             XCTAssertEqual(menuTitles.last, Self.savedDisplayLabel)

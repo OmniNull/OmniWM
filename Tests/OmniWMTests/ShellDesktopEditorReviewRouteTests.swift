@@ -68,7 +68,7 @@ extension ShellDesktopEditorTests {
     func testDirectWidgetSelectionReflectsTheRouteWithoutClearingSearch() async throws {
         let fixture = try await fixture()
         let navigation = SettingsNavigationModel()
-        navigation.proceed(to: SettingsRoute(section: .styles, tab: "appearance"))
+        navigation.proceed(to: .page(SettingsRoute(section: .styles, tab: "appearance")))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         navigation.searchText = "clock"
@@ -87,7 +87,7 @@ extension ShellDesktopEditorTests {
     func testCancelingAWidgetRouteReflectsTheAcceptedSelectionAndKeepsSearch() async throws {
         let fixture = try await fixture()
         let navigation = SettingsNavigationModel()
-        navigation.proceed(to: SettingsRoute(section: .styles))
+        navigation.proceed(to: .page(SettingsRoute(section: .styles)))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         let key = await dirtyText(fixture.editor)
@@ -111,7 +111,7 @@ extension ShellDesktopEditorTests {
     func testFocusAndDropReflectTheSelectedWidgetWithoutClearingSearch() async throws {
         let fixture = try await fixture()
         let navigation = SettingsNavigationModel()
-        navigation.proceed(to: SettingsRoute(section: .styles))
+        navigation.proceed(to: .page(SettingsRoute(section: .styles)))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         navigation.searchText = "widget"
@@ -134,7 +134,7 @@ extension ShellDesktopEditorTests {
         await fixture.editor.reload()
         XCTAssertNil(fixture.editor.layout?.lane(of: "volume"))
         let navigation = SettingsNavigationModel()
-        navigation.proceed(to: SettingsRoute(section: .styles))
+        navigation.proceed(to: .page(SettingsRoute(section: .styles)))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         navigation.searchText = "Volume"
@@ -154,7 +154,7 @@ extension ShellDesktopEditorTests {
         try await fixture.configuration.editBar(profile: "lake") { $0.remove("volume") }
         await fixture.editor.reload()
         let navigation = SettingsNavigationModel()
-        navigation.proceed(to: SettingsRoute(section: .styles))
+        navigation.proceed(to: .page(SettingsRoute(section: .styles)))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         let key = await dirtyText(fixture.editor)

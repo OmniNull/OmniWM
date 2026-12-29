@@ -12,7 +12,7 @@ struct RulePassThroughSection: View {
     @State private var captureRejected = false
 
     var body: some View {
-        Section("Pass Through Shortcuts") {
+        VStack(alignment: .leading, spacing: 10) {
             let chords = draft.passThroughShortcuts
             ForEach(chords.indices, id: \.self) { index in
                 let chord = chords[index]

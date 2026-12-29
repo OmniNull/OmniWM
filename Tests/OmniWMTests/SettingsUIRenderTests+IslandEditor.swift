@@ -24,10 +24,10 @@ import XCTest
                                 .appendingPathComponent("shell.luau")
                         )
                         let navigation = SettingsNavigationModel()
-                        navigation.proceed(to: SettingsRoute(
+                        navigation.proceed(to: .page(SettingsRoute(
                             section: .styles, tab: state == .bar ? nil : "island",
                             itemID: state.componentSelected ? "london" : nil
-                        ))
+                        )))
                         let ready = IslandEditorReady()
                         let root = islandEditorView(
                             fixture: fixture,

@@ -147,7 +147,7 @@ extension ShellDesktopEditorTests {
     func testDirtyIslandDraftGuardsEveryContextAndCancelRetainsItsCapturedTarget() async throws {
         let transitions: [ShellDesktopEditor.Transition] = [
             .surface(.bar), .component("tokyo"), .widget("clock"), .style("default"), .useStyle,
-            .leave(SettingsRoute(section: .general)), .leave(nil),
+            .leave(.page(SettingsRoute(section: .general))), .leave(nil),
             .destination(.init(surface: .bar, widget: "clock", component: "london", group: nil))
         ]
         for transition in transitions {

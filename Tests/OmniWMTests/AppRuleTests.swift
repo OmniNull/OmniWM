@@ -105,7 +105,7 @@ final class AppRuleTests: XCTestCase {
         XCTAssertFalse(draft.assignToWorkspaceForAllWindows)
 
         draft.assignToWorkspaceForAllWindows = true
-        XCTAssertFalse(draft.represents(loaded))
+        XCTAssertNotEqual(draft.makeRule(), loaded)
         settings.appRules = [draft.makeRule()]
         let enabled = try SettingsLuauFixture.editing(original, to: settings)
         let enabledRule = try XCTUnwrap(SettingsLuauFixture.decode(enabled).appRules.first)
@@ -339,10 +339,9 @@ final class AppRuleTests: XCTestCase {
 
     func testDraftLeavesDimmingAloneUntilTheExemptionIsChosenAndRoundTripsIt() {
         XCTAssertFalse(AppRuleDraft().exemptFromInactiveDimming)
-        XCTAssertNil(AppRuleDraft().identifierHint)
         var anyWindow = AppRuleDraft()
         anyWindow.exemptFromInactiveDimming = true
-        XCTAssertNotNil(anyWindow.identifierHint)
+        XCTAssertFalse(anyWindow.makeRule().hasIdentifyingMatcher)
         let rule = AppRule(bundleId: "com.test.app", exemptFromInactiveDimming: true)
         let draft = AppRuleDraft(rule: rule)
         XCTAssertTrue(draft.exemptFromInactiveDimming)
@@ -464,18 +463,16 @@ final class AppRuleTests: XCTestCase {
         XCTAssertNotNil(invalidDraft.initialContainerPrimarySpanError)
     }
 
-    func testDraftEqualityAndRuleRepresentationAreNaNStable() {
+    func testDraftEqualityIsNaNStable() {
         let rule = AppRule(bundleId: "com.test.app", initialContainerPrimarySpan: .nan)
         let lhs = AppRuleDraft(rule: rule)
         let rhs = AppRuleDraft(rule: rule)
 
         XCTAssertEqual(lhs, rhs)
-        XCTAssertTrue(lhs.represents(rule))
 
         var changed = lhs
         changed.initialContainerPrimarySpan = .infinity
         XCTAssertNotEqual(changed, rhs)
-        XCTAssertFalse(changed.represents(rule))
     }
 
     func testDraftDefaultsAndRoundTripsScratchpad() {
@@ -489,7 +486,6 @@ final class AppRuleTests: XCTestCase {
         XCTAssertTrue(draft.scratchpadEnabled)
         XCTAssertEqual(draft.scratchpad, 4)
         XCTAssertEqual(draft.makeRule(), rule)
-        XCTAssertTrue(draft.represents(rule))
     }
 
     func testDisabledDraftScratchpadIsOmittedFromRule() {
@@ -506,7 +502,7 @@ final class AppRuleTests: XCTestCase {
         draft.scratchpad = ScratchpadIndex.range.upperBound
 
         XCTAssertNil(draft.scratchpadError)
-        XCTAssertNil(draft.effectHint)
+        XCTAssertTrue(draft.makeRule().hasEffect)
         XCTAssertTrue(draft.isValid)
     }
 

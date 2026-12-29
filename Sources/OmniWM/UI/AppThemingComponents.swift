@@ -166,27 +166,23 @@ struct AppThemingStatus: View {
 
 struct AppThemingPlaceholderHelp: View {
     var body: some View {
-        Section {
-            SettingsDisclosure("Template Placeholders") {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: "{{colors.<name>.<variant>.<format>}}").font(.caption.monospaced())
-                    SettingsCaption(
-                        "Names: every OmniWM palette role, such as background, foreground, accent or accentContainer, plus ansi0 to ansi15."
-                    )
-                    SettingsCaption(
-                        "Variants: default follows macOS light and dark; light and dark pick one."
-                    )
-                    SettingsCaption(
-                        "Formats: hex, hex_stripped, rgb, rgba, red, green, blue and alpha. {{mode}} is light or dark."
-                    )
-                    HStack(spacing: 4) {
-                        SettingsCaption("For literal braces, write")
-                        Text(verbatim: "\\{{").font(.caption.monospaced())
-                    }
-                    SettingsCaption("Templates are only filled in. Nothing in a template is ever run.")
+        SettingsDisclosure("What a template can say") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(verbatim: "{{colors.<name>.<variant>.<format>}}").font(.caption.monospaced())
+                SettingsCaption(
+                    "Names: every OmniWM palette role, such as background, foreground, accent or accentContainer, plus ansi0 to ansi15."
+                )
+                SettingsCaption("Variants: default follows macOS light and dark; light and dark pick one.")
+                SettingsCaption(
+                    "Formats: hex, hex_stripped, rgb, rgba, red, green, blue and alpha. {{mode}} is light or dark."
+                )
+                HStack(spacing: 4) {
+                    SettingsCaption("For literal braces, write")
+                    Text(verbatim: "\\{{").font(.caption.monospaced())
                 }
-                .padding(.vertical, 4)
+                SettingsCaption("Templates are only filled in. Nothing in a template is ever run.")
             }
+            .padding(.vertical, 4)
         }
     }
 }

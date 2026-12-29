@@ -51,19 +51,19 @@ extension ShellDesktopEditorTests {
         let fixture = try await fixture()
         let navigation = SettingsNavigationModel()
         let initial = SettingsRoute(section: .styles, itemID: "omniwm")
-        navigation.proceed(to: initial)
+        navigation.proceed(to: .page(initial))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         let key = await dirtyText(fixture.editor)
         navigation.requestMonitorSetupPresentation()
-        XCTAssertEqual(fixture.editor.pendingTransition, .leave(SettingsRoute(section: .monitors)))
+        XCTAssertEqual(fixture.editor.pendingTransition, .leave(.page(SettingsRoute(section: .monitors))))
         XCTAssertEqual(navigation.route, initial)
         XCTAssertFalse(navigation.consumeMonitorSetupPresentationRequest())
         await fixture.editor.resolve(.cancel)
         XCTAssertEqual(navigation.route, initial)
         XCTAssertTrue(fixture.editor.draft(key)?.dirty == true)
         XCTAssertFalse(navigation.hasPendingMonitorSetupPresentation)
-        navigation.proceed(to: SettingsRoute(section: .monitors))
+        navigation.proceed(to: .page(SettingsRoute(section: .monitors)))
         XCTAssertFalse(navigation.consumeMonitorSetupPresentationRequest())
     }
 
@@ -71,27 +71,27 @@ extension ShellDesktopEditorTests {
         let fixture = try await fixture()
         let navigation = SettingsNavigationModel()
         let initial = SettingsRoute(section: .styles, itemID: "omniwm")
-        navigation.proceed(to: initial)
+        navigation.proceed(to: .page(initial))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         let key = await dirtyText(fixture.editor)
         let appRule = AppRuleDraft()
         navigation.presentRuleDraft(appRule)
-        XCTAssertEqual(fixture.editor.pendingTransition, .leave(SettingsRoute(section: .appRules)))
+        XCTAssertEqual(fixture.editor.pendingTransition, .leave(.page(SettingsRoute(section: .appRules))))
         XCTAssertEqual(navigation.route, initial)
         XCTAssertNil(navigation.ruleEditorState.requestedDraft)
         await fixture.editor.resolve(.cancel)
         XCTAssertEqual(navigation.route, initial)
         XCTAssertTrue(fixture.editor.draft(key)?.dirty == true)
         XCTAssertNil(navigation.ruleEditorState.requestedDraft)
-        navigation.proceed(to: SettingsRoute(section: .appRules))
+        navigation.proceed(to: .page(SettingsRoute(section: .appRules)))
         XCTAssertNil(navigation.ruleEditorState.requestedDraft)
     }
 
     func testDiscardingTheEditorDraftInstallsTheRequestedAppRuleOnlyAfterNavigation() async throws {
         let fixture = try await fixture()
         let navigation = SettingsNavigationModel()
-        navigation.proceed(to: SettingsRoute(section: .styles))
+        navigation.proceed(to: .page(SettingsRoute(section: .styles)))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         _ = await dirtyText(fixture.editor)
@@ -108,7 +108,7 @@ extension ShellDesktopEditorTests {
         let fixture = try await fixture()
         let navigation = SettingsNavigationModel()
         let original = SettingsRoute(section: .styles, itemID: "omniwm")
-        navigation.proceed(to: original)
+        navigation.proceed(to: .page(original))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         let key = await dirtyText(fixture.editor)

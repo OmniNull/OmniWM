@@ -147,13 +147,13 @@ extension ShellDesktopEditorTests {
         let fixture = try await fixture()
         let navigation = SettingsNavigationModel()
         let initial = SettingsRoute(section: .styles, itemID: "omniwm")
-        navigation.proceed(to: initial)
+        navigation.proceed(to: .page(initial))
         fixture.editor.attach(navigation)
         let key = await dirtyText(fixture.editor)
         let destination = SettingsRoute(section: .general)
         navigation.request(destination)
         XCTAssertEqual(navigation.route, initial)
-        XCTAssertEqual(fixture.editor.pendingTransition, .leave(destination))
+        XCTAssertEqual(fixture.editor.pendingTransition, .leave(.page(destination)))
         XCTAssertTrue(fixture.editor.draft(key)?.dirty == true)
         await fixture.editor.resolve(.cancel)
         let local = SettingsRoute(section: .styles, tab: "bar", itemID: "clock")
@@ -171,7 +171,7 @@ extension ShellDesktopEditorTests {
     func testNavigationCloseUsesTheSameDirtyGuardAndDiscardCloses() async throws {
         let fixture = try await fixture()
         let navigation = SettingsNavigationModel()
-        navigation.proceed(to: SettingsRoute(section: .styles))
+        navigation.proceed(to: .page(SettingsRoute(section: .styles)))
         let closed = Events()
         navigation.closeWindow = { closed.record() }
         fixture.editor.attach(navigation)
@@ -193,7 +193,7 @@ extension ShellDesktopEditorTests {
             let navigation = SettingsNavigationModel()
             let initial = SettingsRoute(section: .styles)
             let destination = SettingsRoute(section: .general)
-            navigation.proceed(to: initial)
+            navigation.proceed(to: .page(initial))
             let closed = Events()
             navigation.closeWindow = { closed.record() }
             fixture.editor.attach(navigation)

@@ -190,7 +190,7 @@ import XCTest
             let appearance = try XCTUnwrap(NSAppearance(named: dark ? .darkAqua : .aqua))
             NSApp.appearance = appearance
             let navigation = SettingsNavigationModel()
-            navigation.proceed(to: SettingsRoute(section: .styles))
+            navigation.proceed(to: .page(SettingsRoute(section: .styles)))
             let host = NSHostingController(
                 rootView: ShellDesktopEditorPage(editor: fixture.editor)
                     .environment(navigation)

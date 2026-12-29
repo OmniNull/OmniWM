@@ -10,7 +10,7 @@ extension ShellDesktopEditorTests {
     func testEveryDirtyTransitionWaitsAndCancelKeepsItsDraftAndTargets() async throws {
         let transitions: [ShellDesktopEditor.Transition] = [
             .style("nocturne"), .widget("clock"), .useStyle,
-            .leave(SettingsRoute(section: .general)), .leave(nil)
+            .leave(.page(SettingsRoute(section: .general))), .leave(nil)
         ]
         for transition in transitions {
             let fixture = try await fixture()
@@ -38,12 +38,12 @@ extension ShellDesktopEditorTests {
     func testDiscardCompletesEveryPendingTransitionWithoutSavingTheDraft() async throws {
         let destination = SettingsRoute(section: .general, tab: "discard-destination")
         let transitions: [ShellDesktopEditor.Transition] = [
-            .style("nocturne"), .widget("clock"), .useStyle, .leave(destination), .leave(nil)
+            .style("nocturne"), .widget("clock"), .useStyle, .leave(.page(destination)), .leave(nil)
         ]
         for transition in transitions {
             let fixture = try await fixture()
             let navigation = SettingsNavigationModel()
-            navigation.proceed(to: SettingsRoute(section: .styles))
+            navigation.proceed(to: .page(SettingsRoute(section: .styles)))
             let closed = Events()
             navigation.closeWindow = { closed.record() }
             fixture.editor.attach(navigation)
@@ -67,12 +67,12 @@ extension ShellDesktopEditorTests {
     func testSaveCompletesEachTransitionOnlyAfterTheCapturedDraftPersists() async throws {
         let destination = SettingsRoute(section: .general)
         let transitions: [ShellDesktopEditor.Transition] = [
-            .style("nocturne"), .widget("clock"), .useStyle, .leave(destination), .leave(nil)
+            .style("nocturne"), .widget("clock"), .useStyle, .leave(.page(destination)), .leave(nil)
         ]
         for transition in transitions {
             let fixture = try await fixture()
             let navigation = SettingsNavigationModel()
-            navigation.proceed(to: SettingsRoute(section: .styles))
+            navigation.proceed(to: .page(SettingsRoute(section: .styles)))
             let closed = Events()
             navigation.closeWindow = { closed.record() }
             fixture.editor.attach(navigation)
@@ -114,7 +114,7 @@ extension ShellDesktopEditorTests {
     func testFailedSaveKeepsTheDirtyDraftTargetAndReportsTheProblem() async throws {
         let transitions: [ShellDesktopEditor.Transition] = [
             .style("nocturne"), .widget("clock"), .useStyle,
-            .leave(SettingsRoute(section: .general)), .leave(nil)
+            .leave(.page(SettingsRoute(section: .general))), .leave(nil)
         ]
         for transition in transitions {
             let fixture = try await fixture()

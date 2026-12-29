@@ -11,7 +11,7 @@ extension ShellDesktopEditorTests {
         let fixture = try await islandFixture()
         let navigation = SettingsNavigationModel()
         let retained = SettingsRoute(section: .styles, tab: "island", itemID: "london")
-        navigation.proceed(to: retained)
+        navigation.proceed(to: .page(retained))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         await fixture.editor.open(retained)
@@ -52,7 +52,7 @@ extension ShellDesktopEditorTests {
         let fixture = try await islandFixture()
         let navigation = SettingsNavigationModel()
         let retained = SettingsRoute(section: .styles, tab: "island")
-        navigation.proceed(to: retained)
+        navigation.proceed(to: .page(retained))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         let held = HeldWrite()
@@ -87,7 +87,7 @@ extension ShellDesktopEditorTests {
             let fixture = try await islandFixture()
             let navigation = SettingsNavigationModel()
             let retained = SettingsRoute(section: .styles, tab: "island")
-            navigation.proceed(to: retained)
+            navigation.proceed(to: .page(retained))
             fixture.editor.attach(navigation)
             defer { fixture.editor.detach() }
             let held = HeldWrite()
@@ -106,7 +106,7 @@ extension ShellDesktopEditorTests {
             XCTAssertEqual(navigation.route, retained)
             XCTAssertNotNil(fixture.editor.writes.failure(for: target))
             XCTAssertFalse(navigation.hasPendingMonitorSetupPresentation)
-            navigation.proceed(to: SettingsRoute(section: .appRules))
+            navigation.proceed(to: .page(SettingsRoute(section: .appRules)))
             XCTAssertNil(navigation.ruleEditorState.requestedDraft)
         }
     }
@@ -164,7 +164,7 @@ extension ShellDesktopEditorTests {
     func testGroupOnlyIslandRoutesKeepDirtyDraftsAndFailedWritesWithoutPrompting() async throws {
         let fixture = try await islandFixture()
         let navigation = SettingsNavigationModel()
-        navigation.proceed(to: SettingsRoute(section: .styles, tab: "island"))
+        navigation.proceed(to: .page(SettingsRoute(section: .styles, tab: "island")))
         fixture.editor.attach(navigation)
         defer { fixture.editor.detach() }
         fixture.editor.beginIslandRootTextDraft(key: "backgroundColor")

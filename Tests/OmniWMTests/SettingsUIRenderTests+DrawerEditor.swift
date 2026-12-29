@@ -118,9 +118,9 @@ import XCTest
         ) async throws {
             let configuration = fixture.controller.workspaceBarManager.shellConfiguration
             let navigation = SettingsNavigationModel()
-            navigation.proceed(to: SettingsRoute(
+            navigation.proceed(to: .page(SettingsRoute(
                 section: .styles, tab: "drawers", itemID: state.userDrawer ? "tools" : nil
-            ))
+            )))
             let ready = DrawerEditorReady()
             let root = SettingsView(
                 settings: fixture.settings, controller: fixture.controller,

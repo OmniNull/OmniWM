@@ -24,9 +24,9 @@ import XCTest
                                 .appendingPathComponent("shell.luau")
                         )
                         let navigation = SettingsNavigationModel()
-                        navigation.proceed(to: SettingsRoute(
+                        navigation.proceed(to: .page(SettingsRoute(
                             section: .styles, itemID: state == .widget ? "clock" : nil
-                        ))
+                        )))
                         let ready = EditorReady()
                         let root = SettingsView(
                             settings: fixture.settings, controller: fixture.controller,
