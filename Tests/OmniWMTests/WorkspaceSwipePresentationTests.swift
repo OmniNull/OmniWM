@@ -554,7 +554,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let preview = fixture.preview
         let swipe = fixture.swipe
         let sleeper = ManualSleeper()
-        swipe.handoffSleep = { try await sleeper.sleep(for: $0) }
+        swipe.handoffSleep = { _, limit in try await sleeper.sleep(for: limit) }
         swipe.handoffWindowInfo = { ids in
             Dictionary(uniqueKeysWithValues: ids.map { ($0, Self.windowInfo(id: $0, appKitFrame: Self.parkedFrame)) })
         }
@@ -889,6 +889,8 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
 
         let chained = try XCTUnwrap(swipe.flights[monitor.id])
         XCTAssertFalse(chained === first)
+        XCTAssertTrue(try XCTUnwrap(first.handoffDeadline).isCancelled)
+        XCTAssertFalse(try XCTUnwrap(chained.handoffDeadline).isCancelled)
         XCTAssertEqual(chained.preparation.source.id, second.id)
         XCTAssertEqual(chained.destination.id, third)
         XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, third)
@@ -2348,6 +2350,90 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         XCTAssertEqual(stream.stopCount, 1)
     }
 
+    func testSwipeDeadlineReleasesTheOverlayWhileAnAppStillOwesAFrame() async throws {
+        let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { .zero })
+        defer { swipe.cancelAll(reason: "test-complete") }
+        let manager = controller.workspaceManager
+        let destination = try XCTUnwrap(manager.nextWorkspaceInOrder(on: monitor.id, from: source, wrapAround: true))
+        let ready = Self.previewToken
+        let blocked = WindowToken(pid: ready.pid + 1, windowId: ready.windowId + 1)
+        let readyWindow = WindowAdmissionTestSupport.track(ready, in: destination.id, controller: controller)
+        let blockedWindow = WindowAdmissionTestSupport.track(blocked, in: destination.id, controller: controller)
+        _ = manager.rememberFocus(ready, in: destination.id)
+        let sleeper = ManualSleeper()
+        swipe.handoffSleep = { _, limit in try await sleeper.sleep(for: limit) }
+        let flight = try settleForwardSwipe(swipe, on: monitor)
+        XCTAssertNil(flight.handoffDeadline)
+        swipe.tick(displayId: monitor.displayId, timestamp: slideDuration(controller))
+        let deadline = try XCTUnwrap(flight.handoffDeadline)
+        let settlement = try XCTUnwrap(flight.settlement)
+        let ledger = controller.axManager.frameLedger
+        func submit(_ window: AXWindowRef, for token: WindowToken) throws -> AXFrameApplicationRequest {
+            let target = AXFrameApplicationTarget(pid: token.pid, window: window, frame: Self.sourceFrame)
+            let terminal = try XCTUnwrap(settlement.observe(target))
+            return try XCTUnwrap(ledger.prepareFrameApplication(
+                target, isRetry: false, terminalObserver: terminal
+            ).request)
+        }
+        let late = try submit(blockedWindow, for: blocked)
+        let early = try submit(readyWindow, for: ready)
+        controller.axManager.handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: early)])
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertTrue(settlement.sealed)
+        XCTAssertFalse(settlement.isSettled)
+        XCTAssertNil(flight.handoff)
+        XCTAssertTrue(swipe.hasPresentation)
+
+        sleeper.resumeNext()
+        await deadline.value
+        XCTAssertEqual(sleeper.requestedDurations, [WorkspaceSwipePresentation.handoffTimeout])
+        XCTAssertFalse(swipe.hasPresentation)
+        XCTAssertTrue(controller.axManager.workspaceFrameSettlements.isEmpty)
+        XCTAssertNil(settlement.onChange)
+        XCTAssertTrue(ledger.hasPendingFrameWrite(for: blocked.windowId))
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, ready)
+
+        XCTAssertTrue(swipe.animateSwitch(to: source, on: monitor.id, isNext: false))
+        let next = try XCTUnwrap(swipe.flights[monitor.id])
+        controller.axManager.handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: late)])
+        XCTAssertTrue(settlement.isSettled)
+        XCTAssertTrue(swipe.flights[monitor.id] === next)
+        XCTAssertEqual(manager.activeWorkspace(on: monitor.id)?.id, source)
+    }
+
+    func testKeyboardDeadlineDefersUntilMotionEndsAndLeavesThePendingRevealAlone() async throws {
+        let (controller, swipe, monitor, source) = try fixture(mediaTimeProvider: { .zero })
+        defer { swipe.cancelAll(reason: "test-complete") }
+        let manager = controller.workspaceManager
+        let destination = try XCTUnwrap(manager.nextWorkspaceInOrder(on: monitor.id, from: source, wrapAround: true))
+        let token = Self.previewToken
+        _ = WindowAdmissionTestSupport.track(token, in: destination.id, controller: controller)
+        let sleeper = ManualSleeper()
+        swipe.handoffSleep = { _, limit in try await sleeper.sleep(for: limit) }
+        XCTAssertTrue(swipe.animateSwitch(to: destination.id, on: monitor.id, isNext: true))
+        let flight = try XCTUnwrap(swipe.flights[monitor.id])
+        let deadline = try XCTUnwrap(flight.handoffDeadline)
+        let refresh = controller.layoutRefreshController
+        let transaction = try XCTUnwrap(refresh.beginPendingRevealTransaction(
+            for: XCTUnwrap(manager.entry(for: token)),
+            hiddenState: HiddenState(proportionalPosition: .zero, referenceMonitorId: monitor.id, reason: .scratchpad),
+            targetFrame: Self.sourceFrame, monitor: monitor
+        ))
+        swipe.didSubmitPlacement(flight)
+        XCTAssertTrue(try XCTUnwrap(flight.settlement).isSettled)
+        XCTAssertNil(flight.handoff)
+        XCTAssertNil(flight.deferredHandoffConfirmation)
+        sleeper.resumeNext()
+        await deadline.value
+        XCTAssertEqual(flight.deferredHandoffConfirmation, false)
+        XCTAssertTrue(swipe.hasDisplayWork(monitor.displayId))
+        swipe.tick(displayId: monitor.displayId, timestamp: slideDuration(controller))
+        XCTAssertFalse(swipe.hasPresentation)
+        XCTAssertFalse(swipe.hasDisplayWork(monitor.displayId))
+        XCTAssertTrue(controller.axManager.workspaceFrameSettlements.isEmpty)
+        XCTAssertNotNil(refresh.takePendingRevealTransaction(for: token.windowId, matching: transaction))
+    }
+
     func testCommittedSwipeKeepsOverlayUntilWindowServerParksTheSourceWindow() async throws {
         let fixture = try previewFixture()
         defer { fixture.swipe.cancel(reason: "test") }
@@ -2355,7 +2441,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let sleeper = ManualSleeper()
         var parked = false
         var reads = 0
-        fixture.swipe.handoffSleep = { try await sleeper.sleep(for: $0) }
+        fixture.swipe.handoffSleep = { _, limit in try await sleeper.sleep(for: limit) }
         fixture.swipe.handoffWindowInfo = { ids in
             reads += 1
             return Dictionary(uniqueKeysWithValues: ids.map {
@@ -2386,9 +2472,9 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         let sleeper = ManualSleeper()
         let waiting = expectation(description: "Handoff deadline entered the controlled sleep")
         var reads = 0
-        fixture.swipe.handoffSleep = {
+        fixture.swipe.handoffSleep = { _, limit in
             waiting.fulfill()
-            try await sleeper.sleep(for: $0)
+            try await sleeper.sleep(for: limit)
         }
         fixture.swipe.handoffWindowInfo = { ids in
             reads += 1
@@ -2401,7 +2487,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         fixture.swipe.didSubmitPlacement()
         let handoff = try XCTUnwrap(fixture.swipe.flight?.handoff)
         let readback = try XCTUnwrap(handoff.readback)
-        let deadline = try XCTUnwrap(handoff.deadline)
+        let deadline = try XCTUnwrap(fixture.swipe.flight?.handoffDeadline)
         await readback.value
         await fulfillment(of: [waiting], timeout: failureBound)
         guard sleeper.pendingCount == 1 else {
@@ -2453,7 +2539,7 @@ final class WorkspaceSwipePresentationTests: XCTestCase {
         defer { fixture.swipe.cancel(reason: "test") }
         try await cachePreviewThroughContact(fixture)
         let sleeper = ManualSleeper()
-        fixture.swipe.handoffSleep = { try await sleeper.sleep(for: $0) }
+        fixture.swipe.handoffSleep = { _, limit in try await sleeper.sleep(for: limit) }
         fixture.swipe.handoffWindowInfo = { _ in nil }
         commitSwipe(fixture)
 

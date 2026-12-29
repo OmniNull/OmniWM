@@ -43,6 +43,7 @@ extension WorkspaceSwipePresentation {
 
         var settlement: AXFrameSettlement?
         var handoff: Handoff?
+        var handoffDeadline: Task<Void, Never>?
         var carry: ((TimeInterval) -> CGVector?)?
         var carried = CGVector.zero
         var chained = false

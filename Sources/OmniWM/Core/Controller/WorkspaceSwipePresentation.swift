@@ -34,7 +34,9 @@ final class WorkspaceSwipePresentation {
         try await SkyLight.shared.queryWindowInfoDeferred(windowIds: $0)
     }
 
-    var handoffSleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    var handoffSleep: @MainActor (ContinuousClock.Instant, Duration) async throws -> Void = { start, limit in
+        try await Task.sleep(until: start + limit, clock: .continuous)
+    }
 
     init(
         refreshController: LayoutRefreshController,
@@ -356,7 +358,8 @@ extension WorkspaceSwipePresentation {
         let monitorId = flight.preparation.monitor.id
         guard flights[monitorId] === flight else { return }
         flights[monitorId] = nil
-        flight.handoff?.cancel()
+        flight.handoffDeadline?.cancel()
+        flight.handoff?.readback?.cancel()
         flight.settlement?.onChange = nil
         controller?.axManager.workspaceFrameSettlements.removeAll { $0 === flight.settlement }
         if !keepingPreview { previews[monitorId]?.stop() }
@@ -405,13 +408,7 @@ extension WorkspaceSwipePresentation {
             return
         }
         let takesFocus = flight.serial == latestSerial || latestGesture?.monitor == monitor.id
-        flight.phase = .committing
-        previews[monitor.id]?.freezeSource()
-        let settlement =
-            AXFrameSettlement(tokens: Set(controller.workspaceManager.entries(in: flight.destination.id).map(\.token)))
-        flight.settlement = settlement
-        settlement.onChange = { [weak self] in self?.checkSettlement() }
-        controller.axManager.workspaceFrameSettlements.append(settlement)
+        beginPlacement(flight, controller: controller)
         controller.workspaceNavigationHandler.saveNiriViewportState(for: flight.preparation.source.id)
         guard controller.workspaceManager.setActiveWorkspace(
             flight.destination.id, on: monitor.id, updateInteractionMonitor: takesFocus
