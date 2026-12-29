@@ -40,14 +40,17 @@ final class CursorContainmentHandlerTests: XCTestCase {
         )
     }
 
-    private func makeMonitor(_ displayId: CGDirectDisplayID, _ name: String, _ frame: CGRect) -> Monitor {
+    private func makeMonitor(
+        _ displayId: CGDirectDisplayID, _ name: String, _ frame: CGRect, isMain: Bool? = nil
+    ) -> Monitor {
         Monitor(
             id: .init(displayId: displayId),
             displayId: displayId,
             frame: frame,
             visibleFrame: frame,
             hasNotch: false,
-            name: name
+            name: name,
+            isMain: isMain
         )
     }
 
@@ -108,7 +111,7 @@ final class CursorContainmentHandlerTests: XCTestCase {
         let source = fixture.bottom.frame
         let other = fixture.top.frame
         let frame = CGRect(origin: CGPoint(x: other.maxX, y: other.maxY), size: other.size)
-        let monitor = makeMonitor(fixture.top.displayId + 1, "Viewer", frame)
+        let monitor = makeMonitor(fixture.top.displayId + 1, "Viewer", frame, isMain: false)
         let display = ClaimDisplay(
             monitor: monitor, windowServerFrame: ScreenCoordinateSpace.toWindowServer(rect: frame),
             vendor: 1, product: 2, serial: monitor.displayId
