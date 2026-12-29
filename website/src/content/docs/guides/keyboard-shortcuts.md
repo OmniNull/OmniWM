@@ -11,7 +11,9 @@ All global shortcuts are customizable in **Settings > Keyboard Shortcuts**. A sh
 
 Optionally pick a **System Hyper Trigger** — a single key (Caps Lock, F13–F20, or a left- or right-side modifier) or an extra mouse button that acts as `Hyper` while held (this needs the Input Monitoring permission). Leave the trigger as `None` if you already produce `Hyper` another way, such as a Karabiner Elements remap.
 
-If you use Caps Lock for Hyper and sometimes turn on uppercase by accident, turn off **Toggle Caps Lock on Tap** in **Settings > Keyboard Shortcuts**. You can also set [`general.capsLockTapEnabled`](/config/settings-reference/#general) to `false`. This affects only taps without another key or button.
+If you use Caps Lock for Hyper, turn off **Toggle Caps Lock on Tap** in **Settings > Keyboard Shortcuts** to prevent accidental capitalization. You can also set [`general.capsLockTapEnabled`](/config/settings-reference/#general) to `false`.
+
+With the setting on, releasing Caps Lock in under 300 ms toggles it even if you also press a modifier such as Shift. Pressing a non-modifier key or a mouse button cancels the tap. Hyper shortcuts work with either setting.
 
 Settings > Keyboard Shortcuts lists all actions that can be assigned a shortcut, including advanced actions.
 

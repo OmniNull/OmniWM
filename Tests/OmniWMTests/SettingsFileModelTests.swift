@@ -7,6 +7,14 @@ import Foundation
 import XCTest
 
 final class SettingsFileModelTests: XCTestCase {
+    func testSettingsWindowFloatsByDefaultAndTilingRoundTrips() throws {
+        var export = SettingsExport.defaults()
+        XCTAssertFalse(export.tileSettingsWindow)
+        export.tileSettingsWindow = true
+        let data = try SettingsLuauDocument.initialSource(export)
+        XCTAssertEqual(try SettingsLuauFixture.decode(data), export)
+    }
+
     @MainActor
     func testCapsLockTapDefaultsOnAndImportedFalseRoundTripsThroughStore() throws {
         let settings = makeSettingsStore()
@@ -25,14 +33,6 @@ final class SettingsFileModelTests: XCTestCase {
         settings.capsLockTapEnabled = false
         settings.resetHotkeysToDefaults()
         XCTAssertTrue(settings.capsLockTapEnabled)
-    }
-
-    func testSettingsWindowFloatsByDefaultAndTilingRoundTrips() throws {
-        var export = SettingsExport.defaults()
-        XCTAssertFalse(export.tileSettingsWindow)
-        export.tileSettingsWindow = true
-        let data = try SettingsLuauDocument.initialSource(export)
-        XCTAssertEqual(try SettingsLuauFixture.decode(data), export)
     }
 
     func testScrollModifierChoicesRoundTripWithOptionShiftDefault() throws {

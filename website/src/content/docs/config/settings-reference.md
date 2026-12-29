@@ -33,7 +33,7 @@ Global switches: hotkeys, Hyper key, default layout, sleep, updates, IPC, animat
 | --- | --- | --- | --- |
 | `hotkeysEnabled` | boolean | `true` | Master switch for all global hotkeys. |
 | `systemHyperTrigger` | string | `"None"` | Physical trigger for Hyper: `None`, a key name (`CapsLock`, `F13`–`F20`, `LeftControl`/`RightControl`, `LeftOption`/`RightOption`, `LeftShift`/`RightShift`, `LeftCommand`/`RightCommand`; OmniWM writes these with a space, for example `"Left Control"` and `"Caps Lock"`, and accepts both spellings), or `MouseButton3`/`MouseButton4`/`MouseButton5`. |
-| `capsLockTapEnabled` | boolean | `true` | When Caps Lock triggers Hyper, a solo tap shorter than 300 ms toggles Caps Lock. Set this to `false` to ignore solo taps. Hyper shortcuts work immediately either way. |
+| `capsLockTapEnabled` | boolean | `true` | When Caps Lock triggers Hyper, a tap under 300 ms toggles Caps Lock unless you press a non-modifier key or mouse button. Shift alone does not cancel the tap. Set this to `false` to disable toggling without affecting Hyper shortcuts. |
 | `hyperKeyModifiers` | string | `"Control+Option+Shift+Command"` | Modifier set Hyper expands to: `+`-joined names, at least two of Control/Option/Shift/Command. |
 | `defaultLayoutType` | string | `"niri"` | Layout used by workspaces whose own `layoutType` is `default`: `niri` or `dwindle`. |
 | `preventSleepEnabled` | boolean | `false` | Prevents idle display sleep while your user session is active. |
