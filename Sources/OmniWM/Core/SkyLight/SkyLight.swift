@@ -182,6 +182,19 @@ final class SkyLight {
             }
         }
 
+        nonisolated func onScreenWindows(
+            matching isWanted: @escaping @Sendable (OnScreenWindow) -> Bool
+        ) async throws -> [OnScreenWindow]? {
+            try await SkyLight.performWindowInfoQuery(on: queue) { [self] in
+                var windows: [OnScreenWindow] = []
+                let isComplete = visitOnScreenWindows { window in
+                    if isWanted(window) { windows.append(window) }
+                    return true
+                }
+                return isComplete ? windows : nil
+            }
+        }
+
         nonisolated func visitOnScreenWindows(_ visit: (OnScreenWindow) -> Bool) -> Bool {
             guard let queries, let onScreen = queries.onScreen else { return false }
             return session.withLock { session in

@@ -193,7 +193,7 @@ import XCTest
             }
             let stream = SkyLightWindowStream(
                 token: WindowToken(pid: getpid(), windowId: panel.windowNumber),
-                pixelSize: CGSize(width: Self.pixels, height: Self.pixels), framesPerSecond: 5,
+                pixelSize: CGSize(width: Self.pixels, height: Self.pixels), pace: .preview,
                 functions: functions,
                 connection: try XCTUnwrap(sky.captureConnection()),
                 onFrame: { surface, size in
@@ -247,7 +247,7 @@ import XCTest
             defer { panel.close() }
             let stream = try XCTUnwrap(SkyLight.shared.windowStream(
                 for: WindowToken(pid: getpid() + 1, windowId: panel.windowNumber),
-                pixelSize: CGSize(width: Self.pixels, height: Self.pixels), framesPerSecond: 5,
+                pixelSize: CGSize(width: Self.pixels, height: Self.pixels), pace: .preview,
                 onFrame: { _, _ in }, onStop: {}
             ))
             do {

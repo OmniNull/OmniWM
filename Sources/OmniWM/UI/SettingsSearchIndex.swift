@@ -44,6 +44,7 @@ extension SettingsSearchIndex {
         appearance("Enable Animations"),
         appearance("Feel", terms: ["general.animationFeel", "spring"] + MotionFeel.allCases.map(\.rawValue)),
         appearance("Speed", terms: ["Tiling Animation Speed", "general.animationSpeed"]),
+        appearance("Pictures While Sliding", terms: ["niri.picturesWhileSliding", "Screen Recording"]),
         appearance("Slide Workspace Switches"),
         appearance("Slide Direction"),
         appearance("Tab Rails"),

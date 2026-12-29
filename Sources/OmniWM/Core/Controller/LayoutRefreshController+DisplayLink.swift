@@ -53,6 +53,7 @@ extension LayoutRefreshController {
 
     private func handleScreenParametersChanged() {
         workspaceSwipe.cancelAll(reason: "display-change")
+        slidePictures?.endAll()
         detectRefreshRates()
         controller?.syncMonitorsToNiriEngine()
         controller?.surfaceReconciler.noteWorldChanged()
@@ -64,6 +65,7 @@ extension LayoutRefreshController {
             controller?.mouseEventHandler.cancelModifierMouseResize(settles: false)
         }
         workspaceSwipe.cancelFlights(onDisplay: displayId, reason: "display-disconnected")
+        slidePictures?.end(displayId)
         if let workspaceId = niriHandler.scrollAnimationByDisplay[displayId] {
             niriHandler.terminateViewportGesture(
                 for: workspaceId,
@@ -202,6 +204,7 @@ extension LayoutRefreshController {
             controller?.mouseEventHandler.finishInterruptedLiveStackDrop(in: workspaceId, whileSettling: true)
         }
         niriHandler.scrollAnimationByDisplay.removeValue(forKey: displayId)
+        slidePictures?.motionEnded(on: displayId)
         stopDisplayLinkIfIdle(for: displayId)
     }
 
@@ -321,6 +324,7 @@ extension LayoutRefreshController {
     }
 
     func resetDisplayLinkAndAnimationState() {
+        slidePictures?.endAll()
         if layoutState.modifierResizeDisplayId != nil {
             controller?.mouseEventHandler.cancelModifierMouseResize(settles: false)
         }

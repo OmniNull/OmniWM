@@ -89,6 +89,7 @@ private struct MotionSettingsSection: View {
     }
 
     var body: some View {
+        @Bindable var niri = settings.niri
         Section("Motion") {
             Toggle("Enable Animations", isOn: Binding(
                 get: { policy.userAnimationsEnabled },
@@ -105,6 +106,13 @@ private struct MotionSettingsSection: View {
 
             feel
             speed
+
+            Toggle("Pictures While Sliding", isOn: $niri.picturesWhileSliding)
+                .id("Pictures While Sliding")
+                .settingsField(.niriPicturesWhileSliding)
+            SettingsCaption(
+                "Niri columns slide as pictures, so windows, gaps and borders stay together even when an app is slow. Video stutters until they stop. Needs Screen Recording."
+            )
 
             Toggle("Slide Workspace Switches", isOn: $settings.slideWorkspaceSwitches)
                 .id("Slide Workspace Switches")

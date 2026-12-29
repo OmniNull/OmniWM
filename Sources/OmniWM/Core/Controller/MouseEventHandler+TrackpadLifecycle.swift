@@ -452,7 +452,10 @@ extension MouseEventHandler {
     }
 
     func resetGestureState(settleViewportGesture: Bool = true) {
-        controller?.layoutRefreshController.workspaceSwipe.stopPreparing(warm: true)
+        if let refreshController = controller?.layoutRefreshController {
+            refreshController.workspaceSwipe.stopPreparing(warm: true)
+            refreshController.slidePictures?.fingersLifted()
+        }
         cancelGestureWindowInteraction()
         if state.lockedGestureContext?.overviewAction != nil {
             controller?.windowActionHandler.endOverviewGesture(timestamp: nil)

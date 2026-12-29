@@ -389,6 +389,7 @@ export type OmniWMSettings = {
         keepStripEndsOnScreen: boolean?,
         moveWindowStacksIntoColumn: boolean?,
         overscrollVisibleStripPercent: number?,
+        picturesWhileSliding: boolean?,
         resizeStepPercent: number?,
         showSharedEdgePreviews: boolean?,
         shrinkToFit: boolean?,

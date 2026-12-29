@@ -50,7 +50,7 @@ final class SettingsNavigationTests: XCTestCase {
 
     func testMotionSearchFindsTheControlsAndEachFeel() {
         for title in [
-            "Motion", "Enable Animations", "Feel", "Speed", "Slide Workspace Switches",
+            "Motion", "Enable Animations", "Feel", "Speed", "Pictures While Sliding", "Slide Workspace Switches",
             "Slide Direction", "Tab Rails", "Window Corners"
         ] {
             let route = SettingsRoute(section: .appearance, tab: "app", anchor: title)
@@ -61,6 +61,9 @@ final class SettingsNavigationTests: XCTestCase {
         }
         XCTAssertTrue(SettingsSearchIndex.results(for: "Tiling Animation Speed").contains {
             $0.route.anchor == "Speed"
+        })
+        XCTAssertTrue(SettingsSearchIndex.results(for: "Niri pictures").contains {
+            $0.route.anchor == "Pictures While Sliding" && $0.context.contains("App & Motion")
         })
     }
 

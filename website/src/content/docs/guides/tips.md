@@ -74,6 +74,8 @@ For vertical swipes with three or four fingers, first turn off Mission Control i
 
 **Unreleased**. In **Settings → Appearance → App & Motion**, choose a **Feel** to preview a one-column slide. Try **Gentle** for a slower glide or **Crisp** for a quick stop. **Balanced** is the default. In Dwindle, only the pace changes. Fine-tune **Speed** below the preview. Speed also affects OmniShell widgets, popouts and drawers.
 
+If a slow app falls behind when you switch or scroll through Niri columns, try **Pictures While Sliding**. It needs Screen Recording permission. The windows keep moving underneath, and their content updates up to five times a second until they stop.
+
 ## Animate workspace switches from the keyboard
 
 Turn on **Slide Workspace Switches** in **Settings → Appearance → App & Motion** to animate workspace changes from shortcuts, the command palette and `omniwmctl`. This requires animations and Screen Recording permission. If the switch is unavailable, check whether macOS Reduce Motion is on.

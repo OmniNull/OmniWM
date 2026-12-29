@@ -32,6 +32,7 @@ final class SettingsStore {
 
     var onIPCEnabledChanged: (@MainActor (Bool) -> Void)?
     var onSlideWorkspaceSwitchesChanged: (@MainActor () -> Void)?
+    @ObservationIgnored var onPicturesWhileSlidingChanged: (@MainActor (Bool) -> Void)?
     var onShowSecureInputExplanationChanged: (@MainActor (Bool) -> Void)?
     var onExternalSettingsReloaded: (@MainActor () -> Void)?
     var onConfirmedSettingsEdit: (@MainActor () -> Void)?
@@ -271,7 +272,7 @@ final class SettingsStore {
         pointer.onChange = { [weak self] in self?.pointerSettingsDidChange() }
         monitors.onChange = { [weak self] in self?.scheduleSave() }
         gaps.onChange = { [weak self] in self?.layoutConfigurationDidChange() }
-        niri.onChange = { [weak self] in self?.scheduleSave() }
+        observeNiriSettings()
         dwindle.onChange = { [weak self] in self?.scheduleSave() }
         gestures.onChange = { [weak self] in
             self?.pointerSettingsDidChange()
@@ -396,6 +397,14 @@ extension SettingsStore {
         guard oldValue != enabled else { return }
         scheduleSave()
         if self[keyPath: setting] == enabled, !restoringFormulaDraft { onChange(enabled) }
+    }
+
+    private func observeNiriSettings() {
+        niri.onChange = { [weak self] in self?.scheduleSave() }
+        niri.onPicturesWhileSlidingEdit = { [weak self] oldValue in
+            guard let self else { return }
+            saveChange(\.niri.picturesWhileSliding, from: oldValue) { onPicturesWhileSlidingChanged?($0) }
+        }
     }
 
     func scheduleSave() {

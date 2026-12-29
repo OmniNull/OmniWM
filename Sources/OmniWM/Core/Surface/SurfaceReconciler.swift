@@ -35,6 +35,10 @@ final class SurfaceReconciler {
     private(set) var appliedScene = DesiredSurfaceScene.empty
     var inactiveDimmer: InactiveWindowDimmer
 
+    func cornerSample(for token: WindowToken) -> WindowCornerSample? {
+        borderApplier.rememberedCornerSample(for: token)
+    }
+
     func nativeFullscreenDiagnosticsSnapshot() -> FullscreenSurfaceDiagnosticsSnapshot {
         nativeFullscreenState.diagnostics(applied: appliedScene.placeholders, controller: controller)
     }

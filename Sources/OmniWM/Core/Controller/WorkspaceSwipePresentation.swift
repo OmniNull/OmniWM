@@ -325,6 +325,7 @@ extension WorkspaceSwipePresentation {
         }
         refreshController?.stopScrollAnimation(for: monitor.displayId)
         refreshController?.stopDwindleAnimation(for: monitor.displayId)
+        refreshController?.slidePictures?.end(monitor.displayId)
         if let predecessor {
             flight.chained = true
             flight.carry = { predecessor.residual(at: $0) }

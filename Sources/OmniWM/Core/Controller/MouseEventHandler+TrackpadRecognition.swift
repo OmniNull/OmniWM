@@ -213,6 +213,9 @@ extension MouseEventHandler {
         MouseTrace.record("gesture: armed \(activeTouchCount) fingers at \(TraceFormat.point(location))")
         controller?.noteUserAction()
         state.lockedGestureContext = context
+        if context.columnScrollCandidate {
+            controller?.layoutRefreshController.slidePictures?.fingersArmed(on: context.monitorId.displayId)
+        }
         if context.workspaceAxis != nil {
             state.workspaceSwipeTracker.reset()
             state.workspaceSwipeTracker.push(delta: 0, timestamp: timestamp)

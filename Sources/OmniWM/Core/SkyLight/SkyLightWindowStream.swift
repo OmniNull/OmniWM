@@ -8,6 +8,20 @@ import IOSurface
 actor SkyLightWindowStream {
     typealias FrameHandler = @Sendable (_ surface: IOSurface, _ windowSize: CGSize) -> Void
 
+    struct Pace {
+        let framesPerSecond: Double
+        let queueDepth: Int
+        let asksForExactSize: Bool
+        let refusesProtectedWindows: Bool
+
+        static let preview = Pace(
+            framesPerSecond: 5, queueDepth: 3, asksForExactSize: true, refusesProtectedWindows: false
+        )
+        static let slide = Pace(
+            framesPerSecond: 5, queueDepth: 2, asksForExactSize: false, refusesProtectedWindows: true
+        )
+    }
+
     enum StartFailure: Error {
         case windowUnavailable
         case denied
@@ -21,6 +35,7 @@ actor SkyLightWindowStream {
         let capturedShape: @Sendable (_ update: CFTypeRef?) -> CGSize?
         let windowBounds: SkyLightTransactionFunctions.GetWindowBoundsFunc
         let ownsWindow: @Sendable (_ token: WindowToken, _ windowId: UInt32, _ connectionId: Int32) -> Bool
+        let isProtected: @Sendable (_ windowId: UInt32, _ connectionId: Int32) -> Bool
         let isDenied: @Sendable () -> Bool
     }
 
@@ -32,7 +47,7 @@ actor SkyLightWindowStream {
     private nonisolated let queue = DispatchSerialQueue(label: "app.omniwm.window-stream", target: startQueue)
     private let token: WindowToken
     private let pixelSize: CGSize
-    private let framesPerSecond: Double
+    private let pace: Pace
     private let functions: Functions
     private let connection: SkyLight.WindowInfoConnection
     private let onFrame: FrameHandler
@@ -45,13 +60,13 @@ actor SkyLightWindowStream {
     }
 
     init(
-        token: WindowToken, pixelSize: CGSize, framesPerSecond: Double,
+        token: WindowToken, pixelSize: CGSize, pace: Pace,
         functions: Functions, connection: SkyLight.WindowInfoConnection,
         onFrame: @escaping FrameHandler, onStop: @escaping @Sendable () -> Void
     ) {
         self.token = token
         self.pixelSize = pixelSize
-        self.framesPerSecond = framesPerSecond
+        self.pace = pace
         self.functions = functions
         self.connection = connection
         self.onFrame = onFrame
@@ -62,19 +77,28 @@ actor SkyLightWindowStream {
         try Task.checkCancellation()
         guard stream == nil else { return }
         guard let windowId = UInt32(exactly: token.windowId), windowId != 0,
-              connection.performNow({ functions.ownsWindow(token, windowId, $0) }) == true
+              connection.performNow({ cid in
+                  functions.ownsWindow(token, windowId, cid)
+                      && !(pace.refusesProtectedWindows && functions.isProtected(windowId, cid))
+              }) == true
         else { throw StartFailure.windowUnavailable }
         let handler: SkyLightSurfaceFunctions.WindowStreamHandler = { [
-            self, connection, capturedShape = functions.capturedShape, windowBounds = functions.windowBounds, onFrame
+            self, connection, capturedShape = functions.capturedShape, windowBounds = functions.windowBounds, onFrame,
+            asksForExactSize = pace.asksForExactSize
         ] status, _, surface, update in
             switch CGDisplayStreamFrameStatus(rawValue: status) {
             case .frameComplete:
                 guard let surface else { return }
+                let captured = capturedShape(update)
+                if !asksForExactSize, let captured {
+                    onFrame(surface, captured)
+                    return
+                }
                 let current = connection.performNow { cid -> CGSize? in
                     var bounds = CGRect.zero
                     return windowBounds(cid, windowId, &bounds) == .success ? bounds.size : nil
                 }
-                if let size = Self.windowSize(current, capturedAs: capturedShape(update)) { onFrame(surface, size) }
+                if let size = Self.windowSize(current, capturedAs: captured) { onFrame(surface, size) }
             case .stopped:
                 Task { await self.ended() }
             default:
@@ -125,8 +149,8 @@ actor SkyLightWindowStream {
 
     private var properties: CFDictionary {
         [
-            "kCGDisplayStreamMinimumFrameTime": 1 / framesPerSecond,
-            "kCGDisplayStreamQueueDepth": 3,
+            "kCGDisplayStreamMinimumFrameTime": 1 / pace.framesPerSecond,
+            "kCGDisplayStreamQueueDepth": pace.queueDepth,
             "kCGDisplayStreamShowCursor": false,
             "kCGDisplayStreamPreserveAspectRatio": true,
             "CGDisplayStreamRequestedSize": pixelSize.dictionaryRepresentation,
@@ -151,17 +175,22 @@ extension SkyLight {
                 return rectangles.pointee.size
             },
             windowBounds: transactions.getWindowBounds, ownsWindow: SkyLightWindowIdentity(queries).matches,
+            isProtected: { [getSharingState = surfaces.getWindowSharingState] windowId, cid in
+                var state = CGWindowSharingType.none.rawValue
+                guard let getSharingState else { return false }
+                return getSharingState(cid, windowId, &state) != .success || state == CGWindowSharingType.none.rawValue
+            },
             isDenied: { !PrivacyAccess.allowsScreenCapture }
         )
     }
 
     func windowStream(
-        for token: WindowToken, pixelSize: CGSize, framesPerSecond: Double,
+        for token: WindowToken, pixelSize: CGSize, pace: SkyLightWindowStream.Pace,
         onFrame: @escaping SkyLightWindowStream.FrameHandler, onStop: @escaping @Sendable () -> Void
     ) -> SkyLightWindowStream? {
         guard let functions = windowStreamFunctions, let connection = captureConnection() else { return nil }
         return SkyLightWindowStream(
-            token: token, pixelSize: pixelSize, framesPerSecond: framesPerSecond,
+            token: token, pixelSize: pixelSize, pace: pace,
             functions: functions, connection: connection, onFrame: onFrame, onStop: onStop
         )
     }

@@ -219,6 +219,43 @@ final class SettingsFormulaTests: XCTestCase {
         XCTAssertEqual(controller.motionPolicy.userAnimationsEnabled, !original)
     }
 
+    func testMotionSettingsApplyOnlyAfterFormulaConfirmation() throws {
+        let source = """
+        local feel = "gentle"
+        return { general = { animationFeel = feel }, niri = { picturesWhileSliding = not true } }
+        """
+        let fixture = try Fixture(source)
+        defer { fixture.close() }
+        let settings = fixture.settings
+        let controller = WMController(settings: settings)
+        settings.onConfirmedSettingsEdit = { [weak controller, weak settings] in
+            guard let settings else { return }
+            controller?.setAnimationFeel(settings.animationFeel, persist: false)
+        }
+        var changes: [Bool] = []
+        settings.onPicturesWhileSlidingChanged = { changes.append($0) }
+        XCTAssertEqual(controller.motionPolicy.snapshot().animationFeel, .gentle)
+        controller.setAnimationFeel(.crisp)
+        let feel = try fixture.question
+        XCTAssertEqual(controller.motionPolicy.snapshot().animationFeel, .gentle)
+        fixture.storage.confirmation.answer(feel.id, replace: true)
+        XCTAssertEqual(controller.motionPolicy.snapshot().animationFeel, .crisp)
+
+        settings.niri.picturesWhileSliding = true
+        let pictures = try fixture.question
+        XCTAssertFalse(settings.niri.picturesWhileSliding)
+        XCTAssertTrue(changes.isEmpty)
+        fixture.storage.confirmation.answer(pictures.id, replace: true)
+        XCTAssertEqual(changes, [true])
+        settings.niri.picturesWhileSliding = true
+        XCTAssertEqual(changes, [true])
+        let saved = try SettingsLuauFixture.decode(Data(fixture.source.utf8))
+        XCTAssertEqual(saved.animationFeel, .crisp)
+        XCTAssertEqual(saved.niri.picturesWhileSliding, true)
+        settings.applyExport(.defaults())
+        XCTAssertEqual(changes, [true, false])
+    }
+
     func testGestureAvailabilityNeverObservesAnUnapprovedToggle() throws {
         let source = """
         return { gestures = {

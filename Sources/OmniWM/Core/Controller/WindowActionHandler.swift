@@ -28,6 +28,7 @@ final class WindowActionHandler {
         oc.onVisibilityChanged = { [weak self] in
             guard let controller = self?.controller else { return }
             controller.niriEdgePictures.reconcileLiveStreams()
+            controller.layoutRefreshController.slidePictures?.endAll()
             controller.surfaceReconciler.noteOverviewVisibilityChanged(isOpen: controller.isOverviewOpen())
         }
         oc.onPrepareActivation = { [weak self] handle, workspaceId in

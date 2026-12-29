@@ -151,6 +151,16 @@ extension SkyLight {
         return ranks
     }
 
+    func normalWindowsDeferred(in rect: CGRect) async throws -> [OnScreenWindow]? {
+        let area = rect.insetBy(
+            dx: SkyLightSwipeCapture.parkedWindowReveal,
+            dy: SkyLightSwipeCapture.parkedWindowReveal
+        )
+        return try await captureConnection()?.onScreenWindows { window in
+            window.level == CGWindowLevelForKey(.normalWindow) && window.frame.intersects(area)
+        }
+    }
+
     func isWindowOnScreen(_ windowId: Int) -> Bool {
         guard let id = CGWindowID(exactly: windowId) else { return false }
         return MainThreadAXSpanTrace.measure(.windowServerQuery, windowId: windowId, count: 1) {
