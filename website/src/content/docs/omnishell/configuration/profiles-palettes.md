@@ -103,7 +103,7 @@ Default includes the generic palettes Catppuccin, Dracula, Everforest, Gruvbox, 
 
 A theme in `themes/<name>.luau` sets palette roles under `light` and `dark` (for example `accent = "#FF9500"`) and may set the bar's look under its own `workspaceBar`.
 
-For a named palette, enable **Use Across OmniWM** beside the Palette setting to apply its light and dark colors to the focused border, window switcher, and embedded Quake Terminal. The bar and shell widgets already follow the palette. This option is off by default and saved per style as `adaptivePalette = true` in your personal `shell.luau`. Choosing Native or Wallpaper Colors returns those surfaces to their usual colors. Custom border gradients and floating-window colors still take precedence.
+For a named palette, enable **Use Across OmniWM** beside the Palette setting to apply its light and dark colors to the focused border, window switcher, and embedded Quake Terminal. The bar and shell widgets already follow the palette. This option is off by default and saved per style as `adaptivePalette = true` in your personal `shell.luau`. Choosing **Follow macOS** or **Wallpaper Colors** returns those surfaces to their usual colors. Custom border gradients and floating-window colors still take precedence.
 
 ### Wallpaper palette
 
