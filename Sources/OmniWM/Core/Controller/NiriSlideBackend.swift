@@ -16,6 +16,9 @@ extension NiriSlidePresentation {
             _ onFrame: @escaping @MainActor (OverviewPreviewFrame) -> Void, _ onEnd: @escaping @MainActor () -> Void
         ) -> AnyObject?
         var windowInfo: @MainActor (Set<UInt32>) async throws -> [UInt32: WindowServerInfo]?
+        var motion: @MainActor (WMController, WorkspaceDescriptor.ID) -> NiriSlideMotion
+        var endMotion: @MainActor (WMController, WorkspaceDescriptor.ID) -> Void
+        var placeUnderFingers: @MainActor (WMController, NiriSlideSession) -> Bool
         var modifiers: @MainActor () -> NSEvent.ModifierFlags
         var sleep: @MainActor (Duration) async throws -> Void
 
@@ -33,13 +36,33 @@ extension NiriSlidePresentation {
             },
             feed: { NiriSlideFeed(of: $0, size: $1, scale: $2, onFrame: $3, onEnd: $4) },
             windowInfo: { try await SkyLight.shared.queryWindowInfoDeferred(windowIds: $0) },
+            motion: { $0.slideMotion(in: $1) },
+            endMotion: { $0.niriLayoutHandler.cancelAnimationMotion(for: $1) },
+            placeUnderFingers: { $0.placeWindowsUnderFingers(in: $1.workspaceId, monitor: $1.monitor) },
             modifiers: { NSEvent.modifierFlags },
             sleep: { try await Task.sleep(for: $0) }
         )
     }
 }
 
+enum NiriSlideMotion { case fingers, toRest, live }
+
 extension WMController {
+    func slideMotion(in workspaceId: WorkspaceDescriptor.ID) -> NiriSlideMotion {
+        guard mouseEventHandler.routesClicksToPictures else { return .live }
+        let driver = workspaceManager.animationDriver
+        if driver.hasGesture(in: workspaceId) { return .fingers }
+        guard let engine = niriEngine, engine.liveColumnMove == nil, !driver.hasEdgeScroll(in: workspaceId),
+              !engine.hasAnyWindowAnimationsRunning(in: workspaceId), !engine.hasAnyColumnResizing(in: workspaceId)
+        else { return .live }
+        return .toRest
+    }
+
+    func placeWindowsUnderFingers(in workspaceId: WorkspaceDescriptor.ID, monitor: Monitor) -> Bool {
+        guard let engine = niriEngine else { return false }
+        return niriLayoutHandler.applyTrackpadMovement(in: workspaceId, engine: engine, monitor: monitor)
+    }
+
     func slideScene(on displayId: CGDirectDisplayID) -> NiriSlideScene? {
         guard let monitor = workspaceManager.monitors.first(where: { $0.displayId == displayId }),
               let workspaceId = workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id,
@@ -79,5 +102,28 @@ extension WMController {
         layoutRefreshController.slidePictures?.stop()
         layoutRefreshController.slidePictures = isOn ? NiriSlidePresentation(controller: self) : nil
         layoutRefreshController.slidePictures?.setShortcuts(hotkeys.configuration.bindings)
+    }
+}
+
+extension NiriLayoutHandler {
+    func restingLayoutPlan(for workspaceId: WorkspaceDescriptor.ID) -> WorkspaceLayoutPlan? {
+        guard let controller, let engine = controller.niriEngine,
+              let monitor = controller.workspaceManager.monitor(for: workspaceId),
+              let snapshot = makeWorkspaceSnapshot(
+                  workspaceId: workspaceId, monitor: monitor,
+                  options: SnapshotOptions(
+                      viewportState: controller.workspaceManager.niriViewportState(for: workspaceId),
+                      useScrollAnimationPath: true, removalSeed: nil, isActiveWorkspace: true
+                  )
+              )
+        else { return nil }
+        var plan = engine.keepingRenderedFrames(in: workspaceId) {
+            buildOnDemandLayoutPlan(
+                snapshot: snapshot, engine: engine, monitor: monitor, animationTime: nil, settlesAnimation: true,
+                edgeTuck: .settledOnly, atRest: true
+            )
+        }
+        plan.isSlideInFlight = true
+        return plan
     }
 }

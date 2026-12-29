@@ -120,7 +120,8 @@ extension NiriLayoutHandler {
         animationTime: TimeInterval?,
         settlesAnimation: Bool,
         edgeTuck: NiriEdgeTuck? = nil,
-        isInteractiveMove: Bool = false
+        isInteractiveMove: Bool = false,
+        atRest: Bool = false
     ) -> WorkspaceLayoutPlan {
         let sampledAnimationTime = settlesAnimation ? nil : animationTime
         let isSettled = settlesAnimation || (animationTime == nil && onDemandIsIdle(snapshot, engine: engine))
@@ -128,7 +129,7 @@ extension NiriLayoutHandler {
             snapshot: snapshot, engine: engine, monitor: monitor,
             sampledAnimationTime: sampledAnimationTime, isSettled: isSettled,
             edgeTuck: edgeTuck ?? onDemandTuck(snapshot: snapshot, engine: engine, time: sampledAnimationTime),
-            recordsPresentationGeometry: true
+            recordsPresentationGeometry: !atRest, atRest: atRest
         )
 
         let controller = controller
@@ -407,7 +408,8 @@ extension NiriLayoutHandler {
         sampledAnimationTime: TimeInterval?,
         isSettled: Bool,
         edgeTuck: NiriEdgeTuck = .settledOnly,
-        recordsPresentationGeometry: Bool = false
+        recordsPresentationGeometry: Bool = false,
+        atRest: Bool = false
     ) -> (frames: [WindowToken: CGRect], hiddenHandles: [WindowToken: HideSide]) {
         let gaps = LayoutGaps(
             horizontal: snapshot.gap,
@@ -423,7 +425,7 @@ extension NiriLayoutHandler {
             scale: snapshot.monitor.scale
         )
 
-        let offsets = controller?.workspaceManager.animationDriver.renderOffsets(
+        let offsets = atRest ? nil : controller?.workspaceManager.animationDriver.renderOffsets(
             in: snapshot.workspaceId,
             semanticOffset: snapshot.viewportState.viewOffset,
             at: sampledAnimationTime ?? CACurrentMediaTime()
@@ -435,7 +437,7 @@ extension NiriLayoutHandler {
             gaps: gaps,
             state: snapshot.viewportState,
             workingArea: area,
-            animationTime: sampledAnimationTime,
+            animationTime: atRest ? .infinity : sampledAnimationTime,
             viewOffsetOverride: offsets?.liveOffset,
             settledVisibilityOffset: offsets?.settledVisibilityOffset,
             isSettled: isSettled, edgeTuck: edgeTuck,

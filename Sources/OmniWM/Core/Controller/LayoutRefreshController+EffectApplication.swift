@@ -293,7 +293,6 @@ extension LayoutRefreshController {
         )
         applyLayoutMutations(plan, controller: controller)
         publishAcceptedLayoutSurfaces(plan, controller: controller)
-        slidePictures?.follow(plan)
         controller.niriLayoutHandler.followColumnMessage(in: plan.workspaceId)
         controller.niriLayoutHandler.scheduleOverflowCheck()
         if let disposition = plan.dwindleAnimationTargetDisposition {
@@ -320,5 +319,17 @@ extension LayoutRefreshController {
             after: controller.workspaceManager.worldSeq,
             domains: .layoutCommit.union(.focusCommit)
         )
+    }
+
+    func moveWindows(_ plan: WorkspaceLayoutPlan, controller: WMController) {
+        let step = slidePictures?.follow(plan) ?? .moveWindows
+        guard step != .movePictures else { return }
+        if step == .windowsMayGoFirst, let rest = niriHandler.restingLayoutPlan(for: plan.workspaceId),
+           slidePictures?.windowsGoFirst(to: rest) == true
+        {
+            diffExecutor.execute(rest, controller: controller)
+        } else {
+            diffExecutor.execute(plan, controller: controller)
+        }
     }
 }

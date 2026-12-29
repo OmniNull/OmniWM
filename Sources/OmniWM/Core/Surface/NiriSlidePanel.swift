@@ -104,15 +104,6 @@ final class NiriSlideWindowLayer {
         let corners: WindowCornerSample?
     }
 
-    private struct Shadow {
-        let opacity: Float
-        let radius: CGFloat
-        let offset: CGFloat
-
-        static let focused = Shadow(opacity: 0.63, radius: 22, offset: -16)
-        static let other = Shadow(opacity: 0.35, radius: 12, offset: -6)
-    }
-
     let root = CALayer()
     private let picture = CALayer()
     private let scale: CGFloat
@@ -123,28 +114,21 @@ final class NiriSlideWindowLayer {
         self.scale = scale
         root.bounds = CGRect(origin: .zero, size: size)
         root.anchorPoint = .zero
-        picture.frame = root.bounds
-        picture.contentsScale = scale
-        picture.contentsGravity = .topLeft
-        picture.shadowColor = .black
         picture.zPosition = 1
         root.addSublayer(picture)
-        apply(.other, cornerRadius: WindowCornerRadii.systemDefault.topLeft)
     }
 
     func resize(to size: CGSize) {
         root.bounds = CGRect(origin: .zero, size: size)
-        picture.frame = root.bounds
         clearPicture()
         let current = focus
         focus = nil
-        apply(.other, cornerRadius: WindowCornerRadii.systemDefault.topLeft)
         setFocus(current)
     }
 
     func setPicture(_ next: OverviewPreviewFrame) {
         picture.contents = next.surface
-        picture.contentsRect = next.layerContentsRect
+        picture.frame = next.frame(placingWindowAtTopLeftOf: root.bounds)
     }
 
     func clearPicture() {
@@ -154,17 +138,11 @@ final class NiriSlideWindowLayer {
     func setFocus(_ next: Focus?) {
         guard focus != next else { return }
         focus = next
-        guard let next else {
+        guard let next, next.border.enabled else {
             ring?.root.isHidden = true
-            apply(.other, cornerRadius: WindowCornerRadii.systemDefault.topLeft)
             return
         }
         let radii = next.corners?.radii ?? .systemDefault
-        apply(.focused, cornerRadius: radii.topLeft)
-        guard next.border.enabled else {
-            ring?.root.isHidden = true
-            return
-        }
         let ring = ring ?? NiriSlideRing()
         if self.ring == nil {
             root.addSublayer(ring.root)
@@ -173,15 +151,6 @@ final class NiriSlideWindowLayer {
         ring.root.isHidden = false
         ring.root.zPosition = next.border.aboveWindows ? 2 : 0
         ring.update(around: root.bounds.size, focus: next, radii: radii, scale: scale)
-    }
-
-    private func apply(_ shadow: Shadow, cornerRadius: CGFloat) {
-        picture.shadowOpacity = shadow.opacity
-        picture.shadowRadius = shadow.radius
-        picture.shadowOffset = CGSize(width: 0, height: shadow.offset)
-        picture.shadowPath = CGPath(
-            roundedRect: picture.bounds, cornerWidth: cornerRadius, cornerHeight: cornerRadius, transform: nil
-        )
     }
 }
 

@@ -10,17 +10,22 @@ final class NiriSlidePresentation {
 
     private unowned let controller: WMController
     private let ownedWindowRegistry: OwnedWindowRegistry
+    private let picturedWindows: PicturedWindows
+    private let animations: AnimationDriver
     let backend: Backend
     private(set) var sessions: [CGDirectDisplayID: NiriSlideSession] = [:]
     private(set) var shortcutModifiers: Set<UInt32> = []
     private var holdsShortcutModifier = false
     private var fingers: (displayId: CGDirectDisplayID, movedAt: TimeInterval?)?
+    private var shown = PicturedWindows.Shown()
     private var eventMonitors: [Any] = []
     private var removeObservers: () -> Void = {}
 
     init(controller: WMController, backend: Backend = .live) {
         self.controller = controller
         ownedWindowRegistry = controller.ownedWindowRegistry
+        picturedWindows = controller.mouseEventHandler.inputTapThread.picturedWindows
+        animations = controller.workspaceManager.animationDriver
         self.backend = backend
         let previews = PreviewCaptureCoordinator.shared
         let pressure = previews.addMemoryPressureObserver { [weak self] isUnderPressure in
@@ -35,6 +40,7 @@ final class NiriSlidePresentation {
     }
 
     isolated deinit {
+        for session in sessions.values { session.realWindows = .following }
         stop()
     }
 
@@ -47,27 +53,13 @@ final class NiriSlidePresentation {
     }
 
     private func installEventMonitors() {
-        let types: NSEvent.EventTypeMask = [
-            .flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown
-        ]
-        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: types, handler: { [weak self] event in
-            MainActor.assumeIsolated { self?.observe(event) }
+        if let monitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.modifiersChanged(event.modifierFlags) }
         }) { eventMonitors.append(monitor) }
-        if let monitor = NSEvent.addLocalMonitorForEvents(matching: types, handler: { [weak self] event in
-            self?.observe(event)
+        if let monitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged, handler: { [weak self] event in
+            self?.modifiersChanged(event.modifierFlags)
             return event
         }) { eventMonitors.append(monitor) }
-    }
-
-    private func observe(_ event: NSEvent) {
-        switch event.type {
-        case .flagsChanged:
-            modifiersChanged(event.modifierFlags)
-        case .keyDown:
-            if event.modifierFlags.isDisjoint(with: [.option, .command, .control]) { showWindows() }
-        default:
-            showWindows()
-        }
     }
 }
 
@@ -116,7 +108,8 @@ extension NiriSlidePresentation {
         guard timestamp - movedAt >= Self.restDuration, let session = sessions[current.displayId],
               session.phase == .sliding
         else { return }
-        land(session)
+        session.realWindows = .due
+        if backend.placeUnderFingers(controller, session) { land(session) }
     }
 
     func fingersLifted() {
@@ -204,6 +197,7 @@ extension NiriSlidePresentation {
         let windows = await backend.windowOrder(session.strip.area)
         guard !Task.isCancelled else { return }
         let isIntact = session.withoutActions { session.strip.arrange(windows) }
+        if session.panel.isRevealed { sharePlaces() }
         if !isIntact, session.panel.isRevealed { showWindows(session) }
         startFeeds(session)
     }
@@ -222,9 +216,7 @@ extension NiriSlidePresentation {
     private func startFeeds(_ session: NiriSlideSession) {
         let scale = session.strip.scale
         session.strip.startFeeds { token, size, isInView, id in
-            let frame = CGRect(origin: .zero, size: size)
-            let bytes = WorkspaceSwipeDisplaySnapshot.estimatedBytes(of: frame, scale: scale)
-                * SkyLightWindowStream.Pace.slide.queueDepth
+            let bytes = NiriSlideFeed.estimatedBytes(ofWindow: size, scale: scale)
             guard let reservation = PreviewCaptureCoordinator.shared.reserve(
                 bytes: bytes, prioritizingPresentation: isInView
             ), let source = backend.feed(token, size, scale, { [weak session] picture in
@@ -240,21 +232,67 @@ extension NiriSlidePresentation {
 }
 
 extension NiriSlidePresentation {
-    func follow(_ plan: WorkspaceLayoutPlan) {
+    enum Step { case moveWindows, movePictures, windowsMayGoFirst }
+
+    func follow(_ plan: WorkspaceLayoutPlan) -> Step {
         let isMoving = plan.isAnimationTick || plan.isSlideInFlight
         guard let session = session(for: plan, isMoving: isMoving),
               showsPictures(session, for: plan, isMoving: isMoving)
-        else { return }
+        else { return .moveWindows }
+        if session.realWindows == .atRest, animations.hasGesture(in: session.workspaceId) {
+            session.realWindows = .waiting
+        }
         guard !plan.isInteractiveMove, !plan.isInteractiveResize,
               session.withoutActions({ session.strip.draw(plan.diff.frameChanges) })
         else {
+            let areInPlace = session.realWindows == .atRest
             showWindows(session)
             if !isMoving { settle(session) }
-            return
+            return areInPlace && isMoving ? .movePictures : .moveWindows
         }
         session.panel.reveal()
+        sharePlaces()
         if session.strip.takeNewColumn() { lookAhead(session) }
-        if !isMoving { land(session) }
+        guard isMoving else {
+            land(session)
+            return .moveWindows
+        }
+        return step(of: session, for: plan)
+    }
+
+    private func step(of session: NiriSlideSession, for plan: WorkspaceLayoutPlan) -> Step {
+        if session.realWindows == .atRest, plan.isAnimationTick { return .movePictures }
+        let previous = session.motion
+        session.motion = backend.motion(controller, plan.workspaceId)
+        switch session.motion {
+        case .live:
+            session.realWindows = .following
+            return .moveWindows
+        case .fingers:
+            defer { session.realWindows = .waiting }
+            return session.realWindows == .due ? .moveWindows : .movePictures
+        case .toRest:
+            return !plan.isAnimationTick || previous != .toRest || session.strip.hasNewPicture
+                ? .windowsMayGoFirst : .moveWindows
+        }
+    }
+
+    func windowsGoFirst(to rest: WorkspaceLayoutPlan) -> Bool {
+        guard let session = sessions[rest.monitor.displayId], session.workspaceId == rest.workspaceId,
+              session.phase == .sliding
+        else { return false }
+        let isCovered = session.strip.canShowAtRest(rest.diff.frameChanges)
+        session.realWindows = isCovered ? .atRest : .following
+        if isCovered { CATransaction.flush() }
+        return isCovered
+    }
+
+    private func sharePlaces() {
+        shown.removeAll()
+        for session in sessions.values where session.panel.isRevealed {
+            session.strip.addPlaces(on: UInt32(session.panel.windowNumber), to: &shown)
+        }
+        picturedWindows.exchange(&shown)
     }
 
     private func lookAhead(_ session: NiriSlideSession) {
@@ -270,7 +308,9 @@ extension NiriSlidePresentation {
             return nil
         }
         guard session.workspaceId == plan.workspaceId else {
-            if plan.isActiveWorkspace { end(displayId) }
+            guard plan.isActiveWorkspace else { return nil }
+            session.realWindows = .following
+            end(displayId)
             return nil
         }
         return session
@@ -302,6 +342,7 @@ extension NiriSlidePresentation {
         NiriLayoutTrace.record(.viewport, workspaceId: plan.workspaceId, "pictures")
         session.withoutActions { session.strip.begin() }
         session.phase = .sliding
+        session.motion = .live
         showFocus(on: controller.workspaceManager.borderFocusToken, in: session)
         return true
     }
@@ -322,6 +363,7 @@ extension NiriSlidePresentation {
             )
         }
         session.withoutActions { session.strip.moveFocus(to: token, focus: focus) }
+        if session.panel.isRevealed { sharePlaces() }
     }
 
     func motionEnded(on displayId: CGDirectDisplayID) {
@@ -342,6 +384,7 @@ extension NiriSlidePresentation {
     }
 
     private func land(_ session: NiriSlideSession) {
+        session.realWindows = .following
         guard session.phase != .landing else {
             confirm(session)
             return
@@ -377,11 +420,24 @@ extension NiriSlidePresentation {
     private func finish(_ session: NiriSlideSession) {
         session.stopLanding()
         guard session.panel.isRevealed else { return }
-        session.panel.conceal { [weak self, weak session] in
+        concealed(session) { [weak self, weak session] in
             guard let self, let session, isCurrent(session), session.phase == .landing, !session.panel.isRevealed
             else { return }
             settle(session)
         }
+    }
+
+    private func concealed(_ session: NiriSlideSession, fading completion: (@MainActor () -> Void)? = nil) {
+        session.panel.conceal(fading: completion)
+        sharePlaces()
+    }
+
+    private func bringBack(_ session: NiriSlideSession) {
+        guard session.realWindows != .following else { return }
+        if !animations.layOutGestureAgain(in: session.workspaceId), session.realWindows == .atRest {
+            backend.endMotion(controller, session.workspaceId)
+        }
+        session.realWindows = .following
     }
 
     private func isCurrent(_ session: NiriSlideSession) -> Bool {
@@ -399,20 +455,15 @@ extension NiriSlidePresentation {
         }
     }
 
-    func showWindows() {
-        for session in sessions.values where session.phase == .sliding || session.phase == .landing {
-            showWindows(session)
-        }
-    }
-
     private func showWindows(_ session: NiriSlideSession) {
         guard session.phase != .native else { return }
         let isMoving = session.phase == .sliding
         session.stopLanding()
-        session.panel.conceal()
+        concealed(session)
         if isMoving {
             session.withoutActions { session.strip.end() }
             session.phase = .native
+            bringBack(session)
         } else {
             settle(session)
         }
@@ -424,6 +475,8 @@ extension NiriSlidePresentation {
 
     func end(_ displayId: CGDirectDisplayID) {
         guard let session = sessions.removeValue(forKey: displayId) else { return }
+        bringBack(session)
+        sharePlaces()
         session.close()
         ownedWindowRegistry.unregister(session.panel)
         session.panel.orderOut(nil)

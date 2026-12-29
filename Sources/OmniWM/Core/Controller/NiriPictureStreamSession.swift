@@ -52,7 +52,8 @@ final class NiriPictureStreamSession {
     ) -> (any OverviewPreviewStreamControl)? {
         guard ScreenCapturePermissionMonitor.shared.isGranted else { return nil }
         return OverviewNativePreviewStream(
-            token: request.token, pixelWidth: request.pixelWidth, pixelHeight: request.pixelHeight, output: output
+            token: request.token, pixelWidth: request.pixelWidth, pixelHeight: request.pixelHeight,
+            pace: .edgePicture, output: output
         )
     }
 }

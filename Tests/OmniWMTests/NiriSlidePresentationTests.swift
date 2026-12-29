@@ -48,6 +48,9 @@ final class NiriSlidePresentationTests: XCTestCase {
         var feeds: [WeakFeed] = []
         var frames: [UInt32: CGRect] = [:]
         var modifiers: NSEvent.ModifierFlags = []
+        var motion = NiriSlideMotion.live
+        var endedMotions: [WorkspaceDescriptor.ID] = []
+        var placeUnderFingers: @MainActor () -> Void = {}
         var orderGate: ManualSleeper?
         let sleeper = ManualSleeper()
 
@@ -88,7 +91,9 @@ final class NiriSlidePresentationTests: XCTestCase {
             .width: Int(pixels.width), .height: Int(pixels.height), .bytesPerElement: MemoryLayout<UInt32>.size,
             .pixelFormat: kCVPixelFormatType_32BGRA
         ]))
-        return try XCTUnwrap(OverviewPreviewFrame(surface: surface, windowSize: tile))
+        return try XCTUnwrap(OverviewPreviewFrame(
+            surface: surface, windowSize: tile, windowRect: CGRect(origin: .zero, size: pixels)
+        ))
     }
 
     private func onScreen(_ token: WindowToken, _ frame: CGRect, pid: pid_t? = nil) -> OnScreenWindow {
@@ -157,17 +162,26 @@ final class NiriSlidePresentationTests: XCTestCase {
                     WindowServerInfo(id: 0, pid: 0, level: 0, frame: ScreenCoordinateSpace.toWindowServer(rect: frame))
                 }
             },
+            motion: { _, _ in world.motion },
+            endMotion: { world.endedMotions.append($1) },
+            placeUnderFingers: { _, _ in
+                world.placeUnderFingers()
+                return true
+            },
             modifiers: { world.modifiers }, sleep: { try await world.sleeper.sleep(for: $0) }
         ))
-        addTeardownBlock { @MainActor in slides.endAll() }
+        addTeardownBlock { @MainActor in withExtendedLifetime(controller) { slides.endAll() } }
         return Fixture(
             slides: slides, world: world, workspace: workspace, monitor: monitor, controller: controller,
             picture: picture
         )
     }
 
+    private enum Moment { case start, tick, end }
+
     private func plan(
-        _ frames: [(WindowToken, CGRect)], in workspace: WorkspaceDescriptor.ID, monitor: Monitor, moving: Bool = true
+        _ frames: [(WindowToken, CGRect)], in workspace: WorkspaceDescriptor.ID, monitor: Monitor,
+        at moment: Moment = .tick
     ) -> WorkspaceLayoutPlan {
         var diff = WorkspaceLayoutDiff()
         diff.frameChanges = frames.map { LayoutFrameChange(
@@ -178,7 +192,8 @@ final class NiriSlidePresentationTests: XCTestCase {
         ) }
         return WorkspaceLayoutPlan(
             workspaceId: workspace, monitor: snapshot(of: monitor),
-            sessionPatch: WorkspaceSessionPatch(workspaceId: workspace), diff: diff, isAnimationTick: moving
+            sessionPatch: WorkspaceSessionPatch(workspaceId: workspace), diff: diff,
+            isAnimationTick: moment == .tick, isSlideInFlight: moment == .start
         )
     }
 
@@ -208,10 +223,15 @@ final class NiriSlidePresentationTests: XCTestCase {
         await session.survey?.value
     }
 
+    @discardableResult
     private func follow(
-        _ frames: [(WindowToken, CGRect)], _ fixture: Fixture, moving: Bool = true
-    ) {
-        fixture.slides.follow(plan(frames, in: fixture.workspace, monitor: fixture.monitor, moving: moving))
+        _ frames: [(WindowToken, CGRect)], _ fixture: Fixture, at moment: Moment = .tick
+    ) -> NiriSlidePresentation.Step {
+        fixture.slides.follow(plan(frames, in: fixture.workspace, monitor: fixture.monitor, at: moment))
+    }
+
+    private func goFirst(_ frames: [(WindowToken, CGRect)], _ fixture: Fixture) -> Bool {
+        fixture.slides.windowsGoFirst(to: plan(frames, in: fixture.workspace, monitor: fixture.monitor, at: .end))
     }
 
     private func shownFrames(_ session: NiriSlideSession) -> [CGRect] {
@@ -250,7 +270,7 @@ final class NiriSlidePresentationTests: XCTestCase {
         fixture.world.deliver(fixture.picture)
         follow(strip(scrolledBy: Self.column / 2), fixture)
         XCTAssertFalse(session.panel.isRevealed)
-        follow(strip(scrolledBy: Self.column), fixture, moving: false)
+        follow(strip(scrolledBy: Self.column), fixture, at: .end)
         follow(strip(scrolledBy: Self.column / 2), fixture)
         XCTAssertTrue(session.panel.isRevealed)
     }
@@ -309,7 +329,7 @@ final class NiriSlidePresentationTests: XCTestCase {
         follow(strip(scrolledBy: 0), fixture)
         let final = strip(scrolledBy: Self.column)
         place(strip(scrolledBy: Self.column / 2), in: fixture.world)
-        follow(final, fixture, moving: false)
+        follow(final, fixture, at: .end)
         await session.readback?.value
         XCTAssertTrue(session.panel.isRevealed)
 
@@ -328,7 +348,7 @@ final class NiriSlidePresentationTests: XCTestCase {
         let fixture = try fixture()
         let session = try await armed(fixture)
         follow(strip(scrolledBy: 0), fixture)
-        follow(strip(scrolledBy: Self.column), fixture, moving: false)
+        follow(strip(scrolledBy: Self.column), fixture, at: .end)
         await fixture.world.sleeper.waitForPendingSleeps(1)
         XCTAssertEqual(fixture.world.sleeper.requestedDurations, [WorkspaceSwipePresentation.handoffTimeout])
         XCTAssertTrue(session.panel.isRevealed)
@@ -341,7 +361,7 @@ final class NiriSlidePresentationTests: XCTestCase {
         let fixture = try fixture()
         let session = try await armed(fixture)
         follow(strip(scrolledBy: 0), fixture)
-        follow(strip(scrolledBy: Self.column), fixture, moving: false)
+        follow(strip(scrolledBy: Self.column), fixture, at: .end)
         XCTAssertEqual(session.phase, .landing)
         follow(strip(scrolledBy: Self.column / 2), fixture)
         XCTAssertEqual(session.phase, .sliding)
@@ -368,14 +388,201 @@ final class NiriSlidePresentationTests: XCTestCase {
         XCTAssertEqual(session.phase, .landing)
     }
 
-    func testTypingOrClickingUncoversAtOnce() async throws {
-        let fixture = try fixture()
+    func testClicksFollowAFloatingWindowAndTheFocusWithoutANewLayout() async throws {
+        let fixture = try fixture(floating: [Self.float])
+        let tiles = try XCTUnwrap(fixture.world.order)
+        fixture.world.order = [onScreen(Self.float, Self.frame(0))] + tiles
         let session = try await armed(fixture)
         follow(strip(scrolledBy: 0), fixture)
-        fixture.slides.showWindows()
+        let pictured = fixture.controller.mouseEventHandler.inputTapThread.picturedWindows
+        func place(of token: WindowToken) throws -> PicturedWindows.Place {
+            try XCTUnwrap(pictured.shown.places.first { Int($0.windowId) == token.windowId })
+        }
+        fixture.world.order = [onScreen(Self.float, Self.frame(1))] + tiles
+        await survey(fixture, session)
+        XCTAssertTrue(session.panel.isRevealed)
+        XCTAssertEqual(try place(of: Self.float).frame, ScreenCoordinateSpace.toWindowServer(rect: Self.frame(1)))
+        for token in [Self.left, Self.right] {
+            _ = fixture.controller.workspaceManager.addWindow(
+                AXWindowRef(element: AXUIElementCreateApplication(token.pid), windowId: token.windowId),
+                pid: token.pid, windowId: token.windowId, to: fixture.workspace
+            )
+        }
+        for focused in [Self.left, Self.right] {
+            XCTAssertTrue(fixture.controller.workspaceManager.setManagedFocus(
+                focused, in: fixture.workspace, onMonitor: fixture.monitor.id
+            ))
+            fixture.slides.focusChanged()
+            let other = focused == Self.left ? Self.right : Self.left
+            XCTAssertGreaterThan(try place(of: focused).height, try place(of: other).height)
+        }
+    }
+
+    func testRealWindowsGoFirstOnceThePicturesCoverThem() async throws {
+        let fixture = try fixture()
+        let session = try await armed(fixture)
+        fixture.world.motion = .toRest
+        let final = strip(scrolledBy: Self.column)
+        XCTAssertEqual(follow(strip(scrolledBy: 0), fixture, at: .start), .windowsMayGoFirst)
+        XCTAssertTrue(session.panel.isRevealed)
+        XCTAssertTrue(goFirst(final, fixture))
+        XCTAssertEqual(follow(strip(scrolledBy: Self.column / 2), fixture), .movePictures)
+        XCTAssertEqual(follow(strip(scrolledBy: 0), fixture, at: .start), .windowsMayGoFirst)
+        XCTAssertTrue(goFirst(final, fixture))
+        XCTAssertEqual(follow(final, fixture, at: .end), .moveWindows)
+        XCTAssertEqual(session.phase, .landing)
+    }
+
+    func testRealWindowsFollowUntilTheOneComingInHasAPicture() async throws {
+        let fixture = try fixture()
+        fixture.world.uncapturable = [Self.next]
+        _ = try await armed(fixture)
+        fixture.world.motion = .toRest
+        let final = strip(scrolledBy: Self.column)
+        XCTAssertEqual(follow(strip(scrolledBy: 0), fixture, at: .start), .windowsMayGoFirst)
+        XCTAssertFalse(goFirst(final, fixture))
+        XCTAssertEqual(follow(strip(scrolledBy: 0), fixture), .moveWindows)
+        fixture.world.uncapturable = []
+        fixture.world.deliver(fixture.picture)
+        XCTAssertEqual(follow(strip(scrolledBy: 0), fixture), .windowsMayGoFirst)
+        XCTAssertTrue(goFirst(final, fixture))
+        XCTAssertEqual(follow(strip(scrolledBy: Self.column / 2), fixture), .movePictures)
+    }
+
+    func testWindowsFollowAMotionWithoutAKnownEnd() async throws {
+        let fixture = try fixture()
+        _ = try await armed(fixture)
+        XCTAssertEqual(follow(strip(scrolledBy: 0), fixture, at: .start), .moveWindows)
+        XCTAssertEqual(follow(strip(scrolledBy: Self.column / 2), fixture), .moveWindows)
+    }
+
+    func testWindowsMoveUnderRestingFingersOnly() async throws {
+        let fixture = try fixture()
+        let session = try await armed(fixture)
+        fixture.world.motion = .fingers
+        let start: TimeInterval = 0
+        fixture.slides.fingersReported(moved: true, at: start)
+        XCTAssertEqual(follow(strip(scrolledBy: 0), fixture), .movePictures)
+        XCTAssertEqual(follow(strip(scrolledBy: Self.column / 2), fixture), .movePictures)
+        var placed: NiriSlidePresentation.Step?
+        fixture.world.placeUnderFingers = { placed = self.follow(self.strip(scrolledBy: Self.column / 2), fixture) }
+        fixture.slides.fingersReported(moved: false, at: start + NiriSlidePresentation.restDuration)
+        XCTAssertEqual(placed, .moveWindows)
+        XCTAssertEqual(session.phase, .landing)
+        XCTAssertEqual(follow(strip(scrolledBy: Self.column), fixture), .movePictures)
+        fixture.world.motion = .toRest
+        XCTAssertEqual(follow(strip(scrolledBy: Self.column), fixture), .windowsMayGoFirst)
+    }
+
+    func testUncoveringWindowsThatWentFirstEndsTheirMotionAtOnce() async throws {
+        for wentFirst in [true, false] {
+            let fixture = try fixture()
+            let session = try await armed(fixture)
+            fixture.world.motion = .toRest
+            follow(strip(scrolledBy: 0), fixture, at: .start)
+            if wentFirst { XCTAssertTrue(goFirst(strip(scrolledBy: Self.column), fixture)) }
+            try XCTUnwrap(fixture.world.running.first { $0.token == Self.right }).onEnd()
+            XCTAssertFalse(session.panel.isRevealed)
+            XCTAssertEqual(fixture.world.endedMotions, wentFirst ? [fixture.workspace] : [])
+            XCTAssertEqual(follow(strip(scrolledBy: Self.column / 2), fixture), .moveWindows)
+            fixture.slides.end(Self.display)
+            XCTAssertEqual(fixture.world.endedMotions.count, wentFirst ? 1 : 0)
+        }
+    }
+
+    func testFingersThatTakeOverASlideKeepTheirMotionWhenThePicturesGo() async throws {
+        for losesFeed in [true, false] {
+            let fixture = try fixture()
+            _ = try await armed(fixture)
+            fixture.world.motion = .toRest
+            follow(strip(scrolledBy: 0), fixture, at: .start)
+            XCTAssertTrue(goFirst(strip(scrolledBy: Self.column), fixture))
+            let animations = fixture.controller.workspaceManager.animationDriver
+            _ = animations.beginGesture(in: fixture.workspace, isTrackpad: true)
+            fixture.world.motion = .fingers
+            if losesFeed {
+                try XCTUnwrap(fixture.world.running.first { $0.token == Self.right }).onEnd()
+            } else {
+                let unknown = WindowToken(pid: Self.next.pid, windowId: Self.float.windowId + 1)
+                XCTAssertEqual(follow([(unknown, Self.frame(0))], fixture), .moveWindows)
+            }
+            XCTAssertTrue(fixture.world.endedMotions.isEmpty)
+            XCTAssertTrue(animations.hasGesture(in: fixture.workspace))
+            XCTAssertEqual(follow(strip(scrolledBy: 0), fixture), .moveWindows)
+        }
+    }
+
+    func testWindowsInPlaceStayThereWhenAPlanCannotBeDrawn() async throws {
+        let fixture = try fixture()
+        let session = try await armed(fixture)
+        fixture.world.motion = .toRest
+        follow(strip(scrolledBy: 0), fixture, at: .start)
+        XCTAssertTrue(goFirst(strip(scrolledBy: Self.column), fixture))
+        let wider = Self.frame(0).insetBy(dx: -NiriSlideStrip.sizeTolerance * 2, dy: 0)
+        XCTAssertEqual(follow([(Self.left, wider), (Self.right, Self.frame(1))], fixture), .movePictures)
         XCTAssertFalse(session.panel.isRevealed)
-        follow(strip(scrolledBy: Self.column / 2), fixture)
-        XCTAssertFalse(session.panel.isRevealed)
+        XCTAssertEqual(fixture.world.endedMotions, [fixture.workspace])
+    }
+
+    func testTurningThePicturesOffMidSlideEndsTheMotion() async throws {
+        let fixture = try fixture()
+        _ = try await armed(fixture)
+        fixture.world.motion = .toRest
+        follow(strip(scrolledBy: 0), fixture, at: .start)
+        XCTAssertTrue(goFirst(strip(scrolledBy: Self.column), fixture))
+        fixture.slides.stop()
+        XCTAssertEqual(fixture.world.endedMotions, [fixture.workspace])
+    }
+
+    func testALandedSlideLeavesTheNextMotionAlone() async throws {
+        let fixture = try fixture()
+        _ = try await armed(fixture)
+        fixture.world.motion = .toRest
+        follow(strip(scrolledBy: 0), fixture, at: .start)
+        XCTAssertTrue(goFirst(strip(scrolledBy: Self.column), fixture))
+        fixture.slides.motionEnded(on: Self.display)
+        fixture.slides.end(Self.display)
+        XCTAssertTrue(fixture.world.endedMotions.isEmpty)
+    }
+
+    func testWindowsLeftBehindByStillFingersCatchUpOnceUncovered() async throws {
+        let fixture = try fixture()
+        _ = try await armed(fixture)
+        let animations = fixture.controller.workspaceManager.animationDriver
+        _ = animations.beginGesture(in: fixture.workspace, isTrackpad: true)
+        fixture.world.motion = .fingers
+        follow(strip(scrolledBy: 0), fixture)
+        try XCTUnwrap(fixture.world.running.first { $0.token == Self.right }).onEnd()
+        var trackpad: AnimationDriver.TrackpadLayout?
+        _ = animations.tickResult(in: fixture.workspace, at: CACurrentMediaTime(), trackpad: &trackpad)
+        XCTAssertEqual(trackpad?.needsLayout, true)
+    }
+
+    func testClicksGoToTheWindowsThePicturesShow() async throws {
+        let fixture = try fixture()
+        let session = try await armed(fixture)
+        let pictured = fixture.controller.mouseEventHandler.inputTapThread.picturedWindows
+        XCTAssertEqual(pictured.shown, .init())
+        let panel = UInt32(session.panel.windowNumber)
+        for offset in [0, Self.column / 3] {
+            let planned = strip(scrolledBy: offset)
+            follow(planned, fixture)
+            XCTAssertEqual(pictured.shown.panels, [
+                .init(id: panel, area: ScreenCoordinateSpace.toWindowServer(rect: Self.area))
+            ])
+            XCTAssertEqual(
+                pictured.shown.places.sorted { $0.windowId < $1.windowId },
+                planned.map {
+                    .init(
+                        windowId: UInt32($0.0.windowId), frame: ScreenCoordinateSpace.toWindowServer(rect: $0.1),
+                        height: 0, panel: panel
+                    )
+                }
+            )
+        }
+        follow(strip(scrolledBy: 0), fixture)
+        fixture.slides.windowRemoved(Self.left)
+        XCTAssertEqual(pictured.shown, .init())
     }
 
     func testLiftingTheFingersKeepsThePicturesForTheSnapThatFollows() async throws {
@@ -394,7 +601,7 @@ final class NiriSlidePresentationTests: XCTestCase {
         let fixture = try fixture()
         let session = try await armed(fixture)
         let other = secondDisplay()
-        fixture.slides.follow(plan(strip(scrolledBy: 0), in: fixture.workspace, monitor: other))
+        _ = fixture.slides.follow(plan(strip(scrolledBy: 0), in: fixture.workspace, monitor: other))
         XCTAssertFalse(session.panel.isRevealed)
         XCTAssertEqual(session.phase, .ready)
         XCTAssertNil(fixture.slides.sessions[other.displayId])
@@ -413,9 +620,9 @@ final class NiriSlidePresentationTests: XCTestCase {
         fixture.slides.modifiersChanged(.option)
         let other = secondDisplay()
         fixture.world.scene = scene(in: fixture.workspace, monitor: other)
-        fixture.slides.follow(plan(strip(scrolledBy: 0), in: fixture.workspace, monitor: other, moving: false))
+        _ = fixture.slides.follow(plan(strip(scrolledBy: 0), in: fixture.workspace, monitor: other, at: .end))
         XCTAssertNil(fixture.slides.sessions[other.displayId])
-        fixture.slides.follow(plan(strip(scrolledBy: 0), in: fixture.workspace, monitor: other))
+        _ = fixture.slides.follow(plan(strip(scrolledBy: 0), in: fixture.workspace, monitor: other))
         XCTAssertEqual(fixture.slides.sessions[other.displayId]?.monitor, other)
     }
 
@@ -504,7 +711,7 @@ final class NiriSlidePresentationTests: XCTestCase {
         XCTAssertEqual(fixture.world.started, [Self.left, Self.right, Self.next, Self.right])
         fixture.world.deliver(fixture.picture)
         ended.onEnd()
-        follow(strip(scrolledBy: 0), fixture, moving: false)
+        follow(strip(scrolledBy: 0), fixture, at: .end)
         follow(strip(scrolledBy: 0), fixture)
         XCTAssertTrue(session.panel.isRevealed)
     }
@@ -514,7 +721,7 @@ final class NiriSlidePresentationTests: XCTestCase {
         let session = try await armed(fixture)
         follow(strip(scrolledBy: 0), fixture)
         fixture.slides.motionEnded(on: Self.display)
-        fixture.slides.showWindows()
+        fixture.slides.windowRemoved(Self.left)
         XCTAssertEqual(session.phase, .ready)
         let started = fixture.world.started
         try XCTUnwrap(fixture.world.running.first { $0.token == Self.right }).onEnd()
@@ -568,16 +775,16 @@ final class NiriSlidePresentationTests: XCTestCase {
         follow(strip(scrolledBy: 0), fixture)
         XCTAssertEqual(picturesOnLayers(session).count, strip(scrolledBy: 0).count)
         fixture.slides.motionEnded(on: Self.display)
-        fixture.slides.showWindows()
+        fixture.slides.windowRemoved(Self.left)
         fixture.world.deliver(fixture.picture)
         XCTAssertTrue(picturesOnLayers(session).isEmpty)
     }
 
     func testANeighborThatDoesNotFitTheLimitLeavesTheVisibleOnesAlone() async throws {
-        let small = WorkspaceSwipeDisplaySnapshot.estimatedBytes(of: CGRect(origin: .zero, size: Self.tile), scale: 1)
-        let limit = PreviewCaptureCoordinator.workspaceSwipeBudget / SkyLightWindowStream.Pace.slide.queueDepth
+        let small = NiriSlideFeed.estimatedBytes(ofWindow: Self.tile, scale: 1)
         let fittingWindows = 2.5
-        let scale = (Double(limit) / fittingWindows / Double(small)).squareRoot()
+        let scale = (Double(PreviewCaptureCoordinator.workspaceSwipeBudget) / fittingWindows / Double(small))
+            .squareRoot()
         let fixture = try fixture(scale: CGFloat(scale))
         fixture.slides.fingersArmed(on: Self.display)
         let session = try XCTUnwrap(fixture.slides.sessions[Self.display])
@@ -641,17 +848,17 @@ final class NiriSlidePresentationTests: XCTestCase {
         XCTAssertFalse(session.panel.isRevealed)
     }
 
-    func testAClickDuringTheFadeEndsItAtOnce() async throws {
+    func testAWindowClosedDuringTheFadeEndsItAtOnce() async throws {
         let fixture = try fixture()
         let session = try await armed(fixture)
         follow(strip(scrolledBy: 0), fixture)
         let final = strip(scrolledBy: Self.column)
         place(final + [(Self.left, Self.frame(0, scrolledBy: Self.column))], in: fixture.world)
-        follow(final, fixture, moving: false)
+        follow(final, fixture, at: .end)
         await session.readback?.value
         let layer = try XCTUnwrap(session.panel.contentView?.layer)
         XCTAssertEqual(layer.animationKeys()?.count, 1)
-        fixture.slides.showWindows()
+        fixture.slides.windowRemoved(Self.left)
         XCTAssertNil(layer.animationKeys())
     }
 
@@ -728,10 +935,10 @@ final class NiriSlidePresentationTests: XCTestCase {
         follow(strip(scrolledBy: 0), fixture)
         let final = strip(scrolledBy: Self.column)
         place(final + [(Self.left, Self.frame(0, scrolledBy: Self.column))], in: fixture.world)
-        follow(final, fixture, moving: false)
+        follow(final, fixture, at: .end)
         await session.readback?.value
         XCTAssertFalse(session.panel.isRevealed)
-        follow(final, fixture, moving: false)
+        follow(final, fixture, at: .end)
         XCTAssertFalse(session.panel.isRevealed)
     }
 }

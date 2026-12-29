@@ -45,25 +45,26 @@ final class OverviewPreviewCaptureTests: XCTestCase {
         XCTAssertEqual(callbacks.withLock { $0 }, 2)
     }
 
-    func testFrameCropsToTheShapeOfItsWindow() throws {
-        let surface = try makeOverviewPreviewSurface(width: 200, height: 200)
-        let wide = CGSize(width: 320, height: 160)
-        let tall = CGSize(width: wide.height, height: wide.width)
-        let shape = wide.height / wide.width
-        XCTAssertEqual(
-            try XCTUnwrap(OverviewPreviewFrame(surface: surface, windowSize: wide)).contentsRect,
-            CGRect(x: 0, y: 0, width: 1, height: shape)
-        )
-        XCTAssertEqual(
-            try XCTUnwrap(OverviewPreviewFrame(surface: surface, windowSize: tall)).contentsRect,
-            CGRect(x: 0, y: 0, width: shape, height: 1)
-        )
-        let matching = try makeOverviewPreviewSurface(width: Int(wide.width), height: Int(wide.height))
-        XCTAssertEqual(
-            try XCTUnwrap(OverviewPreviewFrame(surface: matching, windowSize: wide)).contentsRect,
-            CGRect(x: 0, y: 0, width: 1, height: 1)
-        )
-        XCTAssertNil(OverviewPreviewFrame(surface: surface, windowSize: .zero))
+    func testAFrameKnowsWhereItsWindowIsInThePicture() throws {
+        let surface = try makeOverviewPreviewSurface(width: 200, height: 100)
+        let pixels = CGSize(width: surface.width, height: surface.height)
+        let window = CGRect(x: 50, y: 10, width: 100, height: 60)
+        let pixelsPerPoint: CGFloat = 2
+        let size = CGSize(width: window.width / pixelsPerPoint, height: window.height / pixelsPerPoint)
+        let frame = try XCTUnwrap(OverviewPreviewFrame(surface: surface, windowSize: size, windowRect: window))
+        XCTAssertEqual(frame.contentsRect, CGRect(
+            x: window.minX / pixels.width, y: window.minY / pixels.height,
+            width: window.width / pixels.width, height: window.height / pixels.height
+        ))
+        XCTAssertEqual(frame.layerContentsRect.minY, 1 - window.maxY / pixels.height)
+        let bounds = CGRect(origin: CGPoint(x: 5, y: 7), size: size)
+        XCTAssertEqual(frame.frame(placingWindowAtTopLeftOf: bounds), CGRect(
+            x: bounds.minX - window.minX / pixelsPerPoint,
+            y: bounds.maxY + window.minY / pixelsPerPoint - pixels.height / pixelsPerPoint,
+            width: pixels.width / pixelsPerPoint, height: pixels.height / pixelsPerPoint
+        ))
+        XCTAssertNil(OverviewPreviewFrame(surface: surface, windowSize: .zero, windowRect: window))
+        XCTAssertNil(OverviewPreviewFrame(surface: surface, windowSize: size, windowRect: .zero))
     }
 
     func testSourceStopReportsFailureOnceAndOnlyWhileItsOutputIsWanted() throws {

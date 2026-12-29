@@ -21,13 +21,17 @@ final class SkyLightWindowStreamTests: XCTestCase {
         var stuckWindow: UInt32?
         var onStuck: (@Sendable () -> Void)?
         var capturedShape: CGSize?
-        var sizeRequests = 0
+        var outline: WindowOutline? = SkyLightWindowStreamTests.inactive
+        var questions = 0
+        var options: UInt32 = 0
+        var requestedPixels: CGSize?
         var isProtected = false
         var releasedBetweenFrames: [Bool] = []
     }
 
     private final class Received: Sendable {
         let sizes = Mutex<[CGSize]>([])
+        let rects = Mutex<[CGRect]>([])
         let ends = Mutex(0)
         let onEnd = Mutex<(@Sendable () -> Void)?>(nil)
     }
@@ -43,6 +47,12 @@ final class SkyLightWindowStreamTests: XCTestCase {
     private static let unstick = DispatchSemaphore(value: 0)
     private static let frameQueueKey = DispatchSpecificKey<Bool>()
     private static let windowSize = CGSize(width: 320, height: 170)
+    private static let naturalScale: CGFloat = 2
+    private static let sizeTolerance: CGFloat = 1
+    private static let inactive = WindowOutline(
+        size: windowSize, margins: WindowShadowMargins(left: 23, top: 16, right: 23, bottom: 30)
+    )
+    private static let active = WindowOutline(size: windowSize, margins: .activeWindow)
     private static let hiddenStatus: Int32 = 4
 
     private let token = WindowToken(pid: 123, windowId: 77)
@@ -60,16 +70,21 @@ final class SkyLightWindowStreamTests: XCTestCase {
 
     private func makeStream(
         _ received: Received = Received(), windowId: Int? = nil, ownsWindow: Bool = true,
-        pace: SkyLightWindowStream.Pace = .preview
+        pace: SkyLightWindowStream.Pace = .preview, exactAt displayScale: CGFloat? = nil
     ) -> SkyLightWindowStream {
         SkyLightWindowStream(
             token: WindowToken(pid: token.pid, windowId: windowId ?? token.windowId),
-            pixelSize: Self.windowSize,
+            size: displayScale.map { .exact(Self.windowSize, tolerance: Self.sizeTolerance, displayScale: $0) }
+                ?? .fitting(Self.windowSize),
             pace: pace,
             functions: SkyLightWindowStream.Functions(
-                create: { windowId, _, _, _, handler in
+                create: { windowId, options, properties, _, handler in
+                    let requested = (properties as? [String: Any])?["CGDisplayStreamRequestedSize"]
+                        .flatMap { CGSize(dictionaryRepresentation: $0 as! CFDictionary) }
                     let onStuck = SkyLightWindowStreamTests.calls.withLock { calls in
                         calls.creates.append(windowId)
+                        calls.options = options
+                        calls.requestedPixels = requested
                         calls.handlers[windowId] = handler
                         return calls.stuckWindow == windowId ? calls.onStuck : nil
                     }
@@ -93,19 +108,23 @@ final class SkyLightWindowStreamTests: XCTestCase {
                     }
                 },
                 capturedShape: { _ in SkyLightWindowStreamTests.calls.withLock { $0.capturedShape } },
-                windowBounds: { _, _, bounds in
-                    SkyLightWindowStreamTests.calls.withLock { $0.sizeRequests += 1 }
-                    bounds.pointee = CGRect(origin: .zero, size: SkyLightWindowStreamTests.windowSize)
-                    return .success
-                },
-                ownsWindow: { _, _, _ in ownsWindow },
+                outline: { _, _ in { _ in
+                    SkyLightWindowStreamTests.calls.withLock { calls in
+                        calls.questions += 1
+                        return ownsWindow ? calls.outline : nil
+                    }
+                } },
+                naturalScale: { _, _ in SkyLightWindowStreamTests.naturalScale },
                 isProtected: { _, _ in SkyLightWindowStreamTests.calls.withLock { $0.isProtected } },
                 isDenied: { SkyLightWindowStreamTests.calls.withLock { $0.isDenied } }
             ),
             connection: SkyLight.WindowInfoConnection(
                 mainConnectionId: 1, create: { (.success, 2) }, release: { _ in }
             ),
-            onFrame: { _, size in received.sizes.withLock { $0.append(size) } },
+            onFrame: { _, size, rect in
+                received.sizes.withLock { $0.append(size) }
+                received.rects.withLock { $0.append(rect) }
+            },
             onStop: {
                 received.ends.withLock { $0 += 1 }
                 received.onEnd.withLock { $0 }?()
@@ -206,24 +225,112 @@ final class SkyLightWindowStreamTests: XCTestCase {
         try await reportEnd(to: received)
     }
 
-    func testASlideTakesTheSizeFromTheFrameAndAsksOnlyWithoutOne() async throws {
+    func testASlideNeedsTheExactSizeOfThePicturedWindow() async throws {
         let received = Received()
-        let stream = makeStream(received, pace: .slide)
+        let stream = makeStream(received, exactAt: 1)
         try await stream.start()
         let surface = try makeOverviewPreviewSurface()
-        let resized = CGSize(width: Self.windowSize.width / 2, height: Self.windowSize.height)
-        for shape in [Self.windowSize, resized] {
+        let rounded = CGSize(width: Self.windowSize.width + 1, height: Self.windowSize.height)
+        let enlarged = CGSize(width: Self.windowSize.width * 2, height: Self.windowSize.height * 2)
+        for shape in [nil, rounded, enlarged] {
             Self.calls.withLock { $0.capturedShape = shape }
             try deliver(CGDisplayStreamFrameStatus.frameComplete.rawValue, surface)
         }
-        XCTAssertEqual(received.sizes.withLock { $0 }, [Self.windowSize, resized])
-        XCTAssertEqual(Self.calls.withLock { $0.sizeRequests }, 0)
-        Self.calls.withLock { $0.capturedShape = nil }
-        try deliver(CGDisplayStreamFrameStatus.frameComplete.rawValue, surface)
-        XCTAssertEqual(received.sizes.withLock { $0.last }, Self.windowSize)
-        XCTAssertEqual(Self.calls.withLock { $0.sizeRequests }, 1)
+        XCTAssertEqual(received.sizes.withLock { $0 }, [Self.windowSize, Self.windowSize, enlarged])
         await stream.stop()
         try await reportEnd(to: received)
+    }
+
+    func testThePictureCarriesTheShadowAndRoomForTheOneOfAnActiveWindow() async throws {
+        let shadow = SkyLightSurfaceFunctions.withShadow
+        let whole = Self.active.margins.whole(around: Self.windowSize)
+        for displayScale in [nil, 1, Self.naturalScale, Self.naturalScale * 2] {
+            let received = Received()
+            let stream = makeStream(received, exactAt: displayScale)
+            let scale = displayScale.map { min($0, Self.naturalScale) } ?? 1
+            try await stream.start()
+            XCTAssertEqual(
+                Self.calls.withLock { $0.options },
+                SkyLightSurfaceFunctions.fullBackingCaptureOptions | shadow
+            )
+            XCTAssertEqual(
+                Self.calls.withLock { $0.requestedPixels },
+                CGSize(width: whole.width * scale, height: whole.height * scale)
+            )
+            await stream.stop()
+            try await reportEnd(to: received)
+        }
+    }
+
+    func testThePictureDecidesWhichShadowItCarriesWhileTheFocusChanges() async throws {
+        let received = Received()
+        let stream = makeStream(received, exactAt: Self.naturalScale)
+        try await stream.start()
+        let placement = WindowPicturePlacement(of: Self.inactive, naturalScale: Self.naturalScale)
+        let before = placement.rect(of: Self.inactive), after = placement.rect(of: Self.active)
+        XCTAssertNotEqual(before, after)
+        Self.calls.withLock { $0.outline = Self.active }
+        for shown in [before, before, after, before] {
+            try deliver(
+                CGDisplayStreamFrameStatus.frameComplete.rawValue, try picture(of: shown, in: placement.requestedPixels)
+            )
+        }
+        XCTAssertEqual(received.rects.withLock { $0 }, [before, before, after, after])
+        await stream.stop()
+        try await reportEnd(to: received)
+    }
+
+    func testASlideAsksForNoMoreThanItPlanned() async throws {
+        for (growth, fits) in [
+            (-Self.sizeTolerance, true), (Self.sizeTolerance, true), (Self.sizeTolerance * 2, false)
+        ] {
+            Self.calls.withLock { calls in
+                calls = Calls()
+                calls.outline = WindowOutline(
+                    size: CGSize(width: Self.windowSize.width + growth, height: Self.windowSize.height),
+                    margins: .activeWindow
+                )
+            }
+            let received = Received()
+            let stream = makeStream(received, exactAt: 1)
+            guard fits else {
+                await assertStart(of: stream, fails: .windowUnavailable)
+                XCTAssertTrue(Self.calls.withLock { $0.creates }.isEmpty)
+                continue
+            }
+            try await stream.start()
+            let planned = WindowShadowMargins.activeWindow.whole(around: CGSize(
+                width: Self.windowSize.width + Self.sizeTolerance, height: Self.windowSize.height
+            ))
+            XCTAssertLessThanOrEqual(try XCTUnwrap(Self.calls.withLock { $0.requestedPixels }).width, planned.width)
+            await stream.stop()
+            try await reportEnd(to: received)
+        }
+    }
+
+    func testAnUnansweredQuestionKeepsThePicture() async throws {
+        let received = Received()
+        let stream = makeStream(received)
+        try await stream.start()
+        Self.calls.withLock { $0.outline = nil }
+        try deliver(CGDisplayStreamFrameStatus.frameComplete.rawValue, try makeOverviewPreviewSurface())
+        let placement = WindowPicturePlacement(of: Self.inactive, fitting: Self.windowSize)
+        XCTAssertEqual(received.rects.withLock { $0 }, [placement.rect(of: Self.inactive)])
+        await stream.stop()
+        try await reportEnd(to: received)
+    }
+
+    private func picture(of window: CGRect, in pixels: CGSize) throws -> IOSurface {
+        let surface = try makeOverviewPreviewSurface(width: Int(pixels.width), height: Int(pixels.height))
+        XCTAssertEqual(surface.lock(options: [], seed: nil), KERN_SUCCESS)
+        defer { surface.unlock(options: [], seed: nil) }
+        for row in 0 ..< surface.height {
+            let line = (surface.baseAddress + row * surface.bytesPerRow).assumingMemoryBound(to: UInt32.self)
+            for column in 0 ..< surface.width {
+                line[column] = window.contains(CGPoint(x: column, y: row)) ? .max : 0
+            }
+        }
+        return surface
     }
 
     func testUnavailableWindowIsNeverCaptured() async throws {
