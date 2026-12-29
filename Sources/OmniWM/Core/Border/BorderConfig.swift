@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import CoreGraphics
+import AppKit
 
 struct BorderConfig: Equatable {
     struct ResolvedGeometry {
@@ -51,11 +51,19 @@ struct BorderConfig: Equatable {
         self.aboveWindows = aboveWindows
     }
 
-    @MainActor static func from(settings: SettingsStore, isDark: Bool) -> BorderConfig {
-        BorderConfig(
+    @MainActor static func from(
+        settings: SettingsStore, isDark: Bool, adaptivePalette: ShellTheme? = nil
+    ) -> BorderConfig {
+        let configuredColor = resolvedColor(settings.borders.color, dark: settings.borders.darkColor, isDark: isDark)
+        let adaptiveColor = adaptivePalette?.resolvedColor(.focus, dark: isDark).usingColorSpace(.sRGB)
+        return BorderConfig(
             enabled: settings.borders.enabled,
             width: CGFloat(settings.borders.width),
-            color: resolvedColor(settings.borders.color, dark: settings.borders.darkColor, isDark: isDark),
+            color: adaptiveColor.map {
+                SettingsColor(
+                    red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent, alpha: $0.alphaComponent
+                )
+            } ?? configuredColor,
             gradient: settings.borders.gradient.map { resolvedGradient($0, isDark: isDark) },
             glow: settings.borders.glow.map { resolvedGlow($0, isDark: isDark) },
             floatingColor: resolvedOptionalColor(

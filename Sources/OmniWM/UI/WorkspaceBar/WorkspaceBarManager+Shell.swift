@@ -429,7 +429,7 @@ extension WorkspaceBarManager {
     }
 
     func stopShellThemeObservationIfUnused() {
-        guard shellHost == nil, !usesShellThemeWithoutHost else { return }
+        guard shellHost == nil, !usesShellThemeWithoutHost, !commandPaletteConfig.usesAdaptivePalette else { return }
         shellConfiguration.stopObserving(for: .shellTheme)
         stopWallpaperPalette()
     }
@@ -440,9 +440,15 @@ extension WorkspaceBarManager {
         )
     }
 
+    func startAdaptivePalette() {
+        let config = commandPaletteConfig
+        updateShellTheme(config, needed: usesShellThemeWithoutHost)
+    }
+
     func updateShellTheme(_ config: ShellConfig, needed: Bool = true) {
         guard !isQuittingShell else { return }
-        if needed, shellHost == nil {
+        controller?.applyAdaptivePalette(config.adaptivePalette)
+        if (needed || config.usesAdaptivePalette), shellHost == nil {
             shellConfiguration.startObserving(for: .shellTheme)
         } else {
             shellConfiguration.stopObserving(for: .shellTheme)

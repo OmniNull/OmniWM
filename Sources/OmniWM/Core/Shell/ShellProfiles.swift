@@ -80,6 +80,15 @@ enum ShellProfiles {
         return try setNodes(changes, in: shellDirectory)
     }
 
+    static func setAdaptivePalette(_ enabled: Bool, profile: String?, in shellDirectory: URL) throws -> Bool {
+        let config = try config(profile: profile, in: shellDirectory)
+        guard enabled != config.usesAdaptivePalette else { return false }
+        return try setNodes(
+            [(key("adaptivePalette", of: config.profile), enabled ? .boolean(true) : nil)],
+            in: shellDirectory
+        )
+    }
+
     static func selectScheme(
         _ scheme: ShellWallpaperScheme, profile: String? = nil, in shellDirectory: URL
     ) throws -> Bool {

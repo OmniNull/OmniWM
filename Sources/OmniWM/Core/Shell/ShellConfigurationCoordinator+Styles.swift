@@ -46,6 +46,14 @@ extension ShellConfigurationCoordinator {
     }
 
     @discardableResult
+    func setAdaptivePalette(_ enabled: Bool, profile: String) async throws -> Bool {
+        let profile = try await explicitProfile(profile)
+        return try await editFile(refreshMetadata: false, scansSources: false) {
+            try ShellProfiles.setAdaptivePalette(enabled, profile: profile, in: $0)
+        }
+    }
+
+    @discardableResult
     func selectScheme(_ scheme: ShellWallpaperScheme, profile: String? = nil) async throws -> Bool {
         let profile = try await explicitProfile(profile)
         return try await editFile(refreshMetadata: false, scansSources: false) {

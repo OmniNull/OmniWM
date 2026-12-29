@@ -119,6 +119,12 @@ struct ShellDesktopEditorPage: View {
                     )) {
                         ForEach(snapshot.themes, id: \.self) { Text(ShellStyleText.paletteTitle($0)).tag($0) }
                     }
+                    if snapshot.config.canUseAdaptivePalette {
+                        Toggle("Use Across OmniWM", isOn: Binding(
+                            get: { snapshot.config.usesAdaptivePalette }, set: { editor.setAdaptivePalette($0) }
+                        ))
+                        .help("Use this palette for the focused border, window switcher, and Quake Terminal.")
+                    }
                     if snapshot.config.themeName == ShellWallpaperPalette.themeName {
                         Picker("Color Scheme", selection: Binding(
                             get: { snapshot.config.wallpaperScheme }, set: { editor.selectScheme($0) }

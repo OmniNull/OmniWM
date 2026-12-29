@@ -170,9 +170,21 @@ extension WMController {
         refreshBorderAppearance(dark: Self.effectiveAppearanceUsesDarkAqua)
     }
 
+    func applyAdaptivePalette(_ palette: ShellTheme?) {
+        guard adaptivePalette != palette else { return }
+        adaptivePalette = palette
+        cachedBorderConfig = nil
+        surfaceReconciler.noteBorderChanged()
+        windowSwitcherControllerStorage?.refreshAdaptivePalette()
+        let quake = quakeTerminalController
+        let terminalPalette = palette.map { AppThemePalette(theme: $0) }
+        quake.ghosttyRuntime.setDesktopPalette(terminalPalette, for: quake)
+    }
+
     func refreshEffectiveAppearance(dark: Bool) {
         refreshBorderAppearance(dark: dark)
         workspaceBarManager.refreshShellAppearance()
+        if adaptivePalette != nil { windowSwitcherControllerStorage?.refreshAdaptivePalette() }
         statusBarController?.updateMenuBarAppearance()
         noteConfigScriptAppearance(dark: dark)
     }

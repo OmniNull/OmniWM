@@ -174,6 +174,10 @@ final class ShellPalette {
         }
     }
 
+    func color(for role: ShellRole) -> CGColor {
+        colors[role.rawValue]
+    }
+
     func color(_ value: Color, default role: ShellRole) -> CGColor {
         color(value) ?? colors[role.rawValue]
     }

@@ -45,8 +45,10 @@ extension WMController {
         {
             return cachedBorderConfig.value
         }
-        let value = BorderConfig.from(settings: settings, isDark: borderUsesDarkAppearance)
-            .indicating(keyboardModeKind)
+        let value = BorderConfig.from(
+            settings: settings, isDark: borderUsesDarkAppearance, adaptivePalette: adaptivePalette
+        )
+        .indicating(keyboardModeKind)
         cachedBorderConfig = BorderConfigCacheEntry(
             revision: revision, isDark: borderUsesDarkAppearance, keyboardMode: keyboardModeKind, value: value
         )

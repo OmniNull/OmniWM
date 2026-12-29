@@ -1252,6 +1252,48 @@ final class ShellProfileTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testAdaptivePaletteIsAnOptInPerStyleAndLeavesExistingPaletteChoicesIntact() throws {
+        try write("return {}", to: "other/shell.luau")
+        try write(
+            """
+            return { light = { focus = "#CC2244" }, dark = { focus = "#4488EE" } }
+            """,
+            to: "themes/test-palette.luau"
+        )
+        XCTAssertTrue(try ShellProfiles.selectTheme("test-palette", in: root))
+        XCTAssertNil(ShellConfig.resolve(shellDirectory: root).adaptivePalette)
+
+        XCTAssertTrue(try ShellProfiles.setAdaptivePalette(true, profile: "default", in: root))
+        XCTAssertFalse(try ShellProfiles.setAdaptivePalette(true, profile: "default", in: root))
+        let palette = try XCTUnwrap(ShellConfig.resolve(shellDirectory: root).adaptivePalette)
+        let settings = SettingsStore()
+        let light = BorderConfig.from(settings: settings, isDark: false, adaptivePalette: palette)
+        let dark = BorderConfig.from(settings: settings, isDark: true, adaptivePalette: palette)
+        XCTAssertEqual(light.color.red, 204.0 / 255, accuracy: 0.001)
+        XCTAssertEqual(dark.color.blue, 238.0 / 255, accuracy: 0.001)
+
+        XCTAssertTrue(try ShellProfiles.select("other", in: root))
+        XCTAssertFalse(ShellConfig.resolve(shellDirectory: root).usesAdaptivePalette)
+        XCTAssertTrue(try ShellProfiles.select("default", in: root))
+        XCTAssertEqual(ShellConfig.resolve(shellDirectory: root).adaptivePalette, palette)
+
+        for name in [ShellWallpaperPalette.themeName, "native"] {
+            XCTAssertTrue(try ShellProfiles.selectTheme(name, in: root))
+            XCTAssertNil(ShellConfig.resolve(shellDirectory: root).adaptivePalette)
+        }
+        XCTAssertTrue(try ShellProfiles.selectTheme("test-palette", in: root))
+        XCTAssertTrue(try ShellProfiles.setAdaptivePalette(false, profile: "default", in: root))
+        XCTAssertNil(ShellConfig.resolve(shellDirectory: root).adaptivePalette)
+        XCTAssertEqual(ShellConfig.resolve(shellDirectory: root).themeName, "test-palette")
+    }
+
+    func testStyleCannotTurnOnAdaptivePaletteWithoutPersonalOptIn() throws {
+        try write("return { theme = 'nord', adaptivePalette = true }", to: "default/shell.luau")
+        XCTAssertEqual(ShellConfig.resolve(shellDirectory: root).themeName, "nord")
+        XCTAssertNil(ShellConfig.resolve(shellDirectory: root).adaptivePalette)
+    }
+
     func testEachProfileKeepsItsOwnThemeChoice() throws {
         try write("return { dark = { accent = \"#FF0000\" } }\n", to: "themes/ember.luau")
         try write("return { theme = \"dusk\" }\n", to: "look/shell.luau")

@@ -263,6 +263,10 @@ extension WindowSwitcherController {
         return selection.selected == previous ? .noChange : .executed
     }
 
+    func refreshAdaptivePalette() {
+        if isVisible { render() }
+    }
+
     private func render() {
         guard let controller else { return }
         let visibleItems = scopedItems()
@@ -273,7 +277,8 @@ extension WindowSwitcherController {
                 selected: selection.selected,
                 scope: scope,
                 hasCaptureAccess: hasCaptureAccess,
-                showsFooter: controller.settings.windowSwitcher.showFooter
+                showsFooter: controller.settings.windowSwitcher.showFooter,
+                desktopPalette: controller.adaptivePalette.map { ShellPalette(theme: $0) }
             ),
             screenFrame: screenFrame
         )

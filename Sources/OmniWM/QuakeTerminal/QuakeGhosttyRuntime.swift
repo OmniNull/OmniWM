@@ -11,6 +11,8 @@ final class QuakeGhosttyRuntime {
     private var retainedAppCallbackContext: Unmanaged<GhosttyAppCallbackContext>?
     private var appearanceObserver: NSKeyValueObservation?
     private var appliedColorScheme: ghostty_color_scheme_e?
+    private var desktopPalette: AppThemePalette?
+    private var desktopPaletteNeedsReload = false
     private let settings: SettingsStore
     private let ghosttyConfigBuilder: QuakeGhosttyConfigBuilder
 
@@ -50,6 +52,7 @@ final class QuakeGhosttyRuntime {
             return false
         }
         retainedAppCallbackContext = retainedAppContext
+        desktopPaletteNeedsReload = false
 
         startGhosttyAppearanceSync(for: controller)
         applyCurrentGhosttyColorScheme()
@@ -104,7 +107,9 @@ final class QuakeGhosttyRuntime {
         ghosttyConfigBuilder.build(
             opacity: settings.quakeTerminal.opacity,
             backgroundEffect: settings.quakeTerminal.backgroundEffect,
-            explicitCommand: explicitCommand
+            explicitCommand: explicitCommand,
+            palette: desktopPalette,
+            dark: Self.ghosttyColorScheme(for: NSApplication.shared.effectiveAppearance) == GHOSTTY_COLOR_SCHEME_DARK
         )
     }
 
@@ -114,6 +119,13 @@ final class QuakeGhosttyRuntime {
         let key = "window-close-tab-focus"
         guard ghostty_config_get(ghosttyConfig, &value, key, UInt(key.utf8.count)), let value else { return false }
         return strcmp(value, "left") == 0
+    }
+
+    func setDesktopPalette(_ palette: AppThemePalette?, for controller: QuakeTerminalController) {
+        guard palette != desktopPalette || desktopPaletteNeedsReload else { return }
+        desktopPalette = palette
+        desktopPaletteNeedsReload = true
+        reloadConfiguration(for: controller)
     }
 
     func reloadConfiguration(for controller: QuakeTerminalController) {
@@ -129,6 +141,7 @@ final class QuakeGhosttyRuntime {
             ghostty_config_free(ghosttyConfig)
         }
         ghosttyConfig = newConfig
+        desktopPaletteNeedsReload = false
         applyCurrentGhosttyColorScheme()
     }
 
@@ -170,7 +183,13 @@ final class QuakeGhosttyRuntime {
         ) { [weak controller] _, _ in
             Task { @MainActor [weak controller] in
                 guard let controller else { return }
-                controller.ghosttyRuntime.applyCurrentGhosttyColorScheme()
+                let runtime = controller.ghosttyRuntime
+                let scheme = Self.ghosttyColorScheme(for: NSApplication.shared.effectiveAppearance)
+                if runtime.desktopPalette != nil, runtime.appliedColorScheme != scheme {
+                    runtime.reloadConfiguration(for: controller)
+                } else {
+                    runtime.applyCurrentGhosttyColorScheme()
+                }
             }
         }
     }

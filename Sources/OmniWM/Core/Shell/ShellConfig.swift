@@ -39,6 +39,16 @@ struct ShellConfig: Equatable {
     var themeName = "native"
     var styleThemeName = "native"
     var theme = ShellTheme.native
+    var usesAdaptivePalette = false
+
+    var canUseAdaptivePalette: Bool {
+        themeName != "native" && themeName != ShellWallpaperPalette.themeName
+    }
+
+    var adaptivePalette: ShellTheme? {
+        usesAdaptivePalette && canUseAdaptivePalette ? theme : nil
+    }
+
     var wallpaperScheme = ShellWallpaperScheme.tonalSpot
     var leading: [String] = []
     var center: [String] = []
@@ -88,7 +98,8 @@ extension ShellConfig {
     static let hiddenCalendarsKey = "hiddenCalendars"
     private static let topKeys: Set = ["profile", "weather", hiddenCalendarsKey, profilesKey]
     private static let profileKeys: Set = [
-        "theme", "scheme", "leading", "center", "trailing", "priority", "widgets", "weather", "hiddenBarWidget",
+        "theme", "adaptivePalette", "scheme", "leading", "center", "trailing", "priority", "widgets", "weather",
+        "hiddenBarWidget",
         "systemStatsWidget", "drawer", "workspaceBar", "hiddenBar", "monitorBarOverrides", "island", "barShader"
     ]
     private static let themeKeys: Set = ["light", "dark", "workspaceBar"]
@@ -179,6 +190,13 @@ extension ShellConfig {
         config.themeName = config.styleThemeName
         if case let .string(name)? = table["theme"] {
             config.themeName = name
+        }
+        if let adaptivePalette = own["adaptivePalette"] {
+            if case let .boolean(enabled) = adaptivePalette {
+                config.usesAdaptivePalette = enabled
+            } else {
+                report("shell.luau: adaptivePalette must be a boolean", &problems)
+            }
         }
         if let scheme = table["scheme"] {
             if case let .string(name) = scheme, let value = ShellWallpaperScheme(rawValue: name) {

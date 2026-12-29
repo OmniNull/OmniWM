@@ -201,6 +201,11 @@ extension ShellDesktopEditor {
         set(values, key: "values", table: "barShader", continuous: true)
     }
 
+    func setAdaptivePalette(_ enabled: Bool) {
+        let profile = selectedStyle
+        perform { [configuration] in _ = try await configuration.setAdaptivePalette(enabled, profile: profile) }
+    }
+
     func selectTheme(_ name: String) {
         let profile = selectedStyle
         perform { [configuration] in _ = try await configuration.selectTheme(name, profile: profile) }

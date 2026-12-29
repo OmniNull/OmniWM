@@ -192,6 +192,7 @@ final class WMController {
     @ObservationIgnored let appTheming = AppThemingHost()
     @ObservationIgnored
     lazy var commandPaletteController: CommandPaletteController = .init(motionPolicy: motionPolicy)
+    @ObservationIgnored var adaptivePalette: ShellTheme?
     @ObservationIgnored var windowSwitcherControllerStorage: WindowSwitcherController?
     var windowSwitcherController: WindowSwitcherController {
         if let windowSwitcherControllerStorage { return windowSwitcherControllerStorage }
