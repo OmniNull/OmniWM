@@ -40,51 +40,38 @@ extension SettingsSearchIndex {
         setting("Updates", section: .general, anchor: "Updates"),
         setting("Check for Updates Automatically", section: .general, anchor: "Check for Updates Automatically"),
         setting("Check for Updates...", section: .general, anchor: "Check for Updates..."),
-        setting("Appearance", section: .appearance, tab: "app", anchor: "Appearance"),
-        setting("Tab Rails", section: .appearance, tab: "app", anchor: "Tab Rails"),
-        setting("Tab Rail Position", section: .appearance, tab: "app", anchor: "Tab Rail Position"),
-        setting("Show app icons in tab rails", section: .appearance, tab: "app", anchor: "Show app icons in tab rails"),
-        setting("Enable Animations", section: .appearance, tab: "app", anchor: "Enable Animations"),
-        setting("Slide Workspace Switches", section: .appearance, tab: "app", anchor: "Slide Workspace Switches"),
-        setting("Slide Direction", section: .appearance, tab: "app", anchor: "Slide Direction"),
-        setting("Tiling Animation Speed", section: .appearance, tab: "app", anchor: "Tiling Animation Speed"),
-        setting("Window Borders", section: .appearance, tab: "borders", anchor: "Window Borders"),
-        setting("Enable Borders", section: .appearance, tab: "borders", anchor: "Enable Borders"),
-        setting("Border Width", section: .appearance, tab: "borders", anchor: "Border Width"),
-        setting("Border Color", section: .appearance, tab: "borders", anchor: "Border Color"),
-        setting(
-            "Draw Border Above Windows",
-            section: .appearance,
-            tab: "borders",
-            anchor: "Draw Border Above Windows"
-        ),
-        setting(
-            "Floating Window Border Color",
-            section: .appearance,
-            tab: "borders",
-            anchor: "Floating Window Border Color"
-        ),
-        setting(
-            "Dark Mode Floating Window Border Color",
-            section: .appearance,
-            tab: "borders",
-            anchor: "Dark Mode Floating Window Border Color"
-        ),
-        setting("Gradient Border", section: .appearance, tab: "borders", anchor: "Gradient Border"),
-        setting("Gradient Direction", section: .appearance, tab: "borders", anchor: "Gradient Direction"),
-        setting("Gradient Start", section: .appearance, tab: "borders", anchor: "Gradient Start"),
-        setting("Gradient End", section: .appearance, tab: "borders", anchor: "Gradient End"),
-        setting("Glow", section: .appearance, tab: "borders", anchor: "Glow"),
-        setting("Glow Radius", section: .appearance, tab: "borders", anchor: "Glow Radius"),
-        setting("Glow Opacity", section: .appearance, tab: "borders", anchor: "Glow Opacity"),
-        setting("Fade In Focus Border", section: .appearance, tab: "borders", anchor: "Fade In Focus Border"),
-        setting("Dim Inactive Windows", section: .appearance, tab: "borders", anchor: "Dim Inactive Windows"),
-        setting("Dim Toward", section: .appearance, tab: "borders", anchor: "Dim Toward"),
-        setting("Strength", section: .appearance, tab: "borders", anchor: "Strength"),
+        appearance("Motion"),
+        appearance("Enable Animations"),
+        appearance("Feel", terms: ["general.animationFeel", "spring"] + MotionFeel.allCases.map(\.rawValue)),
+        appearance("Speed", terms: ["Tiling Animation Speed", "general.animationSpeed"]),
+        appearance("Slide Workspace Switches"),
+        appearance("Slide Direction"),
+        appearance("Tab Rails"),
+        appearance("Tab Rail Position"),
+        appearance("Show app icons in tab rails"),
+        appearance("Window Corners", terms: ["System-wide Window Corners"]),
+        appearance("Window Borders", tab: "borders"),
+        appearance("Enable Borders", tab: "borders"),
+        appearance("Border Width", tab: "borders"),
+        appearance("Border Color", tab: "borders"),
+        appearance("Draw Border Above Windows", tab: "borders"),
+        appearance("Floating Window Border Color", tab: "borders"),
+        appearance("Dark Mode Floating Window Border Color", tab: "borders"),
+        appearance("Gradient Border", tab: "borders"),
+        appearance("Gradient Direction", tab: "borders"),
+        appearance("Gradient Start", tab: "borders"),
+        appearance("Gradient End", tab: "borders"),
+        appearance("Glow", tab: "borders"),
+        appearance("Glow Radius", tab: "borders"),
+        appearance("Glow Opacity", tab: "borders"),
+        appearance("Fade In Focus Border", tab: "borders"),
+        appearance("Dim Inactive Windows", tab: "borders"),
+        appearance("Dim Toward", tab: "borders"),
+        appearance("Strength", tab: "borders"),
         setting("Fade Duration", section: .appearance, tab: "borders", anchor: "Fade In Focus Border"),
-        setting("About", section: .appearance, tab: "borders", anchor: "About"),
-        setting("Reset", section: .appearance, tab: "borders", anchor: "Reset"),
-        setting("Customize", section: .appearance, tab: "borders", anchor: "Customize"),
+        appearance("About", tab: "borders"),
+        appearance("Reset", tab: "borders"),
+        appearance("Customize", tab: "borders"),
         setting("Status Bar", section: .menuBar, tab: "status", anchor: "Status Bar"),
         setting("Show OmniWM in Menu Bar", section: .menuBar, tab: "status", anchor: "Show OmniWM in Menu Bar"),
         setting("Show Workspace", section: .menuBar, tab: "status", anchor: "Show Workspace"),
@@ -379,6 +366,12 @@ extension SettingsSearchIndex {
         )
     } + settings + styleSettings + advancedSettings + networkSettings
 
+    private static func appearance(_ title: String, tab: String = "app", terms: [String] = []) -> SettingsSearchEntry {
+        var entry = setting(title, section: .appearance, tab: tab, anchor: title)
+        entry.keywords = terms
+        return entry
+    }
+
     private static func setting(
         _ title: String,
         section: SettingsSection,
@@ -435,6 +428,7 @@ extension SettingsSearchIndex {
 
     static func tabTitle(_ tab: String) -> String {
         switch tab {
+        case "app": "App & Motion"
         case "lanes": "Bar Widgets"
         case "island": "Dynamic Island"
         case "drawers": "Drawers"

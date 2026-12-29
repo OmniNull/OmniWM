@@ -20,6 +20,7 @@ extension WMController {
     func applyPersistedSettings(_ settings: SettingsStore, startServices: Bool = true) {
         workspaceBarManager.updateShellPermissions(settings, reloadingManagedPolicy: true)
         setAnimationsEnabled(settings.animationsEnabled, persist: false)
+        setAnimationFeel(settings.animationFeel, persist: false)
         setAnimationSpeed(settings.animationSpeed, persist: false)
         applyCurrentAppearance()
 
@@ -75,6 +76,16 @@ extension WMController {
         guard motionPolicy.userAnimationsEnabled != enabled else { return }
 
         motionPolicy.userAnimationsEnabled = enabled
+    }
+
+    func setAnimationFeel(_ feel: MotionFeel, persist: Bool = true) {
+        if persist, settings.animationFeel != feel {
+            settings.animationFeel = feel
+            guard settings.animationFeel == feel else { return }
+        }
+        if motionPolicy.animationFeel != feel {
+            motionPolicy.animationFeel = feel
+        }
     }
 
     func setAnimationSpeed(_ speed: Double, persist: Bool = true) {

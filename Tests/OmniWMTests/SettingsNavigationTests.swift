@@ -48,6 +48,22 @@ final class SettingsNavigationTests: XCTestCase {
         XCTAssertTrue(SettingsSearchIndex.results(for: "  ").isEmpty)
     }
 
+    func testMotionSearchFindsTheControlsAndEachFeel() {
+        for title in [
+            "Motion", "Enable Animations", "Feel", "Speed", "Slide Workspace Switches",
+            "Slide Direction", "Tab Rails", "Window Corners"
+        ] {
+            let route = SettingsRoute(section: .appearance, tab: "app", anchor: title)
+            XCTAssertTrue(SettingsSearchIndex.results(for: title).contains { $0.route == route }, title)
+        }
+        for query in MotionFeel.allCases.map(\.rawValue) + [SettingsFieldID.generalAnimationFeel.rawValue] {
+            XCTAssertTrue(SettingsSearchIndex.results(for: query).contains { $0.route.anchor == "Feel" }, query)
+        }
+        XCTAssertTrue(SettingsSearchIndex.results(for: "Tiling Animation Speed").contains {
+            $0.route.anchor == "Speed"
+        })
+    }
+
     func testNetworkPermissionsSearchFindsThePageAndItsServices() throws {
         XCTAssertTrue(SettingsSearchIndex.results(for: "permissions").contains {
             $0.route == SettingsRoute(section: .network)

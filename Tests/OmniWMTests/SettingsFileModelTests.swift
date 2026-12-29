@@ -7,6 +7,19 @@ import Foundation
 import XCTest
 
 final class SettingsFileModelTests: XCTestCase {
+    func testAnimationFeelDefaultsToBalancedAndRoundTrips() throws {
+        var export = try SettingsLuauFixture.decode(Data("return {}".utf8))
+        XCTAssertEqual(export.animationFeel, .balanced)
+        for feel in MotionFeel.allCases {
+            export.animationFeel = feel
+            let data = try SettingsLuauDocument.initialSource(export)
+            XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("animationFeel = \"\(feel.rawValue)\""))
+            XCTAssertEqual(try SettingsLuauFixture.decode(data), export)
+        }
+        let invalid = Data(#"return { general = { animationFeel = "unknown" } }"#.utf8)
+        XCTAssertThrowsError(try SettingsLuauFixture.decode(invalid))
+    }
+
     func testSettingsWindowFloatsByDefaultAndTilingRoundTrips() throws {
         var export = SettingsExport.defaults()
         XCTAssertFalse(export.tileSettingsWindow)

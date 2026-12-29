@@ -27,12 +27,10 @@ struct AppearanceSettingsPage: View {
     }
 
     private var appAppearance: some View {
-        let animationsEnabled = Binding(
-            get: { controller.motionPolicy.userAnimationsEnabled },
-            set: { controller.setAnimationsEnabled($0) }
-        )
-        return Form {
-            Section("Appearance") {
+        Form {
+            MotionSettingsSection(settings: settings, controller: controller)
+
+            Section("Tab Rails") {
                 Picker("Tab Rails", selection: Binding(
                     get: { settings.tabRailMode },
                     set: { controller.setTabRailMode($0) }
@@ -71,57 +69,168 @@ struct AppearanceSettingsPage: View {
                 SettingsCaption(
                     "Replaces compact markers with app icons. Applies to Niri and Dwindle. Left rail only."
                 )
+            }
 
-                Toggle("Enable Animations", isOn: animationsEnabled)
-                    .id("Enable Animations")
-                    .disabled(controller.motionPolicy.systemReducesMotion)
-                    .settingsField(.generalAnimationsEnabled)
-                SettingsCaption(
-                    controller.motionPolicy.systemReducesMotion
-                        ? "Off while macOS Reduce Motion is on."
-                        : "Turns OmniWM-authored animations on or off live without relaunching."
-                )
-
-                Toggle("Slide Workspace Switches", isOn: $settings.slideWorkspaceSwitches)
-                    .id("Slide Workspace Switches")
-                    .disabled(!controller.motionPolicy.animationsEnabled)
-                    .settingsField(.generalSlideWorkspaceSwitches)
-                SettingsCaption(
-                    "Workspace switches from shortcuts, the command palette and omniwmctl slide like a trackpad swipe. Needs Screen Recording."
-                )
-
-                Picker("Slide Direction", selection: $settings.workspaceSlideDirection) {
-                    ForEach(WorkspaceSlideDirection.allCases) { direction in
-                        Text(direction.displayName).tag(direction)
-                    }
-                }
-                .id("Slide Direction")
-                .disabled(!controller.motionPolicy.animationsEnabled || !settings.slideWorkspaceSwitches)
-                .settingsField(.generalWorkspaceSlideDirection)
-                SettingsCaption("Applies to the switches above. Trackpad swipes follow your fingers.")
-
-                SettingsSliderRow(
-                    field: .init(.generalAnimationSpeed),
-                    label: "Tiling Animation Speed",
-                    value: Binding(
-                        get: { controller.motionPolicy.animationSpeed },
-                        set: { controller.setAnimationSpeed($0) }
-                    ),
-                    range: AnimationSpeed.range,
-                    step: 0.25,
-                    valueText: "\(controller.motionPolicy.animationSpeed.formatted(.number.precision(.fractionLength(0 ... 2))))×",
-                    resetAction: { controller.setAnimationSpeed(SettingsExport.defaults().animationSpeed) }
-                )
-                .id("Tiling Animation Speed")
-                .disabled(!controller.motionPolicy.animationsEnabled)
-                SettingsCaption(
-                    "1× is the default. Higher values make window and workspace transitions faster."
-                )
-
+            Section("Window Corners") {
                 AppWindowCornerSettings(preferences: windowCornerPreferences)
             }
-            .id("Appearance")
+            .id("Window Corners")
         }
         .formStyle(.grouped)
+    }
+}
+
+private struct MotionSettingsSection: View {
+    @Bindable var settings: SettingsStore
+    let controller: WMController
+
+    private var policy: MotionPolicy {
+        controller.motionPolicy
+    }
+
+    var body: some View {
+        Section("Motion") {
+            Toggle("Enable Animations", isOn: Binding(
+                get: { policy.userAnimationsEnabled },
+                set: { controller.setAnimationsEnabled($0) }
+            ))
+            .id("Enable Animations")
+            .disabled(policy.systemReducesMotion)
+            .settingsField(.generalAnimationsEnabled)
+            SettingsCaption(
+                policy.systemReducesMotion
+                    ? "Off while macOS Reduce Motion is on."
+                    : "Turns OmniWM animations on or off immediately."
+            )
+
+            feel
+            speed
+
+            Toggle("Slide Workspace Switches", isOn: $settings.slideWorkspaceSwitches)
+                .id("Slide Workspace Switches")
+                .disabled(!policy.animationsEnabled)
+                .settingsField(.generalSlideWorkspaceSwitches)
+            SettingsCaption(
+                "Workspace switches from shortcuts, the command palette and omniwmctl slide like a trackpad swipe. Needs Screen Recording."
+            )
+
+            Picker("Slide Direction", selection: $settings.workspaceSlideDirection) {
+                ForEach(WorkspaceSlideDirection.allCases) { direction in
+                    Text(direction.displayName).tag(direction)
+                }
+            }
+            .id("Slide Direction")
+            .disabled(!policy.animationsEnabled || !settings.slideWorkspaceSwitches)
+            .settingsField(.generalWorkspaceSlideDirection)
+            SettingsCaption("Applies to the switches above. Trackpad swipes follow your fingers.")
+        }
+        .id("Motion")
+    }
+
+    private var feel: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Feel")
+            Picker("Feel", selection: Binding(
+                get: { policy.animationFeel },
+                set: { controller.setAnimationFeel($0) }
+            )) {
+                ForEach(MotionFeel.allCases, id: \.self) { feel in
+                    Text(feel.rawValue.capitalized).tag(feel)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .disabled(!policy.animationsEnabled)
+            .settingsField(.generalAnimationFeel)
+            MotionColumnPreview(policy: policy)
+                .id(policy.animationsEnabled)
+            SettingsCaption(policy.animationFeel.caption)
+        }
+        .id("Feel")
+        .help("Changes how windows and workspaces slide. In Dwindle, only the pace changes.")
+    }
+
+    @ViewBuilder private var speed: some View {
+        SettingsSliderRow(
+            field: .init(.generalAnimationSpeed),
+            label: "Speed",
+            value: Binding(
+                get: { policy.animationSpeed },
+                set: { controller.setAnimationSpeed($0) }
+            ),
+            range: AnimationSpeed.range,
+            step: 0.25,
+            valueText: "\(policy.animationSpeed.formatted(.number.precision(.fractionLength(0 ... 2))))×",
+            resetAction: { controller.setAnimationSpeed(SettingsStore.defaultExport.animationSpeed) }
+        )
+        .id("Speed")
+        .disabled(!policy.animationsEnabled)
+        SettingsCaption("Scales tiling, workspace slides, OmniShell widgets, popouts and drawers. The default is 1×.")
+    }
+}
+
+extension MotionFeel {
+    fileprivate var caption: String {
+        switch self {
+        case .gentle: "Slower, with a soft glide into place."
+        case .balanced: "Smooth and steady."
+        case .lively: "Balanced with a hint of spring."
+        case .snappy: "Quick with a hint of spring."
+        case .crisp: "Quickest, stops without spring."
+        }
+    }
+}
+
+private struct MotionColumnPreview: View {
+    let policy: MotionPolicy
+    @State private var advanced = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            let stride = geometry.size.width / 3
+            HStack(spacing: 0) {
+                window("safari", focused: false)
+                window("doc.text", focused: !advanced)
+                window("terminal", focused: advanced)
+                window("photo", focused: false)
+            }
+            .frame(width: stride * 4)
+            .offset(x: advanced ? -stride : 0)
+        }
+        .frame(height: 62)
+        .background(.quaternary, in: .rect(cornerRadius: 10))
+        .clipShape(.rect(cornerRadius: 10))
+        .accessibilityHidden(true)
+        .onChange(of: policy.animationFeel) {
+            guard policy.animationsEnabled else { return }
+            let spring = policy.snapshot().scaled(.niriHorizontalViewMovement)
+            let damping = 2 * spring.stiffness.squareRoot() * spring.dampingRatio
+            withAnimation(.interpolatingSpring(stiffness: spring.stiffness, damping: damping)) {
+                advanced.toggle()
+            }
+        }
+    }
+
+    private func window(_ symbol: String, focused: Bool) -> some View {
+        VStack(spacing: 0) {
+            Image(systemName: "ellipsis")
+                .font(.caption2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 3)
+                .foregroundStyle(.secondary)
+            Divider()
+            Image(systemName: symbol)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundStyle(.secondary)
+        }
+        .background(.background, in: .rect(cornerRadius: 6))
+        .overlay {
+            RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(.tint, lineWidth: 2)
+                .opacity(focused ? 1 : 0)
+        }
+        .padding(.horizontal, 4)
+        .padding(.vertical, 7)
     }
 }

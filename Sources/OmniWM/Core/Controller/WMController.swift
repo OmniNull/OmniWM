@@ -302,10 +302,7 @@ final class WMController {
         )
         self.workspaceBarIconResolver = workspaceBarIconResolver
             ?? WorkspaceBarIconResolver(settingsFileURL: settings.settingsFileURL)
-        motionPolicy = MotionPolicy(
-            animationsEnabled: settings.animationsEnabled,
-            animationSpeed: settings.animationSpeed
-        )
+        motionPolicy = MotionPolicy(settings: settings)
         self.hiddenBarController = hiddenBarController ?? HiddenBarController(settings: settings)
         appVolumeMixer = AppVolumeMixer(settings: settings)
         self.clipboardHistoryDirectory = clipboardHistoryDirectory

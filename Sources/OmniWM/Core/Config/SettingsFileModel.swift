@@ -51,6 +51,7 @@ struct SettingsFileModel: Codable, Equatable {
         var ipcEnabled: Bool
         var externalClaimsEnabled: Bool?
         var animationsEnabled: Bool
+        var animationFeel: MotionFeel?
         var animationSpeed: Double?
         var slideWorkspaceSwitches: Bool?
         var workspaceSlideDirection: WorkspaceSlideDirection?
@@ -102,6 +103,7 @@ extension SettingsFileModel.General {
             ipcEnabled: export.ipcEnabled,
             externalClaimsEnabled: export.externalClaimsEnabled,
             animationsEnabled: export.animationsEnabled,
+            animationFeel: export.animationFeel,
             animationSpeed: AnimationSpeed.normalized(export.animationSpeed),
             slideWorkspaceSwitches: export.slideWorkspaceSwitches,
             workspaceSlideDirection: export.workspaceSlideDirection,
@@ -118,6 +120,7 @@ extension SettingsFileModel.General {
     func applyWorkspaceBehavior(to export: inout SettingsExport) {
         export.tileSettingsWindow = tileSettingsWindow ?? false
         export.externalClaimsEnabled = externalClaimsEnabled ?? SettingsStore.defaultExport.externalClaimsEnabled
+        export.slideWorkspaceSwitches = slideWorkspaceSwitches ?? false
         export.workspaceSlideDirection = workspaceSlideDirection ?? .swipe
         export.workspaceAutoBackAndForth = workspaceAutoBackAndForth ?? false
         export.workspaceSwitchWrapAround = workspaceSwitchWrapAround ?? true
@@ -283,8 +286,8 @@ extension SettingsFileModel {
             statusMenu: statusMenuForExport(),
             hiddenBar: hiddenBar,
             animationsEnabled: general.animationsEnabled,
+            animationFeel: general.animationFeel ?? .balanced,
             animationSpeed: AnimationSpeed.normalized(general.animationSpeed ?? 1),
-            slideWorkspaceSwitches: general.slideWorkspaceSwitches ?? false,
             pausePalettePasteDuringSecureInput: general.pausePalettePasteDuringSecureInput ?? true,
             showSecureInputExplanation: general.showSecureInputExplanation ?? true,
             launcher: launcher,

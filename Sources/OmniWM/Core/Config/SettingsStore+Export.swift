@@ -38,8 +38,8 @@ extension SettingsStore {
             statusMenu: statusMenu.export(),
             hiddenBar: hiddenBar.export(),
             animationsEnabled: animationsEnabled,
+            animationFeel: animationFeel,
             animationSpeed: animationSpeed,
-            slideWorkspaceSwitches: slideWorkspaceSwitches,
             pausePalettePasteDuringSecureInput: pausePalettePasteDuringSecureInput,
             showSecureInputExplanation: showSecureInputExplanation,
             launcher: launcher,
@@ -61,6 +61,7 @@ extension SettingsStore {
         export.tabRailPosition = tabRailPosition
         export.tileSettingsWindow = tileSettingsWindow
         export.externalClaimsEnabled = externalClaimsEnabled
+        export.slideWorkspaceSwitches = slideWorkspaceSwitches
         export.workspaceSlideDirection = workspaceSlideDirection
     }
 
@@ -75,6 +76,7 @@ extension SettingsStore {
         statusMenu.apply(export.statusMenu)
         hiddenBar.apply(export.hiddenBar)
         animationsEnabled = export.animationsEnabled
+        animationFeel = export.animationFeel
         animationSpeed = export.animationSpeed
         slideWorkspaceSwitches = export.slideWorkspaceSwitches
         workspaceSlideDirection = export.workspaceSlideDirection

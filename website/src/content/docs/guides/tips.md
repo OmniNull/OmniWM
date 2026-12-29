@@ -70,6 +70,10 @@ Opt in under **Settings → Mouse & Trackpad**: swipe with a configurable finger
 For vertical swipes with three or four fingers, first turn off Mission Control in System Settings → Trackpad → More Gestures so macOS does not intercept the gesture.
 :::
 
+## Choose how windows move
+
+**Unreleased**. In **Settings → Appearance → App & Motion**, choose a **Feel** to preview a one-column slide. Try **Gentle** for a slower glide or **Crisp** for a quick stop. **Balanced** is the default. In Dwindle, only the pace changes. Fine-tune **Speed** below the preview. Speed also affects OmniShell widgets, popouts and drawers.
+
 ## Animate workspace switches from the keyboard
 
 Turn on **Slide Workspace Switches** in **Settings → Appearance → App & Motion** to animate workspace changes from shortcuts, the command palette and `omniwmctl`. This requires animations and Screen Recording permission. If the switch is unavailable, check whether macOS Reduce Motion is on.

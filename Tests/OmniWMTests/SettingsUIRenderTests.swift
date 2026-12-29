@@ -391,7 +391,10 @@ import XCTest
                 })
                 let destinations: [(search: String, route: SettingsRoute, tabs: [String])] = [
                     ("gap", searchResult.route, ["Spacing", "Niri", "Dwindle"]),
-                    ("", SettingsRoute(section: .appearance), ["App & Motion", "Window Borders"]),
+                    (
+                        "", SettingsRoute(section: .appearance, tab: "app", anchor: "Tab Rails"),
+                        ["App & Motion", "Window Borders", "Tab Rails"]
+                    ),
                     ("", SettingsRoute(section: .styles), ["Bar", "Island", "Drawers"]),
                     ("", SettingsRoute(section: .menuBar), ["macOS Status Item", "Hidden Bar"]),
                     ("", SettingsRoute(section: .monitors), ["Arrangement", "Behavior"]),
@@ -672,7 +675,7 @@ import XCTest
         private func contentLabel(_ section: SettingsSection) -> String {
             switch section {
             case .general: "Start at Login"
-            case .appearance: "Tab Rails"
+            case .appearance: "Enable Animations"
             case .appTheming: "Apply Now"
             case .styles: "Bar Widgets"
             case .menuBar: "Show Workspace"

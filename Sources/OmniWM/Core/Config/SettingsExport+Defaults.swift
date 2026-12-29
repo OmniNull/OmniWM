@@ -46,6 +46,7 @@ extension SettingsExport {
             statusMenu: StatusMenu.defaults(),
             hiddenBar: HiddenBar.defaults(),
             animationsEnabled: true,
+            animationFeel: .balanced,
             animationSpeed: 1,
             clipboard: Clipboard.defaults(),
             quakeTerminal: QuakeTerminal.defaults(),

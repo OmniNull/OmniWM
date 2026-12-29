@@ -239,22 +239,23 @@ final class SpringAnimation {
         let envelope = exp(-beta * elapsed)
         let betaX0PlusV0 = beta * x0 + initialVelocity
 
+        let position: Double
         if abs(beta - omega0) <= Double(Float.ulpOfOne) {
-            let position = target + envelope * (x0 + betaX0PlusV0 * elapsed)
-            guard brakesReversal else { return position }
-            let phase = beta * elapsed * envelope
-            return position - 0.5 * initialVelocity * elapsed * envelope * phase * phase
+            position = target + envelope * (x0 + betaX0PlusV0 * elapsed)
         } else if beta < omega0 {
             let omega1 = sqrt(omega0 * omega0 - beta * beta)
-            return target + envelope * (
+            position = target + envelope * (
                 x0 * cos(omega1 * elapsed) + (betaX0PlusV0 / omega1) * sin(omega1 * elapsed)
             )
         } else {
             let omega2 = sqrt(beta * beta - omega0 * omega0)
-            return target + envelope * (
+            position = target + envelope * (
                 x0 * cosh(omega2 * elapsed) + (betaX0PlusV0 / omega2) * sinh(omega2 * elapsed)
             )
         }
+        guard brakesReversal else { return position }
+        let phase = beta * elapsed * envelope
+        return position - 0.5 * initialVelocity * elapsed * envelope * phase * phase
     }
 
     private static func velocity(
@@ -268,27 +269,28 @@ final class SpringAnimation {
         let envelope = exp(-beta * elapsed)
         let betaX0PlusV0 = beta * x0 + initialVelocity
 
+        let speed: Double
         if abs(beta - omega0) <= Double(Float.ulpOfOne) {
             let oscillation = x0 + betaX0PlusV0 * elapsed
-            let speed = envelope * (betaX0PlusV0 - beta * oscillation)
-            guard brakesReversal else { return speed }
-            let phase = beta * elapsed * envelope
-            return speed - 1.5 * initialVelocity * envelope * (1 - beta * elapsed) * phase * phase
+            speed = envelope * (betaX0PlusV0 - beta * oscillation)
         } else if beta < omega0 {
             let omega1 = sqrt(omega0 * omega0 - beta * beta)
             let velocityCoefficient = betaX0PlusV0 / omega1
             let oscillation = x0 * cos(omega1 * elapsed) + velocityCoefficient * sin(omega1 * elapsed)
             let oscillationDerivative = -x0 * omega1 * sin(omega1 * elapsed) + velocityCoefficient * omega1 *
                 cos(omega1 * elapsed)
-            return envelope * (oscillationDerivative - beta * oscillation)
+            speed = envelope * (oscillationDerivative - beta * oscillation)
         } else {
             let omega2 = sqrt(beta * beta - omega0 * omega0)
             let velocityCoefficient = betaX0PlusV0 / omega2
             let oscillation = x0 * cosh(omega2 * elapsed) + velocityCoefficient * sinh(omega2 * elapsed)
             let oscillationDerivative = x0 * omega2 * sinh(omega2 * elapsed) + velocityCoefficient * omega2 *
                 cosh(omega2 * elapsed)
-            return envelope * (oscillationDerivative - beta * oscillation)
+            speed = envelope * (oscillationDerivative - beta * oscillation)
         }
+        guard brakesReversal else { return speed }
+        let phase = beta * elapsed * envelope
+        return speed - 1.5 * initialVelocity * envelope * (1 - beta * elapsed) * phase * phase
     }
 
     private static func duration(

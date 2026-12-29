@@ -78,6 +78,7 @@ enum SettingsFieldID: String, CaseIterable {
     case gapsOuterRight = "gaps.outer.right"
     case gapsOuterTop = "gaps.outer.top"
     case gapsSize = "gaps.size"
+    case generalAnimationFeel = "general.animationFeel"
     case generalAnimationSpeed = "general.animationSpeed"
     case generalAnimationsEnabled = "general.animationsEnabled"
     case generalDefaultLayoutType = "general.defaultLayoutType"

@@ -175,6 +175,7 @@ export type OmniWMSettings = {
         size: number?,
     }?,
     general: {
+        animationFeel: ("gentle" | "balanced" | "lively" | "snappy" | "crisp")?,
         animationSpeed: number?,
         animationsEnabled: boolean?,
         defaultLayoutType: ("default" | "niri" | "dwindle")?,

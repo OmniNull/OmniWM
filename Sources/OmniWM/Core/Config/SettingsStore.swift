@@ -151,6 +151,10 @@ final class SettingsStore {
         didSet { scheduleSave() }
     }
 
+    var animationFeel = SettingsStore.defaultExport.animationFeel {
+        didSet { if animationFeel != oldValue { scheduleSave() } }
+    }
+
     var animationSpeed = SettingsStore.defaultExport.animationSpeed {
         didSet {
             let normalized = AnimationSpeed.normalized(animationSpeed)

@@ -420,12 +420,15 @@ final class HiddenBarDrawerTests: XCTestCase {
         let chrome = ShellDrawerChrome(
             content: NSView(),
             placement: merged,
-            motion: MotionPolicy(animationsEnabled: true)
+            motion: MotionPolicy(animationFeel: .crisp)
         ) { log.joins.append($0) }
         chrome.show(size: CGSize(width: 140, height: 24), level: .popUpMenu)
         XCTAssertEqual(log.joins.last, joined)
+        let mask = try XCTUnwrap(chrome.panel.contentView?.layer?.mask)
+        XCTAssertEqual(mask.animation(forKey: "hiddenBar.reveal")?.duration, HiddenBarDrawerView.opening.duration)
 
         chrome.close(animated: true)
+        XCTAssertEqual(mask.animation(forKey: "hiddenBar.reveal")?.duration, HiddenBarDrawerView.closing.duration)
         XCTAssertEqual(log.joins.last, joined)
         XCTAssertTrue(chrome.panel.isVisible)
         let closed = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in !chrome.panel.isVisible }, object: nil)

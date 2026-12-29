@@ -57,6 +57,7 @@ struct SettingsExport: Equatable {
     var statusMenu = StatusMenu.defaults()
     var hiddenBar: HiddenBar
     var animationsEnabled: Bool
+    var animationFeel: MotionFeel
     var animationSpeed: Double
     var slideWorkspaceSwitches = false
     var workspaceSlideDirection = WorkspaceSlideDirection.swipe
