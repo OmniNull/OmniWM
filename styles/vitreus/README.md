@@ -20,7 +20,7 @@ Turn on **Settings > Styles & Widgets > Island > Show Dynamic Island**. Open the
 
 In the Island layout, drag a panel or section grip to pull it out. Release near its home to redock, near a screen edge to stick, or over the top shelf to store it. Drag to the top edge to open the shelf during a move. Click the owning clock, controls button or window title to return its panel and sections. Focus and Pad return to the Desk when the shelf closes; pull one off the shelf to float it, then use its X, the Desk's Bring Back button, or drop it on the Desk to put it back. The media card appears when music is available. The audio visualiser is off by default; turning it on also swells the bar with the bass and sends a glass ripple from the player controls along the bar on each beat.
 
-Optional commands: `omniwmctl shell trigger vitreus desk <display-id>` toggles the Desk on a display; obtain its ID with `omniwmctl query displays`. **Settings > Keyboard Shortcuts > Toggle vitreus** (unbound by default) toggles it on the focused display. `omniwmctl shell trigger vitreus desk-close` closes every Desk.
+Optional commands: `omniwmctl shell trigger vitreus desk <display-id>` toggles the Desk on a display; obtain its ID with `omniwmctl query displays`. **Settings > Shortcuts > Toggle vitreus** (unbound by default) toggles it on the focused display. `omniwmctl shell trigger vitreus desk-close` closes every Desk.
 
 ## Credits and licences
 

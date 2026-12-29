@@ -1041,7 +1041,7 @@ brew install --cask omniwm
 
 This installs `OmniWM.app` and puts `omniwmctl` on your `PATH`. OmniWM is also in [nixpkgs](https://github.com/NixOS/nixpkgs/blob/master/pkgs/by-name/om/omniwm/package.nix) with a Home Manager [`programs.omniwm` module](https://github.com/nix-community/home-manager/blob/master/modules/programs/omniwm.nix), and on [GitHub Releases](https://github.com/OmniNull/OmniWM/releases/latest). Nix setup, canary builds, upgrading, and moving off the retired `BarutSRB/tap` are in the [install guide](https://omniwm.app/guides/install/).
 
-OmniWM checks for new releases once a day and never installs anything on its own. Turn it off in `Settings > General > Updates`.
+OmniWM checks for new releases once a day and never installs anything on its own. Turn it off in `Settings > General`.
 
 ## Quick Start
 

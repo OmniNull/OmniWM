@@ -28,7 +28,7 @@ If you find OmniWM useful, consider supporting development through [GitHub Spons
 
 ## Reporting bugs
 
-Report bugs with the [GitHub issue form](https://github.com/OmniNull/OmniWM/issues/new/choose) and include your OmniWM and macOS versions. A trace helps most: open **Settings → Troubleshooting**, click **Start Recording**, reproduce the bug, then click **Stop & Save Recording** and attach the saved `.log`.
+Report bugs with the [GitHub issue form](https://github.com/OmniNull/OmniWM/issues/new/choose) and include your OmniWM and macOS versions. A trace helps most: open **Settings → Troubleshooting**, click **Start Recording**, reproduce the bug, then click **Stop and Save** and attach the saved `.log`.
 
 :::caution[Review before you attach]
 Review the `.log` before attaching it to a public issue: it can include settings, app and window titles, and title-based rule matchers.

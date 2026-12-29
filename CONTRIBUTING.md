@@ -278,7 +278,7 @@ For an open, mergeable PR, use **Actions → OmniWM CI → Run workflow** and en
 
 ## Trace Files
 
-Include a trace file when useful, especially for bug reports. Open **Settings → Troubleshooting**, click **Start Recording**, reproduce the bug, then click **Stop & Save Recording** and attach the saved `.log` file.
+Include a trace file when useful, especially for bug reports. Open **Settings → Troubleshooting**, click **Start Recording**, reproduce the bug, then click **Stop and Save** and attach the saved `.log` file.
 
 Before attaching a diagnostic, review it: the file can contain OmniWM settings, application and window titles, and title-based App Rule matchers.
 

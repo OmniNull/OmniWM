@@ -5,11 +5,11 @@ sidebar:
   order: 8
 ---
 
-Enable **Settings → Window Switcher → Enable Window Switcher** to cycle through windows with thumbnail previews. The feature is off by default. Disable matching shortcuts in AltTab before enabling it.
+Enable **Settings → Window Switcher → Window Switcher** to cycle through windows with thumbnail previews. The feature is off by default. Disable matching shortcuts in AltTab before enabling it.
 
 ## Shortcuts and workspace scope
 
-Configure **Command-Tab** and **Option-Tab** independently as **Active Workspace**, **Visible Workspaces**, **All Workspaces**, **Last Used Scope**, or **Disabled**. New configurations assign Command-Tab to the active workspace and Option-Tab to all workspaces. Disabling Command-Tab leaves the macOS application switcher available.
+Configure **Command-Tab** and **Option-Tab** independently under **⌘ Tab shows windows of** and **⌥ Tab shows windows of**: **This workspace**, **What’s on screen**, **All workspaces**, **What you chose last**, or **Off**. New configurations assign Command-Tab to the active workspace and Option-Tab to all workspaces. Disabling Command-Tab leaves the macOS application switcher available.
 
 - Hold the shortcut's Command or Option key and press `Tab` to cycle through windows. `Shift + Tab` reverses direction. Left and right move between cards; up and down move between rows.
 - Release the modifier or press `Return` to focus the selected window. Click a thumbnail to select it directly.
@@ -19,9 +19,9 @@ Configure **Command-Tab** and **Option-Tab** independently as **Active Workspace
 
 When the switcher is closed, a registered **Option-Shift-Tab** or **Command-Shift-Tab** shortcut takes precedence over starting in reverse. While the switcher is open, Shift-Tab reverses the selection.
 
-**Active Workspace** uses the workspace on OmniWM's interaction monitor when the switcher opens. **Visible Workspaces** uses the workspace shown on each connected monitor when the switcher opens and leaves out workspaces that no monitor is showing; the switcher itself still opens on the interaction monitor. **All Workspaces** includes tracked windows across monitors, including floating windows and hidden applications. Minimized windows remain selectable with dimmed previews; selecting one restores it. Natively withdrawn and untracked windows are omitted.
+**This workspace** uses the workspace on OmniWM's interaction monitor when the switcher opens. **What’s on screen** uses the workspace shown on each connected monitor when the switcher opens and leaves out workspaces that no monitor is showing; the switcher itself still opens on the interaction monitor. **All workspaces** includes tracked windows across monitors, including floating windows and hidden applications. Minimized windows remain selectable with dimmed previews; selecting one restores it. Natively withdrawn and untracked windows are omitted.
 
-Each shortcut opens its assigned scope. **Last Used Scope** remembers the choice made with S or the scope button. For a single shortcut with a remembered scope, set Command-Tab to Last Used Scope and Option-Tab to Disabled.
+Each shortcut opens its assigned scope. **What you chose last** remembers the choice made with S or the scope button. For a single shortcut with a remembered scope, set **⌘ Tab shows windows of** to **What you chose last** and **⌥ Tab shows windows of** to **Off**.
 
 The first forward Tab selects the most recently focused window available in that scope, excluding the current window. Further presses follow the selected window order. Repeatedly pressing and releasing the shortcut switches back and forth between the two most recently used windows. Shift-Tab starts in reverse display order.
 
@@ -29,7 +29,7 @@ A scope with one or two windows uses the same preview panel and controls as a la
 
 ## From the command line
 
-`omniwmctl command window-switcher next` and `omniwmctl command window-switcher previous` let an external hotkey manager, such as skhd, Hammerspoon or Karabiner-Elements, drive the switcher. Only **Enable Window Switcher** has to be on. Command-Tab and Option-Tab can both be set to **Disabled**, and `hotkeysEnabled` can be `false`.
+`omniwmctl command window-switcher next` and `omniwmctl command window-switcher previous` let an external hotkey manager, such as skhd, Hammerspoon or Karabiner-Elements, drive the switcher. Only **Window Switcher** has to be on. Command-Tab and Option-Tab can both be set to **Off**, and `hotkeysEnabled` can be `false`.
 
 ```sh
 # ~/.skhdrc
@@ -48,14 +48,14 @@ Watching for the modifier release uses OmniWM's input event tap, which needs Inp
 
 ## Appearance and previews
 
-**Window Order** offers two choices:
+**In the order** offers two choices:
 
-- **Omni Layout** (default): windows follow Niri column and tile order or Dwindle tree order within each workspace, with floating windows afterward. Visible Workspaces and All Workspaces group them in workspace-bar order.
-- **Last Used**: windows appear from most recently focused to least recently focused across the selected scope. Windows without focus history follow afterward in Omni layout order.
+- **On screen** (default): windows follow Niri column and tile order or Dwindle tree order within each workspace, with floating windows afterward. **What’s on screen** and **All workspaces** group them in workspace-bar order.
+- **Last used**: windows appear from most recently focused to least recently focused across the selected scope. Windows without focus history follow afterward in on-screen order.
 
-Visible Workspaces and All Workspaces show a workspace badge using the same name or emoji as the bar.
+**What’s on screen** and **All workspaces** show a workspace badge using the same name or emoji as the bar.
 
-**Show Switcher Footer** controls the scope button and window count together. Turning it off removes the footer; S still changes scope.
+**Show the bar below** controls the scope button and window count together. Turning it off removes the footer; S still changes scope.
 
 Previews fill each card and stay sharp. A short, subtle fade behind the bottom caption and a text shadow improve readability. Absolute paths are shortened to their final component; hovering over the card shows the full original title.
 
@@ -86,4 +86,4 @@ return {
 
 Enabled shortcuts use OmniWM's existing input event tap and require Input Monitoring permission. Close Overview or the command palette before opening the switcher.
 
-If Command-Tab opens the macOS app switcher, OmniWM may have been unable to capture keyboard input at login. OmniWM retries automatically. If the warning persists, open **Settings → Diagnostics** and choose **Try Again**. Check any permission named there. If permissions are enabled and shortcuts still fail, restart OmniWM.
+If Command-Tab opens the macOS app switcher, OmniWM may have been unable to capture keyboard input at login. OmniWM retries automatically. If the warning persists, open **Settings → Troubleshooting** and choose **Try Again**. Check any permission named there. If permissions are enabled and shortcuts still fail, restart OmniWM.

@@ -5,7 +5,7 @@ description: How a local tool can ask OmniWM to leave displays and windows alone
 
 File protocol v1
 
-External Claims lets a local tool such as Agent Screen manage a virtual display or a particular window while OmniWM continues managing the rest of your desktop. It is off by default. Enable **Settings → Advanced → External Tools → External Claims** in OmniWM.app, or set `general.externalClaimsEnabled = true` in your [settings](/config/settings-reference/). The setting takes effect live.
+External Claims lets a local tool such as Agent Screen manage a virtual display or a particular window while OmniWM continues managing the rest of your desktop. It is off by default. Enable **Settings → General → Let tools borrow windows and displays** in OmniWM.app, or set `general.externalClaimsEnabled = true` in your [settings](/config/settings-reference/). The setting takes effect live.
 
 The file exchange works with IPC disabled. The optional [CLI and IPC queries](/reference/cli/queries/#external-claims) are for inspection. They cannot create or release a claim.
 

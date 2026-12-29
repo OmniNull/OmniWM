@@ -9,11 +9,11 @@ sidebar:
 
 Hidden Bar conceals selected menu-bar icons and lets you reach them from a panel:
 
-- Pick the apps to hide in **Settings → Menu Bar → Hidden Bar**.
+- Pick the apps to hide in **Settings → Menu Bar**, under **Icons of other apps**.
 - Hidden Bar runs while the workspace bar is on; turning the bar off shows the hidden icons again.
 - Right-click or Option-click the OmniWM menu bar icon to open the Hidden Icons Bar.
 - **OmniWM Menu** is the default for left clicks. The menu opens below the app’s icon and the strip stays open. If the app doesn’t expose its menu, you’ll see **Unavailable**.
-- To open an app’s own menu or popover every time, choose **Native Menu** under **Left Click** for that app in **Settings → Menu Bar → Hidden Bar**. This choice is independent of [the same app’s workspace bar item](/omnishell/configuration/bars-drawers/#menu-bar-apps).
+- To open an app’s own menu or popover every time, choose **Its own menu** for that app in **Settings → Menu Bar**, under **Icons of other apps**. This choice is independent of [the same app’s workspace bar item](/omnishell/configuration/bars-drawers/#menu-bar-apps).
 - Menu checkmarks, shortcuts, disabled commands and submenus are preserved. Click a submenu to enter it and **Back** to return. Click outside or press Escape to dismiss the strip and menu.
 - Revealed icons re-hide automatically after a configurable interval — 5 seconds by default.
 - An optional global hotkey is available and starts unassigned.
@@ -28,13 +28,13 @@ If you need more features for hiding status bar icons, we recommend [Thaw](https
 
 ## The status-bar menu
 
-Clicking OmniWM's status bar icon opens a menu of toggle tiles for the behaviors you flip most often. To hide the icon, turn off **Show OmniWM in Menu Bar** in **Settings → Menu Bar**; the OmniWM button on OmniShell bars opens the same menu, and opening OmniWM again brings up Settings.
+Clicking OmniWM's status bar icon opens a menu of toggle tiles for the behaviors you flip most often. To hide the icon, turn off **OmniWM in the menu bar** in **Settings → Menu Bar**; the OmniWM button on OmniShell bars opens the same menu, and opening OmniWM again brings up Settings.
 
 With the menu closed, roll the mouse wheel over the icon to switch workspaces on that display. Scroll up for the previous workspace or down for the next. This follows the same wraparound and empty-workspace settings as keyboard navigation.
 
-To see the active workspace beside the icon, turn on **Show Workspace** in **Settings → Menu Bar → macOS Status Item**. Choose **Use Workspace Number** to display its number in place of its name.
+To see the active workspace beside the icon, set **Shows** to **Workspace** in **Settings → Menu Bar**. Turn on **Numbers instead of names** to display its number in place of its name.
 
-**Workspace Pills** displays the active workspace in a colored pill and disables the separate **Show Workspace** switch. With pills on, you can turn on **Show All Displays** or turn off **Show Workspace State Badges**. See the [status bar settings](/config/settings-reference/#statusbar).
+Setting **Shows** to **All workspaces** displays workspaces as colored pills. With pills on, you can turn on **Of all displays** or turn off **Mark the ones that want something**. See the [status bar settings](/config/settings-reference/#statusbar).
 
 Hover over a submenu row to open it. Use Tab or Shift + Tab to move focus and Return or Space to activate the focused item. Escape closes the submenu first, then the menu.
 

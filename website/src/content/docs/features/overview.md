@@ -11,7 +11,7 @@ Turn Overview off in Settings. Its shortcut, mouse button, gesture, and commands
 
 ## Finding and focusing windows
 
-Change the display, selection and close-window shortcuts in **Settings > Keyboard Shortcuts > Overview**. The keys below are the defaults. If a local shortcut shares the Overview toggle’s chord, the toggle takes precedence. Settings shows which binding wins.
+Change the display, selection and close-window shortcuts in **Settings > Shortcuts > Overview**. The keys below are the defaults. If a local shortcut shares the Overview toggle’s chord, the toggle takes precedence. Settings shows which binding wins.
 
 - Type to filter by window title or app name, including inactive members of Niri tabbed columns and Dwindle groups.
 - Press `Command + A` to select the whole query, then type to replace it. Use `Command + C` or `Command + X` to copy or cut the selection and `Command + V` to paste.
@@ -22,10 +22,10 @@ Change the display, selection and close-window shortcuts in **Settings > Keyboar
 - `Control + Tab` / `Control + Shift + Tab` move keyboard navigation to the next or previous display in Overview. The current search stays in place and the destination display selects its first match.
 - `Enter` focuses the selected window; pressing and releasing a thumbnail without dragging it focuses that window. `Escape`, the configured Overview shortcut, and clicking the backdrop also dismiss Overview and focus the current selection; `Escape` does not clear search first.
 - With the pointer over a thumbnail, spread two fingers on the trackpad to zoom in. Lift at 1.5× or more with the pointer still over the same thumbnail to focus it. Lift below 1.5× to stay in Overview.
-- Mouse and trackpad scrolling follow the system Natural Scrolling setting. **Invert Scrolling Direction** under **Settings → Overview → Input** reverses it for both; **Mouse Wheel Speed** changes wheel scrolling without changing trackpad speed.
+- Mouse and trackpad scrolling follow the system Natural Scrolling setting. **Scroll the other way** under **Settings → Overview** reverses it for both; **Mouse wheel speed** changes wheel scrolling without changing trackpad speed.
 - `Alt (Option) + Shift + Mouse Scroll` changes the zoom. Closing Overview saves that zoom for the next opening.
 - If another application takes focus, Overview dismisses without stealing focus back.
-- With the Overview gesture enabled in **Settings → Mouse & Trackpad**, a three- or four-finger swipe up tracks your fingers like Mission Control: release past halfway or flick to open, release early to cancel, and swipe down to close. With OmniWM animations disabled or macOS Reduce Motion enabled, swipes open and close Overview without the finger-tracked transition.
+- With the Overview gesture enabled in **Settings → Trackpad**, a three- or four-finger swipe up tracks your fingers like Mission Control: release past halfway or flick to open, release early to cancel, and swipe down to close. With OmniWM animations disabled or macOS Reduce Motion enabled, swipes open and close Overview without the finger-tracked transition.
 
 ## Managing windows from Overview
 

@@ -133,7 +133,7 @@ ui.text{ text = ctx.format.bytes(ctx.data.system and ctx.data.system.memory.used
 
 ## Weather and lyrics access
 
-**Settings > Network & Permissions > Built-in Services** controls Weather and Lyrics. Both default to on and ask no per-host prompt. Weather uses `api.open-meteo.com` and `geocoding-api.open-meteo.com` for your configured city or coordinates; Lyrics uses `lrclib.net` for the playing track. Organization host rules and service blocks apply to both, including redirects. Turning a service off cancels its work and clears its data; Lyrics also clears its cache. Turning it back on re-evaluates current widget demand.
+**Settings > Permissions > Online services** controls Weather and Lyrics. Both default to on and ask no per-host prompt. Weather uses `api.open-meteo.com` and `geocoding-api.open-meteo.com` for your configured city or coordinates; Lyrics uses `lrclib.net` for the playing track. Organization host rules and service blocks apply to both, including redirects. Turning a service off cancels its work and clears its data; Lyrics also clears its cache. Turning it back on re-evaluates current widget demand.
 
 When present, both feeds include `access`: `"ok"`, `"off"` or `"blocked"`. A disabled or blocked weather value contains **only** `access`, with no temperature, status or forecast arrays. Lyrics keeps `status="none"` and an empty `lines` array. Check access before reading measurements or treating missing lyrics as a search result:
 
@@ -285,9 +285,9 @@ Read `ctx.data.barWindowLayout` when a widget needs individually actionable Niri
 
 IDs are host-issued identities. Use a current snapshot for actions; titles and labels are presentation data. `BarStyle` describes the effective native bar settings, while `bar.island` indicates which split-bar group is rendering. Hidden Bar menu row IDs are valid only for the displayed native-menu page.
 
-`bar.layout` is the layout of the workspace active on the bar's display, `"niri"` or `"dwindle"`, while **Show Layout** (`statusBar.showLayout`) is on, and `nil` otherwise. The bundled OmniWM button shows it as a glyph beside the logo.
+`bar.layout` is the layout of the workspace active on the bar's display, `"niri"` or `"dwindle"`, while **The layout** (`statusBar.showLayout`) is on, and `nil` otherwise. The bundled OmniWM button shows it as a glyph beside the logo.
 
-`ctx.data.visibleContainers` is the Niri **Visible Containers** setting for the bar's display, display override included: `1` to `5`, or `0` when it is Off, the same values as `set-visible-containers`. OmniWM resolves it only while a widget reads it. It is `nil` outside bar and island placements, and on an island whose display has no bar. A widget that shows it:
+`ctx.data.visibleContainers` is the Niri **Visible columns** setting for the bar's display, display override included: `1` to `5`, or `0` when it is Off, the same values as `set-visible-containers`. OmniWM resolves it only while a widget reads it. It is `nil` outside bar and island placements, and on an island whose display has no bar. A widget that shows it:
 
 ```lua
 function render(ctx)

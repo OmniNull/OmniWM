@@ -9,7 +9,7 @@ A scratchpad is a slot that holds any number of floating windows and overlays th
 
 ## Assigning and toggling
 
-Both hotkey families start unassigned — bind them in Settings under Keyboard Shortcuts (see [keyboard shortcuts](/guides/keyboard-shortcuts/)):
+Both hotkey families start unassigned — bind them in Settings > Shortcuts (see [keyboard shortcuts](/guides/keyboard-shortcuts/)):
 
 - **Toggle Scratchpad N Assignment for Focused Window** moves the focused window into slot N, floating it if it was tiled. The window stays visible when slot N is already revealed; otherwise it is parked off-screen. Pressing the same shortcut again on a window already in slot N returns it to the layout.
 - **Toggle Scratchpad N** reveals eligible windows in slot N on the monitor you are interacting with, or parks them again if they are already there. If you focused another window over the revealed slot, the press brings its windows back to the front with focus instead, and the next press parks them. Revealing a slot parks whichever slot was showing, so at most one scratchpad is on screen at a time.
@@ -20,11 +20,11 @@ A revealed scratchpad follows you across workspace switches and stays up until y
 
 When a slot holds several windows, the one you used last comes back on top with focus and the others stack below it in the order you last used them, both when you reveal the slot and when it follows you to another workspace.
 
-Revealed windows are ordinary floating windows: whether clicking something underneath pushes them behind it is governed by the usual focus and raise behaviour, including **Raise Window When Focus Follows Mouse**.
+Revealed windows are ordinary floating windows: whether clicking something underneath pushes them behind it is governed by the usual focus and raise behaviour, including **Bring that window to the front**.
 
 ## Hiding when you focus another window
 
-Turn on **Settings > Workspaces > Hide Scratchpad When I Focus Another Window**, or set `autoHide = true` under [`scratchpads`](/config/settings-reference/#scratchpads) in `settings.luau`, to park the revealed scratchpad as soon as a window outside it takes focus. It is off by default.
+Turn on **Settings > Workspaces > Put scratchpads away when you go elsewhere**, or set `autoHide = true` under [`scratchpads`](/config/settings-reference/#scratchpads) in `settings.luau`, to park the revealed scratchpad as soon as a window outside it takes focus. It is off by default.
 
 - The window you moved to keeps focus. Clicking another window, using a keyboard focus command or opening a link in another app can all move focus, even to another workspace. With Focus Follows Mouse on, clicking a window that already gained focus on hover does not move focus again.
 - The scratchpad stays open while you move between its own windows, use a dialog attached to one of them, hover, scroll or switch workspaces.

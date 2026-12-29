@@ -48,14 +48,14 @@ Keep one macOS Space per display and navigate with OmniWM workspaces instead. Ex
 | `Control + Option + Space` | Toggle the [Command Palette](/features/command-palette/) |
 | `Option + Shift + O` | Toggle [Overview](/features/overview/) |
 
-Every shortcut is customizable in **Settings > Keyboard Shortcuts**; the complete list lives in [Keyboard Shortcuts](/guides/keyboard-shortcuts/).
+Every shortcut is customizable in **Settings > Shortcuts**; the complete list lives in [Keyboard Shortcuts](/guides/keyboard-shortcuts/).
 
 ## Where Settings lives
 
 OmniWM is a menu-bar-only app: click its menu bar icon to open **Settings** or **App Rules**.
 
-- Enable `Start at Login` under **Settings > General > Startup** to launch OmniWM automatically when you log in.
-- Update behavior lives under **Settings > General > Updates**; run a manual check any time with `Check for Updates...` in the status bar menu.
+- Enable `Start OmniWM at login` under **Settings > General** to launch OmniWM automatically when you log in.
+- Update behavior lives under **Settings > General**; run a manual check any time with `Check for Updates...` in the status bar menu.
 
 ## The config file
 

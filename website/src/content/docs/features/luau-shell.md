@@ -28,7 +28,7 @@ OmniShell is OmniWM’s editable Luau desktop shell. It draws the [workspace bar
 
 ## Configure it in Settings
 
-The **Desktop** group in Settings gives the shell its own destinations. Search Settings to jump to a feature or control.
+The last row under **All Settings** holds the shell’s pages. Search Settings to jump to a feature or control.
 
 | Destination | What you can change |
 |---|---|
@@ -36,14 +36,14 @@ The **Desktop** group in Settings gives the shell its own destinations. Search S
 | **Styles & Widgets > Bar** | Arrange widgets, add them with **Add Widget…**, open their options, choose placement and display overrides, adjust the bar’s look, and manage app exclusions and icon overrides. |
 | **Styles & Widgets > Island** | Preview compact and expanded states, choose displays and fullscreen behavior, and configure the selected style’s island. Lake exposes native widget, appearance, interaction, and placement editors. |
 | **Styles & Widgets > Drawers** | Add drawers and configure their placement, hover, widgets and shortcut. |
-| **Menu Bar** | Change OmniWM’s status item and configure the **Hidden Bar** tab. |
-| **Network & Permissions** | Review installed widgets’ declared hosts, change remembered consent and program trust, and turn Weather or Lyrics off. Organization-managed blocks are locked. |
+| **Menu Bar** | Change OmniWM’s status item and choose **Icons of other apps** to hide. |
+| **Permissions** | Review installed widgets’ declared hosts, change remembered consent and program trust, and turn Weather or Lyrics off. Organization-managed blocks are locked. |
 
 You can configure the bar and island while their enable switches are off. The switches are independent: either surface can run alone, or both can run together. A **style** is a profile that supplies layout, widgets, and appearance; a **palette** changes its colors. Browsing a style preview leaves your desktop unchanged until you choose **Use Style**. Style options save to the selected style, and saved choices stay with that style when you switch away and return.
 
 The previews render the actual widget sources with sample data. System materials and motion are shown on the live desktop. Matrix Rain and Sakura Petals have named effect controls under **Styles & Widgets > Bar**.
 
-For source customization, open **Settings > Advanced > Shell Development**, choose **Widget Source**, and select **Edit Widget Source…**. OmniWM opens a persistent copy in your external editor. **Open Shell Folder…** and the CLI remain available for creating widgets and profiles; Settings does not include a Luau editor.
+For source customization, open **Settings > General**, then under **Your own widgets** choose a widget from **Edit a Widget**. OmniWM opens a persistent copy in your external editor. **Show Folder** and the CLI remain available for creating widgets and profiles; Settings does not include a Luau editor.
 
 ## Configuration guides
 

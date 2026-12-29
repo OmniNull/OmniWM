@@ -31,8 +31,8 @@ If the file fails to load, the notice identifies the file and error, with a line
 
 ## When a callback fails
 
-- **The same notice shows it.** An error inside a running callback, a refused action, or a press dropped because too many are waiting shows in the notice with its file, line and error. It's also listed on **Settings → Keyboard Shortcuts** and in the system log, but not under **Issues Detected**.
-- **A load error comes first.** While a save that didn't load is reported, the notice shows that error. The callback error is still listed on **Settings → Keyboard Shortcuts**.
+- **The same notice shows it.** An error inside a running callback, a refused action, or a press dropped because too many are waiting shows in the notice with its file, line and error. It's also listed on **Settings → Shortcuts** and in the system log, but not under **Issues Detected**.
+- **A load error comes first.** While a save that didn't load is reported, the notice shows that error. The callback error is still listed on **Settings → Shortcuts**.
 - **A repeat stays quiet.** The same error from the same line changes nothing, so a notice you dismissed stays dismissed. A different error shows the notice again.
 - **A save that loads clears it,** together with any load error.
 
@@ -436,7 +436,7 @@ Workspace actions require enabled automation and a closed Overview. As with mark
 
 ## Rules and shortcuts: two homes
 
-Hand-edited rules and one shortcut per action live in `settings.luau` and the Settings window. Rules that code builds and extra key chords live here. An enabled shortcut in `init.luau` takes over any overlapping Settings shortcut. The saved assignment remains visible and marked in **Settings → Keyboard Shortcuts**. See [Configuration](/config/configuration/#rules-and-shortcuts-two-homes) for how the two combine.
+Hand-edited rules and one shortcut per action live in `settings.luau` and the Settings window. Rules that code builds and extra key chords live here. An enabled shortcut in `init.luau` takes over any overlapping Settings shortcut. The saved assignment remains visible and marked in **Settings → Shortcuts**. See [Configuration](/config/configuration/#rules-and-shortcuts-two-homes) for how the two combine.
 
 ## Window rules
 
@@ -644,7 +644,7 @@ omniwm.command("Focus left", function()
 end, { fromWidgets = true })
 ```
 
-**Align the focused column.** Press Control + Option + Shift + A to align left or Control + Option + Shift + D to align right and make room for a neighboring column when it fits. Control + Option + Shift + C centers the column. Each shortcut changes the viewport once and leaves **Center Focused Column** unchanged, including when it is set to **Always**. Use `omniwm.cmd.alignColumn("center")` in place of `omniwm.cmd.centerColumn()`. Saved shortcuts with the `centerColumn` id load as `alignColumn.center`.
+**Align the focused column.** Press Control + Option + Shift + A to align left or Control + Option + Shift + D to align right and make room for a neighboring column when it fits. Control + Option + Shift + C centers the column. Each shortcut changes the viewport once and leaves the setting **The window you’re in** unchanged, including when it is set to **Always**. Use `omniwm.cmd.alignColumn("center")` in place of `omniwm.cmd.centerColumn()`. Saved shortcuts with the `centerColumn` id load as `alignColumn.center`.
 
 ```lua
 local wm = omniwm
@@ -664,7 +664,7 @@ end)
 wm.keymap.set("Control+Option+Shift+C", wm.cmd.setCenterFocusedColumn("always"))
 ```
 
-`setCenterFocusedColumn` accepts `"never"`, `"always"`, or `"on-overflow"`. It changes the global setting even outside Niri. The choice survives restarts. A display with its own **Center Focused Column** override keeps that value.
+`setCenterFocusedColumn` accepts `"never"`, `"always"`, or `"on-overflow"`. It changes the global setting even outside Niri. The choice survives restarts. A display with its own value for **The window you’re in** keeps it.
 
 **Start a two-second reminder.** Run **Remind me after a pause** from the command palette to get a notice in two seconds. Run it again before the notice appears to restart the wait.
 
@@ -849,7 +849,7 @@ wm.command("Focus Recent Safari Window", function(ctx: ConfigContext)
 end, { reads = { "windows", "details" } })
 ```
 
-**Grow the focused Niri column.** Control + Option + K adds 12 percentage points to the column's share of the available space. Change `+12%` to choose the step for this key. The standard resize shortcuts use **Settings → Layouts → Niri → Resize Increment**.
+**Grow the focused Niri column.** Control + Option + K adds 12 percentage points to the column's share of the available space. Change `+12%` to choose the step for this key. The standard resize shortcuts use **Settings → Windows → One key press resizes by**.
 
 ```lua
 local wm = omniwm
@@ -961,7 +961,7 @@ wm.keymap.set("Control+Option+Shift+M", function(ctx: ConfigContext)
 end, { reads = { "workspaceWindows", "monitors" } })
 ```
 
-**Move a window and follow it, for some keys only.** **Settings → Displays → Behavior → Follow Window to Monitor** does this for every move. Leave that setting off and these keys follow only for themselves, with a brief second focus change. **Cycle the focused window through your displays** below picks the next display instead of a workspace number.
+**Move a window and follow it, for some keys only.** **Settings → Displays → Follow a window you send to another workspace** does this for every move. Leave that setting off and these keys follow only for themselves, with a brief second focus change. **Cycle the focused window through your displays** below picks the next display instead of a workspace number.
 
 ```lua
 local wm = omniwm
