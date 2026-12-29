@@ -295,8 +295,7 @@ struct CommandPaletteEnvironment {
         alert.informativeText = "\(name) stops right away, and its unsaved changes are lost."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Force Quit").keyEquivalent = ""
-        NSApp.activate(ignoringOtherApps: true)
-        return alert.runModal() == .alertSecondButtonReturn
+        return CommandPaletteMarkModal.run(alert) == .alertSecondButtonReturn
     }
 
     var postPasteShortcut: () -> Bool = {
