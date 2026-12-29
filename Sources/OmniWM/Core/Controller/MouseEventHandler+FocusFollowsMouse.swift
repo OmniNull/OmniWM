@@ -235,7 +235,9 @@ extension MouseEventHandler {
     ) -> HoverCandidate? {
         let manager = controller.workspaceManager
         return manager.withEntry(forWindowId: windowId) { entry in
-            if entry.mode == .floating, entry.managedReplacementMetadata?.isModal == true,
+            if entry.mode == .floating,
+               entry.managedReplacementMetadata?.isModal == true
+               || entry.managedReplacementMetadata?.subrole == kAXFloatingWindowSubrole,
                !controller.settings.focus.raiseOnMouseFocusUntracked, manager.nativeManagedFocusToken?.pid == entry.pid
             {
                 return nil

@@ -1207,6 +1207,39 @@ final class FocusWithoutRaiseTests: XCTestCase {
         }
     }
 
+    func testHoveringASameAppPanelKeepsTheFocusedWindow() throws {
+        for sameApp in [true, false] {
+            let fixture = try makeFixture()
+            let controller = fixture.controller
+            let workspace = fixture.workspaceId
+            let source = addWindow(pid: 820_013, windowId: 781, to: workspace, controller: controller, mode: .floating)
+            let panel = addWindow(
+                pid: sameApp ? source.pid : source.pid + 1, windowId: 790,
+                to: workspace, controller: controller, mode: .floating
+            )
+            setPanelSubrole(for: panel, in: workspace, controller: controller)
+            setFocused(source, in: workspace, controller: controller)
+            fixture.recorder.operations.removeAll()
+
+            try moveOverFloatingTarget(panel, in: workspace, controller: controller)
+
+            XCTAssertEqual(fixture.recorder.operations, sameApp ? [] : [.focus(panel)])
+            XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, sameApp ? nil : panel)
+        }
+    }
+
+    private func setPanelSubrole(
+        for token: WindowToken, in workspaceId: WorkspaceDescriptor.ID, controller: WMController
+    ) {
+        controller.workspaceManager.setManagedReplacementMetadata(
+            ManagedReplacementMetadata(
+                bundleId: nil, workspaceId: workspaceId, mode: .floating,
+                role: kAXWindowRole, subrole: kAXFloatingWindowSubrole
+            ),
+            for: token
+        )
+    }
+
     func testLearningModalityCancelsThePendingHoverAndRestoresItsSource() throws {
         for isModal: Bool? in [nil, false] {
             let fixture = try makeFixture()
