@@ -28,8 +28,6 @@ struct NiriSlideScene {
 final class NiriSlideSession {
     enum Phase { case ready, native, sliding, landing }
 
-    enum RealWindows { case following, waiting, due, atRest }
-
     enum Obstacle: String {
         case otherWindow = "another window is in the way"
         case wallpaper = "no wallpaper picture"
@@ -43,8 +41,6 @@ final class NiriSlideSession {
     let panel: NiriSlidePanel
     var strip: NiriSlideStrip
     var phase = Phase.ready
-    var motion = NiriSlideMotion.live
-    var realWindows = RealWindows.following
     var survey: Task<Void, Never>?
     var surveys: DispatchSourceTimer?
     var deadline: Task<Void, Never>?

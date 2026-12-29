@@ -135,7 +135,6 @@ final class PreviewCaptureCoordinator {
     private var clock: UInt64 = 0
     private var pins: [UInt32: Pin] = [:]
     private var reservedBytes = 0
-    private var smallestDeferredPreview: Int?
     private var accounting: Accounting?
     private var swipeOwners = 0
     private var memoryPressureObservers: [UUID: @MainActor (Bool) -> Void] = [:]
@@ -163,13 +162,11 @@ final class PreviewCaptureCoordinator {
         invalidateBudgetEstimate()
         if capture.usesStrictCoverage { swipeOwners += 1 }
         captures.append(WeakCapture(capture))
-        reconsiderDeferredPreviews()
     }
 
     func retireCapture(swiping: Bool) {
         if swiping { swipeOwners -= 1 }
         invalidateBudgetEstimate()
-        reconsiderDeferredPreviews()
     }
 
     func invalidateBudgetEstimate() {
@@ -192,7 +189,6 @@ final class PreviewCaptureCoordinator {
             releaseCaches(reason: .memoryPressure)
         } else if events.contains(.normal) {
             isUnderMemoryPressure = false
-            reconsiderDeferredPreviews()
         } else {
             return
         }
@@ -293,40 +289,6 @@ extension PreviewCaptureCoordinator {
     private func releaseReservation(_ bytes: Int) {
         reservedBytes -= bytes
         accounting?.usedUpperBound -= bytes
-        if bytes > 0 { checkAvailableSpace() }
-    }
-
-    func deferPreview(bytes: Int) {
-        smallestDeferredPreview = min(smallestDeferredPreview ?? bytes, bytes)
-    }
-
-    private func checkAvailableSpace() {
-        guard let bytes = smallestDeferredPreview, !isUnderMemoryPressure else { return }
-        if enforcesBudget, let budget = accounting?.budget {
-            let remaining = budget - reservedBytes - pins.values.reduce(0) { $0 + $1.bytes }
-            guard bytes <= remaining else { return }
-        }
-        reconsiderDeferredPreviews()
-    }
-
-    func reconsiderDeferredPreviews() {
-        guard smallestDeferredPreview != nil, !isUnderMemoryPressure else { return }
-        smallestDeferredPreview = nil
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            for capture in liveCaptures() { capture.resumeDeferredPreviews() }
-        }
-    }
-
-    func canResume(bytes: Int, replacing handle: WindowHandle, in capture: OverviewThumbnailCapture) -> Bool {
-        if !enforcesBudget, !isUnderMemoryPressure { return true }
-        let captures = liveCaptures()
-        let budget = retainedBudget(in: captures)
-        let frames = retainedFrames(in: captures, replacing: (capture, handle))
-        let pinned = frames.values.reduce(0) { $0 + ($1.pinned ? $1.bytes : 0) }
-        if !isUnderMemoryPressure, bytes <= budget - reservedBytes - pinned { return true }
-        deferPreview(bytes: bytes)
-        return false
     }
 
     private func canPin(_ pins: [UInt32: Int]) -> Bool {
@@ -367,7 +329,6 @@ extension PreviewCaptureCoordinator {
         guard let current = pins[id], current.count >= count else { return }
         if current.count == count {
             pins.removeValue(forKey: id)
-            checkAvailableSpace()
         } else {
             pins[id]?.count -= count
         }
@@ -418,7 +379,6 @@ extension PreviewCaptureCoordinator {
         let frames = retainedFrames(in: captures)
         let pinnedBytes = frames.values.reduce(0) { $0 + ($1.pinned ? $1.bytes : 0) }
         retainWithinBudget(frames, budget: budget, reserving: reservedBytes, pinnedBytes: pinnedBytes)
-        reconsiderDeferredPreviews()
     }
 
     private func retainWithinBudget(

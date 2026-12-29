@@ -213,12 +213,7 @@ extension MouseEventHandler {
         )
     }
 
-    var routesClicksToPictures: Bool {
-        state.eventTap != nil && SkyLightWindowRouting.live != nil
-    }
-
     func tearDownEventTaps() {
-        controller?.layoutRefreshController.slidePictures?.endAll()
         tearDownMoveEventTap()
         tearDownSessionEventTap()
     }
@@ -368,10 +363,6 @@ extension MouseEventHandler {
         guard let hidEvent = CGEventCopyIOHIDEvent(event)?.takeRetainedValue() else { return (nil, .unavailable) }
         let sender = IOHIDEventGetSenderID(hidEvent)
         return sender == 0 ? (nil, .zero) : (sender, .identified)
-    }
-
-    nonisolated static func pressedWindowId(_ press: CGEvent) -> Int? {
-        PicturedWindows.windowId(namedBy: press) ?? eventWindowIdUnderPointer(press)
     }
 
     nonisolated static func eventWindowIdUnderPointer(_ event: CGEvent) -> Int? {

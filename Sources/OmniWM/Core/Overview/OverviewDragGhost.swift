@@ -98,7 +98,7 @@ final class OverviewDragGhost: NSPanel {
         CATransaction.setCompletionBlock { withExtendedLifetime(previous) {} }
         preview = frame
         thumbnail.contents = frame?.surface
-        thumbnail.contentsRect = frame?.layerContentsRect ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+        thumbnail.contentsRect = frame?.contentsRect ?? CGRect(x: 0, y: 0, width: 1, height: 1)
         let contentSize = frame.map {
             CGSize(
                 width: CGFloat($0.surface.width) * $0.contentsRect.width,

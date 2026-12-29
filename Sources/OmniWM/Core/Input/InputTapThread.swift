@@ -21,11 +21,6 @@ final class InputTapThread: @unchecked Sendable {
     private let filterLock = OSAllocatedUnfairLock(initialState: TapFilterSnapshot())
     private let touchCountLock = OSAllocatedUnfairLock(initialState: TouchCountProviderBox())
     let swallowedCoasting = Atomic<UInt64>(0)
-    let picturedWindows: PicturedWindows
-
-    init(picturedWindows: PicturedWindows = PicturedWindows()) {
-        self.picturedWindows = picturedWindows
-    }
 
     var touchCountProvider: (@Sendable () -> Int)? {
         get { touchCountLock.withLock { $0.provider } }
@@ -137,14 +132,6 @@ extension InputTapThread {
             return event
         }
 
-        let route = picturedWindows.route(type, of: event)
-        guard route != .nowhere || type.isOtherMouseButton else { return nil }
-        route.address(event)
-        let passed = evaluate(event, type: type, snap: snap)
-        return route == .nowhere ? nil : passed
-    }
-
-    private nonisolated func evaluate(_ event: CGEvent, type: CGEventType, snap: TapFilterSnapshot) -> CGEvent? {
         switch type {
         case .mouseMoved:
             let location = ScreenCoordinateSpace.toAppKit(point: event.location)
@@ -230,7 +217,7 @@ extension InputTapThread {
                MouseEventHandler.modifierFlagsMatch(flags, required: snap.rightResizeModifier),
                evaluateAuthoritativeTapOnMain(
                    type: type, location: location, modifiers: flags, buttonNumber: 1, scrollPayload: nil,
-                   windowIdUnderPointer: MouseEventHandler.pressedWindowId(event)
+                   windowIdUnderPointer: MouseEventHandler.eventWindowIdUnderPointer(event)
                )
             {
                 updateFilterSnapshot { $0.ownsRightResizePress = true }
@@ -395,7 +382,7 @@ extension InputTapThread {
         timestamp: CGEventTimestamp,
         clickCount: Int64 = 1,
         snapshot: TapFilterSnapshot,
-        scriptGeometryWindowID: UInt32 = 0, picturedWindowId: Int? = nil,
+        scriptGeometryWindowID: UInt32 = 0,
         captureWindowFrames: () -> [WindowToken: CGRect]
     ) {
         let needsNativeResizeBaseline = snapshot.capturesNativeResizeBaseline
@@ -408,8 +395,25 @@ extension InputTapThread {
             windowServerFrames: windowServerFrames,
             clickCount: clickCount,
             scriptGeometryGeneration: snapshot.scriptGeometryGeneration,
-            scriptGeometryWindowID: scriptGeometryWindowID, picturedWindowId: picturedWindowId
+            scriptGeometryWindowID: scriptGeometryWindowID
         )))
+    }
+
+    nonisolated func captureWindowFrames() -> [WindowToken: CGRect] {
+        Self.windowFrames { SkyLight.visitOnScreenWindows(on: windowConnection, $0) }
+    }
+
+    nonisolated static func windowFrames(
+        visiting visitWindows: ((OnScreenWindow) -> Bool) -> Bool
+    ) -> [WindowToken: CGRect] {
+        var frames = [WindowToken: CGRect](minimumCapacity: 32)
+        _ = visitWindows { window in
+            if !window.isDesktopElement {
+                frames[WindowToken(pid: window.pid, windowId: Int(window.id))] = window.frame
+            }
+            return true
+        }
+        return frames
     }
 
     private nonisolated func evaluateLeftMouseDown(
@@ -422,7 +426,7 @@ extension InputTapThread {
         if let press = snap.leftPress {
             if !press.move.isEmpty, MouseEventHandler.modifierFlagsMatch(flags, required: press.move),
                captureModifierMove(
-                   at: location, modifiers: flags, windowId: MouseEventHandler.pressedWindowId(event)
+                   at: location, modifiers: flags, windowId: MouseEventHandler.eventWindowIdUnderPointer(event)
                )
             {
                 updateFilterSnapshot {
@@ -442,7 +446,7 @@ extension InputTapThread {
             }
         }
         let scriptGeometryWindowID: UInt32 = if snap.scriptGeometryGeneration != 0,
-                                                let id = MouseEventHandler.pressedWindowId(event)
+                                                let id = MouseEventHandler.eventWindowIdUnderPointer(event)
         {
             UInt32(id)
         } else {
@@ -455,7 +459,6 @@ extension InputTapThread {
             clickCount: clickCount,
             snapshot: snap,
             scriptGeometryWindowID: scriptGeometryWindowID,
-            picturedWindowId: PicturedWindows.windowId(namedBy: event),
             captureWindowFrames: captureWindowFrames
         )
         return event

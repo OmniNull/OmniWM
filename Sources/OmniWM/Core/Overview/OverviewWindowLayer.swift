@@ -180,7 +180,7 @@ final class OverviewWindowLayer {
         CATransaction.setCompletionBlock { withExtendedLifetime(previous) {} }
         preview = frame
         thumbnail.contents = frame?.surface
-        thumbnail.contentsRect = frame?.layerContentsRect ?? CGRect(x: 0, y: 0, width: 1, height: 1)
+        thumbnail.contentsRect = frame?.contentsRect ?? CGRect(x: 0, y: 0, width: 1, height: 1)
         if let frame {
             previewContentSize = CGSize(
                 width: CGFloat(frame.surface.width) * frame.contentsRect.width,

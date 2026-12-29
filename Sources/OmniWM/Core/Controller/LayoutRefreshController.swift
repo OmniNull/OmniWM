@@ -489,7 +489,7 @@ extension LayoutRefreshController {
             if plan.sessionPatch.viewportState != nil || plan.sessionPatch.rememberedFocusToken != nil {
                 controller.workspaceManager.applySessionPatch(plan.sessionPatch)
             }
-            moveWindows(plan, controller: controller)
+            diffExecutor.execute(plan, controller: controller)
             if !plan.isAnimationTick {
                 controller.shellAppWindowManager.reconcileAttachedGeometry(in: plan.workspaceId)
             }

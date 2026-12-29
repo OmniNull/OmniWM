@@ -4,17 +4,6 @@
 import IOSurface
 
 extension OverviewThumbnailCapture {
-    struct CachedPreview {
-        let frame: OverviewPreviewFrame
-        let token: WindowToken
-        var lastRequestedUse: UInt64
-        let capturedAt: UInt64
-    }
-
-    var cachedByteCount: Int {
-        previewCache.values.reduce(0) { $0 + $1.frame.surface.allocationSize }
-    }
-
     var pinsAllRetainedPreviews: Bool {
         isPresenting && !usesStrictCoverage
     }
@@ -141,7 +130,6 @@ extension OverviewThumbnailCapture {
     func removeCachedPreview(for handle: WindowHandle, reason: OverviewFrameTrace.PreviewReason) {
         guard let cached = previewCache.removeValue(forKey: handle) else { return }
         traceEviction(cached, reason: reason)
-        if pinsAllRetainedPreviews { coordinator.reconsiderDeferredPreviews() }
     }
 
     private func traceEviction(

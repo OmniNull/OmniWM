@@ -14,9 +14,8 @@ final class OverviewThumbnailCapture {
     private static var nextCacheId: UInt64 = 0
     static let concurrentStartsLimit = 4
 
-    private enum Status: Equatable {
+    private enum Status {
         case queued, starting, running, completed, failed
-        case deferred(Int)
     }
 
     private final class Source {
@@ -26,11 +25,7 @@ final class OverviewThumbnailCapture {
         var stopsAfterFirstFrame = false
         let requestedAt = CACurrentMediaTime()
         var status = Status.queued
-        var publishedAt: UInt64?
-        var published: Bool {
-            publishedAt != nil
-        }
-
+        var published = false
         var lastRequestedUse: UInt64 = 0
         var output: OverviewPreviewStream?
         var control: (any OverviewPreviewStreamControl)?
@@ -41,6 +36,13 @@ final class OverviewThumbnailCapture {
             self.generation = generation
             self.request = request
         }
+    }
+
+    struct CachedPreview {
+        let frame: OverviewPreviewFrame
+        let token: WindowToken
+        var lastRequestedUse: UInt64
+        let capturedAt: UInt64
     }
 
     private static let startTimeout: Duration = .seconds(3)
@@ -94,9 +96,11 @@ final class OverviewThumbnailCapture {
     }
 
     var hasPendingFirstFrames: Bool {
-        sources.values.contains {
-            !$0.published && ($0.status == .queued || $0.status == .starting || $0.status == .running)
-        }
+        sources.values.contains { !$0.published && $0.status != .failed && $0.status != .completed }
+    }
+
+    var cachedByteCount: Int {
+        previewCache.values.reduce(0) { $0 + $1.frame.surface.allocationSize }
     }
 
     var usesStrictCoverage: Bool {
@@ -138,8 +142,11 @@ final class OverviewThumbnailCapture {
         var added = false
         for key in sourceOrder {
             guard sources[key] == nil, let request = requests[key] else { continue }
-            let source = enqueue(request, key: key)
+            nextSourceId &+= 1
+            let source = Source(id: nextSourceId, generation: generation, request: request)
             source.stopsAfterFirstFrame = firstFrameOnly || firstFrameHandles.contains(request.handle)
+            sources[key] = source
+            trace(.previewRequested, source: source)
             added = true
         }
         for key in sourceOrder.reversed() {
@@ -154,50 +161,22 @@ final class OverviewThumbnailCapture {
         onReadinessChange()
     }
 
-    private func enqueue(_ request: OverviewPreviewRequest, key: ObjectIdentifier) -> Source {
-        nextSourceId &+= 1
-        let source = Source(id: nextSourceId, generation: generation, request: request)
-        sources[key] = source
-        trace(.previewRequested, source: source)
-        return source
-    }
-
-    func resumeDeferredPreviews() {
-        var added = false
-        for key in sourceOrder {
-            guard let source = sources[key], case let .deferred(bytes) = source.status, isCurrent(source),
-                  coordinator.canResume(bytes: bytes, replacing: source.request.handle, in: self)
-            else { continue }
-            let next = enqueue(source.request, key: key)
-            next.lastRequestedUse = source.lastRequestedUse
-            next.stopsAfterFirstFrame = source.stopsAfterFirstFrame
-            added = true
-        }
-        guard added else { return }
-        onCaptureStarted()
-        startQueuedSources()
-        onReadinessChange()
-    }
-
     private func retireStaleSources(
         for requests: [ObjectIdentifier: OverviewPreviewRequest],
         firstFrameOnly: Bool,
         firstFrameHandles: Set<WindowHandle>
     ) {
-        let strict = usesStrictCoverage
         for (key, source) in sources {
             let request = requests[key]
             let live = request.map { !firstFrameOnly && !firstFrameHandles.contains($0.handle) } ?? false
-            let needsExactRequest = if case .deferred = source.status { true } else { strict }
             guard let request, request.token == source.request.token, !(live && source.status == .completed),
-                  !strict || !source.published || previewCache[request.handle]?.capturedAt == source.publishedAt,
-                  !needsExactRequest || request == source.request && source.status != .failed
+                  !usesStrictCoverage || request == source.request && source.status != .failed
             else {
                 retire(source)
                 sources.removeValue(forKey: key)
                 continue
             }
-            if strict || firstFrameOnly || live { source.stopsAfterFirstFrame = !live }
+            if usesStrictCoverage || firstFrameOnly || live { source.stopsAfterFirstFrame = !live }
         }
     }
 
@@ -227,10 +206,8 @@ final class OverviewThumbnailCapture {
     }
 
     private func retire(_ source: Source) {
-        if case .deferred = source.status { coordinator.reconsiderDeferredPreviews() }
         source.firstFrameReservation = nil
         source.output?.invalidate()
-        source.output = nil
         if starts[source.id] != nil {
             starts[source.id]?.cancel()
         } else {
@@ -259,24 +236,29 @@ extension OverviewThumbnailCapture {
         for key in sourceOrder {
             guard occupied < Self.concurrentStartsLimit else { return }
             guard let source = sources[key], source.status == .queued else { continue }
-            source.status = usesStrictCoverage ? reserveFirstFrame(for: source) : .starting
-            guard source.status == .starting, isCurrent(source) else { continue }
+            if usesStrictCoverage, !reserveFirstFrame(for: source) {
+                source.status = .failed
+                continue
+            }
+            guard isCurrent(source) else { continue }
             occupied += 1
+            source.status = .starting
             start(source, key: key)
         }
     }
 
-    private func reserveFirstFrame(for source: Source) -> Status {
-        guard !source.stopsAfterFirstFrame || !coordinator.isUnderMemoryPressure else { return .failed }
+    private func reserveFirstFrame(for source: Source) -> Bool {
+        guard !source.stopsAfterFirstFrame || !coordinator.isUnderMemoryPressure else { return false }
         let request = source.request
         let (pixels, tooManyPixels) = request.pixelWidth.multipliedReportingOverflow(by: request.pixelHeight)
         let (bytes, tooManyBytes) = pixels.multipliedReportingOverflow(by: MemoryLayout<UInt32>.stride)
-        guard !tooManyPixels, !tooManyBytes else { return .failed }
-        source.firstFrameReservation = coordinator.reserve(
-            bytes: bytes, prioritizingPresentation: !source.stopsAfterFirstFrame
-        )
-        if source.firstFrameReservation != nil { return .starting }
-        return source.stopsAfterFirstFrame ? .failed : deferred(bytes: bytes)
+        guard !tooManyPixels, !tooManyBytes,
+              let reservation = coordinator.reserve(
+                  bytes: bytes, prioritizingPresentation: !source.stopsAfterFirstFrame
+              )
+        else { return false }
+        source.firstFrameReservation = reservation
+        return true
     }
 
     func suspendSpeculativeSources() {
@@ -349,7 +331,7 @@ extension OverviewThumbnailCapture {
 
     private func finishStarting(_ source: Source, failed: Bool) {
         starts.removeValue(forKey: source.id)
-        if isCurrent(source), !failed, source.status == .starting {
+        if isCurrent(source), !failed, source.status != .failed, source.status != .completed {
             source.status = .running
             trace(.previewStarted, source: source)
         } else {
@@ -357,7 +339,7 @@ extension OverviewThumbnailCapture {
             source.output?.invalidate()
             source.control?.stop()
             source.control = nil
-            if source.status == .starting || source.status == .running { source.status = .failed }
+            if source.status != .completed { source.status = .failed }
         }
         startQueuedSources()
         if isCurrent(source) { onReadinessChange() }
@@ -373,55 +355,46 @@ extension OverviewThumbnailCapture {
               isCurrent(source), source.status != .failed,
               let frame = source.output?.take()
         else { return }
-        let first = !source.published
         if usesStrictCoverage {
             guard frame.covers(source.request) else {
-                refuseFrame(source)
+                finishRefusedFirstFrame(source)
                 return
             }
-            if first { source.firstFrameReservation = nil }
+            source.firstFrameReservation = nil
         }
         if usesStrictCoverage || coordinator.enforcesBudget {
             guard coordinator.admitPreview(
                 frame, replacing: source.request.handle, in: self,
                 prioritizingPresentation: !source.stopsAfterFirstFrame
             ) else {
-                refuseFrame(source, bytes: frame.surface.allocationSize)
+                finishRefusedFirstFrame(source)
                 return
             }
         } else {
             coordinator.invalidateBudgetEstimate()
         }
-        let capturedAt = coordinator.nextUse()
-        source.publishedAt = capturedAt
         previewCache[source.request.handle] = CachedPreview(
             frame: frame,
             token: source.request.token,
             lastRequestedUse: source.lastRequestedUse,
-            capturedAt: capturedAt
+            capturedAt: coordinator.nextUse()
         )
-        if first { trace(.previewArrived, source: source) }
+        if !source.published {
+            source.published = true
+            trace(.previewArrived, source: source)
+        }
         onPreview(source.request.handle, frame)
-        guard first else { return }
         completeFirstFrame(source)
         if usesStrictCoverage, source.status == .completed { startQueuedSources() }
         onReadinessChange()
     }
 
-    private func refuseFrame(_ source: Source, bytes: Int? = nil) {
+    private func finishRefusedFirstFrame(_ source: Source) {
+        guard source.stopsAfterFirstFrame, !source.published else { return }
         retire(source)
-        if let bytes, !usesStrictCoverage || !source.stopsAfterFirstFrame {
-            source.status = deferred(bytes: bytes)
-        } else {
-            sources.removeValue(forKey: ObjectIdentifier(source.request.handle))
-        }
+        source.status = .failed
         startQueuedSources()
         onReadinessChange()
-    }
-
-    private func deferred(bytes: Int) -> Status {
-        coordinator.deferPreview(bytes: bytes)
-        return .deferred(bytes)
     }
 
     private func completeFirstFrame(_ source: Source) {
@@ -431,7 +404,7 @@ extension OverviewThumbnailCapture {
     }
 
     private func streamFailed(key: ObjectIdentifier, sourceId: UInt64) {
-        guard let source = sources[key], source.id == sourceId, isCurrent(source), source.output != nil else { return }
+        guard let source = sources[key], source.id == sourceId, isCurrent(source) else { return }
         source.firstFrameReservation = nil
         source.output?.invalidate()
         source.status = .failed
@@ -472,28 +445,55 @@ extension OverviewThumbnailCapture {
         guard traceRecorder.isActive else { return }
         let cached = previewCache[source.request.handle]
         traceRecorder.record(record(
-            event, sourceId: source.id, requestedAt: source.requestedAt,
-            sequence: UInt64(source.request.token.windowId), token: source.request.token,
+            event,
+            sourceId: source.id,
+            requestedAt: source.requestedAt,
+            sequence: UInt64(source.request.token.windowId),
+            token: source.request.token,
             reason: event == .previewRequested ? (cached == nil ? .cacheMiss : .cachedRefresh) : nil,
-            pixelWidth: source.request.pixelWidth, pixelHeight: source.request.pixelHeight,
+            pixelWidth: source.request.pixelWidth,
+            pixelHeight: source.request.pixelHeight,
             bytes: cached?.frame.surface.allocationSize ?? 0
         ))
     }
 
     func record(
-        _ event: OverviewFrameTrace.Event, sourceId: UInt64 = 0, requestedAt: CFTimeInterval? = nil,
-        sequence: UInt64 = 0, token: WindowToken? = nil, reason: OverviewFrameTrace.PreviewReason? = nil,
-        pixelWidth: Int = 0, pixelHeight: Int = 0, bytes: Int = 0, cachedCount: Int? = nil
+        _ event: OverviewFrameTrace.Event,
+        sourceId: UInt64 = 0,
+        requestedAt: CFTimeInterval? = nil,
+        sequence: UInt64 = 0,
+        token: WindowToken? = nil,
+        reason: OverviewFrameTrace.PreviewReason? = nil,
+        pixelWidth: Int = 0,
+        pixelHeight: Int = 0,
+        bytes: Int = 0,
+        cachedCount: Int? = nil
     ) -> OverviewFrameTrace.Record {
         let now = CACurrentMediaTime()
         return OverviewFrameTrace.Record(
-            event: event, mediaTime: now, displayId: 0, generation: sourceId, sequence: sequence, progress: 0,
-            durationMs: requestedAt.map { (now - $0) * 1000 } ?? 0, waitMs: 0, targetLeadMs: 0,
-            pendingInvalidations: 0, endpointScheduled: false, sessionCompleted: false,
+            event: event,
+            mediaTime: now,
+            displayId: 0,
+            generation: sourceId,
+            sequence: sequence,
+            progress: 0,
+            durationMs: requestedAt.map { (now - $0) * 1000 } ?? 0,
+            waitMs: 0,
+            targetLeadMs: 0,
+            pendingInvalidations: 0,
+            endpointScheduled: false,
+            sessionCompleted: false,
             preview: OverviewFrameTrace.Preview(
-                consumer: consumer, cacheId: cacheId, pid: token?.pid ?? 0, windowId: token?.windowId ?? 0,
-                reason: reason, firstFrameOnly: stopsAfterFirstFrame, pixelWidth: pixelWidth, pixelHeight: pixelHeight,
-                bytes: bytes, cachedCount: cachedCount ?? previewCache.count
+                consumer: consumer,
+                cacheId: cacheId,
+                pid: token?.pid ?? 0,
+                windowId: token?.windowId ?? 0,
+                reason: reason,
+                firstFrameOnly: stopsAfterFirstFrame,
+                pixelWidth: pixelWidth,
+                pixelHeight: pixelHeight,
+                bytes: bytes,
+                cachedCount: cachedCount ?? previewCache.count
             )
         )
     }

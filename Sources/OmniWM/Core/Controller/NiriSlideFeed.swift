@@ -26,12 +26,10 @@ final class NiriSlideFeed {
             }
         )
         guard let stream = SkyLight.shared.windowStream(
-            for: token, size: .exact(size, tolerance: NiriSlideStrip.sizeTolerance, displayScale: scale), pace: .slide,
-            onFrame: { surface, windowSize, windowRect in
+            for: token, pixelSize: NiriSlideStrip.pixelSize(of: size, scale: scale), pace: .slide,
+            onFrame: { surface, windowSize in
                 if NiriSlideStrip.matches(windowSize, size),
-                   let frame = OverviewPreviewFrame(
-                       surface: surface, windowSize: windowSize, windowRect: windowRect
-                   )
+                   let frame = OverviewPreviewFrame(surface: surface, windowSize: windowSize)
                 {
                     output.offer(frame)
                 } else {
@@ -50,14 +48,6 @@ final class NiriSlideFeed {
                 output.sourceStopped()
             }
         }
-    }
-
-    static func estimatedBytes(ofWindow size: CGSize, scale: CGFloat) -> Int {
-        let tolerance = NiriSlideStrip.sizeTolerance
-        let largest = CGSize(width: size.width + tolerance, height: size.height + tolerance)
-        let picture = CGRect(origin: .zero, size: WindowShadowMargins.activeWindow.whole(around: largest))
-        return WorkspaceSwipeDisplaySnapshot.estimatedBytes(of: picture, scale: scale)
-            * SkyLightWindowStream.Pace.slide.queueDepth
     }
 
     isolated deinit {

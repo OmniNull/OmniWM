@@ -25,7 +25,7 @@ extension WorkspaceSwipePreview {
             layer.contentsGravity = .resize
             if let preview {
                 layer.contents = preview.surface
-                layer.contentsRect = preview.layerContentsRect
+                layer.contentsRect = preview.contentsRect
             }
         }
 
@@ -36,7 +36,7 @@ extension WorkspaceSwipePreview {
             }
             self.preview = preview
             layer.contents = preview.surface
-            layer.contentsRect = preview.layerContentsRect
+            layer.contentsRect = preview.contentsRect
         }
     }
 

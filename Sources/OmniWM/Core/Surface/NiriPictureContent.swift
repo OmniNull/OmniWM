@@ -30,7 +30,7 @@ enum NiriPictureContent {
             crop = CGRect(x: 0, y: 0, width: 1, height: 1)
             pixelSize = CGSize(width: CGFloat(image.width), height: CGFloat(image.height))
         case let .preview(frame):
-            crop = frame.layerContentsRect
+            crop = frame.contentsRect
             pixelSize = frame.pixelSize
         }
         guard size.hasFinitePositiveDimensions() else { return crop }

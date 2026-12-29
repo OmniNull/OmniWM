@@ -35,16 +35,13 @@ extension MouseEventHandler {
               let workspace = manager.activeWorkspaceOrFirst(on: monitor.id)
         else { return false }
         let layout = manager.activeLayoutKind(for: workspace.id)
-        let pictured = inputTapThread.picturedWindows
-            .windowId(at: ScreenCoordinateSpace.toWindowServer(point: location))
-        guard let token = pictured.flatMap({ manager.entry(forWindowId: $0)?.token })
-            ?? windowGestureTarget(
-                at: location, wsId: workspace.id, layoutType: layout == .dwindle ? .dwindle : .niri
-            ),
-            let entry = manager.entry(for: token), entry.mode == .tiling, entry.workspaceId == workspace.id,
-            controller.isManagedWindowDisplayable(entry),
-            button == .left || manager.cachedConstraints(for: token)?.isFixed != true,
-            (windowIdUnderPointer ?? topmostWindowIdProvider(location)) == token.windowId
+        guard let token = windowGestureTarget(
+                  at: location, wsId: workspace.id, layoutType: layout == .dwindle ? .dwindle : .niri
+              ),
+              let entry = manager.entry(for: token), entry.mode == .tiling, entry.workspaceId == workspace.id,
+              controller.isManagedWindowDisplayable(entry),
+              button == .left || manager.cachedConstraints(for: token)?.isFixed != true,
+              (windowIdUnderPointer ?? topmostWindowIdProvider(location)) == token.windowId
         else { return false }
 
         if button == .left {

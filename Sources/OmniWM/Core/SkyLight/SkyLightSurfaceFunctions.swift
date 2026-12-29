@@ -17,9 +17,6 @@ struct SkyLightSurfaceFunctions {
     typealias ReleaseWindowFunc = @convention(c) (Int32, UInt32) -> CGError
     typealias SetWindowShapeFunc = @convention(c) (Int32, UInt32, Float, Float, CFTypeRef) -> CGError
     typealias SetWindowResolutionFunc = @convention(c) (Int32, UInt32, Float) -> CGError
-    typealias GetWindowResolutionFunc = @Sendable @convention(c) (
-        Int32, UInt32, UnsafeMutablePointer<CGFloat>
-    ) -> CGError
     typealias SetWindowOpacityFunc = @convention(c) (Int32, UInt32, Int32) -> CGError
     typealias SetWindowBackgroundBlurRadiusFunc = @convention(c) (Int32, UInt32, Int32) -> CGError
     typealias SetWindowTagsFunc = @convention(c) (Int32, UInt32, UnsafePointer<UInt64>, Int32) -> CGError
@@ -63,13 +60,11 @@ struct SkyLightSurfaceFunctions {
     ) -> CGError
 
     static let fullBackingCaptureOptions: UInt32 = (1 << 11) | (1 << 15)
-    static let withShadow: UInt32 = 1 << 0
 
     let newWindow: NewWindowFunc
     let releaseWindow: ReleaseWindowFunc
     let setWindowShape: SetWindowShapeFunc
     let setWindowResolution: SetWindowResolutionFunc
-    let getWindowResolution: GetWindowResolutionFunc?
     let setWindowOpacity: SetWindowOpacityFunc
     let setWindowBackgroundBlurRadius: SetWindowBackgroundBlurRadiusFunc?
     let setWindowTags: SetWindowTagsFunc
@@ -96,7 +91,6 @@ struct SkyLightSurfaceFunctions {
         releaseWindow = resolver.resolve("SLSReleaseWindow", as: ReleaseWindowFunc.self)
         setWindowShape = resolver.resolve("SLSSetWindowShape", as: SetWindowShapeFunc.self)
         setWindowResolution = resolver.resolve("SLSSetWindowResolution", as: SetWindowResolutionFunc.self)
-        getWindowResolution = resolver.resolveOptional("SLSGetWindowResolution", as: GetWindowResolutionFunc.self)
         setWindowOpacity = resolver.resolve("SLSSetWindowOpacity", as: SetWindowOpacityFunc.self)
         setWindowBackgroundBlurRadius = resolver.resolveOptional(
             "SLSSetWindowBackgroundBlurRadius",
@@ -106,7 +100,8 @@ struct SkyLightSurfaceFunctions {
         setWindowProperty = resolver.resolveOptional("SLSSetWindowProperty", as: SetWindowPropertyFunc.self)
         copyWindowProperty = resolver.resolveOptional("SLSCopyWindowProperty", as: CopyWindowPropertyFunc.self)
         flushWindowContentRegion = resolver.resolve(
-            "SLSFlushWindowContentRegion", as: FlushWindowContentRegionFunc.self
+            "SLSFlushWindowContentRegion",
+            as: FlushWindowContentRegionFunc.self
         )
         newRegionWithRect = resolver.resolve("CGSNewRegionWithRect", as: NewRegionWithRectFunc.self)
         newRegionWithRectList = resolver.resolveOptional("CGSNewRegionWithRectList", as: NewRegionWithRectListFunc.self)

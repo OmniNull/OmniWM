@@ -11,11 +11,6 @@ private enum Route {
     static let menuBarAgent: pid_t = 102
     static let frontmostApp: pid_t = 103
 
-    static let panel: UInt32 = 201
-    static let window: UInt32 = 202
-    static let above: UInt32 = 203
-    static let noWindow: SkyLightWindowRouting.FindWindowFunc = { _, _, _, _, _, _, _, _ in .noneAvailable }
-
     static func records(_ connections: [Int32]) -> Unmanaged<CFDictionary> {
         Unmanaged.passRetained(["Routing Records": connections.map { ["Connection ID": $0] }] as CFDictionary)
     }
@@ -41,8 +36,7 @@ final class SkyLightWindowRoutingTests: XCTestCase {
                 guard connection != Route.frontmostApp else { return .illegalArgument }
                 pid.pointee = connection
                 return .success
-            },
-            findWindow: Route.noWindow
+            }
         )
         XCTAssertEqual(Array(routing.receivers(at: Route.point)), [nil, Route.itemApp, Route.menuBarAgent])
         XCTAssertFalse(MenuBarItemLocator.receivesClick(
@@ -79,32 +73,14 @@ final class SkyLightWindowRoutingTests: XCTestCase {
         }
     }
 
-    func testClicksGoBelowAPanelUnlessAWindowAboveItTakesThem() {
-        let below = routing(findWindow: { _, _, order, _, _, _, window, _ in
-            window.pointee = order == 1 ? Route.window : 0
-            return .success
-        }) { _, _ in nil }
-        XCTAssertTrue(below.sendsClicksBelow(Route.panel, at: Route.point))
-        let above = routing(findWindow: { _, start, _, _, _, _, window, _ in
-            window.pointee = start == Route.panel ? Route.window : Route.above
-            return .success
-        }) { _, _ in nil }
-        XCTAssertFalse(above.sendsClicksBelow(Route.panel, at: Route.point))
-        XCTAssertTrue(routing { _, _ in nil }.sendsClicksBelow(Route.panel, at: Route.point))
-    }
-
-    private func routing(
-        findWindow: @escaping SkyLightWindowRouting.FindWindowFunc = Route.noWindow,
-        _ copyRecords: @escaping SkyLightWindowRouting.CopyRecordsFunc
-    ) -> SkyLightWindowRouting {
+    private func routing(_ copyRecords: @escaping SkyLightWindowRouting.CopyRecordsFunc) -> SkyLightWindowRouting {
         SkyLightWindowRouting(
             mainConnectionID: { getpid() },
             copyRecords: copyRecords,
             connectionPID: { connection, pid in
                 pid.pointee = connection
                 return .success
-            },
-            findWindow: findWindow
+            }
         )
     }
 }

@@ -135,25 +135,12 @@ import XCTest
             XCTAssertTrue(showsQuadrants(frame, swapped: swapped), "\(quadrantColors(frame))", line: line)
         }
 
-        private func windowPixels(in frame: OverviewPreviewFrame) -> CGSize {
-            CGSize(
-                width: frame.contentsRect.width * CGFloat(frame.surface.width),
-                height: frame.contentsRect.height * CGFloat(frame.surface.height)
-            )
-        }
-
         private func assertShape(_ frame: OverviewPreviewFrame, of size: CGSize, line: UInt = #line) {
-            let pixels = windowPixels(in: frame)
-            XCTAssertGreaterThan(frame.contentsRect.minX, 0, "the picture carries the shadow", line: line)
-            XCTAssertGreaterThan(frame.contentsRect.minY, 0, "the picture carries the shadow", line: line)
-            XCTAssertLessThan(frame.contentsRect.maxX, 1, line: line)
-            XCTAssertLessThan(frame.contentsRect.maxY, 1, line: line)
-            XCTAssertEqual(pixels.width / size.width, pixels.height / size.height, accuracy: 1e-6, line: line)
-        }
-
-        private func shows(_ size: CGSize, _ frame: OverviewPreviewFrame) -> Bool {
-            let pixels = windowPixels(in: frame)
-            return (pixels.width > pixels.height) == (size.width > size.height)
+            let longest = max(size.width, size.height)
+            let pixel = 1 / CGFloat(Self.pixels)
+            XCTAssertEqual(frame.contentsRect.origin, .zero, line: line)
+            XCTAssertEqual(frame.contentsRect.width, size.width / longest, accuracy: pixel, line: line)
+            XCTAssertEqual(frame.contentsRect.height, size.height / longest, accuracy: pixel, line: line)
         }
 
         func testNativeStreamFollowsItsWindowsShapeAndPreservesRetainedFrame() async throws {
@@ -174,7 +161,7 @@ import XCTest
                 redraw(panel, quadrants)
                 let swapped = quadrants.swapped
                 let latest = try await nextFrame(from: frames) { [self] in
-                    shows(tall, $0) && showsQuadrants($0, swapped: swapped)
+                    $0.contentsRect.height == 1 && showsQuadrants($0, swapped: swapped)
                 }
                 assertShape(latest, of: tall)
                 assertQuadrants(latest, swapped: swapped)
@@ -206,13 +193,11 @@ import XCTest
             }
             let stream = SkyLightWindowStream(
                 token: WindowToken(pid: getpid(), windowId: panel.windowNumber),
-                size: .fitting(CGSize(width: Self.pixels, height: Self.pixels)), pace: .preview,
+                pixelSize: CGSize(width: Self.pixels, height: Self.pixels), pace: .preview,
                 functions: functions,
                 connection: try XCTUnwrap(sky.captureConnection()),
-                onFrame: { surface, size, rect in
-                    if let frame = OverviewPreviewFrame(surface: surface, windowSize: size, windowRect: rect) {
-                        output.offer(frame)
-                    }
+                onFrame: { surface, size in
+                    if let frame = OverviewPreviewFrame(surface: surface, windowSize: size) { output.offer(frame) }
                 },
                 onStop: { output.sourceStopped() }
             )
@@ -262,8 +247,8 @@ import XCTest
             defer { panel.close() }
             let stream = try XCTUnwrap(SkyLight.shared.windowStream(
                 for: WindowToken(pid: getpid() + 1, windowId: panel.windowNumber),
-                size: .fitting(CGSize(width: Self.pixels, height: Self.pixels)), pace: .preview,
-                onFrame: { _, _, _ in }, onStop: {}
+                pixelSize: CGSize(width: Self.pixels, height: Self.pixels), pace: .preview,
+                onFrame: { _, _ in }, onStop: {}
             ))
             do {
                 try await stream.start()
@@ -330,7 +315,7 @@ import XCTest
                 panel.setContentSize(size)
                 redraw(panel, quadrants)
                 _ = try await nextFrame(from: watching) { [self] in
-                    shows(size, $0) && showsQuadrants($0, swapped: false)
+                    ($0.contentsRect.height == 1) == (size == square) && showsQuadrants($0, swapped: false)
                 }
                 let first = try await firstFrame(of: panel)
                 assertShape(first, of: size)

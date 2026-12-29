@@ -36,7 +36,6 @@ struct NiriSlideStrip {
     private(set) var focused: WindowToken?
     private(set) var isObstructed = true
     private var hasNewColumn = false
-    private(set) var hasNewPicture = false
     private var slots: [Slot] = []
     private var pass: UInt32 = 0
     private var lastFeed: UInt32 = 0
@@ -144,7 +143,6 @@ extension NiriSlideStrip {
 
     mutating func accept(_ picture: OverviewPreviewFrame, from feed: UInt32) -> NiriSlideWindowLayer? {
         guard let index = index(ofFeed: feed) else { return nil }
-        hasNewPicture = hasNewPicture || slots[index].picture == nil
         slots[index].picture = picture
         return slots[index].isShown ? slots[index].layer : nil
     }
@@ -209,22 +207,6 @@ extension NiriSlideStrip {
 }
 
 extension NiriSlideStrip {
-    mutating func canShowAtRest(_ changes: borrowing [LayoutFrameChange]) -> Bool {
-        hasNewPicture = false
-        return canShow(changes)
-    }
-
-    func addPlaces(on panel: UInt32, to shown: inout PicturedWindows.Shown) {
-        shown.panels.append(.init(id: panel, area: ScreenCoordinateSpace.toWindowServer(rect: area)))
-        for index in slots.indices where slots[index].isShown {
-            guard let id = UInt32(exactly: slots[index].token.windowId) else { continue }
-            shown.places.append(.init(
-                windowId: id, frame: ScreenCoordinateSpace.toWindowServer(rect: slots[index].target),
-                height: slots[index].layer.root.zPosition, panel: panel
-            ))
-        }
-    }
-
     func canShow(_ changes: borrowing [LayoutFrameChange]) -> Bool {
         for change in changes.indices where changes[change].frame.intersects(area) {
             guard let index = index(of: changes[change].token), canShow(index, as: changes[change].frame.size)

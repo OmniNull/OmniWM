@@ -55,12 +55,6 @@ final class AnimationDriver {
         gesture.needsLayout = true
     }
 
-    func layOutGestureAgain(in workspaceId: WorkspaceDescriptor.ID) -> Bool {
-        guard case let .gesture(gesture) = motions[workspaceId] else { return false }
-        gesture.needsLayout = true
-        return true
-    }
-
     func liveViewOffset(
         in workspaceId: WorkspaceDescriptor.ID,
         semanticOffset: CGFloat,

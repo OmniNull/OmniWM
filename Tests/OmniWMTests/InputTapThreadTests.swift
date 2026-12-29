@@ -432,57 +432,6 @@ final class InputTapThreadTests: XCTestCase {
         XCTAssertEqual(handler.performanceSnapshot()?.cgEvents, 0)
     }
 
-    @MainActor
-    func testClicksIntoAGapBetweenPicturesStopUnlessInputIsSuppressed() throws {
-        let handler = makeController().mouseEventHandler
-        let previous = MouseEventHandler._instance
-        MouseEventHandler._instance = handler
-        defer { MouseEventHandler._instance = previous }
-        handler.beginPerformanceCapture()
-        let tap = InputTapThread(picturedWindows: PicturedWindows { _, _ in true })
-        let panel = PicturedWindows.Panel(id: 1, area: CGRect(x: 0, y: 0, width: 100, height: 100))
-        var shown = PicturedWindows.Shown(panels: [panel])
-        tap.picturedWindows.exchange(&shown)
-        tap.updateFilterSnapshot { $0.rightResizeModifier = .maskAlternate }
-        let presses: [(CGEventType, CGMouseButton)] = [
-            (.leftMouseDown, .left), (.rightMouseDown, .right), (.otherMouseDown, .center)
-        ]
-        for (type, button) in presses {
-            let press = try XCTUnwrap(CGEvent(
-                mouseEventSource: nil, mouseType: type,
-                mouseCursorPosition: CGPoint(x: panel.area.midX, y: panel.area.midY), mouseButton: button
-            ))
-            press.flags = .maskAlternate
-            tap.updateFilterSnapshot { $0.isInputSuppressed = false }
-            XCTAssertNil(tap.evaluateTap(type: type, event: press))
-            tap.updateFilterSnapshot { $0.isInputSuppressed = true }
-            XCTAssertTrue(tap.evaluateTap(type: type, event: press) === press)
-        }
-        XCTAssertEqual(handler.performanceSnapshot()?.cgEvents, 0)
-    }
-
-    @MainActor
-    func testAnAssignedButtonStillWorksInAGapBetweenPictures() throws {
-        let handler = makeController().mouseEventHandler
-        let previous = MouseEventHandler._instance
-        MouseEventHandler._instance = handler
-        defer { MouseEventHandler._instance = previous }
-        handler.beginPerformanceCapture()
-        let tap = InputTapThread(picturedWindows: PicturedWindows { _, _ in true })
-        tap.updateFilterSnapshot { $0.claimedOtherButtonMask = .max }
-        let panel = PicturedWindows.Panel(id: 1, area: CGRect(x: 0, y: 0, width: 100, height: 100))
-        var shown = PicturedWindows.Shown(panels: [panel])
-        tap.picturedWindows.exchange(&shown)
-        let press = try XCTUnwrap(CGEvent(
-            mouseEventSource: nil, mouseType: .otherMouseDown,
-            mouseCursorPosition: CGPoint(x: panel.area.midX, y: panel.area.midY), mouseButton: .center
-        ))
-        let assigned = try XCTUnwrap(MouseButtonBinding.supportedButtons.first)
-        press.setIntegerValueField(.mouseEventButtonNumber, value: assigned)
-        XCTAssertNil(tap.evaluateTap(type: .otherMouseDown, event: press))
-        XCTAssertEqual(handler.performanceSnapshot()?.cgEvents, 1)
-    }
-
     func testSessionTapPublicationIsClearedByStop() throws {
         let thread = InputTapThread()
         _ = thread.startAndGetRunLoop()

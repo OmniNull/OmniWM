@@ -68,7 +68,6 @@ struct SkyLightQueryFunctions {
     let windowIteratorGetCornerRadii: WindowIteratorGetCornerRadiiFunc
     let windowIteratorGetResolvedCornerRadii: WindowIteratorGetCornerRadiiFunc?
     let windowIteratorGetBounds: WindowIteratorGetBoundsFunc
-    let windowIteratorGetFrameBounds: WindowIteratorGetBoundsFunc
     let windowIteratorGetWindowID: WindowIteratorGetWindowIDFunc
     let windowIteratorGetPID: WindowIteratorGetPIDFunc
     let windowIteratorGetLevel: WindowIteratorGetLevelFunc
@@ -97,9 +96,6 @@ struct SkyLightQueryFunctions {
             as: WindowIteratorGetCornerRadiiFunc.self
         )
         windowIteratorGetBounds = resolver.resolve("SLSWindowIteratorGetBounds", as: WindowIteratorGetBoundsFunc.self)
-        windowIteratorGetFrameBounds = resolver.resolve(
-            "SLSWindowIteratorGetFrameBounds", as: WindowIteratorGetBoundsFunc.self
-        )
         windowIteratorGetWindowID = resolver.resolve(
             "SLSWindowIteratorGetWindowID",
             as: WindowIteratorGetWindowIDFunc.self

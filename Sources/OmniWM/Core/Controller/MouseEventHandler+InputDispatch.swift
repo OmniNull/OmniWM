@@ -277,7 +277,6 @@ extension MouseEventHandler {
             at: location,
             modifiers: modifiers,
             button: button,
-            windowIdUnderPointer: queuedLeftPress?.picturedWindowId,
             windowServerFramesAtMouseDown: queuedLeftPress?.windowServerFrames,
             scriptGeometryPress: scriptGeometryPress,
             strip: strip

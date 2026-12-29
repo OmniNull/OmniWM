@@ -56,8 +56,7 @@ final class OverviewDragPreviewTests: XCTestCase {
 
         XCTAssertTrue(ghost.preview === cropped)
         XCTAssertTrue((ghost.thumbnail.contents as? IOSurface) === cropped.surface)
-        XCTAssertEqual(ghost.thumbnail.contentsRect, cropped.layerContentsRect)
-        XCTAssertNotEqual(cropped.layerContentsRect, cropped.contentsRect)
+        XCTAssertEqual(ghost.thumbnail.contentsRect, CGRect(x: 0.125, y: 0.1, width: 0.5, height: 0.5))
         XCTAssertEqual(ghost.thumbnail.frame, CGRect(x: 0, y: 82, width: 400, height: 200))
 
         let portrait = try makeOverviewPreviewFrame(width: 100, height: 200)

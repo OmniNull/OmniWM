@@ -7,9 +7,6 @@ import Foundation
 @_silgen_name("CGEventCopyIOHIDEvent")
 func CGEventCopyIOHIDEvent(_ event: CGEvent) -> Unmanaged<CFTypeRef>?
 
-@_silgen_name("CGEventSetWindowLocation")
-func CGEventSetWindowLocation(_ event: CGEvent, _ location: CGPoint)
-
 @_silgen_name("IOHIDEventGetSenderID")
 func IOHIDEventGetSenderID(_ event: CFTypeRef) -> UInt64
 

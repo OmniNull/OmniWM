@@ -11,6 +11,17 @@ struct IPCCommandIntake: Sendable {
     let completion: @MainActor @Sendable (ExternalCommandResult) -> Void
 }
 
+struct LeftMouseDownIntake: Sendable {
+    let location: CGPoint
+    let modifiers: CGEventFlags
+    let timestamp: CGEventTimestamp
+    let windowServerFrames: [WindowToken: CGRect]
+    var dragTarget: (location: CGPoint, windowId: Int)?
+    var clickCount: Int64 = 1
+    var scriptGeometryGeneration: UInt64 = 0
+    var scriptGeometryWindowID: UInt32 = 0
+}
+
 struct MouseScrollIntake: Sendable {
     var location: CGPoint
     var deltaX: CGFloat

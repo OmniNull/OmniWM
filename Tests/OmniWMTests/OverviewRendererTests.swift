@@ -473,7 +473,7 @@ final class OverviewRendererTests: XCTestCase {
         view.updateLayer()
         XCTAssertTrue(card.preview === frame)
         XCTAssertNotNil(card.thumbnail.contents)
-        XCTAssertEqual(card.thumbnail.contentsRect, frame.layerContentsRect)
+        XCTAssertEqual(card.thumbnail.contentsRect, frame.contentsRect)
 
         view.clearPreviews()
         XCTAssertNil(card.preview)

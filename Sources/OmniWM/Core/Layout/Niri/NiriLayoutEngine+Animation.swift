@@ -196,12 +196,6 @@ extension NiriLayoutEngine {
         }
     }
 
-    func hasAnyColumnResizing(in workspaceId: WorkspaceDescriptor.ID) -> Bool {
-        root(for: workspaceId)?.columns.contains {
-            $0.hasWidthAnimationRunning || $0.hasHeightAnimationRunning
-        } ?? false
-    }
-
     @discardableResult
     func cancelAnimations(in workspaceId: WorkspaceDescriptor.ID) -> Bool {
         guard let root = root(for: workspaceId) else { return false }
@@ -309,19 +303,6 @@ extension NiriLayoutEngine {
         )
 
         return (layoutPool.frames, layoutPool.hiddenHandles)
-    }
-
-    func keepingRenderedFrames<Result>(in workspaceId: WorkspaceDescriptor.ID, _ body: () -> Result) -> Result {
-        let frames = columns(in: workspaceId).map { column in
-            (column: column, frame: column.renderedFrame, windows: column.windowNodes.map { ($0, $0.renderedFrame) })
-        }
-        defer {
-            for (column, frame, windows) in frames {
-                column.renderedFrame = frame
-                for (window, frame) in windows { window.renderedFrame = frame }
-            }
-        }
-        return body()
     }
 
     func captureWindowFrames(

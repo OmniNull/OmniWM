@@ -93,44 +93,6 @@ final class MouseMoveModifierTests: XCTestCase {
         }
     }
 
-    func testModifierMovesTheWindowInThePictureNotTheHiddenOneBelowIt() throws {
-        try withMoveTap(.horizontal) { fixture, _ in
-            let tap = tap(picturing: fixture.moved, at: fixture.targetFrame, for: fixture.handler)
-            let down = try event(.leftMouseDown, at: fixture.targetFrame.center, on: fixture.target)
-            down.flags = .maskAlternate
-            XCTAssertNil(tap.evaluateTap(type: .leftMouseDown, event: down))
-            XCTAssertTrue(fixture.handler.state.isMoving)
-            XCTAssertEqual(fixture.base.niri.liveColumnMove?.windowToken, fixture.moved)
-            let up = try event(.leftMouseUp, at: fixture.targetFrame.center, on: fixture.target)
-            XCTAssertNil(tap.evaluateTap(type: .leftMouseUp, event: up))
-        }
-    }
-
-    func testAPressCountsForTheWindowInThePicture() throws {
-        try withMoveTap(.horizontal) { fixture, _ in
-            let tap = tap(picturing: fixture.moved, at: fixture.targetFrame, for: fixture.handler)
-            let down = try event(.leftMouseDown, at: fixture.targetFrame.center, on: fixture.target)
-            XCTAssertTrue(tap.evaluateTap(type: .leftMouseDown, event: down) === down)
-            fixture.controller.eventIntake.drainNow()
-            XCTAssertEqual(fixture.handler.state.nativeTitleBarDrag?.token, fixture.moved)
-        }
-    }
-
-    private func tap(
-        picturing token: WindowToken, at frame: CGRect, for handler: MouseEventHandler
-    ) -> InputTapThread {
-        let tap = InputTapThread(picturedWindows: PicturedWindows { _, _ in true })
-        tap.updateFilterSnapshot { [snapshot = handler.inputTapThread.filterSnapshot] in $0 = snapshot }
-        let panel = PicturedWindows.Panel(id: 1, area: ScreenCoordinateSpace.toWindowServer(rect: frame))
-        for pictured in [tap.picturedWindows, handler.inputTapThread.picturedWindows] {
-            var shown = PicturedWindows.Shown(panels: [panel], places: [
-                .init(windowId: UInt32(token.windowId), frame: panel.area, height: 0, panel: panel.id)
-            ])
-            pictured.exchange(&shown)
-        }
-        return tap
-    }
-
     func testDwindleDropFollowsTheCarriedWindowWhereverItWasGrabbed() throws {
         for grabFraction in [0.05, 0.5, 0.95] {
             try withMoveTap(.dwindle) { fixture, tap in

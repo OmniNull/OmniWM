@@ -82,14 +82,14 @@ final class NiriPictureContentTests: XCTestCase {
         XCTAssertTrue(layer.contents as AnyObject? === preview.surface)
         XCTAssertEqual(layer.contentsRect, CGRect(
             x: source.minX / surfaceSize.width,
-            y: 1 - (source.midY + tile.height / 2) / surfaceSize.height,
+            y: (source.midY - tile.height / 2) / surfaceSize.height,
             width: source.width / surfaceSize.width, height: tile.height / surfaceSize.height
         ))
 
         panel.update(geometry: resized, content: .preview(preview), activate: {})
 
         XCTAssertEqual(layer.contentsRect, CGRect(
-            x: source.minX / surfaceSize.width, y: 1 - source.maxY / surfaceSize.height,
+            x: source.minX / surfaceSize.width, y: source.minY / surfaceSize.height,
             width: source.width / surfaceSize.width, height: source.height / surfaceSize.height
         ))
     }
