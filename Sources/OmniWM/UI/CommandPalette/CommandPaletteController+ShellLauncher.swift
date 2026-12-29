@@ -127,7 +127,9 @@ extension CommandPaletteController {
                 guard cursor.range.contains(cursor.position) else { continue }
                 var row = savedShellRow(entry)
                 if entry.kind == .application {
-                    row.running = savedApplications[entry.id].map(isLauncherApplicationRunning) ?? false
+                    row.running = savedApplications[entry.id].map {
+                        runningLauncherApplicationPaths.contains($0.resolvedBundlePath)
+                    } ?? false
                 }
                 row.selected = row.id == layout.currentKey
                 data.rows.append(row)
@@ -298,13 +300,9 @@ extension CommandPaletteController {
         if selection == layout.current, launcherPublishedGeneration == launcherRequestGeneration {
             addApplicationActionsHint(to: &row)
         }
-        row.running = isLauncherApplicationRunning(item)
+        row.running = runningLauncherApplicationPaths.contains(item.resolvedBundlePath)
         shellApplicationIcon(item, selection: selection, points: layout.points, scale: layout.scale, into: &row)
         return row
-    }
-
-    private func isLauncherApplicationRunning(_ item: LauncherApplicationResult) -> Bool {
-        runningLauncherApplicationPaths.contains(item.bundleURL.standardizedFileURL.path)
     }
 
     private func fileShellRow(
