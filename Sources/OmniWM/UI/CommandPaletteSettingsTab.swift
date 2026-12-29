@@ -37,7 +37,7 @@ struct CommandPaletteSettingsTab: View {
                 Toggle("Paste on Enter", isOn: Bindable(settings.commandPalette).clipboardPasteOnEnter)
                     .settingsField(.commandPaletteClipboardPasteOnEnter)
                 SettingsCaption(
-                    "In Clipboard mode, Enter pastes the selected entry into the previous app and Shift+Enter copies it. A row click still copies, and the row’s Paste button still pastes."
+                    "For clipboard results in Clipboard mode and Unified Search, Enter pastes into the previous app and Shift+Enter copies. A row click still copies, and the row’s Paste button still pastes."
                 )
             }
 

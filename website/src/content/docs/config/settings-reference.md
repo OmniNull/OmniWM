@@ -547,7 +547,7 @@ Settings for the [command palette](/features/command-palette/#unified-search). T
 | `openExpanded` | boolean | `false` | The palette opens with its results showing in every mode and in unified search, instead of only the search field. Unified search without Windows among its searched modes still opens collapsed until you type. Launcher and Files already open with their results showing. Settings > Command Palette > Show Results on Open. |
 | `disabledModes` | string array | `{}` | Modes hidden from the picker, mode menu, Tab cycle and unified search. Their shortcuts and CLI commands do nothing. Enabling a mode again restores its unified-search preference. |
 | `searchedModes` | string array | `{ "windows", "applications", "commands", "files" }` | Palette modes unified search covers, in the order their groups appear: `windows`, `menu`, `clipboard`, `commands`, `applications` (Launcher), `files`. Unknown and repeated names are ignored. |
-| `clipboardPasteOnEnter` | boolean | `false` | In Clipboard mode, `Enter` pastes the selected entry into the previous app and `Shift + Enter` copies it. A row click still copies, and the row's **Paste** button still pastes. Settings > Command Palette > Paste on Enter. |
+| `clipboardPasteOnEnter` | boolean | `false` | For clipboard results in Clipboard mode and unified search, `Enter` pastes into the previous app and `Shift + Enter` copies. A row click still copies, and the row's **Paste** button still pastes. Settings > Command Palette > Paste on Enter. |
 
 What unified search learns from your picks is stored in the state directory, not in the config file.
 
