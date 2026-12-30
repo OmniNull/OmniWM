@@ -77,7 +77,10 @@ final class SystemCommandTests: XCTestCase {
         var reports: [String] = []
         handler.reportSystemCommandFailure = { reports.append($0) }
         handler.confirmEmptyTrash = { false }
-        handler.emptyTrash = { XCTFail("Cancelled removal"); return nil }
+        handler.emptyTrash = {
+            XCTFail("Cancelled removal")
+            return nil
+        }
         XCTAssertEqual(handler.performSystemCommand(.emptyTrash), .noChange)
 
         handler.confirmEmptyTrash = { true }
@@ -151,6 +154,29 @@ final class SystemCommandTests: XCTestCase {
         XCTAssertNil(TrashEmptying.empty(in: trash))
         XCTAssertEqual(try fileManager.contentsOfDirectory(atPath: trash.path), [])
         XCTAssertEqual(try String(contentsOf: sentinel, encoding: .utf8), "safe")
+    }
+
+    func testEmptyingDoesNotFollowAnOpenFolderRestoredOutsideTrash() throws {
+        let trash = try makeDirectory()
+        let outside = try makeDirectory()
+        let folder = trash.appendingPathComponent("folder")
+        let restored = outside.appendingPathComponent("restored")
+        let manager = FileManager.default
+        try manager.createDirectory(at: folder, withIntermediateDirectories: false)
+        try "keep".write(to: folder.appendingPathComponent("item"), atomically: true, encoding: .utf8)
+        let root = open(trash.path, O_RDONLY | O_DIRECTORY)
+        XCTAssertGreaterThanOrEqual(root, 0)
+        defer { close(root) }
+        var info = stat()
+        XCTAssertEqual(fstat(root, &info), 0)
+        let child = open(folder.path, O_RDONLY | O_DIRECTORY)
+        XCTAssertGreaterThanOrEqual(child, 0)
+        try manager.moveItem(at: folder, to: restored)
+        try manager.createSymbolicLink(at: folder, withDestinationURL: restored)
+
+        var prefix = Array("folder/".utf8CString.dropLast())
+        XCTAssertFalse(TrashEmptying.removeContents(of: child, on: info.st_dev, root: root, path: &prefix))
+        XCTAssertEqual(try String(contentsOf: restored.appendingPathComponent("item"), encoding: .utf8), "keep")
     }
 
     func testEmptyingRefusesRedirectedOrMissingRoot() throws {

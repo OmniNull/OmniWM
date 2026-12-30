@@ -33,10 +33,11 @@ enum TrashEmptying {
             close(fd)
             return unreadableTrash
         }
-        return removeContents(of: fd, on: status.st_dev) ? nil : remainingItems
+        var path: [CChar] = []
+        return removeContents(of: fd, on: status.st_dev, root: fd, path: &path) ? nil : remainingItems
     }
 
-    private static func removeContents(of fd: Int32, on device: dev_t) -> Bool {
+    static func removeContents(of fd: Int32, on device: dev_t, root: Int32, path: inout [CChar]) -> Bool {
         guard let directory = fdopendir(fd) else {
             close(fd)
             return false
@@ -46,12 +47,14 @@ enum TrashEmptying {
         var removed = true
         while let entry = nextEntry(in: directory) {
             let capacity = Int(entry.pointee.d_namlen) + 1
-            let deleted = withUnsafePointer(to: &entry.pointee.d_name) { buffer in
+            let prefixLength = path.count
+            withUnsafePointer(to: &entry.pointee.d_name) { buffer in
                 buffer.withMemoryRebound(to: CChar.self, capacity: capacity) {
-                    removeEntry($0, from: fd, on: device)
+                    path.append(contentsOf: UnsafeBufferPointer(start: $0, count: capacity))
                 }
             }
-            if !deleted { removed = false }
+            if !removeEntry(&path, root: root, on: device) { removed = false }
+            path.removeLast(path.count - prefixLength)
         }
         guard errno == 0, removed else { return false }
         rewinddir(directory)
@@ -71,19 +74,25 @@ enum TrashEmptying {
         }
     }
 
-    private static func removeEntry(_ name: UnsafePointer<CChar>, from parent: Int32, on device: dev_t) -> Bool {
+    private static func removeEntry(_ path: inout [CChar], root: Int32, on device: dev_t) -> Bool {
+        // A restored folder keeps its open descriptor. Resolve every deletion from Trash instead.
+        let scope = AT_RESOLVE_BENEATH | AT_SYMLINK_NOFOLLOW_ANY
         var entry = stat()
-        guard fstatat(parent, name, &entry, AT_SYMLINK_NOFOLLOW) == 0, entry.st_dev == device else { return false }
-        guard (entry.st_mode & S_IFMT) == S_IFDIR else { return unlinkat(parent, name, 0) == 0 }
+        guard fstatat(root, path, &entry, scope | AT_SYMLINK_NOFOLLOW) == 0, entry.st_dev == device else {
+            return false
+        }
+        guard (entry.st_mode & S_IFMT) == S_IFDIR else { return unlinkat(root, path, scope) == 0 }
 
-        // Do not descend into a replacement directory or follow a symlink after inspecting the entry.
-        let child = openat(parent, name, directoryFlags)
+        let child = openat(root, path, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_RESOLVE_BENEATH | O_NOFOLLOW_ANY)
         guard child >= 0 else { return false }
         var opened = stat()
         guard fstat(child, &opened) == 0, opened.st_dev == device, opened.st_ino == entry.st_ino else {
             close(child)
             return false
         }
-        return removeContents(of: child, on: device) && unlinkat(parent, name, AT_REMOVEDIR) == 0
+        path[path.count - 1] = CChar(UInt8(ascii: "/"))
+        let removed = removeContents(of: child, on: device, root: root, path: &path)
+        path[path.count - 1] = 0
+        return removed && unlinkat(root, path, scope | AT_REMOVEDIR) == 0
     }
 }
