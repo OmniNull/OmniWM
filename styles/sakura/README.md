@@ -12,7 +12,7 @@ Sakura Glass: warm ivory, rose accents, rounded cards and falling cherry-blossom
 
 ## Controls and commands
 
-Widgets keep their media, audio, calendar, weather and system controls. Adjust Sakura Petals under **Settings > Styles & Widgets > Bar**; the effect supports a still frame as well as animation.
+Widgets keep their media, audio, calendar, weather and system controls. Adjust Sakura Petals under **Settings > Bar > Moving background**; the effect supports a still frame as well as animation.
 
 ## Credits and licences
 

@@ -1,6 +1,6 @@
 # OmniShell styles
 
-Optional desktop styles live here, one folder per style. OmniWM bundles Default and its generic APIs; these styles are installed separately. Open **Community** from the OmniWM status menu or **Settings > Styles & Widgets**. Install a style, then choose **Use Style**.
+Optional desktop styles live here, one folder per style. OmniWM bundles Default and its generic APIs; these styles are installed separately. Open **Community** from the OmniWM status menu or from **Edit Bar** on the bar. Install a style, then choose **Use Style**.
 
 Contributors can try a checkout style as described in [Trying a Style](../website/src/content/docs/developers/contributing.md#trying-a-style). Follow [TEMPLATE.md](TEMPLATE.md) for each style README.
 

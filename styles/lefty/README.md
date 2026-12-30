@@ -12,7 +12,7 @@ A bar over the left part of the menu bar, placed by **Fill Left of Notch**. It h
 
 ## Controls and commands
 
-- The bar stops before the notch, or about halfway across a display without one. For a narrower bar, set **Fill Width** to **Custom** under **Settings > Styles & Widgets > Bar > Screen Placement**, for all displays or for one. App menus wider than the bar stay visible to its right.
+- The bar stops before the notch, or about halfway across a display without one. For a narrower bar, set **Settings > Bar > Width left of the notch**, for all displays or for one. App menus wider than the bar stay visible to its right.
 - On a crowded bar, the OmniWM menu keeps its place longest, then the Apple and app menus, then the workspaces.
 
 ## Credits and licences

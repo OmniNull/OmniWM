@@ -41,8 +41,8 @@ The volume callbacks use `omniwm.run` to issue shell commands. **Volume +5%** an
 
 ## 3. Place and try the menu
 
-1. Open **Settings > Styles & Widgets > Bar**.
-2. Select **Add Widget…**, choose **quick-menu**, and add it to **Right**.
+1. Right-click the bar and choose **Edit Bar… > Add Widget**.
+2. Search for **Quick Menu** and drag it to the right side of the bar, then choose **Done**.
 3. Click **Quick menu** on the bar, then **Audio…**.
 4. Try **Volume +5%**, then **Back**.
 5. Choose **Close**, then reopen the button.
@@ -57,9 +57,9 @@ omniwmctl shell toggle quick-menu
 
 ## 4. Reuse the popout in a drawer
 
-1. Open **Settings > Styles & Widgets > Drawers** and add a drawer named **quick-drawer**.
-2. Choose the **Right** edge and add **quick-menu** to its widgets.
-3. Open it with the command below. To open it at the edge, turn on the drawer's **Open on Hover** option.
+1. Open **Settings > Bar > Drawers**. If you already have a drawer, click **+**.
+2. Choose **Right** and select **Quick Menu** as the **First widget**. Enter `quick-drawer` under **Name**, then click **Add Drawer**.
+3. Open it with the command below. To open it with the pointer, turn on **Open it when the pointer is at the edge**.
 
 ```sh
 omniwmctl shell toggle quick-drawer

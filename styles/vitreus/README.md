@@ -16,7 +16,7 @@ On a notched display, the Island title moves below the notch when it fits, other
 
 ## Controls and commands
 
-Turn on **Settings > Styles & Widgets > Island > Show Dynamic Island**. Open the Desk with the button at the end of the bar; drag its top grip to move it, or a corner to shrink it to half size. Drop it near home, or click the grip there, to return it. Closing it also returns it home.
+Turn on **Settings > Bar > Island > Show the island**. Open the Desk with the button at the end of the bar; drag its top grip to move it, or a corner to shrink it to half size. Drop it near home, or click the grip there, to return it. Closing it also returns it home.
 
 In the Island layout, drag a panel or section grip to pull it out. Release near its home to redock, near a screen edge to stick, or over the top shelf to store it. Drag to the top edge to open the shelf during a move. Click the owning clock, controls button or window title to return its panel and sections. Focus and Pad return to the Desk when the shelf closes; pull one off the shelf to float it, then use its X, the Desk's Bring Back button, or drop it on the Desk to put it back. The media card appears when music is available. The audio visualiser is off by default; turning it on also swells the bar with the bass and sends a glass ripple from the player controls along the bar on each beat.
 

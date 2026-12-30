@@ -913,7 +913,7 @@ bind("L", "right")
 
 **Stop at the first and last workspace.** These keys step through the display's workspaces without wrapping around.
 
-They don't change the built-in Next/Previous Workspace, the palette or `omniwmctl`. With Hide Empty Workspaces on, they still stop on empty workspaces.
+They don't change the built-in Next/Previous Workspace, the palette or `omniwmctl`. With **Hide empty workspaces** on, they still stop on empty workspaces.
 
 ```lua
 local wm = omniwm

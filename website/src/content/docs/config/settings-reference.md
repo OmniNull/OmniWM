@@ -445,9 +445,9 @@ Contents of the OmniWM status menu panel (the dropdown on OmniWM's menu bar item
 | --- | --- | --- | --- |
 | `showControls` | boolean | `true` | Master switch for the CONTROLS grid and its help card. |
 | `showControlHelp` | boolean | `true` | Shows the description card under the controls grid. Has no effect while `showControls` is off. |
-| `showMenuItems` | boolean | `true` | Master switch for OmniWM's own rows: Show Hidden Icons, Settings, App Rules, Open Shell Folder, Community, Check for Updates…, Advanced, Diagnostics, Help & Links, Omni Sponsors. Quit OmniWM always stays. |
+| `showMenuItems` | boolean | `true` | Master switch for OmniWM's own rows: Show Hidden Icons, Settings, Edit Bar, App Rules, Open Shell Folder, Community, Check for Updates…, Advanced, Diagnostics, Help & Links, Omni Sponsors. Quit OmniWM always stays. |
 | `hiddenControls` | string array | `{}` | Control tiles to hide individually: `bordersEnabled`, `workspaceBarEnabled`, `preventSleepEnabled`, `focusFollowsMouse`, `focusCrossesMonitorAtEdge`, `moveMouseToFocusedWindow`, `focusFollowsWindowToMonitor`, `moveCrossesMonitorAtEdge`, `mouseWarpEnabled`, `hiddenBarEnabled`, `inactiveDimmingEnabled`. |
-| `hiddenMenuItems` | string array | `{}` | OmniWM rows to hide individually: `hiddenIcons`, `settings`, `appRules`, `openShellFolder`, `community`, `checkForUpdates`, `advanced`, `diagnostics`, `helpLinks`, `sponsors`. |
+| `hiddenMenuItems` | string array | `{}` | OmniWM rows to hide individually: `hiddenIcons`, `settings`, `editBar`, `appRules`, `openShellFolder`, `community`, `checkForUpdates`, `advanced`, `diagnostics`, `helpLinks`, `sponsors`. |
 
 The master switches and the per-item arrays are independent: turning a master off hides the group without changing the individual choices, so turning it back on restores exactly the previous selection. Unknown ids are ignored.
 
@@ -870,7 +870,7 @@ Each override is one record in a list. Add a record to `monitorGapOverrides` to 
 
 In **Settings > Windows**, the display choice at the top also lists disconnected displays that have saved overrides, marked **(Disconnected)**. Select one to see and change its values, or use **Forget this display** to remove its overrides. A returning display with the same UUID uses its remaining overrides even if its name or macOS display ID changed.
 
-The **Display** picker in the bar editor also lists disconnected displays. Their saved values are grouped by the selected style (`shell.luau`) and **All styles** (`settings.luau`). Each reset affects its own group. Style-specific display values take precedence over the style’s bar settings, which in turn take precedence over the all-styles display values.
+**Settings > Bar** lists displays that aren’t connected, too. **Forget this display** removes its values from the style you use (`shell.luau`) and from `settings.luau`. A display’s values in a style take precedence over the style’s bar settings, which in turn take precedence over the display’s values in `settings.luau`.
 
 When `workspaceBar.enabled = false`, no monitor can show its bar. Saved `monitorBarOverrides.enabled` values take effect again when the global bar is enabled.
 

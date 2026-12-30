@@ -12,7 +12,7 @@ A 40 pt bar of rounded capsules, with panels that hang from the bar. The bar sup
 
 ## Controls and commands
 
-Use the bar buttons to open their panels. Change placement, thickness and widget options in **Settings > Styles & Widgets**.
+Use the bar buttons to open their panels. Right-click the bar to change its widgets; place and thickness are under **Settings > Bar**.
 
 ## Credits and licences
 
