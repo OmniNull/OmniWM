@@ -158,7 +158,7 @@ final class CommandPaletteRunningActionTests: XCTestCase {
     }
 
     func testForceQuitRefusesTargetThatChangesDuringConfirmation() {
-        for change in 0..<3 {
+        for change in 0 ..< 3 {
             let app = Application(item)
             var environment = app.environment
             environment.confirmForceQuit = { _ in
