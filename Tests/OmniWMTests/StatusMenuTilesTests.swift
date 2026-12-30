@@ -214,24 +214,24 @@ extension StatusMenuTilesTests {
         view.documentView?.layoutSubtreeIfNeeded()
     }
 
-    private func middle(of tile: Int) -> CGPoint {
-        let inset: CGFloat = 12, gap: CGFloat = 8, height: CGFloat = 74
-        let columns = CGFloat(StatusMenuTileGrid.columns)
-        let width = (StatusMenuPage.root.width - 2 * inset - (columns - 1) * gap) / columns
-        let column = CGFloat(tile % StatusMenuTileGrid.columns), row = CGFloat(tile / StatusMenuTileGrid.columns)
-        return CGPoint(x: inset + column * (width + gap) + width / 2, y: inset + row * (height + gap) + height / 2)
+    private func middle(of control: StatusMenuControl, in fixture: Fixture) throws -> CGPoint {
+        let frame = try XCTUnwrap(fixture.host.rowFrames[.explanation(.control(control))])
+        return CGPoint(x: frame.midX, y: frame.midY)
     }
 
     func testAClickOnATileSwitchesItAndTheMenuStaysOpen() throws {
-        let fixture = makeFixture()
-        let index = try XCTUnwrap(fixture.model.switches.tiles.firstIndex(of: .control(.focusFollowsMouse)))
-        let before = fixture.settings.focus.followsMouse
-        fixture.show()
-        try click(middle(of: index), in: fixture)
-        XCTAssertEqual(fixture.settings.focus.followsMouse, !before)
-        XCTAssertTrue(fixture.host.isVisible)
-        try click(middle(of: index), in: fixture)
-        XCTAssertEqual(fixture.settings.focus.followsMouse, before)
+        for spaces in [DisplaySpacesMode.enabled, .unavailable] {
+            let fixture = makeFixture()
+            fixture.controller.updateDisplaySpacesMode(spaces)
+            let before = fixture.settings.focus.followsMouse
+            fixture.show()
+            let tile = try middle(of: .focusFollowsMouse, in: fixture)
+            try click(tile, in: fixture)
+            XCTAssertEqual(fixture.settings.focus.followsMouse, !before, "\(spaces)")
+            XCTAssertTrue(fixture.host.isVisible, "\(spaces)")
+            try click(tile, in: fixture)
+            XCTAssertEqual(fixture.settings.focus.followsMouse, before, "\(spaces)")
+        }
     }
 
     private func press(_ keyCode: Int, _ characters: String, in fixture: Fixture) throws {

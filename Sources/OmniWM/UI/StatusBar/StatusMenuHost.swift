@@ -64,7 +64,7 @@ final class StatusMenuHost {
     private let dismissalMonitor = PanelDismissalMonitor()
     private var hosted: HostedMenu?
     private var placement: (attachment: PopupAttachment, visibleFrame: CGRect)?
-    private var rowFrames: [StatusMenuPage: CGRect] = [:]
+    private(set) var rowFrames: [StatusMenuPage: CGRect] = [:]
     private var levelFrames: [CGRect] = []
     private(set) var hoverTask: Task<Void, Never>?
     private var pendingHoverPage: StatusMenuPage?
