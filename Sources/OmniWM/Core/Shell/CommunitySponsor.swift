@@ -61,7 +61,9 @@ extension CommunityCatalog {
         let ours = ShellGitHubStyleSource.officialOwner
         if listing.isOfficial {
             guard let author = listing.author, author != ours else { return .ours }
-            return index?.styleSponsors[listing.name].flatMap { CommunitySponsor(login: $0, repositoryID: nil) }
+            guard let login = index?.styleSponsors[listing.name],
+                  login.caseInsensitiveCompare(author) == .orderedSame else { return nil }
+            return CommunitySponsor(login: login, repositoryID: nil)
         }
         if listing.owner == ours { return .ours }
         guard let package = listing.package, package.repository.id != 0, let login = package.sponsor else { return nil }

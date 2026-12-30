@@ -13,53 +13,53 @@ final class CatalogSponsorTests: XCTestCase {
     private let style = "lefty"
     private let author = "artist"
 
-    func testOneRequestRefreshesUnchangedRepositoriesAndOnlyPublicListingsAppear() async throws {
+    func testEveryMakerIsAskedOnceInEachRunAndOnlyOpenPagesAppear() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let first = fixture.primary
-        let second = Fixture.Repository(id: first.id + 1, name: "garden/clock", ownerID: first.ownerID + 1)
+        let second = Fixture.Repository(id: first.id + 1, name: "garden/clock")
+        let third = Fixture.Repository(id: second.id + 1, name: "garden/bell")
         let revision = Fixture.Revision("a", version: fixture.current)
-        try fixture.list([first, second])
+        try fixture.list([first, second, third])
         try fixture.head(revision, for: first, extra: ", author = \"somebody-else\"")
         try fixture.head(revision, for: second)
-        try fixture.reply(["data": [
-            "r\(first.id)": repository(first),
-            "r\(second.id)": repository(second, isPublic: false)
-        ]], at: Fixture.graphPath)
+        try fixture.head(revision, for: third)
+        fixture.openSponsorsPage(of: fixture.publisher)
+        try fixture.closeSponsorsPage(of: "garden")
         let result = try await fixture.discover()
-        XCTAssertEqual(fixture.requestPaths.filter { $0 == Fixture.graphPath }, [Fixture.graphPath])
-        XCTAssertEqual(result.index.packages.count, [first, second].count)
+        XCTAssertEqual(asked(fixture), [Fixture.sponsorsPath("garden"), Fixture.sponsorsPath(fixture.publisher)])
+        XCTAssertEqual(result.index.packages.count, [first, second, third].count)
         XCTAssertEqual(result.index.packages.compactMap(\.sponsor), [fixture.publisher])
         XCTAssertNil(result.plan.ledger.latest(for: first.packageID)?.sponsor)
+        XCTAssertEqual(fixture.hostsWithToken, [CatalogGitHubClient.api.host])
         fixture.clearRequests()
-        try fixture.reply(["data": [
-            "r\(first.id)": repository(first, isPublic: false),
-            "r\(second.id)": repository(second)
-        ]], at: Fixture.graphPath)
+        try fixture.closeSponsorsPage(of: fixture.publisher)
+        fixture.openSponsorsPage(of: "garden")
         let next = try await fixture.discover(previous: result.folder, at: fixture.nextDate)
-        XCTAssertEqual(next.index.packages.compactMap(\.sponsor), ["garden"])
+        XCTAssertEqual(next.index.packages.compactMap(\.sponsor), [second, third].map { _ in "garden" })
         XCTAssertEqual(next.index.packages.map(\.asset), result.index.packages.map(\.asset))
-        XCTAssertEqual(fixture.requestPaths.filter { $0 == Fixture.graphPath }, [Fixture.graphPath])
+        XCTAssertEqual(asked(fixture), [Fixture.sponsorsPath("garden"), Fixture.sponsorsPath(fixture.publisher)])
         XCTAssertFalse(fixture.requestPaths.contains(first.treePath(revision)))
         XCTAssertTrue(next.plan.releases.isEmpty)
     }
 
-    func testWrongRepositoryOwnerOrLoginCannotReceiveSponsorship() async throws {
+    func testRepositoryThatChangedHandsHasNoSponsor() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let source = fixture.primary
+        let revision = Fixture.Revision("a", version: fixture.current)
         try fixture.list([source])
-        try fixture.head(Fixture.Revision("a", version: fixture.current), for: source)
-        let changed = [
-            Fixture.Repository(id: source.id + 1, name: source.name),
-            Fixture.Repository(id: source.id, name: source.name, ownerID: source.ownerID + 1),
-            Fixture.Repository(id: source.id, name: "another/clock")
-        ]
-        for other in changed {
-            try fixture.reply(["data": ["r\(source.id)": repository(other)]], at: Fixture.graphPath)
-            let result = try await fixture.discover()
-            XCTAssertNil(try XCTUnwrap(result.index.packages.first).sponsor)
-        }
+        try fixture.head(revision, for: source)
+        fixture.openSponsorsPage(of: fixture.publisher)
+        let result = try await fixture.discover()
+        XCTAssertEqual(result.index.packages.compactMap(\.sponsor), [fixture.publisher])
+        let moved = Fixture.Repository(id: source.id, name: "another/clock")
+        try fixture.list([moved])
+        try fixture.head(revision, for: moved)
+        fixture.openSponsorsPage(of: "another")
+        let next = try await fixture.discover(previous: result.folder, at: fixture.nextDate)
+        XCTAssertEqual(next.index.packages.map(\.id), [source.packageID])
+        XCTAssertNil(try XCTUnwrap(next.index.packages.first).sponsor)
     }
 
     func testPublicStyleAuthorSurvivesReleaseVerificationAndIsCheckedAgainWithoutReadingUnchangedFiles() async throws {
@@ -69,13 +69,10 @@ final class CatalogSponsorTests: XCTestCase {
         try fixture.list([source])
         try fixture.head(Fixture.Revision("a", version: fixture.current), for: source)
         try styles(fixture, author: author, revision: "b")
-        try fixture.reply(["data": [
-            "r\(source.id)": repository(source),
-            "a0": ["login": author, "sponsorsListing": ["isPublic": true]]
-        ]], at: Fixture.graphPath)
+        fixture.openSponsorsPage(of: fixture.publisher)
+        fixture.openSponsorsPage(of: author)
         let result = try await fixture.discover()
         XCTAssertEqual(result.index.styleSponsors, [style: author])
-        XCTAssertEqual(fixture.requestPaths.filter { $0 == Fixture.graphPath }, [Fixture.graphPath])
         let pending = try fixture.pending(result)
         let verified = try fixture.recover(
             previous: pending.folder, verified: fixture.verification(pending.proofs), at: fixture.nextDate
@@ -83,31 +80,62 @@ final class CatalogSponsorTests: XCTestCase {
         XCTAssertEqual(verified.index.styleSponsors, [style: author])
         XCTAssertEqual(verified.index.packages.compactMap(\.sponsor), [fixture.publisher])
         fixture.clearRequests()
-        try fixture.reply(["data": ["a0": ["login": author, "sponsorsListing": NSNull()]]], at: Fixture.graphPath)
+        try fixture.closeSponsorsPage(of: author)
         let next = try await fixture.discover(previous: verified.folder)
         XCTAssertTrue(next.index.styleSponsors.isEmpty)
         XCTAssertFalse(fixture.requestPaths.contains { $0.contains("/git/blobs/") })
         XCTAssertTrue(fixture.requestPaths.contains(Fixture.stylePath))
-        XCTAssertTrue(fixture.requestPaths.contains(Fixture.graphPath))
+        XCTAssertTrue(asked(fixture).contains(Fixture.sponsorsPath(author)))
     }
 
-    func testUnavailableSponsorsOmitStaleLinksAndStillAllowPublishing() async throws {
+    func testPageWithoutAnswerKeepsWhatWasPublishedAndStillAllowsPublishing() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        let source = fixture.primary
+        let newcomer = Fixture.Repository(id: source.id + 1, name: "garden/clock")
+        try fixture.list([source])
+        try fixture.head(Fixture.Revision("a", version: fixture.current), for: source)
+        fixture.openSponsorsPage(of: fixture.publisher)
+        let initial = try await fixture.discover()
+        XCTAssertFalse(try initial.summary().contains("without an answer"))
+        fixture.failSponsorsPage(of: fixture.publisher)
+        fixture.failSponsorsPage(of: "garden")
+        try fixture.list([source, newcomer])
+        try fixture.head(Fixture.Revision("b", version: fixture.higher), for: source)
+        try fixture.head(Fixture.Revision("a", version: fixture.current), for: newcomer)
+        let updated = try await fixture.discover(previous: initial.folder)
+        XCTAssertEqual(updated.index.packages.compactMap(\.sponsor), [fixture.publisher])
+        XCTAssertEqual(updated.plan.releases.map(\.id).sorted(), [newcomer.packageID, source.packageID])
+        XCTAssertTrue(updated.index.skipped.isEmpty)
+        XCTAssertTrue(try updated.summary().contains("without an answer: \([source, newcomer].count)"))
+    }
+
+    func testUnreadableStylesKeepTheirAuthorsAndTheSummarySaysSo() async throws {
+        let fixture = try Fixture()
+        defer { fixture.remove() }
+        try fixture.list([])
+        try styles(fixture, author: author, revision: "a")
+        fixture.openSponsorsPage(of: author)
+        let initial = try await fixture.discover()
+        XCTAssertFalse(try initial.summary().contains(Fixture.stylePath))
+        fixture.fail(Fixture.stylePath, status: Fixture.unavailableStatus)
+        let next = try await fixture.discover(previous: initial.folder)
+        XCTAssertEqual(next.index.styleSponsors, [style: author])
+        XCTAssertTrue(try next.summary().contains(Fixture.stylePath))
+    }
+
+    func testPausedRunKeepsPublishedSponsors() async throws {
         let fixture = try Fixture()
         defer { fixture.remove() }
         let source = fixture.primary
         try fixture.list([source])
         try fixture.head(Fixture.Revision("a", version: fixture.current), for: source)
-        try fixture.reply(["data": ["r\(source.id)": repository(source)]], at: Fixture.graphPath)
-        let initial = try await fixture.discover()
-        XCTAssertEqual(initial.index.packages.compactMap(\.sponsor), [fixture.publisher])
-        fixture.fail(Fixture.graphPath, status: Fixture.unavailableStatus)
-        let missing = try await fixture.discover(previous: initial.folder)
-        XCTAssertNil(try XCTUnwrap(missing.index.packages.first).sponsor)
-        try fixture.head(Fixture.Revision("b", version: fixture.higher), for: source)
-        let updated = try await fixture.discover(previous: missing.folder)
-        XCTAssertNil(try XCTUnwrap(updated.index.packages.first).sponsor)
-        XCTAssertEqual(updated.plan.releases.map(\.version), [fixture.higher])
-        XCTAssertTrue(updated.index.skipped.isEmpty)
+        fixture.openSponsorsPage(of: fixture.publisher)
+        let result = try await fixture.discover()
+        fixture.throttle(Fixture.searchPath, resource: Fixture.searchResource)
+        let paused = try await fixture.discover(previous: result.folder)
+        XCTAssertFalse(try XCTUnwrap(paused.plan.crawl).finished)
+        XCTAssertEqual(paused.index.packages.compactMap(\.sponsor), [fixture.publisher])
     }
 
     func testChangingTheOfficialTreeRefreshesAuthorsAndSkipsOmniNullAndNestedFiles() async throws {
@@ -115,26 +143,20 @@ final class CatalogSponsorTests: XCTestCase {
         defer { fixture.remove() }
         try fixture.list([])
         try styles(fixture, author: "OmniNull", revision: "a")
+        fixture.openSponsorsPage(of: author)
         let first = try await fixture.discover()
         XCTAssertTrue(first.index.styleSponsors.isEmpty)
-        XCTAssertFalse(fixture.requestPaths.contains(Fixture.graphPath))
+        XCTAssertTrue(asked(fixture).isEmpty)
         try styles(fixture, author: author, revision: "b")
-        try fixture.reply(["data": ["a0": [
-            "login": author, "sponsorsListing": ["isPublic": true]
-        ]]], at: Fixture.graphPath)
         let next = try await fixture.discover(previous: first.folder)
         XCTAssertEqual(next.index.styleSponsors, [style: author])
         try styles(fixture, author: "other", revision: "c")
-        let mismatch = try await fixture.discover(previous: next.folder)
-        XCTAssertTrue(mismatch.index.styleSponsors.isEmpty)
+        let changed = try await fixture.discover(previous: next.folder)
+        XCTAssertTrue(changed.index.styleSponsors.isEmpty)
     }
 
-    private func repository(_ source: Fixture.Repository, isPublic: Bool = true) -> Object {
-        let owner: Object = [
-            "login": String(source.name.prefix { $0 != "/" }), "databaseId": source.ownerID,
-            "sponsorsListing": ["isPublic": isPublic]
-        ]
-        return ["databaseId": source.id, "owner": owner]
+    private func asked(_ fixture: Fixture) -> [String] {
+        fixture.requestPaths.filter { $0.hasPrefix(Fixture.sponsorsPath("")) }
     }
 
     private func styles(_ fixture: Fixture, author: String, revision: Character) throws {

@@ -10,10 +10,9 @@ struct CatalogGitHubRepository: Codable, Equatable {
     let archived: Bool
     let defaultBranch: String
     let stargazersCount: Int
-    var owner: Owner?
 
-    struct Owner: Codable, Equatable {
-        let id: Int64
+    var ownerLogin: String {
+        String(fullName.prefix { $0 != "/" })
     }
 
     var isValid: Bool {

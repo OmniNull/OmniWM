@@ -33,18 +33,16 @@ final class CatalogGitHubClient {
     static let publishingReserve = 100
     static let api = URL(string: "https://api.github.com")!
     static let raw = URL(string: "https://raw.githubusercontent.com")!
+    static let web = URL(string: "https://github.com")!
 
     private enum Bucket {
         case search
         case core
         case raw
-        case graphql
 
         init(_ url: URL) {
             if url.host != CatalogGitHubClient.api.host {
                 self = .raw
-            } else if url.path == "/graphql" {
-                self = .graphql
             } else {
                 self = url.path.hasPrefix("/search/") ? .search : .core
             }
@@ -91,27 +89,35 @@ final class CatalogGitHubClient {
         }
     }
 
-    func graphQL(_ query: String) async throws -> Data {
-        try await read(Self.api.appending(path: "graphql"), limit: Self.metadataLimit, query: query)
+    func hasSponsorsPage(_ login: String) async throws -> Bool {
+        let page = Self.web.appending(path: "sponsors").appending(path: login)
+        let bucket = Bucket(page)
+        try checkBudget(bucket)
+        var request = Self.request(page)
+        request.httpMethod = "HEAD"
+        let (_, answer) = try await session.data(for: request)
+        guard let response = answer as? HTTPURLResponse, response.url?.host == page.host
+        else { throw CatalogGitHubError.unavailable("Unexpected GitHub response for \(page.path)") }
+        try updateBudget(from: response, bucket: bucket, message: nil)
+        switch (response.statusCode, response.url?.path) {
+        case (200, page.path): return true
+        case (200, "/\(login)"),
+             (404, _): return false
+        default: throw CatalogGitHubError.response(path: page.path, status: response.statusCode)
+        }
     }
 
     func read(
-        _ url: URL, limit: Int, accept: String = "application/vnd.github+json", query: String? = nil
+        _ url: URL, limit: Int, accept: String = "application/vnd.github+json"
     ) async throws -> Data {
         guard url.scheme == "https", url.port == nil, url.user == nil, url.password == nil,
               url.host == Self.api.host || url.host == Self.raw.host
         else { throw CatalogGitHubError.unavailable("Invalid GitHub download URL") }
         let bucket = Bucket(url)
         try checkBudget(bucket)
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-        request.setValue("omniwm-catalog", forHTTPHeaderField: "User-Agent")
+        var request = Self.request(url)
         if bucket != .raw {
             request.setValue(accept, forHTTPHeaderField: "Accept")
-            if let query {
-                request.httpMethod = "POST"
-                request.httpBody = try JSONEncoder().encode(["query": query])
-                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            }
             if let token, !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         }
         do {
@@ -127,6 +133,12 @@ final class CatalogGitHubClient {
         } catch {
             throw CatalogGitHubError.unavailable("GitHub could not send \(url.path): \(error.localizedDescription)")
         }
+    }
+
+    private static func request(_ url: URL) -> URLRequest {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("omniwm-catalog", forHTTPHeaderField: "User-Agent")
+        return request
     }
 
     private func receive(_ file: URL, response: URLResponse, bucket: Bucket, url: URL, limit: Int) throws -> Data {

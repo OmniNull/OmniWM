@@ -41,29 +41,9 @@ struct CatalogStyleCredits: Codable {
 }
 
 struct CatalogSponsors {
-    private struct Response: Decodable {
-        struct Result: Decodable {
-            let databaseId: Int64?
-            let owner: Account?
-            let login: String?
-            let sponsorsListing: Listing?
-        }
-
-        struct Account: Decodable {
-            let login: String
-            let databaseId: Int64?
-            let sponsorsListing: Listing?
-        }
-
-        struct Listing: Decodable {
-            let isPublic: Bool
-        }
-
-        let data: [String: Result?]
-    }
-
     private var repositories: [Int64: String] = [:]
-    var styles: [String: String] = [:]
+    private(set) var styles: [String: String] = [:]
+    private(set) var unanswered = 0
 
     func login(for repository: CatalogRepository) -> String? {
         guard let login = repositories[repository.id],
@@ -75,55 +55,25 @@ struct CatalogSponsors {
         name.utf8.count <= 39 && name.wholeMatch(of: /[A-Za-z0-9]+(-[A-Za-z0-9]+)*/) != nil
     }
 
-    static func fetch(
-        using github: CatalogGitHubClient, repositories: [CatalogGitHubRepository], authors: [String: String]
+    static func find(
+        using github: CatalogGitHubClient, repositories: [CatalogGitHubRepository], authors: [String: String],
+        published: CatalogIndex
     ) async throws -> Self {
-        var fields: [String] = []
-        for repository in repositories where repository.isValid && repository.owner != nil {
-            let parts = repository.fullName.split(separator: "/")
-            fields.append("""
-            r\(repository.id): repository(owner: "\(parts[0])", name: "\(parts[1])") {
-                databaseId owner { ...Maker }
-            }
-            """)
-        }
-        let names = Set(authors.values.filter(isLogin)).sorted()
-        for (index, name) in names.enumerated() {
-            fields.append("a\(index): repositoryOwner(login: \"\(name)\") { ...Maker }")
-        }
-        guard !fields.isEmpty else { return Self() }
-        let query = """
-        query { \(fields.joined(separator: "\n")) }
-        fragment Maker on RepositoryOwner {
-            login
-            ... on User { databaseId }
-            ... on Organization { databaseId }
-            ... on Sponsorable { sponsorsListing { isPublic } }
-        }
-        """
-        let bytes = try await github.graphQL(query)
-        let response = try JSONDecoder().decode(Response.self, from: bytes)
-        return Self.match(response, repositories: repositories, authors: authors, names: names)
-    }
-
-    private static func match(
-        _ response: Response, repositories: [CatalogGitHubRepository], authors: [String: String], names: [String]
-    ) -> Self {
+        let owners = Dictionary(uniqueKeysWithValues: repositories.map { ($0.id, $0.ownerLogin) })
+        let known = Set(published.packages.compactMap(\.sponsor) + published.styleSponsors.values)
         var sponsors = Self()
-        for repository in repositories {
-            guard let result = response.data["r\(repository.id)"] ?? nil, result.databaseId == repository.id,
-                  let owner = result.owner, let expected = repository.owner, expected.id > 0,
-                  owner.databaseId == expected.id, owner.sponsorsListing?.isPublic == true,
-                  isLogin(owner.login), repository.fullName.lowercased().hasPrefix(owner.login.lowercased() + "/")
-            else { continue }
-            sponsors.repositories[repository.id] = owner.login
+        var makers: Set<String> = []
+        for login in Set(owners.values).union(authors.values).filter(isLogin).sorted() {
+            do {
+                if try await github.hasSponsorsPage(login) { makers.insert(login) }
+            } catch {
+                try Task.checkCancellation()
+                sponsors.unanswered += 1
+                if known.contains(login) { makers.insert(login) }
+            }
         }
-        for (index, name) in names.enumerated() {
-            guard let result = response.data["a\(index)"] ?? nil, result.sponsorsListing?.isPublic == true,
-                  let login = result.login, isLogin(login), name.lowercased() == login.lowercased()
-            else { continue }
-            for (style, author) in authors where author == name { sponsors.styles[style] = login }
-        }
+        sponsors.repositories = owners.filter { makers.contains($0.value) }
+        sponsors.styles = authors.filter { makers.contains($0.value) }
         return sponsors
     }
 }

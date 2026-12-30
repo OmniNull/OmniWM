@@ -37,7 +37,12 @@ struct CatalogDiscovery {
             if let retryAt = error.retryAt { crawl.search.retryAt = retryAt }
             note = error.localizedDescription
         }
-        let proposed = crawl.finished ? try await listing(&crawl, ledger: &ledger) : state.index.withoutSponsors
+        var proposed = state.index
+        if crawl.finished {
+            let notes: [String]
+            (proposed, notes) = try await listing(&crawl, ledger: &ledger, published: state.index)
+            if !notes.isEmpty { note = notes.joined(separator: " ") }
+        }
         var index = removals.applying(to: proposed, ledger: ledger, generatedAt: generatedAt)
         if crawl.finished, releases.isEmpty {
             index = ledger.recordListings(in: index, at: generatedAt)
@@ -202,7 +207,9 @@ struct CatalogDiscovery {
         check.packageIDs.append(package.id)
     }
 
-    private func listing(_ crawl: inout CatalogCrawl, ledger: inout CatalogLedger) async throws -> CatalogIndex {
+    private func listing(
+        _ crawl: inout CatalogCrawl, ledger: inout CatalogLedger, published: CatalogIndex
+    ) async throws -> (CatalogIndex, notes: [String]) {
         var packages: [String: (package: CatalogPackage, stars: Int)] = [:]
         var skipped: [CatalogSkip] = []
         var listed: [CatalogGitHubRepository] = []
@@ -216,27 +223,27 @@ struct CatalogDiscovery {
             }
             if packages.count > count { listed.append(repository) }
         }
-        let credits = try? await CatalogStyleCredits.load(using: github, cached: crawl.styleCredits)
-        if let credits { crawl.styleCredits = credits }
-        let sponsors = try? await CatalogSponsors.fetch(
-            using: github, repositories: listed, authors: credits?.authors ?? [:]
-        )
-        try Task.checkCancellation()
-        let listings = packages.values.map { package, stars in
-            package.listing(stars: stars, sponsor: sponsors?.login(for: package.repository))
+        var notes: [String] = []
+        do {
+            crawl.styleCredits = try await CatalogStyleCredits.load(using: github, cached: crawl.styleCredits)
+        } catch {
+            try Task.checkCancellation()
+            notes.append("The authors of the official styles stay as they were: \(error.localizedDescription).")
         }
-        return CatalogIndex(
-            generatedAt: generatedAt, packages: listings, skipped: skipped, styleSponsors: sponsors?.styles ?? [:]
+        let sponsors = try await CatalogSponsors.find(
+            using: github, repositories: listed, authors: crawl.styleCredits?.authors ?? [:], published: published
         )
-    }
-}
-
-extension CatalogIndex {
-    fileprivate var withoutSponsors: Self {
-        guard !styleSponsors.isEmpty || packages.contains(where: { $0.sponsor != nil }) else { return self }
-        return Self(
-            generatedAt: generatedAt, packages: packages.map { $0.listing(stars: $0.stars, sponsor: nil) },
-            removed: removed, skipped: skipped
+        if sponsors.unanswered > 0 {
+            notes.append("Sponsors pages without an answer: \(sponsors.unanswered). What was listed before stays.")
+        }
+        let listings = packages.values.map { package, stars in
+            package.listing(stars: stars, sponsor: sponsors.login(for: package.repository))
+        }
+        return (
+            CatalogIndex(
+                generatedAt: generatedAt, packages: listings, skipped: skipped, styleSponsors: sponsors.styles
+            ),
+            notes
         )
     }
 }

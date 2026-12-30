@@ -75,18 +75,20 @@ extension CommunityCatalogTests {
         XCTAssertNil(try sponsor("lefty"))
     }
 
-    func testAGuestsStyleLeadsToTheGuestOnceTheyHaveSponsors() async throws {
+    func testAGuestsStyleLeadsOnlyToTheGuestItNames() async throws {
         let context = try await context()
-        try CatalogCodec.encode(CatalogIndex(
-            generatedAt: Date(timeIntervalSinceReferenceDate: 0), packages: [], styleSponsors: ["lefty": "csavur"]
-        )).write(to: context.index)
-        let catalog = CommunityCatalog(
-            configuration: context.configuration, source: CommunityCatalogSource(index: context.index),
-            service: context.service, officialSource: ourStyles
-        )
-        await catalog.load()
-        let lefty = try XCTUnwrap(catalog.sorted.first { $0.name == "lefty" })
-        XCTAssertEqual(catalog.sponsor(of: lefty)?.name, "csavur")
+        for (listed, shown) in [("csavur", "csavur"), ("CSavur", "CSavur"), ("somebody-else", nil)] {
+            try CatalogCodec.encode(CatalogIndex(
+                generatedAt: Date(timeIntervalSinceReferenceDate: 0), packages: [], styleSponsors: ["lefty": listed]
+            )).write(to: context.index)
+            let catalog = CommunityCatalog(
+                configuration: context.configuration, source: CommunityCatalogSource(index: context.index),
+                service: context.service, officialSource: ourStyles
+            )
+            await catalog.load()
+            let lefty = try XCTUnwrap(catalog.sorted.first { $0.name == "lefty" })
+            XCTAssertEqual(catalog.sponsor(of: lefty)?.name, shown, listed)
+        }
     }
 
     func testThePageOpensOnlyForTheOwnerGitHubNamesNow() async throws {

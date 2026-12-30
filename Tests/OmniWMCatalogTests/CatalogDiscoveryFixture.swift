@@ -13,7 +13,6 @@ struct CatalogDiscoveryFixture {
         let id: Int64
         let name: String
         var archived = false
-        var ownerID: Int64 = 421
 
         var packageID: String {
             "\(name)/\(Self.packageFolder)"
@@ -79,11 +78,12 @@ struct CatalogDiscoveryFixture {
         var status = 200
         var data = Data()
         var headers: [String: String] = [:]
+        var target: URL?
     }
 
     private struct State {
         var replies: [String: Reply] = [:]
-        var requests: [URL] = []
+        var requests: [URLRequest] = []
     }
 
     private final class GitHub: URLProtocol {
@@ -103,13 +103,17 @@ struct CatalogDiscoveryFixture {
                 return
             }
             let reply = Self.state.withLock { state in
-                state.requests.append(url)
+                state.requests.append(request)
                 return state.replies[host + url.path] ?? Reply(status: 404)
             }
             guard let response = HTTPURLResponse(
                 url: url, statusCode: reply.status, httpVersion: nil, headerFields: reply.headers
             ) else {
                 client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            if let target = reply.target {
+                client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
                 return
             }
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -123,13 +127,13 @@ struct CatalogDiscoveryFixture {
     static let topic = "omniwm-package"
     static let searchPath = "/search/repositories"
     static let stylePath = "/repos/OmniNull/OmniWM/git/trees/main:styles"
-    static let graphPath = "/graphql"
     static let coreResource = "core"
     static let searchResource = "search"
     static let unavailableStatus = 503
     private static let deadlineHeader = "X-RateLimit-Reset"
     private static let apiHost = "api.github.com"
     private static let rawHost = "raw.githubusercontent.com"
+    private static let webHost = "github.com"
 
     let date: Date
     let nextDate: Date
@@ -152,7 +156,17 @@ struct CatalogDiscoveryFixture {
     }
 
     var requestPaths: [String] {
-        GitHub.state.withLock { $0.requests.map(\.path) }
+        GitHub.state.withLock { $0.requests.compactMap { $0.url?.path } }
+    }
+
+    var hostsWithToken: Set<String> {
+        GitHub.state.withLock { state in
+            Set(state.requests.filter { $0.value(forHTTPHeaderField: "Authorization") != nil }.compactMap(\.url?.host))
+        }
+    }
+
+    static func sponsorsPath(_ login: String) -> String {
+        "/sponsors/\(login)"
     }
 
     init() throws {
@@ -185,7 +199,6 @@ struct CatalogDiscoveryFixture {
         let items: [[String: Any]] = repositories.map { repository in
             [
                 "id": repository.id,
-                "owner": ["id": repository.ownerID],
                 "full_name": repository.name,
                 "archived": repository.archived,
                 "default_branch": "main",
@@ -205,6 +218,20 @@ struct CatalogDiscoveryFixture {
 
     func fail(_ path: String, status: Int) {
         set(Reply(status: status), at: path)
+    }
+
+    func openSponsorsPage(of login: String) {
+        set(Reply(), at: Self.sponsorsPath(login), host: Self.webHost)
+    }
+
+    func closeSponsorsPage(of login: String) throws {
+        let profile = try XCTUnwrap(URL(string: "https://\(Self.webHost)/\(login)"))
+        set(Reply(status: 302, target: profile), at: Self.sponsorsPath(login), host: Self.webHost)
+        set(Reply(), at: profile.path, host: Self.webHost)
+    }
+
+    func failSponsorsPage(of login: String) {
+        set(Reply(status: Self.unavailableStatus), at: Self.sponsorsPath(login), host: Self.webHost)
     }
 
     func head(

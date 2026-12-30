@@ -41,7 +41,7 @@ final class CatalogDiscoveryTests: XCTestCase {
         XCTAssertEqual(unchanged.index.packages, result.index.packages)
         XCTAssertTrue(unchanged.plan.releases.isEmpty)
         XCTAssertEqual(fixture.requestPaths, [
-            Fixture.searchPath, repository.headPath, Fixture.stylePath, Fixture.graphPath
+            Fixture.searchPath, repository.headPath, Fixture.stylePath, Fixture.sponsorsPath(fixture.publisher)
         ])
     }
 
