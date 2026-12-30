@@ -157,6 +157,26 @@ final class CommandPaletteRunningActionTests: XCTestCase {
         XCTAssertTrue(app.opens.isEmpty)
     }
 
+    func testForceQuitRefusesTargetThatChangesDuringConfirmation() {
+        for change in 0..<3 {
+            let app = Application(item)
+            var environment = app.environment
+            environment.confirmForceQuit = { _ in
+                switch change {
+                case 0: app.isTerminated = true
+                case 1: app.bundleURL = URL(fileURLWithPath: "/Other/Example.app")
+                default: app.activationPolicy = .prohibited
+                }
+                return true
+            }
+
+            CommandPaletteRunningAction.forceQuit.perform(on: item, app: app, environment: environment)
+
+            XCTAssertEqual(app.forceTerminateCalls, 0)
+            XCTAssertEqual(app.failures, ["The application is no longer available for this action."])
+        }
+    }
+
     func testExecutionRevalidatesAndDoesNotTargetReplacementByIdentifier() {
         let app = Application(item)
         app.bundleURL = URL(fileURLWithPath: "/Other/Example.app")

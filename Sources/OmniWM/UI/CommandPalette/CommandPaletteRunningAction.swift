@@ -101,6 +101,10 @@ enum CommandPaletteRunningAction: CaseIterable {
             return restart
         case .forceQuit:
             guard environment.confirmForceQuit(item.displayName) else { return nil }
+            guard Self.eligible(app, for: item, environment: environment), isAvailable(for: app) else {
+                failure("The application is no longer available for this action.")
+                return nil
+            }
             if !app.forceTerminate() { failure("Could not force quit \(item.displayName).") }
         }
         return nil
