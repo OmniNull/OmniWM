@@ -52,7 +52,7 @@ final class WorkspaceBarActionsTests: XCTestCase {
         )
 
         bar.performShellRequest(try XCTUnwrap(ShellRequest("empty-trash")), origin: origin)
-        await fulfillment(of: [reported], timeout: 2)
+        await fulfillment(of: [reported], timeout: failureBound)
 
         XCTAssertEqual(state.messages, ["\"empty-trash\" failed: \(ExternalCommandResult.windowActionFailed)"])
     }
