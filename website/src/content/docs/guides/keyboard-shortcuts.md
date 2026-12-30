@@ -13,7 +13,7 @@ Optionally pick a **System Hyper Trigger** — a single key (Caps Lock, F13–F2
 
 If you use Caps Lock for Hyper, turn off **Toggle Caps Lock on Tap** in **Settings > Keyboard Shortcuts** to prevent accidental capitalization. You can also set [`general.capsLockTapEnabled`](/config/settings-reference/#general) to `false`.
 
-With the setting on, releasing Caps Lock in under 300 ms toggles it even if you also press a modifier such as Shift. Pressing a non-modifier key or a mouse button cancels the tap. Hyper shortcuts work with either setting.
+With the setting on, releasing Caps Lock in under 300 ms toggles it even if you press Shift or click the left or right mouse button. Pressing a non-modifier key, the middle mouse button or an extra mouse button cancels the tap. Hyper shortcuts work with either setting.
 
 Settings > Keyboard Shortcuts lists all actions that can be assigned a shortcut, including advanced actions.
 
