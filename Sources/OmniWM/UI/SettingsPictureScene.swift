@@ -19,4 +19,5 @@ struct SettingsDisplayScene: Equatable {
     var windows: Windows
     var gap: CGFloat
     var border: BorderConfig
+    var bar: CGRect?
 }

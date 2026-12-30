@@ -26,6 +26,10 @@ struct SettingsSliderDraft {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var settingsSavesAfterDragging = false
+}
+
 struct SettingsDraftSlider: View {
     let label: String
     @Binding var value: Double
@@ -35,6 +39,7 @@ struct SettingsDraftSlider: View {
     var showsSteps = false
     var onEditingChanged: (Bool) -> Void = { _ in }
     @Environment(SettingsStore.self) private var settings: SettingsStore?
+    @Environment(\.settingsSavesAfterDragging) private var savesAfterDragging
 
     var body: some View {
         Group {
@@ -56,7 +61,7 @@ struct SettingsDraftSlider: View {
 
     private func edit(_ editing: Bool) {
         if editing {
-            if settings?.fieldSources.document?.hasFormulas == true { draft.begin(at: value) }
+            if savesAfterDragging || settings?.fieldSources.document?.hasFormulas == true { draft.begin(at: value) }
         } else if let next = draft.finish(at: value) {
             value = next
         }

@@ -59,7 +59,6 @@ final class ShellConfigurationCoordinator {
             ShellDirectoryObservation(watchLinks: true, onChange: $0)
         }
 
-    @ObservationIgnored var removalGuard: (@MainActor (String) async -> Bool)?
     @ObservationIgnored var onStyleReceiptsChanged: (@MainActor ([ShellStyle]) -> Void)?
     @ObservationIgnored var onLoad: (@MainActor (ShellConfigurationInputs.Prepared) async -> Void)?
     @ObservationIgnored var onSave: (@MainActor (ShellConfig) -> Void)?
@@ -244,27 +243,6 @@ final class ShellConfigurationCoordinator {
         }
     }
 
-    func editBar(
-        profile: String? = nil,
-        confirm: ShellIslandConfigWriter.Confirmation? = nil,
-        _ change: @escaping @MainActor (inout ShellBarLayout) -> Void
-    ) async throws {
-        let profile = try await targetProfile(profile)
-        try await ordered { [self] in
-            let snapshot = try await load(profile: profile)
-            var layout = try await persistence().perform {
-                ShellBarLayout(config: snapshot, shellDirectory: $0)
-            }
-            change(&layout)
-            let next = layout
-            _ = try await persistence().perform(confirm: confirm) { directory in
-                try next.save(shellDirectory: directory)
-                return true
-            }
-            try await saved()
-        }
-    }
-
     func setSystemStatsEnabled(_ enabled: Bool, profile: String? = nil) async throws {
         let profile = try await explicitProfile(profile)
         _ = try await editFile(refreshMetadata: false, scansSources: false) {
@@ -340,7 +318,7 @@ extension ShellConfigurationCoordinator {
         return try await load().profile
     }
 
-    private func load(profile: String? = nil) async throws -> ShellConfig {
+    func load(profile: String? = nil) async throws -> ShellConfig {
         let snapshot = try await prepared(profile: profile).config
         if let profile, snapshot.profile != profile { throw ShellBarLayout.Unreadable(problem: profile) }
         return snapshot

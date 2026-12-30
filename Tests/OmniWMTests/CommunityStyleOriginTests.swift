@@ -242,21 +242,16 @@ extension ShellDesktopEditorTests {
         )
     }
 
-    func testAnActiveCommunityGitHubUpdateKeepsProfileSettingsAndUnsavedEditorText() async throws {
+    func testAnActiveCommunityGitHubUpdateKeepsProfileSettings() async throws {
         let context = try await originContext()
-        context.local.editor.attach(SettingsNavigationModel())
         await context.catalog.requestInstall(context.listing)
         await context.catalog.install(context.listing)
         await context.catalog.use(context.listing)
-        let selected = await context.local.editor.selectStyle(context.listing.name)
-        XCTAssertTrue(selected)
+        await context.local.editor.follow()
+        XCTAssertEqual(context.local.editor.selectedStyle, context.listing.name)
         try await context.local.configuration.setWidgetValue(
             .string("#123456FF"), widget: "omniwm", key: "iconColor", profile: context.listing.name
         )
-        await context.local.editor.reload()
-        let draft = await dirtyText(context.local.editor, value: "#654321FF")
-        let draftBefore = context.local.editor.draft(draft)
-        XCTAssertTrue(context.local.editor.hasUnsavedChanges)
         let settings = context.local.shell.appending(path: "shell.luau")
         let saved = try Data(contentsOf: settings)
         let next = try nextVersion(context.version)
@@ -267,13 +262,10 @@ extension ShellDesktopEditorTests {
 
         XCTAssertEqual(context.local.configuration.config.profile, context.listing.name)
         XCTAssertEqual(context.local.editor.snapshot?.style.manifest?.version, next)
-        XCTAssertEqual(context.local.editor.draft(draft), draftBefore)
-        XCTAssertTrue(context.local.editor.hasUnsavedChanges)
         XCTAssertEqual(try Data(contentsOf: settings), saved)
         await context.catalog.remove(newer)
-        XCTAssertNotNil(context.catalog.notice)
-        XCTAssertEqual(context.local.editor.pendingTransition, .style(ShellDefaults.profile))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: context.installed.path))
+        XCTAssertEqual(context.local.configuration.config.profile, ShellDefaults.profile)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: context.installed.path))
     }
 }
 

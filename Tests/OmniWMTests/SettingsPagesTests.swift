@@ -11,7 +11,7 @@ final class SettingsPagesTests: XCTestCase {
         .hyperTrigger, .hyperModifiers, .pauseTimeout, .pausePaste, .explainSecure
     ]
 
-    private var pages: [(SettingsRoute, [SettingsGroup])] {
+    static var pages: [(SettingsRoute, [SettingsGroup])] {
         [
             (SettingsRoute(section: .layouts, tab: "niri"), [WindowsSettingsPage.space] + WindowsSettingsPage.columns),
             (SettingsRoute(section: .layouts, tab: "dwindle"), WindowsSettingsPage.splits),
@@ -26,6 +26,9 @@ final class SettingsPagesTests: XCTestCase {
             (SettingsRoute(section: .monitors), DisplaysSettingsPage.groups),
             (SettingsRoute(section: .launcher), LauncherSettingsPage.groups),
             (SettingsRoute(section: .menuBar), MenuBarSettingsPage.groups),
+            (SettingsRoute(section: .styles), BarSettingsPage.groups),
+            (SettingsRoute(section: .styles, tab: "island"), BarIslandPage.groups.filter { $0 != BarIslandPage.on }),
+            (SettingsRoute(section: .styles, tab: "drawers"), BarDrawersPage.groups),
             (SettingsRoute(section: .appTheming), AppThemingSettingsPage.groups)
         ] + zip(
             [SettingsSection.overview, .windowSwitcher, .commandPalette, .quakeTerminal], SettingsTool.allCases
@@ -34,7 +37,7 @@ final class SettingsPagesTests: XCTestCase {
 
     func testEveryControlIsOnItsPageOnce() {
         var seen = Self.besideThePicture + Self.besideTheShortcuts
-        for (page, groups) in pages {
+        for (page, groups) in Self.pages {
             for key in groups.flatMap(\.controls) {
                 seen.append(key)
                 XCTAssertEqual(key.route().section, page.section, "\(key)")
@@ -49,7 +52,7 @@ final class SettingsPagesTests: XCTestCase {
     func testEverySearchResultLeadsToACardOnItsPage() {
         for entry in SettingsSearchIndex.entries {
             guard let anchor = entry.route.anchor, anchor != "Window Corners" else { continue }
-            let groups = pages.filter {
+            let groups = Self.pages.filter {
                 $0.0.section == entry.route.section && (entry.route.tab == nil || $0.0.tab == entry.route.tab)
             }.flatMap(\.1)
             if groups.isEmpty || Self.besideThePicture

@@ -17,13 +17,12 @@ import XCTest
             let appearance: NSAppearance
             let section: SettingsSection?
             let name: String
-            let editorFormAnchor: String?
         }
 
         func render<Content: View>(
             _ content: Content, fixture: Fixture, windowClass: WindowClass, section: SettingsSection? = nil,
             name: String, requiredText: [String], requiredObservations: [String] = [],
-            forbiddenText: [String] = [], editorFormAnchor: String? = nil,
+            forbiddenText: [String] = [],
             beforeCapture: (@MainActor (CGFloat) async throws -> Void)? = nil
         ) async throws {
             let appearance = try XCTUnwrap(NSAppearance(named: windowClass.dark ? .darkAqua : .aqua))
@@ -53,8 +52,7 @@ import XCTest
                 window.close()
             }
             let request = CaptureRequest(
-                windowClass: windowClass, appearance: appearance, section: section, name: name,
-                editorFormAnchor: editorFormAnchor
+                windowClass: windowClass, appearance: appearance, section: section, name: name
             )
             try await present(
                 window,
@@ -109,10 +107,6 @@ import XCTest
             await display(window, appearance: appearance)
             let viewport = hosting.convert(window.contentLayoutRect, from: nil)
             XCTAssertEqual(viewport.size, windowClass.size, request.name)
-            if let editorFormAnchor = request.editorFormAnchor {
-                try positionEditorForm(in: hosting, revealing: editorFormAnchor)
-                await display(window, appearance: appearance)
-            }
         }
 
         private func assertLabels(
@@ -170,32 +164,6 @@ import XCTest
                 try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
                     .write(to: directory.appendingPathComponent(name + ".png"))
             }
-        }
-
-        private func positionEditorForm(in hosting: NSView, revealing label: String) throws {
-            func scrollViews(in view: NSView) -> [NSScrollView] {
-                let current = (view as? NSScrollView).map { [$0] } ?? []
-                return current + view.subviews.flatMap { scrollViews(in: $0) }
-            }
-            let forms = scrollViews(in: hosting).filter { view in
-                (view.documentView?.bounds.height ?? 0) > view.contentView.bounds.height
-            }
-            let scroll = try XCTUnwrap(forms.max { $0.bounds.width < $1.bounds.width }, "Missing scrollable editor")
-            let document = try XCTUnwrap(scroll.documentView)
-            let bounds = document.bounds
-            let bitmap = try XCTUnwrap(document.bitmapImageRepForCachingDisplay(in: bounds))
-            document.cacheDisplay(in: bounds, to: bitmap)
-            let target = normalizedText(label)
-            let matches = try recognizedLines(in: XCTUnwrap(bitmap.cgImage)).filter { line in
-                normalizedText(line.text).contains(target)
-            }
-            let line = try XCTUnwrap(matches.max { $0.box.midY < $1.box.midY }, "Missing editor row: \(label)")
-            let y = bounds.minY + (document.isFlipped ? 1 - line.box.midY : line.box.midY) * bounds.height
-            let clip = scroll.contentView
-            let offset = min(max(bounds.minY, y - clip.bounds.height / 2), bounds.maxY - clip.bounds.height)
-            clip.scroll(to: CGPoint(x: clip.bounds.minX, y: offset))
-            scroll.reflectScrolledClipView(clip)
-            XCTAssertTrue((scroll.documentVisibleRect.minY ... scroll.documentVisibleRect.maxY).contains(y))
         }
 
         private func preparePreviews(

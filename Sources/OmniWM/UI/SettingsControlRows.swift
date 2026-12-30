@@ -110,6 +110,8 @@ struct SettingsSliderControl: View {
     let context: SettingsControlContext
     let range: SettingsNumberRange
     var width: CGFloat = 170
+    var typed: SettingsNumberRange?
+    var digits = 3
     @State private var draft = SettingsSliderDraft()
 
     var body: some View {
@@ -117,7 +119,9 @@ struct SettingsSliderControl: View {
             SettingsFieldSlider(title: title, field: field, context: context, range: range, draft: $draft)
                 .frame(minWidth: 80, idealWidth: width, maxWidth: width)
                 .layoutPriority(1)
-            SettingsNumberField(title: title, field: field, context: context, range: range, draft: draft.value)
+            SettingsNumberField(
+                title: title, field: field, context: context, range: typed ?? range, draft: draft.value, digits: digits
+            )
         }
     }
 }

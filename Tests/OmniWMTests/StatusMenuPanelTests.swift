@@ -1037,6 +1037,7 @@ private final class StatusMenuPanelFixture {
         for item: StatusMenuItem in [
             .hiddenIcons,
             .settings,
+            .editBar,
             .appRules,
             .openShellFolder,
             .community,

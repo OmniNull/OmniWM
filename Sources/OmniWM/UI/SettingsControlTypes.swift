@@ -50,7 +50,8 @@ extension SettingsControlContext {
     func exceptions(to key: SettingsControlKey) -> [MonitorOverrideTarget] {
         guard target == nil, !key.isShared else { return [] }
         return controller.workspaceManager.monitors.map(MonitorOverrideTarget.connected).filter { target in
-            rows(of: target) != SettingsDisplayRows() && targeting(target).control(key).value(of: key).isOwn
+            (key.info.section == .styles || rows(of: target) != SettingsDisplayRows())
+                && targeting(target).control(key).value(of: key).isOwn
         }
     }
 }

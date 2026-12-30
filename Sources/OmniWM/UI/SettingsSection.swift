@@ -35,7 +35,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
         case .general: Presentation("General", "gearshape")
         case .appearance: Presentation("Appearance", "paintpalette")
         case .appTheming: Presentation("App Theming", "paintbrush.pointed")
-        case .styles: Presentation("Styles & Widgets", "square.grid.2x2")
+        case .styles: Presentation("Bar", "menubar.rectangle")
         case .menuBar: Presentation("Menu Bar", "menubar.arrow.up.rectangle")
         case .network: Presentation("Network & Permissions", "network.badge.shield.half.filled")
         case .workspaces: Presentation("Workspaces", "rectangle.3.group")

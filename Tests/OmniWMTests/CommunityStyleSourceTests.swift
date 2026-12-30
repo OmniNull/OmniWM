@@ -12,7 +12,6 @@ extension ShellDesktopEditorTests {
         let local = try await fixture()
         let source = ShellStyleRepository(folder: ShellStyleFixture.directory)
         let catalog = styleCatalog(local.configuration, official: source)
-        local.editor.attach(SettingsNavigationModel())
         await catalog.load()
         XCTAssertNil(catalog.problem)
         let style = try offeredStyle(in: catalog, named: local.editor.selectedStyle)
@@ -29,6 +28,7 @@ extension ShellDesktopEditorTests {
         XCTAssertTrue(catalog.isActive(style))
         await catalog.remove(style)
         XCTAssertEqual(local.configuration.config.profile, ShellDefaults.profile)
+        await local.editor.follow()
         XCTAssertEqual(local.editor.selectedStyle, ShellDefaults.profile)
         XCTAssertEqual(local.editor.snapshot?.config.profile, ShellDefaults.profile)
         XCTAssertEqual(catalog.status(of: style), .available)
@@ -119,26 +119,6 @@ extension ShellDesktopEditorTests {
         XCTAssertEqual(catalog.pendingUpdate?.listing, style)
         XCTAssertEqual(catalog.pendingUpdate?.editedLocally, true)
         XCTAssertEqual(try Data(contentsOf: installed), edited)
-    }
-
-    func testCommunityKeepsAStyleWhoseEditsAreUnsaved() async throws {
-        let local = try await fixture()
-        let catalog = styleCatalog(
-            local.configuration,
-            official: ShellStyleRepository(folder: ShellStyleFixture.directory)
-        )
-        local.editor.attach(SettingsNavigationModel())
-        await catalog.load()
-        let style = try offeredStyle(in: catalog, named: local.editor.selectedStyle)
-        _ = await dirtyText(local.editor)
-        let activeProfile = local.configuration.config.profile
-
-        await catalog.remove(style)
-
-        XCTAssertNotNil(catalog.notice)
-        XCTAssertEqual(local.editor.selectedStyle, style.name)
-        XCTAssertEqual(local.editor.pendingTransition, .style(activeProfile))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: local.shell.appending(path: style.name).path))
     }
 
     func testCommunityGitHubBrowseWritesNothingUntilInstallAndUsesTheExistingInstaller() async throws {

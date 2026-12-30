@@ -119,63 +119,31 @@ final class MonitorOverrideLuauTests: XCTestCase {
             XCTAssertEqual(try SettingsLuauFixture.decode(Data(contentsOf: persistence.fileURL)), expected)
             try panel.observe(["changing all displays"], snapshot: "windows-reset")
 
-            let shell = directory.appendingPathComponent("shell")
+            let bars = controller.workspaceBarManager
+            bars.setup(controller: controller, settings: settings)
+            let shell = bars.shellConfiguration.shellDirectory
             try ShellStyleFixture.installAll(into: shell)
             let profileFile = shell.appendingPathComponent("shell.luau")
             try Data("""
-            return { profile = "default", profiles = {
+            return { profile = "lake", profiles = {
                 lake = { monitorBarOverrides = { { \(displayFields(uuid)), height = 63 } } }
             } }
             """.utf8).write(to: profileFile)
-            let configuration = ShellConfigurationCoordinator(shellDirectory: shell)
-            try await configuration.ensureLoaded()
-            let editor = ShellDesktopEditor(configuration: configuration, settings: settings, controller: controller)
-            _ = await editor.selectStyle("lake")
-            let navigation = SettingsNavigationModel()
-            navigation.proceed(to: .page(SettingsRoute(section: .styles)))
-            let ready = expectation(description: "Bar editor loaded")
-            await panel.present(
-                ShellDesktopEditorPage(editor: editor)
-                    .environment(navigation)
-                    .environment(\.shellDesktopEditorReady, ShellDesktopEditorObserver { _ in ready.fulfill() })
-            )
-            await fulfillment(of: [ready], timeout: failureBound)
-            await panel.draw()
-            try panel.observe(["Display"], snapshot: "bar-initial")
-            try await panel.selectSavedDisplay(from: "All Displays (sample preview)")
-            try panel.click("Widget Lanes", disclosure: true)
-            await panel.draw()
-            try panel.click("Priority", disclosure: true)
-            await panel.draw()
-            try panel.observe(
-                ["Offline Test Panel (Disconnected)", "Lake", "Bar Thickness", "63"],
-                snapshot: "bar-style"
-            )
-
-            let sharedBeforeReset = try Data(contentsOf: persistence.fileURL)
-            let saved = expectation(description: "Selected style reset is saved")
-            configuration.onSave = { _ in saved.fulfill() }
-            try panel.click("Reset Display Overrides")
-            guard await XCTWaiter.fulfillment(of: [saved], timeout: failureBound) == .completed else {
-                return XCTFail("Selected style reset was not saved. \(editor.problem ?? "")")
-            }
-            await editor.reload()
-            await panel.draw()
-            XCTAssertNil(try ShellLuauFixture.table(at: profileFile)["profiles"]?["lake"]?["monitorBarOverrides"])
-            XCTAssertEqual(try Data(contentsOf: persistence.fileURL), sharedBeforeReset)
-            let resetProfile = try Data(contentsOf: profileFile)
-
-            try panel.observe(
-                ["Offline Test Panel (Disconnected)", "All styles", "Offset", "47"],
-                snapshot: "bar-shared"
-            )
-            try panel.click("Reset Display Overrides")
+            try await bars.shellConfiguration.refresh()
+            let desktop = bars.desktopEditor(for: controller)
+            await desktop.follow()
+            await panel.present(BarSettingsPage(
+                settings: settings, controller: controller, navigation: SettingsNavigationModel()
+            ))
+            try await panel.selectSavedDisplay(from: "All displays")
+            try panel.observe(["Offline Test Panel", "connected", "Lake"], snapshot: "bar")
+            try panel.click("Forget this display")
+            await desktop.saves.flush()
             await panel.draw()
             expected.monitorBarSettings = []
             XCTAssertEqual(try SettingsLuauFixture.decode(Data(contentsOf: persistence.fileURL)), expected)
-            XCTAssertEqual(try Data(contentsOf: profileFile), resetProfile)
-            XCTAssertEqual(configuration.config.profile, "default")
-            try panel.observe(["All Displays (sample preview)"], snapshot: "bar-reset")
+            XCTAssertEqual(desktop.barOverride?.monitorOverrides ?? [], [])
+            XCTAssertNil(desktop.problem)
         }
 
         private func displayFields(_ uuid: UUID) -> String {
@@ -264,7 +232,7 @@ final class MonitorOverrideLuauTests: XCTestCase {
             }
         }
 
-        func click(_ title: String, disclosure: Bool = false) throws {
+        func click(_ title: String) throws {
             let (view, _, observations) = try capture()
             let matches = try observations.compactMap { observation -> CGRect? in
                 guard let text = observation.topCandidates(1).first, let range = text.string.range(of: title)
@@ -274,16 +242,7 @@ final class MonitorOverrideLuauTests: XCTestCase {
             let bounds = try XCTUnwrap(matches.first, "Missing \(title)")
             let y = view.isFlipped ? view.bounds.maxY - bounds.midY * view.bounds.height
                 : view.bounds.minY + bounds.midY * view.bounds.height
-            let x: CGFloat
-            if disclosure {
-                let titleEnd = view.bounds.minX + bounds.maxX * view.bounds.width
-                let titleHeight = bounds.height * view.bounds.height
-                let remainingWidth = view.bounds.maxX - titleEnd
-                XCTAssertGreaterThan(remainingWidth, 0)
-                x = titleEnd + min(titleHeight, remainingWidth / 2)
-            } else {
-                x = view.bounds.minX + bounds.midX * view.bounds.width
-            }
+            let x = view.bounds.minX + bounds.midX * view.bounds.width
             let point = view.convert(NSPoint(x: x, y: y), to: nil)
             for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
                 sendEvent(try XCTUnwrap(NSEvent.mouseEvent(

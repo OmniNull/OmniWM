@@ -62,6 +62,7 @@ extension SettingsControlContext {
              .monitors: places(key)
         case .hotkeys: keyboard(key)
         case .menuBar: menuBar(key)
+        case .styles: bar(key)
         default: windows(key)
         }
     }

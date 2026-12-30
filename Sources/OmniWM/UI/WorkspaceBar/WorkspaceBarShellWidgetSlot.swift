@@ -25,7 +25,7 @@ private struct ShellWidgetSlotHost: NSViewRepresentable {
     let resizeAnchor: CGPoint?
 
     func makeNSView(context _: Context) -> ShellWidgetClipView {
-        ShellWidgetClipView(content: view)
+        ShellWidgetClipView(content: view, widgetID: widget.id)
     }
 
     func updateNSView(_ clip: ShellWidgetClipView, context _: Context) {
@@ -49,10 +49,12 @@ private struct ShellWidgetSlotHost: NSViewRepresentable {
 
 final class ShellWidgetClipView: NSView {
     let content: NSView?
+    let widgetID: String
     private var surface = CGSize.zero
     private var keepsEnd = false
 
-    init(content: NSView?) {
+    init(content: NSView?, widgetID: String) {
+        self.widgetID = widgetID
         self.content = content
         super.init(frame: .zero)
         if let content { addSubview(content) }

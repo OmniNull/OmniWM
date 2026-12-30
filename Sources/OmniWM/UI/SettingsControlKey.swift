@@ -38,6 +38,11 @@ enum SettingsControlKey: String, CaseIterable, Codable, Sendable {
     case arrangeDisplays, focusAcross, moveAcross, followWindow, mouseWarp, lineUp, warpMargin, constrainPointer
     case customMap
     case hyperTrigger, hyperModifiers, pauseTimeout, pausePaste, explainSecure
+    case barOn, barPosition, barFullWidth, barOverDock, barThickness, barReserve
+    case barLevel, barOffsetX, barOffsetY, barNotch, barNotchZone, barNotchFill
+    case barAutoHide, barEdge, barShowDelay, barHideDelay, barHold, barHoldDelay, barFullScreen
+    case barBackground, barOpacity, barItemBoxes, barHighlights, barOtherIcons, barAccent, barText
+    case barLabels, barHideEmpty, barFloating, barGroupApps, barPreviews, barBadges, barBadgeTime, barStats, islandOn
 
     struct Info: Sendable {
         let title: String
@@ -231,7 +236,7 @@ extension SettingsControlKey {
         info.short ?? info.title
     }
 
-    static let others = [looks, mouse, trackpad, tools, places, keyboard, menuBar].reduce(into: [:]) { all, part in
+    static let others = [looks, mouse, trackpad, tools, places, keyboard, menuBar, bar].reduce(into: [:]) { all, part in
         all.merge(part) { first, _ in first }
     }
 
@@ -305,7 +310,7 @@ extension SettingsControlKey {
     }
 
     var isShared: Bool {
-        guard isForWindows else { return true }
+        guard isForWindows else { return !Self.barDisplayKeys.contains(self) }
         return switch self {
         case .shrinkToFit,
              .stackMoved,

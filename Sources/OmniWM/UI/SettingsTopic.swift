@@ -20,7 +20,7 @@ enum SettingsTopic: CaseIterable {
         case palette = "Palette"
         case launcher = "Launcher"
         case terminal = "Quake Terminal"
-        case styles = "Styles & Widgets"
+        case styles = "Bar"
         case menuBar = "Menu Bar"
         case general = "General"
         case permissions = "Permissions"

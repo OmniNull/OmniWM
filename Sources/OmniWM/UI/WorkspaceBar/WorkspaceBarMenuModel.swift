@@ -22,6 +22,7 @@ enum WorkspaceBarMenuAction: Equatable {
     case focusScratchpadWindow(WindowToken, ScratchpadIndex)
     case unassignScratchpadWindows([WindowToken])
     case editShellWidget(String, ShellWidgetEdit)
+    case editBar(BarEditor.Page, BarPlace?)
     case openBarWidgetSettings
     case openNetworkPermissions(String)
 }
@@ -35,8 +36,8 @@ enum ShellWidgetEdit: Equatable {
 }
 
 indirect enum WorkspaceBarMenuItem: Equatable {
-    case action(String, WorkspaceBarMenuAction, isEnabled: Bool = true, isChecked: Bool = false)
-    case submenu(String, [WorkspaceBarMenuItem], isEnabled: Bool = true)
+    case action(String, WorkspaceBarMenuAction, isEnabled: Bool = true, isChecked: Bool = false, icon: String? = nil)
+    case submenu(String, [WorkspaceBarMenuItem], isEnabled: Bool = true, icon: String? = nil)
     case header(String)
     case separator
 }

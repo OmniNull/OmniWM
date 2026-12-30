@@ -43,7 +43,6 @@ final class SettingsNavigationModel {
     private(set) var isEditingPins = false
     var galleryTopic: SettingsTopic?
     private(set) var visit = 0
-    private var pendingRuleDraft: AppRuleDraft?
     private(set) var hasPendingMonitorSetupPresentation = false
     let ruleEditorState = AppRulesEditorState()
     var launcherEditorRequest: LauncherEditorRequest?
@@ -71,8 +70,6 @@ final class SettingsNavigationModel {
     private(set) var searchResults: [SettingsSearchEntry] = []
 
     let undo = SettingsUndo()
-    @ObservationIgnored var leaveGuard: (@MainActor (SettingsDestination?) -> Bool)?
-    @ObservationIgnored var closeWindow: (@MainActor () -> Void)?
 
     var section: SettingsSection {
         get { route.section }
@@ -87,10 +84,6 @@ final class SettingsNavigationModel {
         showsPage ? .page(route) : .tab(tab)
     }
 
-    var showsUndo: Bool {
-        !showsPage || route.section != .styles
-    }
-
     func request(_ route: SettingsRoute) {
         request(.page(route))
     }
@@ -102,20 +95,12 @@ final class SettingsNavigationModel {
             visit += 1
             return
         }
-        if staysOnPage(destination) || leaveGuard?(destination) != true { open(destination) }
-    }
-
-    func proceed(to destination: SettingsDestination?) {
-        guard let destination else { return closeWindow?() ?? () }
         open(destination)
-        if case let .page(route) = destination, route.section == .appRules, let pendingRuleDraft {
-            ruleEditorState.requestedDraft = pendingRuleDraft
-            self.pendingRuleDraft = nil
-        }
     }
 
     func startOver() {
-        cancelNavigation()
+        launcherEditorRequest = nil
+        hasPendingMonitorSetupPresentation = false
         open(.tab(.pinned))
     }
 
@@ -128,15 +113,6 @@ final class SettingsNavigationModel {
 
     func finishEditingPins() {
         isEditingPins = false
-    }
-
-    func reflect(_ destination: SettingsRoute) {
-        route = destination
-    }
-
-    private func staysOnPage(_ destination: SettingsDestination) -> Bool {
-        guard showsPage, case let .page(route) = destination else { return false }
-        return route.section == self.route.section
     }
 
     private func open(_ destination: SettingsDestination) {
@@ -166,21 +142,13 @@ final class SettingsNavigationModel {
         self.request(SettingsRoute(section: .launcher))
     }
 
-    func cancelNavigation() {
-        if section != .launcher { launcherEditorRequest = nil }
-        if section != .monitors { hasPendingMonitorSetupPresentation = false }
-        pendingRuleDraft = nil
-    }
-
-    func selectTab(_ tab: String) {
+    func selectTab(_ tab: String?) {
         request(SettingsRoute(section: route.section, tab: tab))
     }
 
     func presentRuleDraft(_ draft: AppRuleDraft) {
-        let destination = SettingsDestination.page(SettingsRoute(section: .appRules))
-        request(destination)
-        if self.destination == destination { ruleEditorState.requestedDraft = draft }
-        else { pendingRuleDraft = draft }
+        request(SettingsRoute(section: .appRules))
+        ruleEditorState.requestedDraft = draft
     }
 
     func requestMonitorSetupPresentation() {

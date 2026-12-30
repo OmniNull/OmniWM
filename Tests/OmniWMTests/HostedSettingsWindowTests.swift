@@ -49,7 +49,7 @@ final class HostedSettingsWindowTests: XCTestCase {
             XCTAssertEqual(entry.target.hostedMetadata?.minimumSize, fixture.minimumSize)
 
             controller.settings.tileSettingsWindow = false
-            fixture.manager.showSettingsWindow(window) { true }
+            fixture.manager.showSettingsWindow(window)
             XCTAssertEqual(controller.workspaceManager.entry(for: token)?.mode, .tiling)
             XCTAssertTrue(fixture.manager.close(token))
             XCTAssertNil(controller.workspaceManager.entry(for: token))
@@ -92,30 +92,6 @@ final class HostedSettingsWindowTests: XCTestCase {
 
         XCTAssertNil(fixture.manager.windows[directToken])
         XCTAssertNil(fixture.controller.workspaceManager.entry(for: directToken))
-    }
-
-    func testCloseGuardDecidesWhetherTheSettingsWindowCloses() throws {
-        let fixture = try HostedSettingsWindowFixture()
-        defer { fixture.close() }
-        let window = fixture.makeWindow()
-        let guardState = CloseGuard()
-        let token = try XCTUnwrap(fixture.admit(window) {
-            guardState.consulted += 1
-            return guardState.allowsClose
-        })
-
-        window.performClose(nil)
-
-        XCTAssertEqual(guardState.consulted, 1)
-        XCTAssertTrue(fixture.manager.windows[token] === window)
-        XCTAssertNotNil(fixture.controller.workspaceManager.entry(for: token))
-
-        guardState.allowsClose = true
-        XCTAssertTrue(fixture.manager.close(token))
-
-        XCTAssertEqual(guardState.consulted, 2)
-        XCTAssertNil(fixture.manager.windows[token])
-        XCTAssertNil(fixture.controller.workspaceManager.entry(for: token))
     }
 
     func testSwitcherListsTheAdmittedSettingsWindowWithItsTitle() throws {
@@ -309,10 +285,4 @@ final class HostedSettingsWindowTests: XCTestCase {
         XCTAssertEqual(controller.workspaceManager.nativeManagedFocusToken, token)
         XCTAssertNil(controller.workspaceManager.externalFocusIdentity)
     }
-}
-
-@MainActor
-private final class CloseGuard {
-    var allowsClose = false
-    var consulted = 0
 }

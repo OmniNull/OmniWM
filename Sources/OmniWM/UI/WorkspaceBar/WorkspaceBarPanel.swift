@@ -7,12 +7,17 @@ import AppKit
 final class WorkspaceBarPanel: ShellFocusPanel {
     var targetScreen: NSScreen?
     var onPress: (() -> Void)?
+    var onMenu: ((NSEvent) -> Void)?
 
     override func sendEvent(_ event: NSEvent) {
         if event.type == .leftMouseDown || event.type == .rightMouseDown {
             onPress?()
         }
         super.sendEvent(event)
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        onMenu?(event)
     }
 
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {

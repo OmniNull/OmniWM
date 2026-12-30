@@ -252,6 +252,7 @@ extension SettingsControlKey {
         let groups = [WindowsSettingsPage.space] + WindowsSettingsPage.columns + WindowsSettingsPage.splits
             + BorderSettingsPage.groups + MouseSettingsPage.groups + TrackpadSettingsPage.groups
             + SettingsTool.allCases.flatMap(\.groups) + DisplaysSettingsPage.groups + MenuBarSettingsPage.groups
+            + BarSettingsPage.groups
         return single + groups.map(\.controls)
     }()
 

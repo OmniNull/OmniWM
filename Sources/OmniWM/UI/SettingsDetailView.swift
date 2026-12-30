@@ -58,7 +58,11 @@ struct SettingsDetailView: View {
         case .appTheming:
             AppThemingSettingsPage(settings: settings, controller: controller, navigation: navigation)
         case .styles:
-            ShellDesktopEditorPage(settings: settings, controller: controller)
+            switch navigation.route.tab {
+            case "island": BarIslandPage(controller: controller, navigation: navigation)
+            case "drawers": BarDrawersPage(controller: controller, navigation: navigation)
+            default: BarSettingsPage(settings: settings, controller: controller, navigation: navigation)
+            }
         case .menuBar:
             MenuBarSettingsPage(settings: settings, controller: controller, navigation: navigation)
         case .network:

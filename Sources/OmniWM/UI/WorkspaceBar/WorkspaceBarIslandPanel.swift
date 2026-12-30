@@ -86,6 +86,13 @@ final class WorkspaceBarIslandPanel {
 }
 
 class WorkspaceBarHostingView: NSHostingView<WorkspaceBarView> {
+    weak var editOverlay: BarEditOverlay?
+
+    override func layout() {
+        super.layout()
+        editOverlay?.needsDisplay = true
+    }
+
     private var resizingWidgets: [ShellSurfaceView] = []
 
     func trackResize(of view: ShellSurfaceView) {

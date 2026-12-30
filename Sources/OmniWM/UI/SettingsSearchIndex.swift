@@ -235,30 +235,41 @@ extension SettingsSearchIndex {
     }
 
     private static let styleSettings: [SettingsSearchEntry] = [
-        setting("Custom Bar", section: .styles, tab: "lanes"),
-        setting("Bar Widgets", section: .styles, tab: "lanes"),
-        setting("Position", section: .styles, tab: "placement"),
-        setting("Notch Mode", section: .styles, tab: "placement"),
-        setting("Bar Thickness", section: .styles, tab: "appearance"),
-        setting("Background Opacity", section: .styles, tab: "appearance"),
-        setting("Notification Badges", section: .styles, tab: "behavior"),
-        setting("Auto-Hide", section: .styles, tab: "behavior"),
-        setting("Excluded Apps", section: .styles, tab: "apps"),
-        setting("Icon Overrides", section: .styles, tab: "apps"),
-        setting("Show Dynamic Island", section: .styles, tab: "island", anchor: "placement"),
-        setting("Island Widgets", section: .styles, tab: "island"),
-        setting("Component Regions", section: .styles, tab: "island"),
-        setting("Island Appearance", section: .styles, tab: "island", anchor: "appearance"),
-        setting("Island Interaction", section: .styles, tab: "island", anchor: "interaction"),
-        setting("Island Motion", section: .styles, tab: "island", anchor: "interaction"),
-        setting("Style Profile", section: .styles),
-        setting("Color Palette", section: .styles),
-        setting("Wallpaper Colors", section: .styles),
-        setting("Clock", section: .styles, itemID: "clock"),
-        setting("Weather", section: .styles, itemID: "weather"),
-        setting("World Clock", section: .styles, itemID: "world-clock"),
-        setting("Volume", section: .styles, itemID: "volume"),
-        setting("Drawer", section: .styles, tab: "drawers")
+        setting("Styles", section: .styles, words: ["style profile", "profile", "preset", "look"]),
+        setting("Bar colors", section: .styles, anchor: "Color Palette", words: ["Color Palette", "theme"]),
+        setting("Colors from the wallpaper", section: .styles, anchor: "Wallpaper Colors", words: ["Wallpaper Colors"]),
+        setting("Moving background", section: .styles, anchor: "Enable Background Effect", words: ["effect", "shader"]),
+        setting("When widgets don’t fit", section: .styles, anchor: "Priority", words: ["priority", "overflow"]),
+        setting("Apps on the bar", section: .styles, anchor: "Excluded Apps", words: ["Excluded Apps", "hide apps"]),
+        setting("App icons on the bar", section: .styles, anchor: "Icon Overrides", words: ["Icon Overrides"]),
+        setting("Calendars", section: .styles, anchor: "Calendars", words: ["events"]),
+        setting(
+            "Island widgets", section: .styles, tab: "island", anchor: "Island Widgets",
+            words: ["Component Regions", "dynamic island"]
+        ),
+        setting(
+            "Island displays", section: .styles, tab: "island", anchor: "Island Place",
+            words: ["notch", "native fullscreen"]
+        ),
+        setting(
+            "Island look", section: .styles, tab: "island", anchor: "Island Look", words: ["Island Appearance"]
+        ),
+        setting(
+            "Island clicks", section: .styles, tab: "island", anchor: "Island Clicks",
+            words: ["Island Interaction", "hover", "swipe"]
+        ),
+        setting(
+            "Island movement", section: .styles, tab: "island", anchor: "Island Movement", words: ["Island Motion"]
+        ),
+        setting("Drawers", section: .styles, tab: "drawers", words: ["drawer", "panel"])
+    ] + widgets.map { name in
+        setting(ShellBarLayout.title(of: name) + " widget", section: .styles, itemID: name, words: ["bar widgets"])
+    }
+
+    private static let widgets = [
+        "active-window", "app-menu", "apple-menu", "battery-details", "bluetooth", "calendar", "clock",
+        "control-center", "input-source", "launcher", "media", "notifications", "omniwm", "scratchpads", "stats",
+        "volume", "weather", "wifi-networks", "workspaces", "world-clock"
     ]
 
     static func tabTitle(_ tab: String) -> String {
@@ -266,13 +277,8 @@ extension SettingsSearchIndex {
         case "app": "App & Motion"
         case "niri": "Columns"
         case "dwindle": "Splits"
-        case "lanes": "Bar Widgets"
         case "island": "Dynamic Island"
         case "drawers": "Drawers"
-        case "placement": "Placement"
-        case "appearance": "Appearance"
-        case "behavior": "Behavior"
-        case "apps": "Apps"
         default: tab.capitalized
         }
     }

@@ -8,6 +8,7 @@ extension StatusMenuItem {
         switch self {
         case .hiddenIcons: "Show Hidden Icons"
         case .settings: "Settings"
+        case .editBar: "Edit Bar"
         case .appRules: "App Rules"
         case .openShellFolder: "Open Shell Folder"
         case .community: "Community"
@@ -23,6 +24,7 @@ extension StatusMenuItem {
         switch self {
         case .hiddenIcons: "eye"
         case .settings: "gearshape"
+        case .editBar: "menubar.rectangle"
         case .appRules: "slider.horizontal.3"
         case .openShellFolder: "folder"
         case .community: "storefront"

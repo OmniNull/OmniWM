@@ -174,12 +174,7 @@ enum ShellProfiles {
         _ widget: String, profile: String, in shellDirectory: URL
     ) throws -> (personal: [String: SettingsLuauValue], inherited: ShellConfig?) {
         var personal: [String: SettingsLuauValue] = [:]
-        if case let .record(root) = try personalValues(in: shellDirectory),
-           case let .record(profiles)? = root[ShellConfig.profilesKey],
-           case let .record(settings)? = profiles[profile],
-           case let .record(widgets)? = settings["widgets"],
-           case let .record(table)? = widgets[widget]
-        {
+        if case let .record(table)? = try personalNode(at: ["widgets", widget], profile: profile, in: shellDirectory) {
             personal = table
         }
         var inputs = ShellConfig.SourceFiles()
@@ -188,6 +183,11 @@ enum ShellProfiles {
             shellDirectory, profile: profile, personal: [:], problems: &problems, inputs: &inputs
         )
         return (personal, inherited)
+    }
+
+    static func personalNode(at path: [String], profile: String, in shellDirectory: URL) throws -> SettingsLuauValue? {
+        let root: SettingsLuauValue? = try personalValues(in: shellDirectory)
+        return ([ShellConfig.profilesKey, profile] + path).reduce(root) { $0?[$1] }
     }
 
     private static func personalValues(in shellDirectory: URL) throws -> SettingsLuauValue {

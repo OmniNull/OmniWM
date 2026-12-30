@@ -206,6 +206,11 @@ struct StatusMenuPrimaryView: View {
                         model.openSettings()
                     }
                 }
+                if model.canEditBar, model.isMenuItemVisible(.editBar) {
+                    MenuActionRow(icon: StatusMenuItem.editBar.icon, label: StatusMenuItem.editBar.title) {
+                        model.editBar()
+                    }
+                }
                 if model.isMenuItemVisible(.appRules) {
                     MenuActionRow(icon: StatusMenuItem.appRules.icon, label: StatusMenuItem.appRules.title) {
                         model.openAppRules()

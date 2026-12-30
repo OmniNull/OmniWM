@@ -13,6 +13,8 @@ struct SettingsDisplayPicture: View, Equatable {
         case editor, reader, landscape
     }
 
+    private static let thinnestBar: CGFloat = 6
+
     let scene: SettingsDisplayScene
     let width: CGFloat
     var shape: Shape = .device
@@ -60,6 +62,7 @@ struct SettingsDisplayPicture: View, Equatable {
                 context.translateBy(x: screen.minX, y: screen.minY)
                 context.scaleBy(x: scale, y: scale)
                 drawWindows(in: context, first: .editor, stretch: 1, ready: ready)
+                drawBar(in: context, scale: scale)
             }
         }
         .overlay(alignment: .top) {
@@ -73,6 +76,36 @@ struct SettingsDisplayPicture: View, Equatable {
         }
         .frame(width: width, height: height)
         .accessibilityHidden(true)
+    }
+
+    private func drawBar(in context: GraphicsContext, scale: CGFloat) {
+        guard var bar = scene.bar else { return }
+        let isLevel = bar.width > bar.height
+        let thickness = max(isLevel ? bar.height : bar.width, Self.thinnestBar / scale)
+        if isLevel {
+            if bar.midY > scene.displaySize.height / 2 { bar.origin.y = bar.maxY - thickness }
+            bar.size.height = thickness
+        } else {
+            if bar.midX > scene.displaySize.width / 2 { bar.origin.x = bar.maxX - thickness }
+            bar.size.width = thickness
+        }
+        let length = isLevel ? bar.width : bar.height
+        let isWhole = length > 0.98 * (isLevel ? scene.displaySize.width : scene.displaySize.height)
+        context.fill(
+            Path(roundedRect: bar, cornerRadius: isWhole ? 0 : thickness * 0.36), with: .color(.black.opacity(0.78))
+        )
+        let mark = thickness * 0.4
+        for (share, isHere) in [(0.0, false), (0.06, true), (0.12, false), (0.5, false), (0.88, false), (1.0, false)] {
+            let along = thickness * 0.7 + (length - thickness * 1.4) * share - mark / 2
+            let across = (thickness - mark) / 2
+            context.fill(
+                Path(ellipseIn: CGRect(
+                    x: bar.minX + (isLevel ? along : across), y: bar.minY + (isLevel ? across : along),
+                    width: mark, height: mark
+                )),
+                with: .color(isHere ? .accentColor : .white.opacity(0.85))
+            )
+        }
     }
 
     private func drawWindows(in context: GraphicsContext, first: Artwork, stretch: CGFloat, ready: Bool) {

@@ -172,7 +172,7 @@ import XCTest
                             root, fixture: fixture, windowClass: windowClass,
                             section: section,
                             name: "settings-\(section.rawValue)-\(windowClass.suffix)",
-                            requiredText: [contentLabel(section)],
+                            requiredText: [contentLabel(section)].compactMap(\.self),
                             requiredObservations: paneLabels(section)
                         )
                         XCTAssertNil(fixture.controller.workspaceBarManager.shellHost, section.rawValue)
@@ -312,7 +312,7 @@ import XCTest
                     try await render(
                         root, fixture: fixture, windowClass: windowClass,
                         name: "settings-search-island-\(windowClass.suffix)",
-                        requiredText: ["Island Widgets", "Island Appearance"]
+                        requiredText: ["Island widgets", "Island look"]
                     )
                     XCTAssertEqual(configuration.config, original)
                     XCTAssertFalse(navigation.showsPage)
@@ -419,38 +419,23 @@ import XCTest
             try await fixture.prepare()
             do {
                 let searchResult = try XCTUnwrap(SettingsSearchIndex.results(for: "gap").first)
-                struct Destination {
-                    var search = ""
-                    let route: SettingsRoute
-                    let tabs: [String]
-                }
-                let destinations: [Destination] = [
-                    .init(search: "gap", route: searchResult.route, tabs: ["Columns", "Splits"]),
-                    .init(
-                        route: SettingsRoute(section: .appearance, tab: "app", anchor: "Tab Rails"),
-                        tabs: ["App & Motion", "Window Borders", "Tab Rails"]
-                    ),
-                    .init(route: SettingsRoute(section: .styles), tabs: ["Bar", "Island", "Drawers"]),
-                    .init(route: SettingsRoute(section: .menuBar), tabs: ["macOS Status Item", "Hidden Bar"]),
-                    .init(route: SettingsRoute(section: .monitors), tabs: ["Arrangement", "Behavior"]),
-                    .init(route: SettingsRoute(section: .mouseTrackpad), tabs: ["Trackpad", "Mouse & Focus"])
-                ]
+                let destinations = [("gap", searchResult.route)]
+                    + SettingsTopic.allCases.filter { $0.pages.count > 1 }.map { ("", $0.pages[0].route) }
                 for windowClass in windowClasses {
-                    for destination in destinations {
+                    for (search, route) in destinations {
                         let navigation = SettingsNavigationModel()
-                        navigation.searchText = destination.search
+                        navigation.searchText = search
                         let root = SettingsView(
                             settings: fixture.settings, controller: fixture.controller,
                             windowCornerPreferences: fixture.corners, updateCoordinator: nil, navigation: navigation
                         )
-                        let name = "settings-open-\(destination.route.section.rawValue)-\(windowClass.suffix)"
+                        let name = "settings-open-\(route.section.rawValue)-\(windowClass.suffix)"
                         try await render(
                             root, fixture: fixture, windowClass: windowClass, name: name,
-                            requiredText: [],
-                            requiredObservations: destination.tabs,
-                            beforeCapture: { _ in navigation.request(destination.route) }
+                            requiredText: [], requiredObservations: paneLabels(route.section),
+                            beforeCapture: { _ in navigation.request(route) }
                         )
-                        XCTAssertEqual(navigation.route, destination.route, name)
+                        XCTAssertEqual(navigation.route, route, name)
                         XCTAssertEqual(navigation.searchText, "", name)
                     }
                 }
@@ -462,33 +447,13 @@ import XCTest
         }
 
         private func paneLabels(_ section: SettingsSection) -> [String] {
-            switch section {
-            case .styles: ["Bar", "Island", "Drawers"]
-            default: []
-            }
+            let pages = SettingsTopic.containing(SettingsRoute(section: section)).pages
+            return pages.count > 1 ? pages.map(\.title) : []
         }
 
-        private func contentLabel(_ section: SettingsSection) -> String {
-            switch section {
-            case .general: "Start at Login"
-            case .appearance: "Enable Animations"
-            case .appTheming: "Apply Now"
-            case .styles: "Bar Widgets"
-            case .menuBar: "Show Workspace"
-            case .network: "Built-in Services"
-            case .workspaces: "Layout Algorithm"
-            case .layouts: SettingsControlKey.space.title
-            case .monitors: "Arrangement"
-            case .appRules: "Add Rule"
-            case .overview: "Enable Overview"
-            case .windowSwitcher: "Enable Window Switcher"
-            case .hotkeys: "Find command"
-            case .mouseTrackpad: "Trackpad"
-            case .commandPalette: "Show Results on Open"
-            case .launcher: "Saved Entries"
-            case .quakeTerminal: "Enable Quake Terminal"
-            case .diagnostics: "Health"
-            }
+        private func contentLabel(_ section: SettingsSection) -> String? {
+            let page = SettingsTopic.allCases.flatMap(\.pages).first { $0.contains(SettingsRoute(section: section)) }
+            return SettingsPagesTests.pages.first { page?.contains($0.0) == true }?.1.first?.title
         }
     }
 #endif

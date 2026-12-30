@@ -21,7 +21,7 @@ extension HostedMouseDragTests {
         window.minSize = hosted.definition.minimumContentSize
         hosted.windows.append(window)
         registry.register(window)
-        XCTAssertTrue(hosted.manager.showSettingsWindow(window) { true })
+        XCTAssertTrue(hosted.manager.showSettingsWindow(window))
         hosted.manager.windowDidBecomeKey(hosted.notification(window, name: NSWindow.didBecomeKeyNotification))
         let settings = HostedManagementInstance(
             token: WindowToken(ownWindow: window), window: window, session: drag.instances[0].session

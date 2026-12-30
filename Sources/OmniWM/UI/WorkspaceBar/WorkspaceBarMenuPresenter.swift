@@ -46,18 +46,20 @@ final class WorkspaceBarMenuPresenter: NSObject {
 
     private func makeItem(_ item: WorkspaceBarMenuItem) -> NSMenuItem {
         switch item {
-        case let .action(title, action, isEnabled, isChecked):
+        case let .action(title, action, isEnabled, isChecked, icon):
             let menuItem = NSMenuItem(title: title, action: #selector(select(_:)), keyEquivalent: "")
             menuItem.target = self
             menuItem.tag = actions.count
             menuItem.isEnabled = isEnabled
             menuItem.state = isChecked ? .on : .off
+            menuItem.show(icon)
             actions.append(action)
             return menuItem
-        case let .submenu(title, children, isEnabled):
+        case let .submenu(title, children, isEnabled, icon):
             let menuItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
             menuItem.submenu = makeMenu(children)
             menuItem.isEnabled = isEnabled && !children.isEmpty
+            menuItem.show(icon)
             return menuItem
         case let .header(title):
             return NSMenuItem.sectionHeader(title: title)
@@ -69,5 +71,13 @@ final class WorkspaceBarMenuPresenter: NSObject {
     @objc private func select(_ sender: NSMenuItem) {
         guard actions.indices.contains(sender.tag) else { return }
         selectedAction = actions[sender.tag]
+    }
+}
+
+extension NSMenuItem {
+    fileprivate func show(_ icon: String?) {
+        guard let icon else { return }
+        image = NSImage(systemSymbolName: icon, accessibilityDescription: nil)
+        preferredImageVisibility = .visible
     }
 }

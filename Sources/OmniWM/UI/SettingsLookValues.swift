@@ -263,7 +263,7 @@ extension SettingsControlContext {
         case .quakeDim: settings.quakeTerminal.provider == .foot
         case .quakeBlur:
             settings.quakeTerminal.provider == .ghostty && settings.quakeTerminal.backgroundEffect == .standardBlur
-        default: true
+        default: key.info.section != .styles || isRelevantForBar(key)
         }
     }
 

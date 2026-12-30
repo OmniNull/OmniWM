@@ -93,6 +93,7 @@ final class StatusMenuModel {
     var hasVisiblePrimaryRows: Bool {
         if canShowHiddenIcons, isMenuItemVisible(.hiddenIcons) { return true }
         if checkForUpdatesAction != nil, isMenuItemVisible(.checkForUpdates) { return true }
+        if canEditBar, isMenuItemVisible(.editBar) { return true }
         return [StatusMenuItem.settings, .appRules, .openShellFolder, .community]
             .contains { isMenuItemVisible($0) }
     }
@@ -239,6 +240,14 @@ final class StatusMenuModel {
             updateCoordinator: updateCoordinator,
             section: section
         )
+    }
+
+    var canEditBar: Bool {
+        controller?.workspaceBarManager.canEditBar == true
+    }
+
+    func editBar() {
+        controller?.workspaceBarManager.editBar()
     }
 
     func showHiddenIcons() {

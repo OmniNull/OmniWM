@@ -61,35 +61,6 @@ struct SettingsSliderRow: View {
     }
 }
 
-struct SettingsNumberStepperRow: View {
-    let label: String
-    @Binding var value: Double
-    let step: Double
-    let valueText: String
-
-    var body: some View {
-        LabeledContent(label) {
-            HStack(spacing: 8) {
-                Stepper(value: $value, step: step) {
-                    EmptyView()
-                }
-                .labelsHidden()
-                .accessibilityLabel(label)
-                .accessibilityValue(valueText)
-
-                TextField(label, value: $value, format: .number)
-                    .labelsHidden()
-                    .textFieldStyle(.bordered)
-                    .frame(width: 64)
-                    .multilineTextAlignment(.trailing)
-                    .accessibilityLabel(label)
-
-                SettingsValueText(text: valueText, width: 60)
-            }
-        }
-    }
-}
-
 struct ResetIconButton: View {
     let title: String
     let action: () -> Void

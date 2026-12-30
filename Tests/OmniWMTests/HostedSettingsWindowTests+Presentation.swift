@@ -204,7 +204,7 @@ extension HostedSettingsWindowTests {
             XCTAssertTrue(controller.workspaceManager.setActiveWorkspace(fixture.second, on: fixture.monitor.id))
             let window = fixture.makeWindow(reportsKey: true)
             window.orderFront(nil)
-            XCTAssertFalse(fixture.manager.showSettingsWindow(window, shouldClose: { true }))
+            XCTAssertFalse(fixture.manager.showSettingsWindow(window))
             XCTAssertTrue(controller.workspaceManager.setActiveWorkspace(fixture.first, on: fixture.monitor.id))
 
             controller.hasStartedServices = true
@@ -230,7 +230,7 @@ extension HostedSettingsWindowTests {
         let window = fixture.makeWindow()
         let token = WindowToken(ownWindow: window)
         controller.hasStartedServices = false
-        XCTAssertFalse(fixture.manager.showSettingsWindow(window, shouldClose: { true }))
+        XCTAssertFalse(fixture.manager.showSettingsWindow(window))
         window.reportsMiniaturized = true
 
         controller.hasStartedServices = true

@@ -4,6 +4,7 @@
 enum StatusMenuItem: String, CaseIterable, Identifiable {
     case hiddenIcons
     case settings
+    case editBar
     case appRules
     case openShellFolder
     case community

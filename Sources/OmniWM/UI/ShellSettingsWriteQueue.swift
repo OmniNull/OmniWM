@@ -12,11 +12,15 @@ final class ShellSettingsWriteQueue {
         let path: [String]
     }
 
+    private struct Save {
+        let value: any Sendable
+        let step: ShellUndoStep?
+        let write: @MainActor () async throws -> Void
+    }
+
     private struct Entry {
-        var value: any Sendable
-        var write: @MainActor () async throws -> Void
-        var running: Bool
-        var pending = false
+        var saves: [Save]
+        var running = true
         var failure: String?
     }
 
@@ -28,7 +32,8 @@ final class ShellSettingsWriteQueue {
     }
 
     func value<Value>(for target: Target, as _: Value.Type = Value.self) -> Value? {
-        entries[target]?.value as? Value
+        guard let save = entries[target]?.saves.last else { return nil }
+        return save.value as? Value
     }
 
     func failure(for target: Target) -> String? {
@@ -38,16 +43,18 @@ final class ShellSettingsWriteQueue {
     func submit<Value: Sendable>(
         _ value: Value, for target: Target, write: @escaping @MainActor (Value) async throws -> Void
     ) {
-        let operation: @MainActor () async throws -> Void = { try await write(value) }
-        if var entry = entries[target], entry.running {
-            entry.value = value
-            entry.write = operation
-            entry.pending = true
-            entries[target] = entry
+        let step = ShellUndoStep.recording
+        let save = Save(value: value, step: step) {
+            try await ShellUndoStep.$recording.withValue(step) { try await write(value) }
+        }
+        guard var entry = entries[target], entry.running else {
+            entries[target] = Entry(saves: [save])
+            Task { await run(target) }
             return
         }
-        entries[target] = Entry(value: value, write: operation, running: true)
-        Task { await run(target) }
+        if entry.saves.count > 1, entry.saves.last?.step === step { entry.saves.removeLast() }
+        entry.saves.append(save)
+        entries[target] = entry
     }
 
     func retry(_ target: Target) {
@@ -63,24 +70,32 @@ final class ShellSettingsWriteQueue {
         entries[target] = nil
     }
 
+    func discard(_ step: ShellUndoStep) {
+        entries = entries.filter { $0.value.running || $0.value.saves.last?.step !== step }
+    }
+
+    var isSaving: Bool {
+        entries.values.contains(where: \.running)
+    }
+
     func drain() async -> Bool {
-        while entries.values.contains(where: \.running) {
+        while isSaving {
             await withCheckedContinuation { waiters.append($0) }
         }
         return failures.isEmpty
     }
 
     private func run(_ target: Target) async {
-        while let write = entries[target]?.write {
+        while let save = entries[target]?.saves.first {
             var failure: String?
-            do { try await write() }
+            do { try await save.write() }
             catch is CancellationError {
                 entries[target] = nil
                 break
             } catch { failure = error.localizedDescription }
             guard var entry = entries[target] else { break }
-            if entry.pending {
-                entry.pending = false
+            if entry.saves.count > 1 {
+                entry.saves.removeFirst()
                 entries[target] = entry
                 continue
             }
@@ -93,7 +108,7 @@ final class ShellSettingsWriteQueue {
             }
             break
         }
-        guard !entries.values.contains(where: \.running) else { return }
+        guard !isSaving else { return }
         let resumed = waiters
         waiters.removeAll()
         for waiter in resumed {

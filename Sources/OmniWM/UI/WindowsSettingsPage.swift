@@ -64,7 +64,6 @@ private struct SettingsDisplayPane: View {
     let width: CGFloat
     @Environment(\.colorScheme) private var colorScheme
 
-    private static let segmentLimit = 2
     private static let largePicture = CGSize(width: 360, height: 300)
     private static let smallPicture = CGSize(width: 190, height: 150)
 
@@ -124,27 +123,7 @@ private struct SettingsDisplayPane: View {
 
     private func scope(_ names: [Monitor.ID: String]) -> some View {
         VStack(spacing: 8) {
-            Group {
-                let menu = MonitorOverridePicker(
-                    title: "Change", allDisplays: "All displays", choices: choices, selection: $selection
-                )
-                if choices.count <= Self.segmentLimit, choices.allSatisfy({ $0.monitor != nil }) {
-                    ViewThatFits(in: .horizontal) {
-                        Picker("Change", selection: $selection) {
-                            Text("All displays").tag(MonitorOverrideTarget.ID?.none)
-                            ForEach(choices) { choice in
-                                Text(choice.monitor.flatMap { names[$0.id] } ?? choice.name).tag(Optional(choice.id))
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .fixedSize()
-                        menu
-                    }
-                    .labelsHidden()
-                } else {
-                    menu.labelsHidden()
-                }
-            }
+            SettingsDisplayPicker(choices: choices, names: names, selection: $selection)
             let name = context.target.map { target in target.monitor.flatMap { names[$0.id] } ?? target.name }
             Text("You’re changing \(name ?? "all displays").").foregroundStyle(.secondary)
             let rows = context.target.map(context.rows(of:)) ?? SettingsDisplayRows()
@@ -156,6 +135,36 @@ private struct SettingsDisplayPane: View {
             ForEach(rows.marks.indices, id: \.self) { EmptyView().modifier(rows.marks[$0]) }
         }
         .font(.callout)
+    }
+}
+
+struct SettingsDisplayPicker: View {
+    private static let segmentLimit = 2
+
+    let choices: [MonitorOverrideTarget]
+    let names: [Monitor.ID: String]
+    @Binding var selection: MonitorOverrideTarget.ID?
+
+    var body: some View {
+        let menu = MonitorOverridePicker(
+            title: "Change", allDisplays: "All displays", choices: choices, selection: $selection
+        )
+        if choices.count <= Self.segmentLimit, choices.allSatisfy({ $0.monitor != nil }) {
+            ViewThatFits(in: .horizontal) {
+                Picker("Change", selection: $selection) {
+                    Text("All displays").tag(MonitorOverrideTarget.ID?.none)
+                    ForEach(choices) { choice in
+                        Text(choice.monitor.flatMap { names[$0.id] } ?? choice.name).tag(Optional(choice.id))
+                    }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+                menu
+            }
+            .labelsHidden()
+        } else {
+            menu.labelsHidden()
+        }
     }
 }
 

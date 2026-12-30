@@ -123,7 +123,7 @@ struct SettingsSearchResults: View {
                 ContentUnavailableView {
                     Label("No settings for “\(navigation.searchText)”", systemImage: "magnifyingglass")
                 } description: {
-                    Text("Try another word. The bar’s widgets are in Styles & Widgets.")
+                    Text("Try another word. To find a widget, right-click the bar and choose Edit Bar.")
                 }
             }
         }

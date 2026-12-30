@@ -120,8 +120,7 @@ final class SettingsControlCoverageTests: XCTestCase {
                 let argument = source.substring(with: call.range(at: 1))
                 let names = try capture(#"\.(\w+)"#, in: argument)
                 let leaf = source.substring(with: call.range(at: 2))
-                let leaves = url.lastPathComponent == "SavedBarOverridesSection.swift" && leaf == "key"
-                    ? try savedBarKeys(in: text) : try capture(#""(\w+)""#, in: leaf)
+                let leaves = try capture(#""(\w+)""#, in: leaf)
                 let parents = names.compactMap { ids[$0] }.filter { lists[$0] != nil }
                 XCTAssertFalse(parents.isEmpty, "\(url.lastPathComponent): no decoded list for \(argument)")
                 for path in parents { used[path, default: []].formUnion(leaves) }
@@ -135,21 +134,15 @@ final class SettingsControlCoverageTests: XCTestCase {
         }
     }
 
-    private func savedBarKeys(in text: String) throws -> [String] {
-        var keys = try capture(#"\bsetting\("(\w+)""#, in: text)
-        if text.contains("ForEach(MonitorBarSettings.flagKeys,") { keys += MonitorBarSettings.flagKeys.map(\.key) }
-        if text.contains("ForEach(MonitorBarSettings.numberKeys,") { keys += MonitorBarSettings.numberKeys.map(\.key) }
-        return keys
-    }
-
     private func rowException(path: String, member: String) -> String? {
         guard let id = SettingsFieldID(rawValue: path) else { return nil }
         if outsideSettings.values
             .contains(where: { $0.contains(id) }) { return "The collection is edited outside Settings." }
         if member == "id" { return "The native row identifier is assigned on creation." }
         switch id {
-        case .monitorBarOverrides,
-             .monitorBorderOverrides,
+        case .monitorBarOverrides:
+            return "The Bar page writes the style. Match all displays and Forget this display take out the whole row."
+        case .monitorBorderOverrides,
              .monitorDwindleOverrides,
              .monitorGapOverrides,
              .monitorNiriOverrides,

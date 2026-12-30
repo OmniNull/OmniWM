@@ -62,7 +62,7 @@ struct SettingsView: View {
         .allowsHitTesting(!isSearching)
         .overlay { if isSearching { SettingsSearchResults(context: context, navigation: navigation) } }
         .overlay(alignment: .bottomLeading) {
-            if navigation.showsUndo, !navigation.isEditingPins { SettingsUndoButton(undo: navigation.undo) }
+            if !navigation.isEditingPins { SettingsUndoButton(undo: navigation.undo) }
         }
         .background {
             Button("Undo", action: undoFromKeyboard).keyboardShortcut("z").opacity(0).allowsHitTesting(false)
@@ -104,7 +104,7 @@ struct SettingsView: View {
            typing.canUndo
         {
             typing.undo()
-        } else if navigation.showsUndo {
+        } else {
             withAnimation(.snappy) { navigation.undo.undo() }
         }
     }
@@ -186,7 +186,7 @@ private struct SettingsTabBar: View {
     }
 }
 
-private struct SettingsUndoButton: View {
+struct SettingsUndoButton: View {
     let undo: SettingsUndo
 
     var body: some View {

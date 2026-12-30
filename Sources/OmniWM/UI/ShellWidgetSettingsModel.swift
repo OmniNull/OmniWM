@@ -39,74 +39,26 @@ enum ShellWidgetSettingsModel {
         ] : clocks
     }
 
-    static func validClocks(_ clocks: [ShellWorldClockEntry]) -> Bool {
-        !clocks.isEmpty && clocks.count <= 64 && clocks.allSatisfy {
-            !$0.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                && $0.label.count <= 128 && TimeZone(identifier: $0.zone) != nil
-        }
-    }
-
     static func title(_ value: String, for option: String? = nil) -> String {
         if option == "clickMode", let mode = StatusItemClickMode(rawValue: value) {
-            return mode == .menu ? "OmniWM" : "Native"
+            return mode == .menu ? "OmniWM’s menu" : "Its own menu"
         }
-        return titles[value] ?? ShellBarLayout.widgetTitle(value)
+        return titles[value] ?? ShellComponentOption.title(for: value)
     }
 
     private static let titles: [String: String] = [
-        "icon_and_text": "Icon and Title",
-        "icon_only": "Icon Only",
-        "text_only": "Title Only",
-        "themed": "Themed Icon and Readout",
-        "mirror": "Live Menu-Bar Capture",
-        "native": "App Popover / Click",
-        "meters": "Meters",
+        "icon_and_text": "Icon and title",
+        "icon_only": "Only the icon",
+        "text_only": "Only the text",
+        "themed": "Icon and text in the bar’s look",
+        "mirror": "A live picture of it",
         "gauge": "Gauges",
         "graph": "Graphs",
-        "beside": "Beside Icon",
-        "inside": "Inside Icon",
-        "off": "Off",
+        "beside": "Beside the icon",
+        "inside": "In the icon",
         "none": "Off",
         "auto": "Automatic",
-        "main": "Main",
-        "side": "Side",
-        "expanded": "Expanded Only",
-        "toggle": "Toggle Expansion",
-        "expand": "Expand",
-        "collapse": "Collapse",
-        "settings": "Settings",
-        "next": "Next Widget",
-        "previous": "Previous Widget",
-        "pills": "Pills",
-        "underline": "Underline",
-        "dots": "Dots",
-        "numbers": "Numbers",
-        "minimal": "Minimal",
-        "solid": "Solid",
-        "translucent": "Translucent",
-        "up": "Up",
-        "down": "Down",
-        "left": "Left",
-        "right": "Right",
-        "both": "Both",
-        "pointer": "Pointer",
-        "scroll": "Scroll",
-        "overview": "Overview",
-        "audio": "Audio",
-        "media": "Media",
-        "calendar": "Calendar",
-        "weather": "Weather",
-        "system": "System",
-        "commands": "Commands",
-        "windows": "Windows",
-        "menu": "Menu",
-        "clipboard": "Clipboard",
-        "applications": "Applications",
-        "files": "Files",
-        "loaded": "Loaded",
-        "loading": "Loading",
-        "failed": "Failed",
-        "fallback": "Using built-in fallback"
+        "expanded": "Only when open"
     ]
 
     static func description(_ widget: String) -> String {

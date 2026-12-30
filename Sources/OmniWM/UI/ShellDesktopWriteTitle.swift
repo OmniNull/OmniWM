@@ -1,86 +1,61 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import SwiftUI
+import Foundation
 
+@MainActor
 enum ShellDesktopWriteTitle {
-    @MainActor
     static func title(_ target: ShellSettingsWriteQueue.Target, editor: ShellDesktopEditor) -> String {
-        let key = target.path.last ?? ""
-        var parts = [editor.configuration.styleTitle(target.profile)]
-        if let monitor = editor.monitors.first(where: { $0.id == target.monitor }) {
-            parts.append(monitor.name)
+        let path = target.path, key = path.last ?? ""
+        let place: [String] = switch path.first {
+        case "widgets" where path.count > 2:
+            [editor.displayTitle(for: path[1]), name(of: key, in: editor.schema(for: path[1])?.options)]
+        case "island" where path.count > 2:
+            [editor.componentTitle(path[1]), name(of: key, in: editor.componentDescriptor(path[1])?.options)]
+        case "island": ["Island", island[key] ?? ShellComponentOption.title(for: key)]
+        case "island-root": ["Island", name(of: key, in: editor.islandRootOptions)]
+        case "drawer" where path.count > 2:
+            [ShellBarLayout.title(of: path[1]), drawer[key] ?? ShellComponentOption.title(for: key)]
+        case "barShader": [BarSettingsPage.effect.title]
+        case "calendars": [BarSettingsPage.calendars.title]
+        default: [others[key] ?? bar[key]?.title ?? ShellComponentOption.title(for: key)]
         }
-        if target.path.first == "widgets", target.path.count > 2 {
-            let widget = target.path[1]
-            parts.append(ShellBarLayout.title(of: widget))
-            if let option = editor.schema(for: widget)?.options[key] {
-                parts.append(option.title)
-            } else {
-                parts.append(ShellWidgetSettingsModel.title(key))
-            }
-        } else if target.path.first == "island", target.path.count > 2 {
-            let id = target.path[1]
-            parts.append(editor.componentTitle(id))
-            parts.append(option(editor.componentDescriptor(id)?.options[key], fallback: key))
-        } else if target.path.first == "island-root" {
-            parts.append("Island")
-            parts.append(option(editor.islandRootOptions[key], fallback: key))
-        } else if target.path.first == "drawer", target.path.count > 2 {
-            parts.append(ShellBarLayout.title(of: target.path[1]))
-            parts.append(drawerSetting(key))
-        } else {
-            parts.append(setting(key))
-        }
-        return parts.joined(separator: " · ")
+        let monitor = editor.monitors.first { $0.id == target.monitor }?.name
+        let style = target.profile.isEmpty ? nil : editor.configuration.styleTitle(target.profile)
+        return ([style, monitor].compactMap(\.self) + place).joined(separator: " · ")
     }
 
-    private static func option(_ option: ShellComponentOption?, fallback: String) -> String {
-        option?.title ?? ShellWidgetSettingsModel.title(fallback)
+    private static func name(of key: String, in options: [String: ShellComponentOption]?) -> String {
+        options?[key]?.title ?? others[key] ?? ShellComponentOption.title(for: key)
     }
 
-    static func setting(_ key: String) -> String {
-        switch key {
-        case "position": "Position"
-        case "fullWidth": "Full Width"
-        case "fullWidthIgnoresDock": "Ignore Side Dock"
-        case "windowLevel": "Window Level"
-        case "xOffset": "X Offset"
-        case "yOffset": "Y Offset"
-        case "reserveLayoutSpace": "Reserve Space for Workspace Bar"
-        case "fullWidthNotchMode": "Notch Mode"
-        case "notchMode": "Notch Mode"
-        case "transparentBackground": "Transparent Background"
-        case "solidBlackBackground": "Solid Black Background"
-        case "showItemBackgrounds": "Show Item Backgrounds"
-        case "showAccentHighlights": "Show Accent Highlights"
-        case "enabled": "Enable Workspace Bar"
-        case "showLabels": "Show Workspace Labels"
-        case "showFloatingWindows": "Show Floating Windows"
-        case "deduplicateAppIcons": "Deduplicate App Icons"
-        case "hideEmptyWorkspaces": "Hide Empty Workspaces"
-        case "autoHide": "Automatically hide and show the workspace bar"
-        case "height": "Bar Thickness"
-        case "backgroundOpacity": "Background Opacity"
-        case "inactiveIconOpacity": "Inactive Icon Opacity"
-        case "notchActiveZoneWidth": "Active Zone Width"
-        case "fillLeftOfNotchWidth": "Fill Width"
-        case "notificationBadgeRefreshIntervalSeconds": "Refresh Interval"
-        case "autoHideRevealDelayMilliseconds": "Auto-Hide Reveal Delay"
-        case "edgeReveal": "Reveal at Screen Edge"
-        case "autoHideHideDelayMilliseconds": "Auto-Hide Hide Delay"
-        case "revealHoldMilliseconds": "Reveal Hold Delay"
-        case "values": "Background Effect"
-        case "fps": "Frame Rate"
-        default: ShellWidgetSettingsModel.title(key)
-        }
-    }
+    private static let bar: [String: SettingsControlKey] = [
+        "enabled": .barOn, "position": .barPosition, "fullWidth": .barFullWidth, "fullWidthIgnoresDock": .barOverDock,
+        "height": .barThickness, "reserveLayoutSpace": .barReserve, "windowLevel": .barLevel, "xOffset": .barOffsetX,
+        "yOffset": .barOffsetY, "notchMode": .barNotch, "fullWidthNotchMode": .barNotch,
+        "notchActiveZoneWidth": .barNotchZone, "fillLeftOfNotchWidth": .barNotchFill, "autoHide": .barAutoHide,
+        "edgeReveal": .barEdge, "autoHideRevealDelayMilliseconds": .barShowDelay,
+        "autoHideHideDelayMilliseconds": .barHideDelay, "revealModifier": .barHold,
+        "revealHoldMilliseconds": .barHoldDelay, "hideInNativeFullscreen": .barFullScreen,
+        "transparentBackground": .barBackground, "solidBlackBackground": .barBackground,
+        "backgroundOpacity": .barOpacity, "showItemBackgrounds": .barItemBoxes, "showAccentHighlights": .barHighlights,
+        "inactiveIconOpacity": .barOtherIcons, "accentColor": .barAccent, "textColor": .barText,
+        "showLabels": .barLabels, "hideEmptyWorkspaces": .barHideEmpty, "showFloatingWindows": .barFloating,
+        "deduplicateAppIcons": .barGroupApps, "hoverPreviewsEnabled": .barPreviews, "notificationBadges": .barBadges,
+        "notificationBadgeRefreshIntervalSeconds": .barBadgeTime, "systemStatsButton": .barStats
+    ]
 
-    private static func drawerSetting(_ key: String) -> String {
-        switch key {
-        case "reach": "Hover Area Depth"
-        case "width": "Hover Area Length"
-        default: setting(key)
-        }
-    }
+    private static let island = [
+        "displays": "Show it on", "fullscreen": "Show it in full screen", "width": "Widest", "height": "Tallest"
+    ]
+
+    private static let drawer = [
+        "edge": "Where it comes from", "hover": "Open it when the pointer is at the edge",
+        "reach": "Depth of that area", "width": "Length of that area", "close": "Close it when the pointer leaves",
+        "chrome": "Background behind the widgets"
+    ]
+
+    private static let others = [
+        "profile": "Style", "theme": "Colors", "scheme": "Colors", "weather": "Weather", "zones": "Cities"
+    ]
 }
