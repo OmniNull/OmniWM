@@ -122,7 +122,8 @@ extension WorkspaceBarManager {
         let reportFailure = origin.report
         let report: @MainActor @Sendable (ExternalCommandResult) -> Void = { [weak self] result in
             guard let command, result != .executed, result != .noChange else { return }
-            let reason = dispatchState?.sourceUnavailable == true ? "source_surface_unavailable" : String(describing: result)
+            let reason = dispatchState?.sourceUnavailable == true
+                ? "source_surface_unavailable" : String(describing: result)
             let message = "\"\(command)\" failed: \(reason)"
             if let reportFailure { reportFailure(message) }
             else if let widget { self?.shellHost?.logCommandFailure(message, widget: widget) }
