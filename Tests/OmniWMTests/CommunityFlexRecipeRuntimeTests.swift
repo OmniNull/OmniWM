@@ -112,11 +112,121 @@ extension CommunityCatalogTests {
         await catalog.requestTurnOn(listing)
         await catalog.confirmRecipe(try XCTUnwrap(catalog.confirmingRecipe))
 
-        await catalog.remove(listing)
+        let recipe = try XCTUnwrap(runtime.store.recipes.first)
+        let removal = try await catalog.take(try XCTUnwrap(catalog.thing(listing)))
 
         XCTAssertEqual(runtime.store.recipes, [])
         XCTAssertEqual(runtime.script.acceptedCommands.map(\.name), [])
         XCTAssertEqual(catalog.status(of: listing), .available)
+        XCTAssertFalse(runtime.store.isApproved(recipe))
+
+        try await catalog.putBack(removal)
+
+        XCTAssertEqual(runtime.store.recipes, [recipe])
+        XCTAssertTrue(runtime.store.isApproved(recipe))
+        XCTAssertEqual(runtime.script.acceptedCommands.map(\.name), ["Removed"])
+        XCTAssertNil(catalog.confirmingRecipe)
+    }
+
+    func testAForeignEditOfTheRecipesFileLeavesNothingHalfDone() async throws {
+        let runtime = try await recipeRuntime()
+        defer { runtime.script.stop() }
+        let package = try publishRecipe(firstVersion, command: "Steady", in: runtime.context)
+        let catalog = try await runtime.catalog([package])
+        let listing = CommunityListing.catalog(package)
+        await catalog.installConfirmed(listing)
+        await catalog.requestTurnOn(listing)
+        await catalog.confirmRecipe(try XCTUnwrap(catalog.confirmingRecipe))
+        let recipe = try XCTUnwrap(runtime.store.recipes.first)
+        let registry = runtime.store.registryURL
+        let edited = { try Data(contentsOf: registry) + Data("\n".utf8) }
+
+        try edited().write(to: registry)
+        do {
+            _ = try await catalog.take(try XCTUnwrap(catalog.thing(listing)))
+            XCTFail("Removed over a foreign edit")
+        } catch {}
+        XCTAssertEqual(runtime.store.recipes.map(\.name), [recipe.name])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recipe.folder.path))
+
+        try runtime.store.reload()
+        let removal = try await catalog.take(try XCTUnwrap(catalog.thing(listing)))
+        try edited().write(to: registry)
+        try await catalog.putBack(removal)
+
+        XCTAssertEqual(runtime.store.recipes.map(\.name), [recipe.name])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: recipe.folder.path))
+    }
+
+    func testARecipeThatCannotGoKeepsRunning() async throws {
+        let runtime = try await recipeRuntime()
+        defer { runtime.script.stop() }
+        let package = try publishRecipe(firstVersion, command: "Stays", in: runtime.context)
+        let catalog = try await runtime.catalog([package])
+        let listing = CommunityListing.catalog(package)
+        await catalog.installConfirmed(listing)
+        await catalog.requestTurnOn(listing)
+        await catalog.confirmRecipe(try XCTUnwrap(catalog.confirmingRecipe))
+        let before = runtime.store.recipes, thing = try XCTUnwrap(catalog.thing(listing))
+        let backups = runtime.store.root.appendingPathComponent(ShellStyleInstaller.backupsFolder)
+        try Data().write(to: backups)
+
+        do {
+            _ = try await catalog.take(thing)
+            XCTFail("Removed without a backup")
+        } catch {}
+
+        XCTAssertEqual(runtime.store.recipes, before)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: before[0].folder.path))
+        XCTAssertTrue(runtime.store.isApproved(before[0]))
+        XCTAssertEqual(runtime.script.acceptedCommands.map(\.name), ["Stays"])
+    }
+
+    func testARecipeThatWaitsForItsReviewKeepsWaiting() async throws {
+        let runtime = try await recipeRuntime()
+        defer { runtime.script.stop() }
+        let package = try publishRecipe(firstVersion, command: "Waits", in: runtime.context)
+        let catalog = try await runtime.catalog([package])
+        let listing = CommunityListing.catalog(package)
+        await catalog.installConfirmed(listing)
+        try runtime.store.setEnabled(recipeName, true)
+        func checkItWaits() throws {
+            let recipe = try XCTUnwrap(runtime.store.recipes.first)
+            XCTAssertTrue(recipe.enabled)
+            XCTAssertFalse(runtime.store.isApproved(recipe))
+            XCTAssertTrue(catalog.awaitsRecipeReview(listing))
+            XCTAssertEqual(runtime.script.acceptedCommands.map(\.name), [])
+        }
+        try checkItWaits()
+        let thing = try XCTUnwrap(catalog.thing(listing))
+
+        try await catalog.putBack(try await catalog.take(thing))
+        try checkItWaits()
+
+        let backups = runtime.store.root.appendingPathComponent(ShellStyleInstaller.backupsFolder)
+        try FileManager.default.removeItem(at: backups)
+        try Data().write(to: backups)
+        do {
+            _ = try await catalog.take(thing)
+            XCTFail("Removed without a backup")
+        } catch {}
+        try checkItWaits()
+    }
+
+    func testARecipeThatWasOffComesBackTurnedOff() async throws {
+        let runtime = try await recipeRuntime()
+        defer { runtime.script.stop() }
+        let package = try publishRecipe(firstVersion, command: "Quiet", in: runtime.context)
+        let catalog = try await runtime.catalog([package])
+        await catalog.installConfirmed(.catalog(package))
+        let recipe = try XCTUnwrap(runtime.store.recipes.first)
+
+        try await catalog.putBack(try await catalog.take(try XCTUnwrap(catalog.thing(.catalog(package)))))
+
+        XCTAssertEqual(runtime.store.recipes, [recipe])
+        XCTAssertFalse(recipe.enabled)
+        XCTAssertFalse(runtime.store.isApproved(recipe))
+        XCTAssertEqual(runtime.script.acceptedCommands.map(\.name), [])
     }
 
     func testACopiedRecipeThatIsOnOffersReviewWithAndWithoutANewerListing() async throws {

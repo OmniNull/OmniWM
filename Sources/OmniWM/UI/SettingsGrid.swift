@@ -85,7 +85,7 @@ struct SettingsGrid: Layout {
         return max(0, (width - spacing * (columns - 1)) / columns)
     }
 
-    static func slots(spans: [Span], columns: Int) -> [Slot] {
+    static func slots(spans: [Span], columns: Int, step blockColumns: Int = blockColumns) -> [Slot] {
         var taken: [[Bool]] = []
         var firstOpen = 0
         return spans.map { span in

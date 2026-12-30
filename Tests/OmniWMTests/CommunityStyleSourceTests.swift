@@ -26,7 +26,7 @@ extension ShellDesktopEditorTests {
 
         await catalog.use(style)
         XCTAssertTrue(catalog.isActive(style))
-        await catalog.remove(style)
+        await catalog.takeOrNote(style)
         XCTAssertEqual(local.configuration.config.profile, ShellDefaults.profile)
         await local.editor.follow()
         XCTAssertEqual(local.editor.selectedStyle, ShellDefaults.profile)
@@ -77,11 +77,12 @@ extension ShellDesktopEditorTests {
         XCTAssertTrue(listing.isOfficial)
         XCTAssertEqual(listing.programs, [])
 
-        await catalog.requestInstall(listing)
+        await catalog.requestReview([listing])
 
-        XCTAssertNil(catalog.confirmingInstall)
-        XCTAssertNil(catalog.prepared)
-        XCTAssertTrue(try XCTUnwrap(catalog.notice).contains("official styles never include programs"))
+        let review = try XCTUnwrap(catalog.review)
+        XCTAssertTrue(review.items.isEmpty)
+        XCTAssertEqual(review.failures.map(\.listing), [listing])
+        XCTAssertTrue(try XCTUnwrap(review.failures.first).message.contains("official styles never include programs"))
         XCTAssertEqual(catalog.status(of: listing), .available)
     }
 
@@ -139,10 +140,12 @@ extension ShellDesktopEditorTests {
         XCTAssertEqual(try Data(contentsOf: settings), savedSettings)
 
         let installed = local.shell.appending(path: listing.name)
-        await catalog.requestInstall(listing)
-        XCTAssertEqual(catalog.confirmingInstall, listing)
+        await catalog.requestReview([listing])
+        let review = try XCTUnwrap(catalog.review)
+        XCTAssertEqual(review.items.filter(\.needsApproval).map(\.listing), [listing])
         XCTAssertFalse(FileManager.default.fileExists(atPath: installed.path))
-        await catalog.install(listing)
+        let outcomes = await catalog.install(review, approved: [listing.id])
+        XCTAssertEqual(outcomes, [listing.id: .installed])
         XCTAssertNil(catalog.notice)
         XCTAssertEqual(catalog.status(of: listing), .installed)
         XCTAssertEqual(try Data(contentsOf: settings), savedSettings)

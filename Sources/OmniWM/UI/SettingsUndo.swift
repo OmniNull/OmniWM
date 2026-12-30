@@ -26,8 +26,8 @@ struct SettingsSnapshot {
         capture(read, initial: read(), step: step, restoring: restore)
     }
 
-    private static func capture<Value: Equatable>(
-        _ read: @escaping () -> Value, initial: Value, step: ShellUndoStep?,
+    static func capture<Value: Equatable>(
+        _ read: @escaping () -> Value, initial: Value, step: ShellUndoStep? = nil,
         restoring restore: @escaping (SettingsUndo) -> Void
     ) -> Self {
         let now = {

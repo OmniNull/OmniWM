@@ -25,37 +25,32 @@ extension CatalogPackage {
         kind == .widget && paths.contains { CatalogVerification.pathKey($0) == "init.luau" }
     }
 
-    var capabilityLines: [String] {
-        Self.capabilityLines(kind: kind, capabilities: capabilities, isPlainWidget: isPlainWidget)
-    }
-
     static func capabilityLines(
         kind: CatalogKind, capabilities: CatalogCapabilities, isPlainWidget: Bool = false
     ) -> [String] {
+        abilityLines(kind: kind, capabilities: capabilities, isPlainWidget: isPlainWidget)
+            + capabilities.network.map { "Connect to \($0), after you allow it" }
+    }
+
+    static func abilityLines(
+        kind: CatalogKind, capabilities: CatalogCapabilities, isPlainWidget: Bool = false
+    ) -> [String] {
         var lines: [String] = switch kind {
-        case .style: [
-                "Window and workspace actions",
-                "Clipboard and files you pick or drop",
-                "Opens links"
-            ]
-        case .widget: ["Window and workspace actions"]
-        case .app: ["Opens its own window"]
-        case .palette: ["Colors only"]
+        case .style: ["Control windows and workspaces", "Use the clipboard and files you pick or drop", "Open links"]
+        case .widget: ["Control windows and workspaces"]
+        case .app: ["Open its own window"]
+        case .palette: ["Change colors, nothing else"]
         case .flex: [
-                "Installs turned off",
-                "When on: shortcuts, modes, window rules, commands and events",
-                "When on: its callbacks can launch programs"
+                "Arrives turned off", "While it’s on: shortcuts, modes, window rules, commands and events",
+                "While it’s on: start programs"
             ]
         }
         let component = kind == .widget || kind == .app
         if component, isPlainWidget || capabilities.files {
-            lines.append("Files you pick or drop")
-            if kind == .widget { lines.append("Opens links") }
+            lines.append("Use files you pick or drop")
+            if kind == .widget { lines.append("Open links") }
         }
-        if component, isPlainWidget || capabilities.clipboard { lines.append("Clipboard") }
-        for host in capabilities.network {
-            lines.append("Network: \(host), after you allow it")
-        }
+        if component, isPlainWidget || capabilities.clipboard { lines.append("Use the clipboard") }
         return lines
     }
 

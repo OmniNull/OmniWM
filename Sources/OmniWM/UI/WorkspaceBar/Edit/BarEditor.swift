@@ -50,6 +50,8 @@ final class BarEditor {
     @ObservationIgnored private var newItems: [String: DiscoveredStatusItem] = [:]
     private var draft: BarOrder?
     private var chosen: String?
+    private var pendingRedo: (change: BarChange, revision: UInt64)?
+    private var applyingBar = false
 
     init(desktop: ShellDesktopEditor) {
         self.desktop = desktop
@@ -69,7 +71,7 @@ final class BarEditor {
     }
 
     var isSwitching: Bool {
-        chosen != nil
+        chosen != nil || applyingBar
     }
 
     var order: BarOrder {
@@ -278,6 +280,157 @@ final class BarEditor {
             openSaves -= 1
             if openSaves == 0 { draft = nil }
         }
+    }
+}
+
+extension BarEditor {
+    private struct BarChange {
+        let profile: String
+        let widgets: [String]
+        let name: String
+    }
+
+    private struct BarState: Equatable {
+        let profile: String
+        let order: BarOrder
+    }
+
+    func use(_ style: String?, adding widgets: [String], named name: String) async -> Bool {
+        await saves.runCancellable { [self] in
+            _ = await desktop.writes.drain()
+            let change = BarChange(profile: style ?? desktop.activeStyle, widgets: widgets, name: name)
+            return await apply(change)
+        }
+    }
+
+    var canRedo: Bool {
+        pendingRedo?.revision == desktop.configuration.revision && !isSwitching && !isSavingOrder
+    }
+
+    func redo() async -> Bool {
+        guard let pendingRedo, canRedo else { return false }
+        return await saves.runCancellable { [self] in
+            _ = await desktop.writes.drain()
+            guard canRedo, self.pendingRedo?.revision == pendingRedo.revision else { return false }
+            return await apply(pendingRedo.change)
+        }
+    }
+
+    private func apply(_ change: BarChange) async -> Bool {
+        applyingBar = true
+        defer { applyingBar = false }
+        desktop.problem = nil
+        let step = ShellSaves.Step()
+        let before = SettingsSnapshot.capture({ [configuration = desktop.configuration] in
+            BarState(profile: configuration.config.profile, order: BarOrder(configuration.config))
+        }, restoring: { [weak self] undo in
+            self?.restore(change, step: step, undo: undo)
+        })
+        do {
+            try await saves.applyBar(change.profile, adding: change.widgets, step: step)
+            if !step.changes.isEmpty {
+                pendingRedo = nil
+                undo.record(change.name, before: before)
+            }
+            await desktop.follow()
+            return true
+        } catch {
+            await desktop.follow()
+            if !(error is CancellationError) { desktop.problem = error.localizedDescription }
+            return false
+        }
+    }
+
+    private func restore(_ change: BarChange, step: ShellSaves.Step, undo: SettingsUndo) {
+        undo.restore({ [self] in
+            _ = await desktop.writes.drain()
+            await desktop.attempt {
+                try await saves.takeBack(step)
+                pendingRedo = (change, desktop.configuration.revision)
+            }
+            await desktop.follow()
+        }, in: saves)
+    }
+}
+
+extension BarEditor {
+    struct Removal {
+        let name: String
+        let takeOff: @MainActor () async throws -> Void
+        let take: @MainActor () async throws -> @MainActor () async throws -> Void
+        let isThere: @MainActor () -> Bool
+    }
+
+    private struct RemovalState: Equatable {
+        let bar: BarState
+        let isThere: Bool
+    }
+
+    private final class Kept {
+        let before: RemovalState
+        var putBack: (@MainActor () async throws -> Void)?
+
+        init(before: RemovalState) {
+            self.before = before
+        }
+    }
+
+    func remove(_ removal: Removal) async -> Bool {
+        await saves.runCancellable { [self] in
+            _ = await desktop.writes.drain()
+            applyingBar = true
+            defer { applyingBar = false }
+            desktop.problem = nil
+            let step = ShellSaves.Step(), kept = Kept(before: state(of: removal))
+            let before = snapshot(of: removal, kept: kept, step: step)
+            do {
+                try await saves.write(step) {
+                    try await removal.takeOff()
+                    kept.putBack = try await removal.take()
+                }
+                undo.record(removal.name, before: before)
+                await desktop.follow()
+                return true
+            } catch {
+                var problem = error is CancellationError ? nil : error.localizedDescription
+                do { try await saves.takeBack(step) } catch { problem = error.localizedDescription }
+                await desktop.follow()
+                desktop.problem = problem
+                return false
+            }
+        }
+    }
+
+    private func state(of removal: Removal) -> RemovalState {
+        let config = desktop.configuration.config
+        return RemovalState(
+            bar: BarState(profile: config.profile, order: BarOrder(config)), isThere: removal.isThere()
+        )
+    }
+
+    private func snapshot(of removal: Removal, kept: Kept, step: ShellSaves.Step) -> SettingsSnapshot {
+        .capture({ [weak self] in self?.state(of: removal) ?? kept.before }, initial: kept.before, restoring: {
+            [weak self] undo in self?.putBack(removal, kept: kept, step: step, undo: undo)
+        })
+    }
+
+    private func putBack(_ removal: Removal, kept: Kept, step: ShellSaves.Step, undo: SettingsUndo) {
+        undo.restore({ [self] in
+            _ = await desktop.writes.drain()
+            await desktop.attempt {
+                guard let putBack = kept.putBack else { return }
+                try await putBack()
+                kept.putBack = nil
+                do { try await saves.takeBack(step) } catch {
+                    kept.putBack = try await removal.take()
+                    throw error
+                }
+            }
+            if kept.putBack != nil {
+                undo.record(removal.name, before: snapshot(of: removal, kept: kept, step: step))
+            }
+            await desktop.follow()
+        }, in: saves)
     }
 }
 

@@ -16,6 +16,16 @@ enum ShellSettingsPreview {
         let resolved: ResolvedBarSettings
     }
 
+    struct Sample: Equatable {
+        let name: String
+        let image: CGImage
+        let size: CGSize
+
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.name == rhs.name && lhs.size == rhs.size && lhs.image === rhs.image
+        }
+    }
+
     struct Request: Equatable {
         let config: ShellConfig
         let surface: Surface
@@ -25,9 +35,15 @@ enum ShellSettingsPreview {
         let fullWidth: Bool
         let sourceGeneration: UInt64
         var display: Display?
+        var samples: [Sample] = []
+        var highlighted: Set<String> = []
 
         var barFullWidth: Bool {
             display?.resolved.fullWidth ?? fullWidth
+        }
+
+        func hasSample(of widget: String) -> Bool {
+            samples.contains { $0.name == widget }
         }
     }
 
@@ -114,7 +130,8 @@ enum ShellSettingsPreview {
         }
         var seen: Set<String> = []
         let components = islandSize == nil ? nil : config.island?.components
-        let inputs = try names.filter { seen.insert($0).inserted }.map { name in
+        let order = names.filter { seen.insert($0).inserted }
+        let inputs = try order.filter { !request.hasSample(of: $0) }.map { name in
             guard let value = input(name, config: config, components: components) else {
                 throw ShellScriptFailure(kind: .compile, message: "\(ShellBarLayout.title(of: name)) is not installed.")
             }
@@ -132,7 +149,18 @@ enum ShellSettingsPreview {
         )
         try Task.checkCancellation()
         if let image = images.first, islandSize != nil { return image.image }
-        return try await barImage(images, request: request)
+        return try await barImage(arrange(images, with: request.samples, in: order), request: request)
+    }
+
+    static func arrange(
+        _ images: [ShellSettingsPreviewRaster.Image], with samples: [Sample], in order: [String]
+    ) -> [ShellSettingsPreviewRaster.Image] {
+        guard !samples.isEmpty else { return images }
+        return order.compactMap { name in
+            images.first { $0.name == name } ?? samples.first { $0.name == name }.map {
+                ShellSettingsPreviewRaster.Image(name: $0.name, image: $0.image, size: $0.size)
+            }
+        }
     }
 
     static func input(
