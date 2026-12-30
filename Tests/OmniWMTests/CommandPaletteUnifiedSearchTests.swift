@@ -548,7 +548,7 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
                     recorder.copiedClipboardItems.append(id)
                     recorder.onClipboardCopied?()
                 }
-                return true
+                return NSPasteboard.general.changeCount
             }
             configureEnvironment?(&environment)
         }

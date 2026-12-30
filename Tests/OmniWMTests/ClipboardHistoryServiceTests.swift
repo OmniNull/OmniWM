@@ -183,8 +183,8 @@ final class ClipboardHistoryServiceTests: XCTestCase {
         service.onPaletteItemsChanged = nil
         let id = try XCTUnwrap(service.paletteItems.first?.id)
 
-        let didCopy = await service.copyItemToPasteboard(id: id)
-        XCTAssertTrue(didCopy)
+        let copiedChangeCount = await service.copyItemToPasteboard(id: id)
+        XCTAssertEqual(copiedChangeCount, changeCount.value)
         XCTAssertTrue(service.paletteItems.isEmpty)
         await fulfillment(of: [disabledStoreSettled], timeout: failureBound)
     }
@@ -236,8 +236,11 @@ final class ClipboardHistoryServiceTests: XCTestCase {
         XCTAssertFalse(item.searchText.contains(tail))
         XCTAssertTrue(item.canPastePlainText)
 
-        let didCopy = await service.copyItemToPasteboard(id: item.id, plainText: true)
-        XCTAssertTrue(didCopy)
+        let expectedChangeCount = changeCount.value
+        service.onPaletteItemsChanged = { _ in changeCount.value += 1 }
+        let copiedChangeCount = await service.copyItemToPasteboard(id: item.id, plainText: true)
+        XCTAssertEqual(copiedChangeCount, expectedChangeCount)
+        XCTAssertEqual(changeCount.value, expectedChangeCount + 1)
         guard let copied = copiedText else {
             XCTFail("Plain-text pasteboard write did not run")
             return

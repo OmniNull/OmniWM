@@ -339,7 +339,7 @@ final class CommandPaletteFocusTests: XCTestCase {
         let fixture = CommandPaletteFocusFixture(initialMode: .clipboard) { environment in
             environment.copyClipboardItem = { _, _ in
                 copyCount += 1
-                return true
+                return NSPasteboard.general.changeCount
             }
         }
         defer { fixture.cleanup() }
@@ -401,7 +401,7 @@ final class CommandPaletteFocusTests: XCTestCase {
             environment.copyClipboardItem = { _, id in
                 copiedIDs.append(id)
                 copied.fulfill()
-                return true
+                return NSPasteboard.general.changeCount
             }
         }
         defer { fixture.cleanup() }
@@ -929,9 +929,10 @@ final class CommandPaletteFocusTests: XCTestCase {
         environment.focusedWindowID = { _ in focusedWindowID }
         environment.isOwnWindowKey = { ownWindowKey }
         environment.focusedInputProcessIdentifier = { focusedInputPID }
+        environment.pasteboardChangeCount = { 1 }
         environment.copyClipboardItem = { _, _ in
             copyCount += 1
-            return true
+            return 1
         }
         environment.isAccessibilityTrusted = { true }
         environment.isSecureInputActive = { false }
@@ -984,6 +985,62 @@ final class CommandPaletteFocusTests: XCTestCase {
         XCTAssertEqual(pasteCount, 1)
     }
 
+    func testClipboardPasteRejectsReplacedClipboardForFormattedAndPlainText() async {
+        let fixture = CommandPaletteFocusFixture()
+        defer { fixture.cleanup() }
+        let app = NSRunningApplication.current
+        var frontmostApp: NSRunningApplication?
+        var changeCount = 10
+        var pasteCount = 0
+        var readyExpectation: XCTestExpectation?
+        var environment = CommandPaletteEnvironment()
+        environment.runningApplication = { pid in pid == app.processIdentifier ? app : nil }
+        environment.frontmostApplication = {
+            readyExpectation?.fulfill()
+            readyExpectation = nil
+            return frontmostApp
+        }
+        environment.focusedWindowID = { _ in 42 }
+        environment.isOwnWindowKey = { false }
+        environment.focusedInputProcessIdentifier = { app.processIdentifier }
+        environment.pasteboardChangeCount = { changeCount }
+        environment.copyClipboardItem = { _, _ in changeCount }
+        environment.copyClipboardItemPlainText = { _, _ in changeCount }
+        environment.isAccessibilityTrusted = { true }
+        environment.isSecureInputActive = { false }
+        environment.isLockScreenActive = { _ in false }
+        environment.postPasteShortcut = {
+            pasteCount += 1
+            return true
+        }
+        let focusSession = CommandPaletteFocusSession(environment: environment)
+        let executor = CommandPaletteActionExecutor(environment: environment, focusSession: focusSession)
+        let focusTarget = CommandPaletteFocusTarget(app: .init(app: app), focusedWindow: nil, focusedWindowID: 42)
+        let target = CommandPaletteClipboardPasteTarget(focusTarget: focusTarget, expectedWindowId: 42)
+
+        for plainText in [false, true] {
+            frontmostApp = nil
+            let ready = expectation(description: "Paste waits for focus")
+            readyExpectation = ready
+            executor.perform(.pasteClipboard(fixture.controller, UUID(), target, plainText))
+            await fulfillment(of: [ready], timeout: failureBound)
+            changeCount += 1
+            frontmostApp = app
+            executor.applicationActivated(pid: app.processIdentifier)
+            executor.focusedWindowChanged(pid: app.processIdentifier)
+            XCTAssertEqual(pasteCount, plainText ? 1 : 0)
+
+            frontmostApp = nil
+            let unchangedReady = expectation(description: "Unchanged clipboard waits for focus")
+            readyExpectation = unchangedReady
+            executor.perform(.pasteClipboard(fixture.controller, UUID(), target, plainText))
+            await fulfillment(of: [unchangedReady], timeout: failureBound)
+            frontmostApp = app
+            executor.applicationActivated(pid: app.processIdentifier)
+            XCTAssertEqual(pasteCount, plainText ? 2 : 1)
+        }
+    }
+
     func testPasteWithoutWindowTargetCopiesWithoutSendingShortcut() async {
         let fixture = CommandPaletteFocusFixture()
         defer { fixture.cleanup() }
@@ -995,7 +1052,7 @@ final class CommandPaletteFocusTests: XCTestCase {
         environment.frontmostApplication = { app }
         environment.copyClipboardItem = { _, _ in
             copied.fulfill()
-            return true
+            return NSPasteboard.general.changeCount
         }
         environment.isAccessibilityTrusted = { true }
         environment.isSecureInputActive = { false }
@@ -1033,9 +1090,10 @@ final class CommandPaletteFocusTests: XCTestCase {
         environment.focusedWindowID = { _ in 42 }
         environment.isOwnWindowKey = { false }
         environment.focusedInputProcessIdentifier = { app.processIdentifier }
+        environment.pasteboardChangeCount = { 1 }
         environment.copyClipboardItem = { _, _ in
             copied.fulfill()
-            return true
+            return 1
         }
         environment.isSecureInputActive = {
             secureInputChecks += 1
@@ -1082,9 +1140,10 @@ final class CommandPaletteFocusTests: XCTestCase {
         environment.focusedWindowID = { _ in 42 }
         environment.isOwnWindowKey = { false }
         environment.focusedInputProcessIdentifier = { app.processIdentifier }
+        environment.pasteboardChangeCount = { 1 }
         environment.copyClipboardItem = { _, _ in
             copied.fulfill()
-            return true
+            return 1
         }
         environment.isSecureInputActive = { true }
         environment.isAccessibilityTrusted = { true }
@@ -1113,11 +1172,11 @@ final class CommandPaletteFocusTests: XCTestCase {
         var environment = CommandPaletteEnvironment()
         environment.copyClipboardItem = { _, _ in
             XCTFail("Formatted copy must not run")
-            return false
+            return nil
         }
         environment.copyClipboardItemPlainText = { _, _ in
             plainCopied.fulfill()
-            return true
+            return NSPasteboard.general.changeCount
         }
         let focusSession = CommandPaletteFocusSession(environment: environment)
         let executor = CommandPaletteActionExecutor(environment: environment, focusSession: focusSession)

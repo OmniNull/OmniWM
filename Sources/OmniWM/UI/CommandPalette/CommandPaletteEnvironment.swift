@@ -246,11 +246,13 @@ struct CommandPaletteEnvironment {
         controller.setClipboardHistoryEnabled(isEnabled)
     }
 
-    var copyClipboardItem: (WMController, UUID) async -> Bool = { controller, id in
+    var pasteboardChangeCount: () -> Int = { NSPasteboard.general.changeCount }
+
+    var copyClipboardItem: (WMController, UUID) async -> Int? = { controller, id in
         await controller.copyClipboardItem(id: id)
     }
 
-    var copyClipboardItemPlainText: (WMController, UUID) async -> Bool = { controller, id in
+    var copyClipboardItemPlainText: (WMController, UUID) async -> Int? = { controller, id in
         await controller.copyClipboardItem(id: id, plainText: true)
     }
 

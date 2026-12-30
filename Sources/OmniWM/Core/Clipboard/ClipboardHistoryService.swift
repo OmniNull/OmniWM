@@ -171,15 +171,15 @@ final class ClipboardHistoryService: @unchecked Sendable {
         return snapshot
     }
 
-    func copyItemToPasteboard(id: UUID, plainText: Bool = false) async -> Bool {
-        guard configuration.isEnabled else { return false }
+    func copyItemToPasteboard(id: UUID, plainText: Bool = false) async -> Int? {
+        guard configuration.isEnabled else { return nil }
         let generation = configurationGeneration
         let text: String?
         if plainText {
-            guard let item = await store.item(id: id) else { return false }
+            guard let item = await store.item(id: id) else { return nil }
             guard let plainText = await Task.detached(priority: .utility, operation: {
                 ClipboardHistoryPasteboard.fullPlainText(from: item)
-            }).value else { return false }
+            }).value else { return nil }
             text = plainText
         } else {
             text = nil
@@ -190,18 +190,19 @@ final class ClipboardHistoryService: @unchecked Sendable {
               configuration.isEnabled,
               generation == configurationGeneration
         else {
-            return false
+            return nil
         }
         let didWrite = if let text {
             environment.writePlainTextPasteboard(text, item)
         } else {
             environment.writePasteboard(item)
         }
+        let changeCount = didWrite ? environment.pasteboardChangeCount() : nil
         let snapshots = await store.paletteItems()
         if configuration.isEnabled, generation == configurationGeneration {
             applyPaletteItems(snapshots)
         }
-        return didWrite
+        return changeCount
     }
 
     func deleteItem(id: UUID) async -> [ClipboardPaletteItem] {

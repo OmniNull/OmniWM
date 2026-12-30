@@ -88,7 +88,7 @@ final class CommandPaletteActionExecutor {
 
     private enum FocusedAction {
         case command(WMController, HotkeyCommand)
-        case paste(WMController)
+        case paste(WMController, changeCount: Int)
     }
 
     private struct PendingFocusAction {
@@ -185,12 +185,12 @@ final class CommandPaletteActionExecutor {
         cancelPendingCommand()
         let requestGeneration = activationGeneration
         Task { @MainActor [weak self, environment] in
-            let didCopy = if withoutFormatting {
+            let changeCount = if withoutFormatting {
                 await environment.copyClipboardItemPlainText(wmController, id)
             } else {
                 await environment.copyClipboardItem(wmController, id)
             }
-            guard didCopy,
+            guard let changeCount,
                   let self,
                   self.activationGeneration == requestGeneration,
                   let target,
@@ -201,7 +201,7 @@ final class CommandPaletteActionExecutor {
                 return
             }
             self.beginFocusedAction(
-                .paste(wmController),
+                .paste(wmController, changeCount: changeCount),
                 target: target.focusTarget,
                 expectedWindowID: target.expectedWindowId,
                 restoreFocus: { self.focusSession.focus(target: target.focusTarget) }
@@ -448,8 +448,9 @@ extension CommandPaletteActionExecutor {
         switch pendingAction.action {
         case let .command(controller, command):
             reportCommandResult(environment.performCommand(controller, command), for: command)
-        case let .paste(controller):
-            guard !environment.isLockScreenActive(controller),
+        case let .paste(controller, changeCount):
+            guard environment.pasteboardChangeCount() == changeCount,
+                  !environment.isLockScreenActive(controller),
                   environment.isAccessibilityTrusted(),
                   !(environment.isSecureInputActive() && controller.settings.pausePalettePasteDuringSecureInput)
             else {
