@@ -430,6 +430,7 @@ extension ShellWidgetSurface {
         let target = visible ? element(at: pointer) { $0.preview && $0.target != 0 } : .none
         let frame = target.slot >= 0 ? shownFrame(of: target) : nil
         guard target != previewed || frame != previewFrame else { return }
+        let entered = target.slot >= 0 && target != previewed
         previewed = target
         previewFrame = frame
         onPreview?(
@@ -437,6 +438,7 @@ extension ShellWidgetSurface {
                 ? ShellPreviewEvent(target: layout.core.content(of: target).target, anchor: anchor(of: target))
                 : ShellPreviewEvent(target: 0, anchor: nil)
         )
+        if entered, isPreviewing?() == true { tooltipWithheld = true }
     }
 
     static func scrollOrigin(_ offset: Float, vertical: Bool) -> CGPoint {

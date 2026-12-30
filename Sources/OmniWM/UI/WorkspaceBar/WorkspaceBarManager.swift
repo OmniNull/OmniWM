@@ -166,9 +166,7 @@ final class WorkspaceBarManager {
         updateNotificationBadgeTargets(bars)
         dragController.barsDidUpdate()
         refreshShellDrag()
-        hoverPreview?.targetsDidChange { [weak self] key in
-            self?.shellHoverTarget(for: key)
-        }
+        refreshHoverPreview()
         updateShellHiddenBarPlacement()
         rebuildAutoHideTargets()
         menuBarOverflow?.setActive(bars.contains {
