@@ -5,11 +5,11 @@ sidebar:
   order: 7
 ---
 
-Open **App Rules** from OmniWM's status-bar menu to configure window-matching behavior. Rules can match by bundle ID, app-name substring, title substring or regex, and AX role/subrole. When several rules match a window, each setting (layout, destination (workspace or scratchpad), minimum width, minimum height, initial container span, and border placement) comes from the most specific matching rule that sets it; ties follow list order. A setting left on Automatic, No Override, or turned off adds nothing, so it never erases another rule's value.
+Click OmniWM’s menu bar icon and choose **More > App Rules**. Rules can match by bundle ID, app-name substring, title substring or regex, and AX role/subrole. When several rules match a window, each setting (layout, destination (workspace or scratchpad), minimum width, minimum height, initial container span, and border placement) comes from the most specific matching rule that sets it. Ties follow list order. A setting left on Automatic, No Override, or turned off adds nothing, so it never erases another rule's value.
 
 ## Create a rule from a window
 
-1. Focus the window you want to match, then open **App Rules** from the status-bar menu.
+1. Focus the window you want to match, then choose **More > App Rules** in the OmniWM menu.
 2. Click **New Rule from Focused Window** below the list of rules. In a narrow window the button says **From Window**.
 3. Review the populated app, title, and AX role/subrole matchers. Remove any narrowing matcher you do not want, then choose the rule’s actions.
 4. Your choices apply at once. **Undo** or `Command + Z` takes them back.

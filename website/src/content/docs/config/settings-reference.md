@@ -48,7 +48,7 @@ Global switches: hotkeys, Hyper key, default layout, sleep, updates, IPC, animat
 | `focusBorderFadeIn` *(optional)* | boolean | `false` | Briefly fades in the destination window's focus border after an animated workspace switch or swipe. Enable Animations must be on and macOS Reduce Motion must be off. Settings > Border. |
 | `focusBorderFadeInDuration` *(optional)* | float | `0.12` | Seconds the `focusBorderFadeIn` fade takes. Values are clamped to `0.1`–`1.0`; nonfinite values use the default. Settings > Border. |
 | `pausePalettePasteDuringSecureInput` *(optional)* | boolean | `true` | While macOS Secure Input is on, command palette clipboard entries don't paste. Set to `false` when an app holds Secure Input in the background and you still want to paste from the palette. Keyboard modes don't start during Secure Input either way, and macOS still pauses Hyper and left/right-specific shortcuts, and those on letter, number or symbol keys without Control or Command. Settings > Shortcuts. |
-| `showSecureInputExplanation` *(optional)* | boolean | `true` | Automatically opens the explanation after Secure Input has been on for 10 seconds. While Secure Input is indicated, you can also open the explanation from the OmniWM status menu. See [Secure Input](/guides/keyboard-shortcuts/#secure-input). Settings > Shortcuts. |
+| `showSecureInputExplanation` *(optional)* | boolean | `true` | Automatically opens the explanation after Secure Input has been on for 10 seconds. While Secure Input is on, click **Why?** in the OmniWM menu for the same explanation. See [Secure Input](/guides/keyboard-shortcuts/#secure-input). Settings > Shortcuts. |
 | `workspaceAutoBackAndForth` *(optional)* | boolean | `false` | When a workspace shortcut or command palette entry targets the workspace you are already on, switch to the previously active workspace instead, like i3's `workspace_auto_back_and_forth`. `omniwmctl` workspace commands are unaffected. Settings > Workspaces. |
 | `restoreReopenedAppWindows` *(optional)* | boolean | `false` | When an app quits and opens again, its windows go back to their workspace and Niri column width, even when an app rule names another workspace. While OmniWM keeps running, this works for two minutes after the app quits; a departure saved during that time can still restore after OmniWM or your Mac restarts. After a restart, an app's only window also comes back when its title changed. Settings > Workspaces. |
 | `workspaceSwitchWrapAround` *(optional)* | boolean | `true` | Set to `false` to stop Next and Previous Workspace commands at the ends of the current monitor's workspace order. Applies to shortcuts, the command palette, and `omniwmctl`. Settings > Workspaces. |
@@ -439,17 +439,47 @@ If workspace information is unavailable, the item falls back to the OmniWM icon;
 
 ## statusMenu
 
-Contents of the OmniWM status menu panel (the dropdown on OmniWM's menu bar item). All keys are optional.
+Choose which controls appear in the [OmniWM menu](/features/hidden-bar/#the-status-bar-menu). All keys are optional.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `showControls` | boolean | `true` | Master switch for the CONTROLS grid and its help card. |
-| `showControlHelp` | boolean | `true` | Shows the description card under the controls grid. Has no effect while `showControls` is off. |
-| `showMenuItems` | boolean | `true` | Master switch for OmniWM's own rows: Show Hidden Icons, Settings, Edit Bar, App Rules, Open Shell Folder, Community, Check for Updates…, Advanced, Diagnostics, Help & Links, Omni Sponsors. Quit OmniWM always stays. |
-| `hiddenControls` | string array | `{}` | Control tiles to hide individually: `bordersEnabled`, `workspaceBarEnabled`, `preventSleepEnabled`, `focusFollowsMouse`, `focusCrossesMonitorAtEdge`, `moveMouseToFocusedWindow`, `focusFollowsWindowToMonitor`, `moveCrossesMonitorAtEdge`, `mouseWarpEnabled`, `hiddenBarEnabled`, `inactiveDimmingEnabled`. |
-| `hiddenMenuItems` | string array | `{}` | OmniWM rows to hide individually: `hiddenIcons`, `settings`, `editBar`, `appRules`, `openShellFolder`, `community`, `checkForUpdates`, `advanced`, `diagnostics`, `helpLinks`, `sponsors`. |
+| `showControls` | boolean | `true` | Shows the tiles and **Edit Tiles**. Turning it off keeps your choices. |
+| `showControlHelp` | boolean | `true` | Shows an explanation beside the menu when you point at a tile. |
+| `tiles` **Unreleased** | string array | Every tile in the order below | Sets which tiles you see, in order. **Edit Tiles** changes this list. Switches you leave out appear under **All Switches**. |
+| `hiddenControls` | string array | `{}` | Hides the listed switches throughout the menu, including **All Switches**, without changing their values. The switches stay in `tiles` if listed there. |
+| `showMenuItems` | boolean | `true` | Shows the commands below the tiles and under **More**. **Quit** stays available. |
+| `hiddenMenuItems` | string array | `{}` | Hides individual commands or groups. Accepted IDs are `hiddenIcons`, `settings`, `editBar`, `appRules`, `openShellFolder`, `community`, `checkForUpdates`, `advanced`, `diagnostics`, `helpLinks` and `sponsors`. |
 
-The master switches and the per-item arrays are independent: turning a master off hides the group without changing the individual choices, so turning it back on restores exactly the previous selection. Unknown ids are ignored.
+Omit `tiles` to see every tile. Set `tiles = {}` to keep all available switches under **All Switches**. This example shows only **Keep Awake**, **Bar** and **Borders**, and keeps the other switches under **All Switches**.
+
+```lua
+return {
+    statusMenu = {
+        tiles = { "preventSleepEnabled", "workspaceBarEnabled", "bordersEnabled" },
+    },
+}
+```
+
+Use the same switch IDs in `tiles` and `hiddenControls`. An empty `hiddenControls = {}` hides nothing. If a switch appears in both lists, it stays hidden. The menu ignores unknown IDs and uses the first occurrence of each tile.
+
+| Tile | ID | Default position |
+| --- | --- | --- |
+| Bar | `workspaceBarEnabled` | 1 |
+| Borders | `bordersEnabled` | 2 |
+| Dim Others | `inactiveDimmingEnabled` | 3 |
+| Keep Awake | `preventSleepEnabled` | 4 |
+| Focus Follows Mouse | `focusFollowsMouse` | 5 |
+| Mouse Follows Focus | `moveMouseToFocusedWindow` | 6 |
+| Mouse Crosses Displays | `mouseWarpEnabled` | 7 |
+| Focus Crosses Displays | `focusCrossesMonitorAtEdge` | 8 |
+| Windows Cross Displays | `moveCrossesMonitorAtEdge` | 9 |
+| Follow Sent Windows | `focusFollowsWindowToMonitor` | 10 |
+| Hide Menu Icons | `hiddenBarEnabled` | 11, when OmniWM can hide icons |
+| Window Width | `columnWidth` | 12 |
+
+**Window Width** isn’t a switch. It has two buttons, **Narrower** and **Wider**. If you leave it out of `tiles`, it doesn’t appear under **All Switches**, and `hiddenControls` doesn’t apply to it.
+
+In `hiddenMenuItems`, `settings` hides both **Settings** and **Window Sizes**. The `advanced` group covers the settings file, IPC and CLI commands, `diagnostics` covers recording and troubleshooting, and `helpLinks` covers Welcome and GitHub links.
 
 ## hiddenBar
 

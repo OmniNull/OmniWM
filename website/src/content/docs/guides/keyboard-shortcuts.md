@@ -27,7 +27,7 @@ Keyboard modes help when OmniWM shortcuts clash with app shortcuts. Their action
 
 Mode keys are a single key, optionally with `Shift`, set per action with [`modeKey`](/config/settings-reference/#hotkeys). They act only after the prefix or inside Window mode, so a plain `H` still reaches your editor at all other times. To reach an action only through the prefix, clear its direct shortcut and keep its mode key. Prefix and Window mode need the Input Monitoring permission and stay off while Secure Input is on or the screen is locked.
 
-While a mode is on, a pill at the bottom of every display names it. In Prefix and Window mode, the display you were working on also lists the mode keys above the pill. The focused window's border turns amber for Pause and green for Prefix and Window mode, and the menu bar shows the mode's name. On the workspace bar, the OmniWM button gains a matching chip; custom Luau widgets can read `ctx.data.bar.style.keyboardMode`. The OmniWM menu then offers **Resume Shortcuts**, **Cancel Prefix** or **Leave Window Mode**. **Resume shortcuts** in Settings > Shortcuts sets the Pause timeout. Once Begin Prefix or Enter or Leave Window Mode has a shortcut, assignable global commands there get a **Mode Key** button, except for the keyboard-mode actions.
+While a mode is on, a pill at the bottom of every display names it. In Prefix and Window mode, the display you were working on also lists the mode keys above the pill. The focused window's border turns amber for Pause and green for Prefix and Window mode, and the menu bar shows the mode's name. On the workspace bar, the OmniWM button gains a matching chip; custom Luau widgets can read `ctx.data.bar.style.keyboardMode`. To resume shortcuts, cancel a prefix or leave the current mode, click the button in the colored strip at the top of the OmniWM menu. **Resume shortcuts** in Settings > Shortcuts sets the Pause timeout. Once Begin Prefix or Enter or Leave Window Mode has a shortcut, assignable global commands there get a **Mode Key** button, except for the keyboard-mode actions.
 
 To show a notice when the mode changes, add this to `init.luau`. OmniWM uses Hyprland’s event name, `keybinds.submap`, for its keyboard modes. The event’s `name` is `normal`, `paused`, `prefix` or `window`.
 
@@ -46,7 +46,7 @@ Confirm the binding and any registration warning in **Settings > Shortcuts**, th
 
 ### Secure Input
 
-When macOS Secure Input is active, some shortcuts and keyboard modes are paused. Choose **Secure Input is on** from the OmniWM status menu while the indicator is visible to open the explanation. See the [Secure Input settings](/config/settings-reference/#general) for the automatic explanation and clipboard paste controls.
+When macOS Secure Input is active, some shortcuts and keyboard modes are paused. Click **Why?** in the Secure Input notice at the top of the OmniWM menu for an explanation. See the [Secure Input settings](/config/settings-reference/#general) for the automatic explanation and clipboard paste controls.
 
 The explanation shows **App reported by macOS** or **unknown** when OmniWM cannot resolve a name. macOS may name the app that was in front when Secure Input started.
 

@@ -169,7 +169,7 @@ Wi-Fi and Bluetooth power switches open System Settings through `wifi settings` 
 
 ## Keep awake and microphone
 
-`session awake on` turns on OmniWM's **Prevent Sleep** until `session awake off`; `session awake <minutes>` keeps the Mac awake for more than zero and at most 1440 minutes. `ctx.data.awake.on` is that shared state, the same one the status menu switch shows, and `until` is the optional Unix expiry of a timed run. A timed run is not saved and expires even when no widget reads it.
+`session awake on` turns on OmniWM’s **Prevent Sleep** until `session awake off`. Use `session awake <minutes>` for a duration greater than zero and up to 1440 minutes. `ctx.data.awake.on` shows the same state as the **Keep Awake** tile in the OmniWM menu. For a timed run, `until` gives the expiry as a Unix timestamp. A timed run is not saved and expires even when no widget reads it.
 
 `microphone set <0-100>` and `microphone mute` control the default input device. The feed listens for device and control changes only while demanded. Unsupported volume or mute controls are `nil`; no audio is recorded and these commands do not request microphone recording access.
 

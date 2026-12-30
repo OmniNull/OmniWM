@@ -282,8 +282,8 @@ snapshot are outside scope.
     `LaunchOverlayController` on the primary display the first time each version launches with animations enabled.
     When the overlay finishes or is skipped, `presentWelcomeIfNeeded` shows the first-run Welcome window and sets
     `RuntimeStateStore.welcomePresented`. Closing that first-run window schedules monitor-setup evaluation; later
-    launches evaluate setup directly. Settings links leave Welcome open, and **Help & Links > Welcome to OmniWM**
-    reopens it without restarting the first-run setup sequence.
+    launches evaluate setup directly. Settings links leave Welcome open. Choosing **Welcome to OmniWM**
+    under **More** in the OmniWM menu reopens it without restarting the first-run setup sequence.
 
 `FatalCapture` is not a process-wide Swift trap handler. Preconditions, force unwraps, Core Foundation ownership
 faults, and other raw traps bypass those explicit shims. GhosttyKit's embedded crash handler can instead write a

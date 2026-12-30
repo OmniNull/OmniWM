@@ -31,7 +31,7 @@ On first launch, Welcome checks your Mac and offers mouse-first tiling, keyboard
 
 If you are coming from Rectangle or Magnet, start with mouse-first tiling. Dwindle tiles windows automatically and uses click-to-focus and the macOS menu bar.
 
-The tour shows your shortcuts and links to feature guides. With multiple displays, choose **Set Up Multiple Displays…** to open Monitor Setup. Reopen Welcome from **Help & Links > Welcome to OmniWM** in the OmniWM menu, or search for **Welcome** in the Command Palette.
+The tour shows your shortcuts and links to feature guides. With multiple displays, choose **Set Up Multiple Displays…** to open Monitor Setup. To reopen the tour, look under **More** in the OmniWM menu for **Welcome to OmniWM** or search for **Welcome** in the Command Palette.
 
 :::note[One Space per display]
 Keep one macOS Space per display and navigate with OmniWM workspaces instead. Extra native Spaces are tolerated — their windows are left to macOS, not tiled.
@@ -52,10 +52,10 @@ Every shortcut is customizable in **Settings > Shortcuts**; the complete list li
 
 ## Where Settings lives
 
-OmniWM is a menu-bar-only app: click its menu bar icon to open **Settings** or **App Rules**.
+Click OmniWM’s icon in the menu bar, then choose **Settings** or **More > App Rules**. To keep your favorite switches at the top of the menu, click [**Edit Tiles**](/features/hidden-bar/#choose-your-tiles).
 
 - Enable `Start OmniWM at login` under **Settings > General** to launch OmniWM automatically when you log in.
-- Update behavior lives under **Settings > General**; run a manual check any time with `Check for Updates...` in the status bar menu.
+- Set up automatic updates in **Settings > General**. To check now, choose **More > Check for Updates** in the OmniWM menu.
 
 ## The config file
 

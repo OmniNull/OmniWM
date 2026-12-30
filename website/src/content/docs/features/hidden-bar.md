@@ -1,6 +1,6 @@
 ---
 title: Hidden Bar & Status Menu
-description: Conceal menu-bar icons behind a panel, and flip OmniWM's key behaviors from the status-menu toggle tiles.
+description: Hide menu bar icons, choose which tiles appear in OmniWM’s menu and use the switches for focus, the workspace bar and more.
 sidebar:
   order: 5
 ---
@@ -28,34 +28,67 @@ If you need more features for hiding status bar icons, we recommend [Thaw](https
 
 ## The status-bar menu
 
-Clicking OmniWM's status bar icon opens a menu of toggle tiles for the behaviors you flip most often. To hide the icon, turn off **OmniWM in the menu bar** in **Settings → Menu Bar**; the OmniWM button on OmniShell bars opens the same menu, and opening OmniWM again brings up Settings.
+Click OmniWM’s icon in the macOS menu bar or the **OmniWM** button on the workspace bar. Each switch shows **On** or **Off**. Click its tile to change it. Point at a tile for half a second to see an explanation beside the menu.
+
+### Choose your tiles
+
+**Unreleased**. The menu starts with every tile. Remove the ones you don’t need and arrange the rest.
+
+1. Click **Edit Tiles**.
+2. Click **−** on a tile to remove it. Its setting stays as it is. Click its name below, marked **+**, to bring it back.
+3. Drag the tiles into the order you want and click **Done**.
+
+Once you remove a switch, **All Switches** appears below the tiles. Click it to reach the removed ones, then **Fewer Switches** to fold them away.
+
+On the **Window Width** tile, use **−** for **Narrower** or **+** for **Wider**. Each click applies one step of the resize shortcut for your layout. For window size settings, choose **More > Window Sizes**.
+
+To hide a switch from the menu altogether or turn off the explanations, open **Settings → Menu Bar → What’s in the menu**. See the [status menu settings](/config/settings-reference/#statusmenu).
+
+### What the tiles do
+
+| Tile | What it does |
+|------|--------------|
+| **Bar** | Shows or hides the [workspace bar](/features/workspace-bar/). Turning it back on restores the choices for each display. |
+| **Borders** | Outlines the focused managed window. On by default, with optional [gradient and glow effects](/config/settings-reference/#borders). |
+| **Dim Others** | [Dims the other managed windows](/features/dim-inactive-windows/) so the focused one stands out. |
+| **Keep Awake** | Prevents idle display sleep during your session. You can still put the Mac to sleep or close the lid. |
+| **Focus Follows Mouse** | Moving the pointer into a managed window gives it focus without a click. Hold the Focus Lock modifier to cross windows without changing focus. |
+| **Mouse Follows Focus** | When you change focus with OmniWM, the pointer moves into the new window. It stays put if it’s already inside or if the pointer caused the focus change. |
+| **Mouse Crosses Displays** | Moves the pointer between displays according to your desk or Custom Map. On by default. It stays on while OmniWM [arranges your displays](/guides/multi-monitor/#automatic-arranging). |
+| **Focus Crosses Displays** | At the last window in a direction, the next focus command takes you to the display on that side. |
+| **Windows Cross Displays** | At a workspace edge, **Move Window** sends the focused window to the next display and follows it. |
+| **Follow Sent Windows** | Switches to the destination workspace when you send a window or column there. Turn it off to stay on the original workspace. |
+| **Hide Menu Icons** | Hides the icons you selected in [Hidden Bar](#hidden-bar). Appears when OmniWM can hide icons. |
+| **Window Width** | Makes the window you’re in narrower or wider. |
+
+If the pointer jumps after you use a shortcut, turn off **Mouse Follows Focus**. If moving the pointer interrupts your typing in another window, turn off **Focus Follows Mouse**.
+
+### Commands and notices
+
+Click **Settings** below the tiles to open the Settings window. To change widgets on a visible bar, choose [**Edit Bar**](/features/workspace-bar/#settings).
+
+The number on **Community** counts updates to installed packages. Click it to see what’s available. To check for a new version of OmniWM itself, choose **More > Check for Updates**. Under **More** you’ll also find **App Rules**, **Open Shell Folder**, troubleshooting and help.
+
+To see the icons you hid, choose **More > Show Hidden Icons**. You can also right-click or Option-click OmniWM’s menu bar icon.
+
+If your shortcuts stop working, check the colored strip at the top of the menu. Choose **Resume** for paused shortcuts, **Cancel** for a prefix or **Leave** for a [keyboard mode](/guides/keyboard-shortcuts/#keyboard-modes). If Secure Input is on, click **Why?** for an explanation.
+
+When OmniWM reports an issue, click **Show** to open **Troubleshooting**. You can also choose **More > Troubleshooting** at any time. To capture a problem, choose **More > Record a Problem**, reproduce it, then click **Stop & Save** at the top of the menu.
+
+### Using the keyboard
+
+The menu opens with nothing selected.
+
+- Press Down or Tab to start at the first item, or Up or Shift + Tab to start at the last. Tab and Shift + Tab move between items. Use the arrow keys to move between tiles.
+- Return or Space activates the selected item. Pointing at an item selects it. Moving the pointer away clears the selection. With nothing selected, Return or Space closes the menu.
+- With **More** selected, press Right to enter the submenu or Left from inside it to return. Escape closes **More** first, then the menu. If a tile explanation is open, Escape closes the whole menu.
+
+### The menu bar icon
+
+To hide the icon, turn off **OmniWM in the menu bar** in **Settings → Menu Bar**. The OmniWM button on the workspace bar still opens the menu. Opening OmniWM again brings up Settings.
 
 With the menu closed, roll the mouse wheel over the icon to switch workspaces on that display. Scroll up for the previous workspace or down for the next. This follows the same wraparound and empty-workspace settings as keyboard navigation.
 
 To see the active workspace beside the icon, set **Shows** to **Workspace** in **Settings → Menu Bar**. Turn on **Numbers instead of names** to display its number in place of its name.
 
 Setting **Shows** to **All workspaces** displays workspaces as colored pills. With pills on, you can turn on **Of all displays** or turn off **Mark the ones that want something**. See the [status bar settings](/config/settings-reference/#statusbar).
-
-Hover over a submenu row to open it. Use Tab or Shift + Tab to move focus and Return or Space to activate the focused item. Escape closes the submenu first, then the menu.
-
-The menu opens with nothing selected. Down or Tab selects the first item, Up or Shift + Tab the last, and Return or Space closes the menu while nothing is selected. Hovering over an item selects it and moving the pointer off clears that selection, so Return or Space acts on the item under the pointer. Keyboard focus uses the hover highlight on rows and draws a ring on toggle tiles. Right enters a selected submenu at its first item, and Left returns to the main menu.
-
-| Tile | What it does |
-|------|--------------|
-| **Borders** | Shows an outline around the focused managed window. On by default, with optional [gradient and glow effects](/config/settings-reference/#borders). |
-| **Workspace Bar** | Shows the clickable [workspace bar](/features/workspace-bar/) on each display. |
-| **Keep Awake** | Prevents idle display sleep while your user session is active; manual sleep and closing the laptop lid still work. |
-| **Focus Mouse** | Focus follows mouse — a managed window gains focus when the pointer enters it, no click needed. |
-| **Focus Edge** | At the last window in any direction, focus continues onto the display beside it, on your desk or your Custom Map. |
-| **Mouse to Focused** | Moves the pointer into a window after OmniWM navigation changes focus; it stays put if already inside or if the pointer caused the focus. |
-| **Follow Monitor** | After moving a window or column to another workspace, switches there and keeps it focused. |
-| **Move Edge** | At a workspace edge, Move Window sends the focused window to the next display and follows it. |
-| **Mouse Warp** | Moves the pointer between displays the way they stand on your desk or your Custom Map. On by default, and always on while OmniWM [arranges your displays](/guides/multi-monitor/#automatic-arranging); available only with multiple displays. |
-| **Hide Menu Icons** | Hides the menu-bar items selected in Settings (shown only where Hidden Bar concealment is available). |
-| **Dim Inactive** | Turns [Dim Inactive Windows](/features/dim-inactive-windows/) on or off. |
-
-Hovering a tile shows a help card explaining the toggle, with a live preview of the behavior.
-
-:::tip
-When Focus Mouse is on, hold the Focus Lock modifier to move the pointer across windows without changing focus.
-:::

@@ -61,10 +61,7 @@ Shortcuts, palette commands, events, timers and window rules go in the optional 
 
 ## Opening the file
 
-Click OmniWM's status bar icon and use:
-
-- **Reveal Settings File** — shows `settings.luau` in Finder.
-- **Edit Settings File** — opens it in your editor.
+Click OmniWM’s menu bar icon and choose **More**. Use **Reveal Settings File** to show `settings.luau` in Finder or **Edit Settings File** to open it in your editor.
 
 If you delete the file while OmniWM is running, it keeps the working values and asks you to restore the file. To start over instead, these commands can create a new file with defaults.
 
@@ -120,7 +117,7 @@ The full schema is documented key by key in the [Settings Reference](/config/set
 | [`island`](/config/settings-reference/#island) | Dynamic Island master switch |
 | [`gestures`](/config/settings-reference/#gestures) | Mouse and trackpad gestures |
 | [`statusBar`](/config/settings-reference/#statusbar) | Menu bar icon extras |
-| [`statusMenu`](/config/settings-reference/#statusmenu) | Status menu panel contents |
+| [`statusMenu`](/config/settings-reference/#statusmenu) | [Menu tiles](/features/hidden-bar/#choose-your-tiles), explanations and commands |
 | [`hiddenBar`](/config/settings-reference/#hiddenbar) | Menu bar icon concealment |
 | [`clipboard`](/config/settings-reference/#clipboard) | Clipboard history limits |
 | [`launcher`](/config/settings-reference/#launcher) | Saved applications, commands, scripts and CLI launches; execution defaults and discovery folders |

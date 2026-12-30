@@ -25,7 +25,7 @@ If the file fails to load, the notice identifies the file and error, with a line
 ## When a load fails
 
 - **The last script keeps running.** OmniWM keeps the last version that loaded, with every shortcut, command, event handler, timer, rule and placement policy. At startup, nothing from a broken file runs.
-- **A notice shows what went wrong.** It names the file, line and error, and offers **Edit init.luau**. The error is also listed under **Issues Detected** in the status menu. Both clear once a save loads.
+- **A notice shows what went wrong.** It names the file, line and error, and offers **Edit init.luau**. At the top of the OmniWM menu, click **Show** to open **Troubleshooting**. Both notices clear once a save loads.
 - **`settings.luau` problems show first.** If both files have one, the `settings.luau` notice appears first.
 - **A rule ID already in Settings rejects the whole script.** The notice names the conflicting ID.
 

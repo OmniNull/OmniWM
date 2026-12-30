@@ -9,11 +9,11 @@ The workspace bar runs along the selected edge of each display, as a floating is
 
 The bar is drawn by [OmniShell](/omnishell/configuration/bars-drawers/) widgets that you can restyle or replace.
 
-Window hover previews can be turned off separately. Turning off the global Workspace Bar hides it on every monitor, while saved monitor overrides take effect again when it is re-enabled.
+Click **Bar** in the [OmniWM menu](/features/hidden-bar/#the-status-bar-menu) to hide the bar on every display. Click it again to restore your settings for each display. You can turn off window hover previews separately.
 
 ## Settings
 
-You change the widgets right on the bar. Right-click the bar and choose **Edit Bar…**, or open it from the OmniWM menu:
+You change the widgets right on the bar. Right-click the bar and choose **Edit Bar…**, or click **Edit Bar** in the OmniWM menu.
 
 - **Move** a widget by dragging it. The others make room, and the side you’re over lights up.
 - **Add** one with **Add Widget**: click it, or drag it from the panel to its place. Icons of running menu bar apps are under **Menu Bar Items**.
