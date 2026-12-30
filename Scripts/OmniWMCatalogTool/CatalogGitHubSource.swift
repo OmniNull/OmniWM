@@ -10,6 +10,11 @@ struct CatalogGitHubRepository: Codable, Equatable {
     let archived: Bool
     let defaultBranch: String
     let stargazersCount: Int
+    var owner: Owner?
+
+    struct Owner: Codable, Equatable {
+        let id: Int64
+    }
 
     var isValid: Bool {
         id > 0 && CatalogGitHubSource.validRepository(fullName) && !defaultBranch.isEmpty && stargazersCount >= 0
@@ -56,10 +61,12 @@ enum CatalogGitHubSource {
         let mode: String
         let type: String
         let size: Int?
+        let sha: String?
     }
 
     struct Tree: Decodable {
-        private let tree: [TreeEntry]
+        let tree: [TreeEntry]
+        let sha: String?
         let truncated: Bool
 
         func files(root: String, folder: URL, client: CatalogGitHubClient) throws -> [CatalogSourceFile] {

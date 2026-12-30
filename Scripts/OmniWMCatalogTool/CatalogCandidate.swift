@@ -74,7 +74,7 @@ struct CatalogCandidate {
         let name = try installName(manifest: manifest, source: source)
         let metadata = try manifest.validate(kind: kind, name: name)
         if publicCatalog { try CatalogLicense.validate(metadata.license) }
-        let previews = try previewURLs(manifest.previews?.values ?? [], from: files)
+        let previews = try await previewURLs(manifest.previews?.values ?? [], from: files)
         let content = try await contentFiles(
             files, manifestPath: manifestPath, manifestBytes: manifestBytes, checkCompilation: publicCatalog
         )
@@ -124,13 +124,24 @@ struct CatalogCandidate {
         return name
     }
 
-    private func previewURLs(_ paths: [String], from files: [String: CatalogSourceFile]) throws -> [URL] {
-        try paths.map { fileName in
+    private func previewURLs(_ paths: [String], from files: [String: CatalogSourceFile]) async throws -> [URL] {
+        var urls: [URL] = []
+        var hasBlock = false
+        for fileName in paths {
+            let block = try CatalogBlockPicture.named(fileName)
+            if block != nil, hasBlock {
+                throw CatalogToolFailure("List only one block picture in previews. Choose small, medium or large.")
+            }
             guard CatalogManifest.isName(fileName), let file = files["previews/\(fileName)"] else {
                 throw CatalogToolFailure("Invalid or missing preview \(fileName)")
             }
-            return file.url
+            if let block {
+                try await block.validate(file)
+                hasBlock = true
+            }
+            urls.append(file.url)
         }
+        return urls
     }
 
     private func contentFiles(
@@ -264,6 +275,7 @@ struct CatalogCandidate {
                 programs: details.programs
             ),
             previews: details.previews,
+            icon: details.manifest.icon,
             files: payload.files.map {
                 CatalogFile(path: $0.path, size: $0.data.count, sha256: CatalogVerification.sha256($0.data))
             },

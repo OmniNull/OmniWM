@@ -69,7 +69,13 @@ struct CatalogBlocklist {
         let packages = index.packages.filter { removals[CatalogVerification.pathKey($0.id)] == nil }
         let removed = removals.values.sorted { $0.id < $1.id }
         guard packages != index.packages || removed != index.removed else { return index }
-        return CatalogIndex(generatedAt: generatedAt, packages: packages, removed: removed, skipped: index.skipped)
+        return CatalogIndex(
+            generatedAt: generatedAt,
+            packages: packages,
+            removed: removed,
+            skipped: index.skipped,
+            styleSponsors: index.styleSponsors
+        )
     }
 
     private func rule(for package: String, repository: String) -> Rule? {

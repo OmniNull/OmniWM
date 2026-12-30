@@ -13,6 +13,7 @@ struct CatalogDiscoveryFixture {
         let id: Int64
         let name: String
         var archived = false
+        var ownerID: Int64 = 421
 
         var packageID: String {
             "\(name)/\(Self.packageFolder)"
@@ -121,6 +122,8 @@ struct CatalogDiscoveryFixture {
 
     static let topic = "omniwm-package"
     static let searchPath = "/search/repositories"
+    static let stylePath = "/repos/OmniNull/OmniWM/git/trees/main:styles"
+    static let graphPath = "/graphql"
     static let coreResource = "core"
     static let searchResource = "search"
     static let unavailableStatus = 503
@@ -182,6 +185,7 @@ struct CatalogDiscoveryFixture {
         let items: [[String: Any]] = repositories.map { repository in
             [
                 "id": repository.id,
+                "owner": ["id": repository.ownerID],
                 "full_name": repository.name,
                 "archived": repository.archived,
                 "default_branch": "main",
@@ -203,7 +207,9 @@ struct CatalogDiscoveryFixture {
         set(Reply(status: status), at: path)
     }
 
-    func head(_ revision: Revision, for repository: Repository) throws {
+    func head(
+        _ revision: Revision, for repository: Repository, extra: String = "", pictures: [String: Data] = [:]
+    ) throws {
         let date = date.formatted(.iso8601)
         try reply([[
             "sha": revision.sha,
@@ -212,18 +218,19 @@ struct CatalogDiscoveryFixture {
         let prefix = Repository.packageFolder + "/"
         let manifest = """
         return { version = "\(revision.version)", views = { "bar" }, license = "MIT",
-                 category = "\(CatalogCategory.utilities.rawValue)" }
+                 category = "\(CatalogCategory.utilities.rawValue)" \(extra) }
         """
-        let files = [
+        var files = [
             prefix + CatalogManifest.widgetFile: manifest,
             prefix + CatalogManifest.widgetCode: revision.code,
             "LICENSE": "Licence notice in repository root"
-        ]
+        ].mapValues { Data($0.utf8) }
+        for (name, data) in pictures { files[prefix + "previews/" + name] = data }
         try reply(["truncated": false, "tree": files.map { path, contents -> [String: Any] in
-            ["path": path, "type": "blob", "mode": "100644", "size": contents.utf8.count]
+            ["path": path, "type": "blob", "mode": "100644", "size": contents.count]
         }], at: repository.treePath(revision))
         for (path, contents) in files {
-            set(Reply(data: Data(contents.utf8)), at: "/\(repository.name)/\(revision.sha)/\(path)", host: Self.rawHost)
+            set(Reply(data: contents), at: "/\(repository.name)/\(revision.sha)/\(path)", host: Self.rawHost)
         }
     }
 
@@ -286,7 +293,11 @@ struct CatalogDiscoveryFixture {
         return file
     }
 
-    private func reply(_ json: Any, at path: String) throws {
+    func data(_ data: Data, at path: String, raw: Bool = false) {
+        set(Reply(data: data), at: path, host: raw ? Self.rawHost : Self.apiHost)
+    }
+
+    func reply(_ json: Any, at path: String) throws {
         try set(Reply(data: JSONSerialization.data(withJSONObject: json)), at: path)
     }
 

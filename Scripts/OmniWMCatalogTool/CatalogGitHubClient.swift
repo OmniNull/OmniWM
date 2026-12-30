@@ -38,10 +38,13 @@ final class CatalogGitHubClient {
         case search
         case core
         case raw
+        case graphql
 
         init(_ url: URL) {
             if url.host != CatalogGitHubClient.api.host {
                 self = .raw
+            } else if url.path == "/graphql" {
+                self = .graphql
             } else {
                 self = url.path.hasPrefix("/search/") ? .search : .core
             }
@@ -88,7 +91,13 @@ final class CatalogGitHubClient {
         }
     }
 
-    func read(_ url: URL, limit: Int) async throws -> Data {
+    func graphQL(_ query: String) async throws -> Data {
+        try await read(Self.api.appending(path: "graphql"), limit: Self.metadataLimit, query: query)
+    }
+
+    func read(
+        _ url: URL, limit: Int, accept: String = "application/vnd.github+json", query: String? = nil
+    ) async throws -> Data {
         guard url.scheme == "https", url.port == nil, url.user == nil, url.password == nil,
               url.host == Self.api.host || url.host == Self.raw.host
         else { throw CatalogGitHubError.unavailable("Invalid GitHub download URL") }
@@ -97,7 +106,12 @@ final class CatalogGitHubClient {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
         request.setValue("omniwm-catalog", forHTTPHeaderField: "User-Agent")
         if bucket != .raw {
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            request.setValue(accept, forHTTPHeaderField: "Accept")
+            if let query {
+                request.httpMethod = "POST"
+                request.httpBody = try JSONEncoder().encode(["query": query])
+                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
             if let token, !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         }
         do {

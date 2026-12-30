@@ -37,10 +37,8 @@ struct CatalogDiscovery {
             if let retryAt = error.retryAt { crawl.search.retryAt = retryAt }
             note = error.localizedDescription
         }
-        var index = removals.applying(
-            to: crawl.finished ? Self.listing(crawl, ledger: ledger, generatedAt: generatedAt) : state.index,
-            ledger: ledger, generatedAt: generatedAt
-        )
+        let proposed = crawl.finished ? try await listing(&crawl, ledger: &ledger) : state.index.withoutSponsors
+        var index = removals.applying(to: proposed, ledger: ledger, generatedAt: generatedAt)
         if crawl.finished, releases.isEmpty {
             index = ledger.recordListings(in: index, at: generatedAt)
         }
@@ -64,6 +62,7 @@ struct CatalogDiscovery {
             if !previous.finished { return previous }
             var next = CatalogCrawl(topic: topic, policy: policy, startedAt: generatedAt)
             next.checks = previous.checks
+            next.styleCredits = previous.styleCredits
             next.search.retryAt = previous.search.retryAt
             return next
         }
@@ -203,17 +202,41 @@ struct CatalogDiscovery {
         check.packageIDs.append(package.id)
     }
 
-    private static func listing(_ crawl: CatalogCrawl, ledger: CatalogLedger, generatedAt: Date) -> CatalogIndex {
-        var packages: [String: CatalogPackage] = [:]
+    private func listing(_ crawl: inout CatalogCrawl, ledger: inout CatalogLedger) async throws -> CatalogIndex {
+        var packages: [String: (package: CatalogPackage, stars: Int)] = [:]
         var skipped: [CatalogSkip] = []
+        var listed: [CatalogGitHubRepository] = []
         for repository in crawl.search.repositories {
             guard let check = crawl.checks[String(repository.id)] else { continue }
             skipped += check.skipped
+            let count = packages.count
             for id in check.packageIDs {
-                guard let pinned = ledger.latest(for: id), pinned.repository.id == repository.id else { continue }
-                packages[pinned.id] = pinned.listing(stars: repository.stargazersCount)
+                guard let pinned = try await ledger.pinned(id, from: repository.id, using: github) else { continue }
+                packages[pinned.id] = (pinned, repository.stargazersCount)
             }
+            if packages.count > count { listed.append(repository) }
         }
-        return CatalogIndex(generatedAt: generatedAt, packages: Array(packages.values), skipped: skipped)
+        let credits = try? await CatalogStyleCredits.load(using: github, cached: crawl.styleCredits)
+        if let credits { crawl.styleCredits = credits }
+        let sponsors = try? await CatalogSponsors.fetch(
+            using: github, repositories: listed, authors: credits?.authors ?? [:]
+        )
+        try Task.checkCancellation()
+        let listings = packages.values.map { package, stars in
+            package.listing(stars: stars, sponsor: sponsors?.login(for: package.repository))
+        }
+        return CatalogIndex(
+            generatedAt: generatedAt, packages: listings, skipped: skipped, styleSponsors: sponsors?.styles ?? [:]
+        )
+    }
+}
+
+extension CatalogIndex {
+    fileprivate var withoutSponsors: Self {
+        guard !styleSponsors.isEmpty || packages.contains(where: { $0.sponsor != nil }) else { return self }
+        return Self(
+            generatedAt: generatedAt, packages: packages.map { $0.listing(stars: $0.stars, sponsor: nil) },
+            removed: removed, skipped: skipped
+        )
     }
 }
