@@ -41,7 +41,7 @@ import XCTest
             )
             let window = NSWindow(contentViewController: hostingController)
             window.styleMask = [.titled, .closable, .resizable]
-            window.title = "OmniWM Settings"
+            window.title = Self.windowTitle
             window.animationBehavior = .none
             window.hasShadow = false
             window.setContentSize(windowClass.size)

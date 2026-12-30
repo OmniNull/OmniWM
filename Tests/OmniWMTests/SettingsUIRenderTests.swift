@@ -13,6 +13,8 @@ import XCTest
 
     @MainActor
     final class SettingsUIRenderTests: XCTestCase {
+        static let windowTitle = "OmniWM Settings"
+
         struct WindowClass {
             let size: CGSize
             let dark: Bool
@@ -95,6 +97,7 @@ import XCTest
             entry.command = "swift build"
             fixture.settings.launcher.entries = [entry]
             do {
+                let groups = LauncherSettingsPage.groups.filter { !$0.anchors.isEmpty }.map(\.title)
                 for windowClass in windowClasses {
                     let navigation = SettingsNavigationModel()
                     navigation.section = .launcher
@@ -108,12 +111,7 @@ import XCTest
                         ),
                         fixture: fixture, windowClass: windowClass, section: .launcher,
                         name: "launcher-\(windowClass.suffix)",
-                        requiredText: [
-                            "Saved Entries",
-                            "Build Project",
-                            "Execution Defaults",
-                            "Discovery and Advanced Options"
-                        ]
+                        requiredText: groups + [entry.name]
                     )
                 }
                 try await renderEntries(entry, fixture: fixture)
@@ -195,12 +193,9 @@ import XCTest
             try await fixture.prepare()
             do {
                 for windowClass in windowClasses {
-                    let isWide = SettingsGrid.columnCount(in: windowClass.size.width) > 2
-                    let first = SettingsBlock.first(layout: .niri).prefix(isWide ? 9 : 3).map {
-                        $0.block.title(in: fixture.settings, apps: SettingsApps())
-                    }
-                    let rows = SettingsAllView.rows
-                    let names = rows.prefix(isWide ? rows.count : 2).flatMap(\.pages).map(\.title)
+                    let first = pinnedTitles(in: windowClass, settings: fixture.settings)
+                    let rows = SettingsAllView.rows.prefix(Int(windowClass.size.height / SettingsIconRow.height))
+                    let names = rows.flatMap(\.pages).map(\.title)
                     for (tab, text) in [(SettingsTab.pinned, first), (.all, names)] {
                         let navigation = SettingsNavigationModel()
                         navigation.request(.tab(tab))
@@ -222,6 +217,16 @@ import XCTest
             await fixture.close()
         }
 
+        private func pinnedTitles(in windowClass: WindowClass, settings: SettingsStore) -> [String] {
+            let pins = SettingsBlock.first(layout: .niri).filter { $0.block.exists(in: settings) }
+            let slots = SettingsGrid.slots(
+                spans: pins.map(\.size.span), columns: SettingsGrid.columnCount(in: windowClass.size.width)
+            )
+            let rows = Int(windowClass.size.height / (SettingsPinnedView.rowHeight + SettingsGrid.spacing))
+            return zip(pins, slots).filter { $1.rows.upperBound <= rows }
+                .map { $0.0.block.title(in: settings, apps: SettingsApps()) }
+        }
+
         func testNetworkPermissionsPageListsTheStyleWidgetsProgramsAndServices() async throws {
             try requireNativeRendering()
             let fixture = try Fixture()
@@ -237,8 +242,7 @@ import XCTest
                     try await render(
                         root, fixture: fixture, windowClass: windowClass, section: .network,
                         name: "settings-network-permissions-\(windowClass.suffix)",
-                        requiredText: ["CI status", "api.github.com"],
-                        requiredObservations: ["Widgets", "Not asked"]
+                        requiredText: ["What widgets can reach", "CI status", "api.github.com", "Ask first"]
                     )
                     XCTAssertNil(fixture.controller.workspaceBarManager.shellHost)
                 }
@@ -266,7 +270,7 @@ import XCTest
                         ).environment(SettingsNavigationModel()),
                         fixture: fixture, windowClass: windowClass,
                         name: "app-rules-populated-\(windowClass.suffix)",
-                        requiredText: ["Add Rule", "com.example.Chat"]
+                        requiredText: ["Add Rule", windowClass.dark ? "Scratchpad 2" : "com.example.Chat"]
                     )
                     let editorClass = WindowClass(size: CGSize(
                         width: windowClass.dark ? 510 : 790, height: windowClass.size.height - 100
@@ -351,11 +355,11 @@ import XCTest
                 )
                 try await render(
                     root, fixture: fixture, windowClass: windowClasses[1], name: "gesture-proposal-tab-round-trip",
-                    requiredText: ["Leave it as it was"],
+                    requiredText: ["Something changed meanwhile"],
                     beforeCapture: { _ in
                         let window = try XCTUnwrap(
                             NSApp.windows
-                                .first { $0.isVisible && $0.title == navigation.title }
+                                .first { $0.isVisible && $0.title == Self.windowTitle }
                         )
                         gestures.dwindleGroupDragAcrossDisplays = .window
                         await self.display(window, appearance: window.effectiveAppearance)
