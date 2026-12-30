@@ -31,17 +31,17 @@ Each optional style describes its appearance, controls and credits in its [READM
 
 ## Installing styles
 
-Open **Community** from the OmniWM status menu, or with **Community…** in **Edit Bar**, to install, update or remove a style, then choose **Use Style**. The number on **Community** counts updates to installed packages, including styles. Installing leaves your current style selected. Installed styles need the Luau profile and manifest described below.
+**Unreleased**. Build from `main` for the [new Community window](/help/community/#styles-widgets-and-recipes).
 
-For another public repository, choose **Add from GitHub…**, paste its main-page URL (`https://github.com/owner/repository`), and choose **Load**. Only install styles from authors you trust: a style runs code in OmniWM. Each browse uses one snapshot of the repository's default branch. Official styles use your app's release tag; development builds can use the checkout.
+Choose **Community** from OmniWM’s menu bar icon or **Community…** in **Edit Bar**. Open **Styles** and click **+** on a style to see a draft. Choose **Use It** to switch, or **Clear** to keep your bar. You can also open a block and choose **Use Lake**, for example. [Lefty](https://github.com/OmniNull/OmniWM/tree/main/styles/lefty) uses [Fill Left of Notch](/features/workspace-bar/#keep-your-macos-menu-bar-icons) to leave your menu bar icons visible.
 
-A package that carries a program shows **Contains a program** in its row and details, and the Install, Update and Replace sheets name each program. A program runs with your full user rights, outside OmniShell's sandbox; processes it starts, and their effects, can outlast an update or removal; network and link permissions don't limit it. If GitHub couldn't list a whole repository, or is limiting requests, its styles show **Programs not checked**, and the sheet checks the downloaded files instead. Official styles never carry programs.
+A style from another maker needs to be on your Mac before you can try it. For example, open Mullion, choose **Add Mullion…** and review what it can do. Your current style stays in place until you choose **Use Mullion**. A style without bar slots, such as Vitreus, can’t display the widgets you add.
 
-The official styles include [Lefty](https://github.com/OmniNull/OmniWM/tree/main/styles/lefty). It places the workspace bar over the app menus using [Fill Left of Notch](/features/workspace-bar/#keep-your-macos-menu-bar-icons).
+For another public repository, open **… > Add from GitHub…**, paste its main address (`https://github.com/owner/repository`) and choose **Show Them**. This shows the styles from one snapshot of its default branch. OmniWM remembers the repository while you have a style from it. Official styles come from your app’s release tag or, in development, the checkout.
 
-Other GitHub repositories with installed styles appear under **Added from GitHub**. Browsing alone does not save one; removing its last installed style removes its link.
+Only add styles you trust. Community checks the downloaded files for programs and names them before you decide. Programs run with your full rights, outside OmniShell’s sandbox. Network and link permissions don’t limit them. They can keep running after an update or removal.
 
-**Update** appears when the same source offers a newer style version. If you edited its files, **Back Up and Update** asks first. A same-named style from another source offers **Replace…**, showing both sources. Replacements and removals keep the previous copy in your shell folder's `.backups/`.
+Choose **Installed** to find updates. If you edited a style’s files, Community asks before updating. **Replace…** lets you swap in a same-named style from another source. Click **Remove** beside a style. If it was in use, the bar switches to Default. Click **Undo** to restore it. Replacing or removing a style keeps a backup in the shell folder’s `.backups/`.
 
 ## Writing a style
 

@@ -581,7 +581,9 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 
 ## Recipes from Community
 
-**Community** also lists OmniFlex recipes, packages of shortcuts, modes, rules and commands written with this API. Installing one leaves it off, so nothing it declares runs. Recipes live in your config folder, in `flex/<name>/<version>/`, and `flex/recipes.json` lists them in order with whether each is on. OmniWM never edits your `init.luau`.
+Open **Recipes** in the new [Community window](/help/community/#styles-widgets-and-recipes) on `main` to find shortcuts, modes, rules and commands written with this API. Open a recipe and click its **Add** button. If you add a widget such as Homebrew Updates, you can add its matching recipe at the same time. Each needs your approval.
+
+Adding a recipe leaves it off. To start it, open **Installed** and click the switch beside the recipe. Review what it adds before turning it on. Recipes live in your config folder, in `flex/<name>/<version>/`, and `flex/recipes.json` lists them in order with whether each is on. OmniWM never edits your `init.luau`.
 
 - **Turn On** loads the recipe as its own script, next to yours, and shows what it adds: shortcuts, modes, window rules, placements, commands, events and timers. Its callbacks can change windows, run OmniWM actions and launch programs. A load error names the recipe, file and line, and everything else keeps running.
 - **Your shortcuts win.** A recipe can't take a shortcut, mode key, command name or rule ID from your `init.luau`, your Settings or another recipe that's on; Turn On names the clash instead. If you later claim one of its shortcuts yourself, OmniWM stops the recipe on this Mac and says why. It stays on in `recipes.json`; free the shortcut, then choose **Review…** to start it again.
@@ -589,7 +591,7 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 - **Each Mac reviews a recipe once.** A recipe that's on starts by itself only on a Mac where you turned it on or reviewed it, for that exact version and files. Recipes that arrive with copied dotfiles, or that you turn on by editing `recipes.json`, wait in Community with **Review…** and **Keep Off**, and **Issues Detected** counts them.
 - **Installed recipes stay as installed.** A recipe file you edit fails to load until you update or reinstall the recipe. To change one, copy its code into your own `init.luau`.
 - **Turn Off** removes everything it added and stops its timers and callbacks. Window changes it already made, and programs it already started, stay.
-- **Updating** a recipe that's on loads the new version first and shows what it adds; the old version keeps running until you confirm. Updating one that's off replaces its files, and removing one, which turns it off first, moves them to `flex/.backups/`.
+- **Updating** a recipe that's on loads the new version first and shows what it adds; the old version keeps running until you confirm. Updating one that's off replaces its files. **Remove** turns the recipe off and moves its files to `flex/.backups/`. Click **Undo** to put it back.
 - Up to 8 recipes can be on at once. Each runs in its own Luau VM with a 16 MiB heap, and `omniwm.store` keeps each recipe's values separately.
 
 To publish one, put `package.luau` (the same fields as a palette's, with an OmniFlex category) and `init.luau` at the root of a repository, or in `flex/<name>/` in a collection. A recipe carries only Luau files, `README.md`, a licence file and previews; Community refuses executable files. [Publish to Community](/omnishell/guides/publish/) covers the rest.

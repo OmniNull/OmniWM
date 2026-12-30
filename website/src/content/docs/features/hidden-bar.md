@@ -67,7 +67,7 @@ If the pointer jumps after you use a shortcut, turn off **Mouse Follows Focus**.
 
 Click **Settings** below the tiles to open the Settings window. To change widgets on a visible bar, choose [**Edit Bar**](/features/workspace-bar/#settings).
 
-The number on **Community** counts updates to installed packages. Click it to see what’s available. To check for a new version of OmniWM itself, choose **More > Check for Updates**. Under **More** you’ll also find **App Rules**, **Open Shell Folder**, troubleshooting and help.
+The number on [**Community**](/help/community/#styles-widgets-and-recipes) counts updates to things you’ve added. When there are updates, clicking it opens **Installed** with just those items. To check for a new version of OmniWM itself, choose **More > Check for Updates**. Under **More** you’ll also find **App Rules**, **Open Shell Folder**, troubleshooting and help.
 
 To see the icons you hid, choose **More > Show Hidden Icons**. You can also right-click or Option-click OmniWM’s menu bar icon.
 
