@@ -14,6 +14,11 @@ import XCTest
 
 @MainActor
 final class WorkspaceBarActionsTests: XCTestCase {
+    private final class ShellOriginState {
+        var current = true
+        var messages: [String] = []
+    }
+
     struct Fixture {
         let controller: WMController
         let mainMonitor: Monitor
@@ -21,6 +26,77 @@ final class WorkspaceBarActionsTests: XCTestCase {
         let ws1: WorkspaceDescriptor.ID
         let ws2: WorkspaceDescriptor.ID
         let ws3: WorkspaceDescriptor.ID
+    }
+
+    func testShellCommandReportsAsyncFailureAfterSourceDisappears() async throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let bar = controller.workspaceBarManager
+        bar.controller = controller
+        let state = ShellOriginState()
+        let reported = expectation(description: "asynchronous command failure")
+        controller.commandHandler.confirmEmptyTrash = {
+            state.current = false
+            return true
+        }
+        controller.commandHandler.emptyTrash = { TrashEmptying.remainingItems }
+        controller.commandHandler.reportSystemCommandFailure = { _ in }
+        let origin = ShellCommandOrigin(
+            monitor: fixture.mainMonitor.id,
+            command: "empty-trash",
+            isCurrent: { state.current },
+            report: { message in
+                state.messages.append(message)
+                reported.fulfill()
+            }
+        )
+
+        bar.performShellRequest(try XCTUnwrap(ShellRequest("empty-trash")), origin: origin)
+        await fulfillment(of: [reported], timeout: 2)
+
+        XCTAssertEqual(state.messages, ["\"empty-trash\" failed: \(ExternalCommandResult.windowActionFailed)"])
+    }
+
+    func testShellCommandRejectsStaleSourceBeforeDispatch() throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let bar = controller.workspaceBarManager
+        bar.controller = controller
+        let state = ShellOriginState()
+        state.current = false
+        controller.commandHandler.confirmEmptyTrash = {
+            XCTFail("A stale command must not run")
+            return false
+        }
+        let origin = ShellCommandOrigin(
+            monitor: fixture.mainMonitor.id,
+            command: "empty-trash",
+            isCurrent: { state.current },
+            report: { state.messages.append($0) }
+        )
+
+        bar.performShellRequest(try XCTUnwrap(ShellRequest("empty-trash")), origin: origin)
+
+        XCTAssertEqual(state.messages, ["\"empty-trash\" failed: source_surface_unavailable"])
+    }
+
+    func testShellBarClickRejectsStaleSource() throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let bar = fixture.controller.workspaceBarManager
+        bar.controller = fixture.controller
+        let state = ShellOriginState()
+        state.current = false
+        let origin = ShellCommandOrigin(
+            monitor: fixture.mainMonitor.id,
+            command: "switch-workspace 2",
+            isCurrent: { state.current },
+            report: { state.messages.append($0) }
+        )
+
+        bar.performShellRequest(try XCTUnwrap(ShellRequest("switch-workspace 2")), origin: origin)
+
+        XCTAssertEqual(fixture.controller.workspaceManager.activeWorkspace(on: fixture.mainMonitor.id)?.id, fixture.ws1)
+        XCTAssertEqual(state.messages, ["\"switch-workspace 2\" failed: source_surface_unavailable"])
     }
 
     func testMoveAllWindowsExplainsAConflictWithoutMovingAnyWindows() throws {
