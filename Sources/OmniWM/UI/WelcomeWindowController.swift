@@ -375,7 +375,7 @@ struct WelcomeView: View {
                 onOpenSettings: onOpenSettings
             )
         }
-        Text("Reopen Welcome from Help & Links in the OmniWM menu or from the Command Palette.")
+        Text("Reopen Welcome from More in the OmniWM menu or from the Command Palette.")
             .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)

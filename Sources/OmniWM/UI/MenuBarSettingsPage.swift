@@ -58,7 +58,9 @@ struct SettingsStatusMenuEntries: View {
 
     var body: some View {
         if settings.statusMenu.showControls {
-            SettingsCaption("Quick controls in the menu. Taking one out doesn’t change what it controls.")
+            SettingsCaption(
+                "Switches in the menu. The menu’s Edit Tiles decides which ones you see first. Taking one out here doesn’t change what it controls."
+            )
             SettingsFlow(spacing: 6, alignment: .leading) {
                 ForEach(StatusMenuControl.allCases) { control in
                     SettingsToggleChip(title: control.label, icon: control.icon, isOn: visibilityBinding(for: control))

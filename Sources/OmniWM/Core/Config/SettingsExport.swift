@@ -252,6 +252,7 @@ struct SettingsExport: Equatable {
         var showMenuItems: Bool?
         var hiddenControls: [String]?
         var hiddenMenuItems: [String]?
+        var tiles: [String]?
 
         static func defaults() -> Self {
             Self(
@@ -259,7 +260,8 @@ struct SettingsExport: Equatable {
                 showControlHelp: true,
                 showMenuItems: true,
                 hiddenControls: [],
-                hiddenMenuItems: []
+                hiddenMenuItems: [],
+                tiles: StatusMenuTile.all.map(\.rawValue)
             )
         }
     }

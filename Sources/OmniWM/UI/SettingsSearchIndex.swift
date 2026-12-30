@@ -71,7 +71,8 @@ extension SettingsSearchIndex {
             "What’s in OmniWM’s menu", section: .menuBar, anchor: "Status Menu", words: [
                 "Status Menu",
                 "controls",
-                "entries"
+                "entries",
+                "tiles"
             ]
         ),
         setting("Start at login", section: .general, anchor: "Start at Login", words: ["Startup", "Login Items"]),

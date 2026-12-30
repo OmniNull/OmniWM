@@ -12,109 +12,87 @@ enum StatusMenuKeyboardPolicy {
     }
 }
 
+struct StatusMenuFocusStop: Equatable, Sendable {
+    let item: StatusMenuFocusItem
+    var row: Int?
+}
+
 enum StatusMenuFocusNavigation {
-    static func entryFocus(on page: StatusMenuPage, order: [StatusMenuFocusItem]) -> StatusMenuFocusItem? {
-        page == .root ? .menu : order.first
+    enum Direction {
+        case up, down, left, right, next, previous
+
+        var isBackwards: Bool {
+            switch self {
+            case .up,
+                 .left,
+                 .previous: true
+            case .down,
+                 .right,
+                 .next: false
+            }
+        }
+    }
+
+    static let buttonsRow = -1
+    static let footerRow = -2
+    static let shelfRows = 1000
+
+    static func entryFocus(on page: StatusMenuPage, order: [StatusMenuFocusStop]) -> StatusMenuFocusItem? {
+        page == .root ? .menu : order.first?.item
     }
 
     static func focus(
-        _ item: StatusMenuFocusItem?,
-        keptIn order: [StatusMenuFocusItem],
-        on page: StatusMenuPage
+        _ item: StatusMenuFocusItem?, keptIn order: [StatusMenuFocusStop], on page: StatusMenuPage
     ) -> StatusMenuFocusItem? {
         guard let item else { return entryFocus(on: page, order: order) }
-        return item == .menu || order.contains(item) ? item : .menu
-    }
-
-    static func step(
-        from item: StatusMenuFocusItem?,
-        in order: [StatusMenuFocusItem],
-        backwards: Bool
-    ) -> StatusMenuFocusItem? {
-        guard let item, let index = order.firstIndex(of: item) else { return backwards ? order.last : order.first }
-        return order[(index + (backwards ? -1 : 1) + order.count) % order.count]
+        return item == .menu || order.contains { $0.item == item } ? item : .menu
     }
 
     static func move(
-        from item: StatusMenuFocusItem?,
-        in order: [StatusMenuFocusItem],
-        backwards: Bool
+        _ direction: Direction, from item: StatusMenuFocusItem?, in order: [StatusMenuFocusStop]
     ) -> StatusMenuFocusItem? {
-        let next = step(from: item, in: order, backwards: backwards)
-        return next == item ? nil : next
+        guard let index = order.firstIndex(where: { $0.item == item }) else {
+            if direction == .left || direction == .right { return nil }
+            return direction.isBackwards ? order.last?.item : order.first?.item
+        }
+        let step = direction.isBackwards ? -1 : 1
+        let next: Int? = switch direction {
+        case .next,
+             .previous: (index + step + order.count) % order.count
+        case .left,
+             .right: beside(index, step: step, in: order)
+        case .up,
+             .down: across(index, step: step, in: order)
+        }
+        return next.flatMap { $0 == index ? nil : order[$0].item }
+    }
+
+    private static func beside(_ index: Int, step: Int, in order: [StatusMenuFocusStop]) -> Int? {
+        let other = index + step
+        guard let row = order[index].row, order.indices.contains(other), order[other].row == row else { return nil }
+        return other
+    }
+
+    private static func across(_ index: Int, step: Int, in order: [StatusMenuFocusStop]) -> Int {
+        let from = row(around: index, in: order)
+        let next = ((step > 0 ? from.upperBound : from.lowerBound - 1) + order.count) % order.count
+        let target = row(around: next, in: order)
+        let share = from.count > 1 ? Double(index - from.lowerBound) / Double(from.count - 1) : 0
+        return target.lowerBound + Int((share * Double(target.count - 1)).rounded())
+    }
+
+    private static func row(around index: Int, in order: [StatusMenuFocusStop]) -> Range<Int> {
+        guard let row = order[index].row else { return index ..< index + 1 }
+        var start = index, end = index + 1
+        while start > 0, order[start - 1].row == row { start -= 1 }
+        while end < order.count, order[end].row == row { end += 1 }
+        return start ..< end
     }
 
     static func focus(
-        afterPointerLeaves item: StatusMenuFocusItem,
-        focused: StatusMenuFocusItem?,
-        keyboardOwnsSelection: Bool
+        afterPointerLeaves item: StatusMenuFocusItem, focused: StatusMenuFocusItem?, keyboardOwnsSelection: Bool
     ) -> StatusMenuFocusItem? {
         !keyboardOwnsSelection && focused == item ? .menu : focused
-    }
-}
-
-enum StatusMenuPage: CaseIterable, Hashable, Sendable {
-    case root
-    case advanced
-    case diagnostics
-    case help
-
-    var title: String {
-        switch self {
-        case .root: "OmniWM"
-        case .advanced: "Advanced"
-        case .diagnostics: "Diagnostics"
-        case .help: "Help & Links"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .root: "menubar.rectangle"
-        case .advanced: "slider.horizontal.3"
-        case .diagnostics: "stethoscope"
-        case .help: "questionmark.circle"
-        }
-    }
-
-    var menuItem: StatusMenuItem? {
-        switch self {
-        case .root: nil
-        case .advanced: .advanced
-        case .diagnostics: .diagnostics
-        case .help: .helpLinks
-        }
-    }
-}
-
-@MainActor
-@Observable
-final class StatusMenuPresentation {
-    var expandedPage: StatusMenuPage?
-    var highlightedBranch: StatusMenuPage?
-    var rootFocusRequest: StatusMenuPage?
-    var focusGeneration = 0
-    private(set) var keyboardInSubmenu = false
-    private(set) var showsFocusRing = false
-
-    func showsBranchHighlight(_ page: StatusMenuPage) -> Bool {
-        highlightedBranch == page && (!showsFocusRing || keyboardInSubmenu)
-    }
-
-    func hasKeyboard(_ page: StatusMenuPage) -> Bool {
-        keyboardInSubmenu == (page != .root)
-    }
-
-    func moveKeyboard(to page: StatusMenuPage) {
-        if _keyboardInSubmenu != (page != .root) { keyboardInSubmenu = page != .root }
-    }
-
-    func noteKeyboardUse() {
-        if !_showsFocusRing { showsFocusRing = true }
-    }
-
-    func notePointerUse() {
-        if _showsFocusRing { showsFocusRing = false }
     }
 }
 
@@ -125,6 +103,8 @@ enum StatusMenuFocusItem: Hashable, Sendable {
 }
 
 struct StatusMenuControlHoverAction: Sendable {
+    static let ignored = Self { _ in }
+
     let handler: @MainActor (Bool) -> Void
 
     @MainActor
@@ -164,15 +144,15 @@ struct StatusMenuHoverFocusAction: Sendable {
 extension EnvironmentValues {
     @Entry var statusMenuFocus: FocusState<StatusMenuFocusItem?>.Binding?
     @Entry var statusMenuFocusHoveredItem = StatusMenuHoverFocusAction(handler: { _, _ in })
-    @Entry var statusMenuControlHover = StatusMenuControlHoverAction(handler: { _ in })
+    @Entry var statusMenuControlHover = StatusMenuControlHoverAction.ignored
     @Entry var statusMenuShowsFocusRing = false
     @Entry var statusMenuKeyboardUse = StatusMenuKeyboardUseAction(handler: {})
 }
 
 struct StatusMenuFocusOrder: PreferenceKey {
-    static let defaultValue: [StatusMenuFocusItem] = []
+    static let defaultValue: [StatusMenuFocusStop] = []
 
-    static func reduce(value: inout [StatusMenuFocusItem], nextValue: () -> [StatusMenuFocusItem]) {
+    static func reduce(value: inout [StatusMenuFocusStop], nextValue: () -> [StatusMenuFocusStop]) {
         value.append(contentsOf: nextValue())
     }
 }
@@ -185,6 +165,7 @@ struct StatusMenuFocusModifier: ViewModifier {
     @Environment(\.statusMenuFocus) private var focus
     @Environment(\.statusMenuFocusHoveredItem) private var focusHoveredItem
     @Environment(\.statusMenuShowsFocusRing) private var showsFocusRing
+    @Environment(\.statusMenuFocusRow) private var row
 
     func body(content: Content) -> some View {
         Group {
@@ -194,7 +175,7 @@ struct StatusMenuFocusModifier: ViewModifier {
                 content
             }
         }
-        .preference(key: StatusMenuFocusOrder.self, value: isEnabled ? [item] : [])
+        .preference(key: StatusMenuFocusOrder.self, value: isEnabled ? [.init(item: item, row: row)] : [])
         .onHover { hovered in
             onHover(hovered)
             if isEnabled {
@@ -215,9 +196,7 @@ struct StatusMenuPanelView: View {
     let model: StatusMenuModel
     let page: StatusMenuPage
     let presentation: StatusMenuPresentation
-    let onOpenSubmenu: (StatusMenuPage, Bool) -> Void
-    let onHoverSubmenu: (StatusMenuPage?, Bool) -> Void
-    let onSubmenuRowFrame: (StatusMenuPage, CGRect) -> Void
+    let branch: StatusMenuBranchActions
     let onSubmenuEnter: () -> Void
     let onFocusHoveredPanel: () -> Void
     let onFocusMove: () -> Void
@@ -228,166 +207,125 @@ struct StatusMenuPanelView: View {
     @Environment(\.colorSchemeContrast) private var colorSchemeContrast
     @Environment(\.statusMenuDismiss) private var dismissMenu
     @FocusState private var focusedItem: StatusMenuFocusItem?
-    @State private var focusOrder: [StatusMenuFocusItem] = []
+    @State private var focusOrder: [StatusMenuFocusStop] = []
 
     var body: some View {
-        VStack(spacing: 0) {
-            if page == .root {
-                StatusMenuPrimaryView(model: model)
-                if model.hasVisiblePageRows {
-                    ForEach(
-                        StatusMenuPage.allCases.filter { page in
-                            guard page != .root, let item = page.menuItem else { return false }
-                            return model.isMenuItemVisible(item)
-                        },
-                        id: \.self
-                    ) { destination in
-                        MenuActionRow(
-                            icon: destination.icon,
-                            label: destination.title,
-                            showChevron: true,
-                            dismissesMenu: false,
-                            isExpanded: presentation.expandedPage == destination,
-                            isBranchHighlighted: presentation.showsBranchHighlight(destination)
-                        ) {
-                            onOpenSubmenu(destination, true)
-                        }
-                        .environment(\.statusMenuControlHover, StatusMenuControlHoverAction { hovered in
-                            onHoverSubmenu(destination, hovered)
-                        })
-                        .onGeometryChange(for: CGRect.self) { proxy in
-                            proxy.frame(in: .named(StatusMenuPage.root))
-                        } action: { frame in
-                            onSubmenuRowFrame(destination, frame)
-                        }
-                    }
-                    MenuDivider()
+        content
+            .padding(.horizontal, page == .root ? 12 : statusMenuScrollGutter)
+            .frame(width: page.width)
+            .fixedSize(horizontal: false, vertical: true)
+            .coordinateSpace(.named(StatusMenuPage.root))
+            .background {
+                let shape = RoundedRectangle(cornerRadius: page.cornerRadius, style: .continuous)
+                if reduceTransparency {
+                    shape.fill(Color(nsColor: .windowBackgroundColor))
+                } else {
+                    Color.clear.glassEffect(.regular, in: shape).clipShape(shape)
                 }
-                StatusMenuFooterView(model: model)
-            } else {
-                pageContent
+                if reduceTransparency || colorSchemeContrast == .increased {
+                    shape.strokeBorder(
+                        Color.primary.opacity(colorSchemeContrast == .increased ? 0.45 : 0.16),
+                        lineWidth: colorSchemeContrast == .increased ? 1 : 0.5
+                    )
+                }
             }
-        }
-        .padding(.bottom, statusMenuVerticalInset)
-        .padding(.horizontal, statusMenuScrollGutter)
-        .frame(width: statusMenuWidth)
-        .fixedSize(horizontal: false, vertical: true)
-        .coordinateSpace(.named(StatusMenuPage.root))
-        .background {
-            let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-            if reduceTransparency {
-                shape.fill(Color(nsColor: .windowBackgroundColor))
-            } else {
-                Color.clear.glassEffect(.regular, in: shape).clipShape(shape)
+            .background {
+                Color.clear
+                    .focusable()
+                    .focusEffectDisabled()
+                    .focused($focusedItem, equals: .menu)
+                    .accessibilityHidden(true)
             }
-            if reduceTransparency || colorSchemeContrast == .increased {
-                shape.strokeBorder(
-                    Color.primary.opacity(colorSchemeContrast == .increased ? 0.45 : 0.16),
-                    lineWidth: colorSchemeContrast == .increased ? 1 : 0.5
-                )
+            .environment(\.statusMenuFocus, $focusedItem)
+            .environment(\.statusMenuFocusHoveredItem, StatusMenuHoverFocusAction { item, hovered in
+                if hovered {
+                    onFocusHoveredPanel()
+                    focusedItem = item
+                } else if presentation.hasKeyboard(page) {
+                    let remaining = StatusMenuFocusNavigation.focus(
+                        afterPointerLeaves: item,
+                        focused: focusedItem,
+                        keyboardOwnsSelection: presentation.showsFocusRing
+                    )
+                    if remaining != focusedItem { focusedItem = remaining }
+                }
+            })
+            .environment(\.statusMenuShowsFocusRing, presentation.showsFocusRing)
+            .environment(\.statusMenuKeyboardUse, StatusMenuKeyboardUseAction { [presentation] in
+                presentation.noteKeyboardUse()
+            })
+            .environment(\.statusMenuBranch, branch)
+            .environment(\.statusMenuControlHover, StatusMenuControlHoverAction { hovered in
+                if page == .root { branch.hover(nil, hovered) }
+            })
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                onContentSizeChange(size)
             }
-        }
-        .background {
-            Color.clear
-                .focusable()
-                .focusEffectDisabled()
-                .focused($focusedItem, equals: .menu)
-                .accessibilityHidden(true)
-        }
-        .environment(\.statusMenuFocus, $focusedItem)
-        .environment(\.statusMenuFocusHoveredItem, StatusMenuHoverFocusAction { item, hovered in
-            if hovered {
-                onFocusHoveredPanel()
-                focusedItem = item
-            } else if presentation.hasKeyboard(page) {
-                let remaining = StatusMenuFocusNavigation.focus(
-                    afterPointerLeaves: item,
-                    focused: focusedItem,
-                    keyboardOwnsSelection: presentation.showsFocusRing
-                )
-                if remaining != focusedItem { focusedItem = remaining }
+            .onHover { hovered in
+                if page.takesKeyboard, hovered { onSubmenuEnter() }
             }
-        })
-        .environment(\.statusMenuShowsFocusRing, presentation.showsFocusRing)
-        .environment(\.statusMenuKeyboardUse, StatusMenuKeyboardUseAction { [presentation] in
-            presentation.noteKeyboardUse()
-        })
-        .environment(\.statusMenuControlHover, StatusMenuControlHoverAction { hovered in
-            if page == .root {
-                onHoverSubmenu(nil, hovered)
+            .onPreferenceChange(StatusMenuFocusOrder.self) { items in
+                focusOrder = items
+                guard presentation.hasKeyboard(page) else { return }
+                let kept = StatusMenuFocusNavigation.focus(focusedItem, keptIn: items, on: page)
+                if kept != focusedItem { focusedItem = kept }
             }
-        })
-        .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-            onContentSizeChange(size)
-        }
-        .onHover { hovered in
-            if page != .root, hovered {
-                onSubmenuEnter()
+            .onAppear {
+                if presentation.hasKeyboard(page) {
+                    focusedItem = StatusMenuFocusNavigation.entryFocus(on: page, order: focusOrder)
+                }
             }
-        }
-        .onPreferenceChange(StatusMenuFocusOrder.self) { items in
-            focusOrder = items
-            guard presentation.hasKeyboard(page) else { return }
-            let kept = StatusMenuFocusNavigation.focus(focusedItem, keptIn: items, on: page)
-            if kept != focusedItem { focusedItem = kept }
-        }
-        .onAppear {
-            if presentation.hasKeyboard(page) {
-                focusedItem = StatusMenuFocusNavigation.entryFocus(on: page, order: focusOrder)
+            .onChange(of: presentation.focusGeneration) { _, _ in
+                guard presentation.hasKeyboard(page) else { return }
+                if page == .root, presentation.rootFocusRequest != nil {
+                    focusedItem = .action("More")
+                } else if focusedItem == nil || focusedItem == .menu {
+                    focusedItem = focusOrder.first?.item
+                }
             }
-        }
-        .onChange(of: presentation.focusGeneration) { _, _ in
-            guard presentation.hasKeyboard(page) else { return }
-            if page == .root, let destination = presentation.rootFocusRequest {
-                focusedItem = .action(destination.title)
-            } else if focusedItem == nil || focusedItem == .menu {
-                focusedItem = focusOrder.first
-            }
-        }
-        .onKeyPress(keys: [.return, .space]) { press in
-            guard focusedItem == .menu, StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers) else {
-                return .ignored
-            }
-            dismissMenu.dismiss()
-            return .handled
-        }
-        .onKeyPress(keys: [.tab, Self.backTab, .upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
-            let isBackTab = press.key == Self.backTab || (press.key == .tab && press.modifiers.contains(.shift))
-            guard StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers, allowingShift: isBackTab) else {
-                return .ignored
-            }
-            presentation.noteKeyboardUse()
-            if press.key == .leftArrow {
-                guard page != .root else { return .ignored }
-                onCloseSubmenu()
+            .onKeyPress(keys: [.return, .space]) { press in
+                guard focusedItem == .menu, StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers) else {
+                    return .ignored
+                }
+                dismissMenu.dismiss()
                 return .handled
             }
-            if press.key == .rightArrow {
-                guard page == .root,
-                      let destination = StatusMenuPage.allCases.first(where: {
-                          $0 != .root && focusedItem == .action($0.title)
-                      })
-                else { return .ignored }
-                onOpenSubmenu(destination, true)
+            .onKeyPress(keys: [.tab, Self.backTab, .upArrow, .downArrow, .leftArrow, .rightArrow]) { press in
+                let isBackTab = press.key == Self.backTab || (press.key == .tab && press.modifiers.contains(.shift))
+                guard StatusMenuKeyboardPolicy.acceptsModifiers(press.modifiers, allowingShift: isBackTab) else {
+                    return .ignored
+                }
+                presentation.noteKeyboardUse()
+                if press.key == .leftArrow, page != .root {
+                    onCloseSubmenu()
+                    return .handled
+                }
+                if press.key == .rightArrow, page == .root, focusedItem == .action("More") {
+                    branch.open(.more, true)
+                    return .handled
+                }
+                guard !focusOrder.isEmpty else { return .ignored }
+                let direction: StatusMenuFocusNavigation.Direction = switch press.key {
+                case .upArrow: .up
+                case .downArrow: .down
+                case .leftArrow: .left
+                case .rightArrow: .right
+                default: isBackTab ? .previous : .next
+                }
+                if let next = StatusMenuFocusNavigation.move(direction, from: focusedItem, in: focusOrder) {
+                    focusedItem = next
+                    onFocusMove()
+                }
                 return .handled
             }
-            guard !focusOrder.isEmpty else { return .ignored }
-            let backwards = press.key == .upArrow || isBackTab
-            if let next = StatusMenuFocusNavigation.move(from: focusedItem, in: focusOrder, backwards: backwards) {
-                focusedItem = next
-                onFocusMove()
-            }
-            return .handled
-        }
     }
 
     @ViewBuilder
-    private var pageContent: some View {
+    private var content: some View {
         switch page {
-        case .root: EmptyView()
-        case .advanced: StatusMenuAdvancedView(model: model)
-        case .diagnostics: StatusMenuDiagnosticsView(model: model)
-        case .help: StatusMenuHelpLinksView(model: model)
+        case .root: StatusMenuHomeView(model: model, presentation: presentation)
+        case .more: StatusMenuMoreView(sections: model.moreSections)
+        case let .explanation(tile): StatusMenuExplanationView(tile: tile)
         }
     }
 }

@@ -20,6 +20,7 @@ final class StatusMenuSettingsTests: XCTestCase {
         XCTAssertEqual(settings.showMenuItems, showMenuItems)
         XCTAssertEqual(settings.hiddenControls, hiddenControls)
         XCTAssertEqual(settings.hiddenMenuItems, hiddenMenuItems)
+        XCTAssertEqual(settings.tiles, try XCTUnwrap(defaults.tiles))
         for control in StatusMenuControl.allCases {
             XCTAssertEqual(
                 settings.isControlVisible(control.rawValue),
@@ -228,6 +229,11 @@ final class StatusMenuSettingsPersistenceTests: XCTestCase {
             settings.statusMenu.setMenuItem(item, isVisible: false)
             expected.hiddenMenuItems = [item.rawValue]
             XCTAssertNil(settings.configNotice)
+            XCTAssertEqual(try persisted(), expected)
+
+            let tiles = Array(StatusMenuTile.all.map(\.rawValue).reversed())
+            settings.statusMenu.tiles = tiles
+            expected.tiles = tiles
             XCTAssertEqual(try persisted(), expected)
         }
     }
