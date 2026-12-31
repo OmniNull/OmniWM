@@ -17,13 +17,13 @@ final class AppRulePassThroughEditorTests: XCTestCase {
         var settings = SettingsExport.defaults()
         let initial = try SettingsLuauDocument.initialSource(settings)
         var draft = AppRuleDraft(bundleId: bundle)
-        let noEffect = try XCTUnwrap(draft.effectHint)
+        XCTAssertFalse(draft.makeRule().hasEffect)
 
         for binding in bindings {
             XCTAssertTrue(draft.addPassThroughShortcut(.chord(binding)))
         }
         XCTAssertTrue(draft.isValid)
-        XCTAssertNil(draft.effectHint)
+        XCTAssertTrue(draft.makeRule().hasEffect)
         XCTAssertFalse(draft.makeRule().hasWindowManagementEffect)
 
         let saved = draft.makeRule()
@@ -34,11 +34,11 @@ final class AppRulePassThroughEditorTests: XCTestCase {
 
         draft = AppRuleDraft(rule: loaded)
         XCTAssertEqual(draft.passThroughShortcuts, chords)
-        XCTAssertTrue(draft.represents(loaded))
+        XCTAssertEqual(draft.makeRule(), loaded)
 
         draft.removePassThroughShortcut(at: chords.startIndex)
         XCTAssertEqual(draft.passThroughShortcuts, Array(chords.dropFirst()))
-        XCTAssertFalse(draft.represents(loaded))
+        XCTAssertNotEqual(draft.makeRule(), loaded)
         XCTAssertTrue(draft.isValid)
 
         for _ in chords.dropFirst() {
@@ -46,7 +46,7 @@ final class AppRulePassThroughEditorTests: XCTestCase {
         }
         XCTAssertTrue(draft.passThroughShortcuts.isEmpty)
         XCTAssertFalse(draft.isValid)
-        XCTAssertEqual(draft.effectHint, noEffect)
+        XCTAssertFalse(draft.makeRule().hasEffect)
 
         draft.layoutAction = .tile
         XCTAssertTrue(draft.isValid)

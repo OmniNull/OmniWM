@@ -12,7 +12,7 @@ A compact bar and a configurable Dynamic Island for media, agenda, weather, cloc
 
 ## Controls and commands
 
-Turn on **Settings > Styles & Widgets > Island > Show Dynamic Island**. Hover for a preview, click to expand, swipe up to collapse, and use Escape or an outside press to dismiss. **Add Widget** adds island components; each has its own options.
+Turn on **Settings > Bar > Island > Show the island**. Hover for a preview, click to expand, swipe up to collapse, and use Escape or an outside press to dismiss. **Add Widget** adds island components; each has its own options.
 
 ## Credits and licences
 

@@ -22,7 +22,7 @@ def main():
         shutil.copytree(STYLES / args.name, target)
     except OSError as error:
         parser.exit(1, f"Could not install {args.name}: {error}\n")
-    print(f"Installed {args.name} in {target}. Choose Use Style in Settings > Styles & Widgets.")
+    print(f"Installed {args.name} in {target}. Choose it under Settings > Bar.")
 
 
 if __name__ == "__main__":

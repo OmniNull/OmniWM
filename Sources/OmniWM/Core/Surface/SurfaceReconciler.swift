@@ -17,6 +17,7 @@ final class SurfaceReconciler {
     weak var controller: WMController?
     private(set) var reconcileScheduled = false
     private(set) var forceOrderingOnNextReconcile = false
+    var onPlacesChanged: (@MainActor (_ isAnimationTick: Bool) -> Void)?
     private(set) var pendingReconcileScope: ReconcileScope?
     var overlayOrderCheckTask: Task<Void, Never>?
     var pendingOverlaySelection: WindowToken?
@@ -51,9 +52,7 @@ final class SurfaceReconciler {
                 infos, forceOrdering: forceOrdering, style: controller.tabRailStyle
             )
         },
-        applyNativeFullscreenPlaceholders: @escaping NativeFullscreenPlaceholderApply = {
-            controller,
-            placeholders,
+        applyNativeFullscreenPlaceholders: @escaping NativeFullscreenPlaceholderApply = { controller, placeholders,
             forceOrdering in
             controller.nativeFullscreenPlaceholderManager.apply(
                 placeholders,
@@ -136,9 +135,11 @@ final class SurfaceReconciler {
             runFullReconcile(forceOrdering: forceOrdering)
         }
         if inactiveDimmer.isDirty { reconcileInactiveDimming() }
+        onPlacesChanged?(false)
     }
 
     func reconcileAnimationTick() {
+        onPlacesChanged?(true)
         guard let controller, controller.settings.borders.enabled else { return }
         let world = WorldView(controller: controller)
         let desiredBorder = world.hasStartedServices

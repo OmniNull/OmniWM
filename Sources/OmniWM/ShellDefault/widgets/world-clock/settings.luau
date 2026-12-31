@@ -5,7 +5,7 @@ return {
     options = {
         bar = {
             type = "number",
-            title = "Clocks shown in bar",
+            title = "Clocks on the bar",
             default = 1,
             min = 1,
             max = 64,

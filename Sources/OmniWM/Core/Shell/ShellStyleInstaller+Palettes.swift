@@ -21,6 +21,28 @@ extension ShellStyleInstaller {
         }
     }
 
+    static func putBack(
+        _ backup: URL, as kind: CatalogKind, named name: String, receipt: Receipt?, in shell: URL
+    ) throws {
+        let home: URL
+        switch kind {
+        case .palette:
+            let folder = themesDirectory(in: shell), kept = PalettePaths(name, in: backup)
+            guard try readReceipt(at: kept.receipt) == receipt else { throw changed(name) }
+            return try movePalettePair(kept, to: PalettePaths(name, in: folder), flags: RENAME_EXCL, move: rename)
+        case .style: home = shell
+        case .widget: home = shell.appendingPathComponent(widgetsFolder, isDirectory: true)
+        case .app: home = appsDirectory(for: shell)
+        case .flex: throw Failure("\(name) is a recipe")
+        }
+        guard try Self.receipt(in: backup) == receipt else { throw changed(name) }
+        try rename(backup, to: home.appendingPathComponent(name, isDirectory: true), flags: RENAME_EXCL)
+    }
+
+    private static func changed(_ name: String) -> Failure {
+        Failure("The kept copy of \(name) changed, so it wasn’t put back")
+    }
+
     private struct PaletteRollbackFailure: LocalizedError {
         let failure: any Error
         let rollback: any Error

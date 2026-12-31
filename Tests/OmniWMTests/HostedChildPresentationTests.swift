@@ -23,7 +23,7 @@ final class HostedChildPresentationTests: XCTestCase {
         controller.commandHandler.frontmostFocusedWindowTokenProvider = { sheet.token }
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture(consumer: .windowSwitcher, hasCaptureAccess: { false })
-        let switcher = WindowSwitcherController(controller: controller, previewCapture: capture)
+        let switcher = WindowSwitcherController(controller: controller, previewCapture: capture, marker: .unseen())
         defer { switcher.shutdown()
             driver.finish()
         }
@@ -35,16 +35,13 @@ final class HostedChildPresentationTests: XCTestCase {
         let cards = presentationSubviews(WindowSwitcherTile.self, in: content)
         XCTAssertEqual(cards.map(\.handle.id), [fixture.parent.token, fixture.external.token, fixture.utility.token])
         XCTAssertEqual(
-            cards.filter { $0.layer?.borderWidth == WindowSwitcherTile.selectedBorderWidth }.map(\.handle.id),
+            cards.filter(\.isSelected).map(\.handle.id),
             [fixture.external.token]
         )
         let utility = try XCTUnwrap(cards.first { $0.handle.id == fixture.utility.token })
         XCTAssertEqual(utility.toolTip, fixture.utilityTitle)
         XCTAssertTrue(utility.handle === manager.handle(for: fixture.utility.token))
-        try assertHostedSymbol(
-            presentationSubviews(NSImageView.self, in: utility).first?.image,
-            named: fixture.icon
-        )
+        try assertHostedSymbol(utility.item.icon, named: fixture.icon)
         let parent = try XCTUnwrap(cards.first { $0.handle.id == fixture.parent.token })
         XCTAssertEqual(parent.toolTip, fixture.parentTitle + " — " + "Dialog open")
         fixture.base.management.manager.windows[sheet.token]?.close()

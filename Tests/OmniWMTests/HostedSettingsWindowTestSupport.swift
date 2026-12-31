@@ -88,8 +88,8 @@ final class HostedSettingsWindowFixture {
         return window
     }
 
-    func admit(_ window: NSWindow, shouldClose: (() -> Bool)? = nil) -> WindowToken? {
-        manager.admitSettingsWindow(window, shouldClose: shouldClose)
+    func admit(_ window: NSWindow) -> WindowToken? {
+        manager.admitSettingsWindow(window)
     }
 
     func makeSettingsController() -> SettingsWindowController {

@@ -3,19 +3,25 @@
 
 @MainActor
 struct WindowSwitcherPreviews {
-    private var frames: [WindowHandle: OverviewPreviewFrame] = [:]
+    private var frames: [WindowHandle: (token: WindowToken, frame: OverviewPreviewFrame)] = [:]
+    private var requests: [WindowHandle: OverviewPreviewRequest] = [:]
 
-    func isReady(for handles: [WindowHandle]) -> Bool {
-        handles.allSatisfy { frames[$0] != nil }
+    mutating func expect(_ requests: [OverviewPreviewRequest]) {
+        for request in requests { self.requests[request.handle] = request }
     }
 
     mutating func preview(for handle: WindowHandle, candidate: OverviewPreviewFrame?) -> OverviewPreviewFrame? {
-        if let frame = frames[handle] { return frame }
-        frames[handle] = candidate
+        if let kept = frames[handle], kept.token == handle.id,
+           requests[handle].map(kept.frame.covers) ?? true || (candidate?.pixelWidth ?? 0) <= kept.frame.pixelWidth
+        {
+            return kept.frame
+        }
+        frames[handle] = candidate.map { (handle.id, $0) }
         return candidate
     }
 
     mutating func removeAll() {
         frames.removeAll()
+        requests.removeAll()
     }
 }

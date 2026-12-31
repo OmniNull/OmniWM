@@ -79,6 +79,42 @@ final class ShellSettingsPreviewGeometryTests: XCTestCase {
         }
     }
 
+    func testASampleStandsLikeAWidgetInsideARing() async throws {
+        let plain = try fixture()
+        let guest = [UInt8]([255, 0, 255, 255]), size = CGSize(width: 20, height: 12)
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+            space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.setFillColor(red: 1, green: 0, blue: 1, alpha: 1)
+        context.fill(CGRect(origin: .zero, size: size))
+        let sample = ShellSettingsPreview.Sample(name: "guest", image: try XCTUnwrap(context.makeImage()), size: size)
+        let style = ShellSettingsPreview.style(settings: settings(), config: plain)
+        func bar(_ config: ShellConfig, highlighted: Set<String> = []) async throws -> CGImage {
+            try await ShellSettingsPreview.render(.init(
+                config: config, surface: .bar, style: style, scale: 1, dark: false, fullWidth: false,
+                sourceGeneration: 0, samples: [sample], highlighted: highlighted
+            ))
+        }
+        let without = try await bar(plain)
+        var config = plain
+        config.trailing.insert(sample.name, at: 0)
+        let with = try await bar(config), ringed = try await bar(config, highlighted: [sample.name])
+        let place = try XCTUnwrap(columns(of: [255, 255, 0, 255], in: without).first)
+        let step = with.width - without.width
+        XCTAssertEqual(try columns(of: guest, in: with), Array(place ..< place + Int(size.width)))
+        XCTAssertEqual(try columns(of: guest, in: ringed), Array(place ..< place + Int(size.width)))
+        XCTAssertEqual(
+            try columns(of: [255, 255, 0, 255], in: with),
+            Array(place + step ..< place + step + Int(size.width))
+        )
+        let changed = try (0 ..< with.width).filter { try pixel($0, in: with) != pixel($0, in: ringed) }
+        XCTAssertTrue(changed.contains { $0 < place })
+        XCTAssertTrue(changed.contains { $0 >= place + Int(size.width) && $0 < place + step })
+        XCTAssertTrue(changed.allSatisfy { !(place ..< place + Int(size.width)).contains($0) && $0 < place + step })
+    }
+
     private func fixture(responsive: Bool = false) throws -> ShellConfig {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("PreviewGeometry-\(UUID())")
         addTeardownBlock { try FileManager.default.removeItem(at: directory) }
@@ -125,6 +161,12 @@ final class ShellSettingsPreviewGeometryTests: XCTestCase {
             scale: 1, dark: false, fullWidth: false, sourceGeneration: 0,
             display: ShellSettingsPreview.display(settings: settings, config: config, monitor: monitor)
         )
+    }
+
+    private func pixel(_ x: Int, in image: CGImage) throws -> [UInt8] {
+        let bytes = try XCTUnwrap(image.dataProvider?.data) as Data
+        let start = image.height / 2 * image.bytesPerRow + x * 4
+        return Array(bytes[start ..< start + 4])
     }
 
     private func columns(of color: [UInt8], in image: CGImage) throws -> [Int] {

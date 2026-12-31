@@ -353,6 +353,7 @@ extension WMController {
     func isWorkspaceBarConfiguredVisible(on monitor: Monitor, resolved: ResolvedBarSettings) -> Bool {
         guard isWorkspaceBarEnabled(on: monitor, resolved: resolved) else { return false }
         return !resolved.autoHide || isWorkspaceBarRevealHeld
+            || workspaceBarManager.barEditLayer?.monitor == monitor.id
             || resolved.edgeReveal && workspaceBarManager.isPointerRevealed(on: monitor.id)
     }
 

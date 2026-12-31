@@ -98,6 +98,39 @@ final class SettingsFormulaTests: XCTestCase {
         XCTAssertEqual(try fixture.source, source.replacingOccurrences(of: "4 * 2", with: String(Int(final))))
     }
 
+    func testSeveralValuesChangedTogetherAskOnceAndStayTogether() throws {
+        let source = "return { gaps = { outer = { left = 4 * 3, right = 12, top = 12, bottom = 12 } } }\n"
+        for replaces in [false, true] {
+            let fixture = try Fixture(source)
+            defer { fixture.close() }
+            let gaps = fixture.settings.gaps
+            let sides = { [gaps.outerGapLeft, gaps.outerGapRight, gaps.outerGapTop, gaps.outerGapBottom] }
+            let original = sides()
+            let changed = original.map { $0 + 4 }
+            fixture.settings.edit {
+                gaps.outerGapLeft = changed[0]
+                gaps.outerGapRight = changed[1]
+                gaps.outerGapTop = changed[2]
+                gaps.outerGapBottom = changed[3]
+            }
+            XCTAssertEqual(sides(), original)
+            fixture.storage.confirmation.answer(try fixture.question.id, replace: replaces)
+            XCTAssertNil(fixture.storage.confirmation.question)
+            XCTAssertEqual(sides(), replaces ? changed : original)
+            if !replaces { XCTAssertEqual(try fixture.source, source) }
+        }
+    }
+
+    func testAnEditWithoutAChangeSavesNothing() throws {
+        let source = "return { gaps = { size = 7 } } -- untouched\n"
+        let fixture = try Fixture(source)
+        defer { fixture.close() }
+        fixture.settings.edit {}
+        XCTAssertEqual(try fixture.source, source)
+        fixture.settings.edit { fixture.settings.gaps.size = 9 }
+        XCTAssertEqual(try fixture.source, source.replacingOccurrences(of: "7", with: "9"))
+    }
+
     func testConfirmedNormalSaveUsesTheDeferredWriterAndSharedLocalStaysIntact() async throws {
         let source = "local step = 4\nlocal config: any = { gaps = { size = step * 2, outer = { left = step } } }\nreturn config"
         let fixture = try Fixture(source, deferred: true)

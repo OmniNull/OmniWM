@@ -5,13 +5,13 @@ sidebar:
   order: 10
 ---
 
-**Dim Inactive Windows** moves every managed window except the focused one toward black or white, so the window you're working in stands out. It's off by default. Turn it on in **Settings → Appearance → Window Borders → Dim Inactive Windows**, with the **Dim Inactive** tile in the [status-bar menu](/features/hidden-bar/#the-status-bar-menu), or with the **Toggle Dim Inactive Windows** shortcut, which has no default keys.
+**Dim Inactive Windows** moves every managed window except the focused one toward black or white, so the window you're working in stands out. It's off by default. Turn it on in **Settings → Border → Dim the other windows**, with the **Dim Others** tile in the [status-bar menu](/features/hidden-bar/#the-status-bar-menu), or with the **Toggle Dim Inactive Windows** shortcut, which has no default keys.
 
-- **Dim Toward** — **Dark** moves inactive windows toward black, **Light** toward white.
-- **Strength** — how far they move, from 0 to 100%. The default is 5%.
+- **They get** — **Darker** moves inactive windows toward black, **Lighter** toward white.
+- **By** — how far they move, from 0 to 100%. The default is 5%.
 - **Displays** — turn off a display to keep its windows at full brightness. A display can only opt out; it can't turn dimming on while the main switch is off.
 
-Only windows you can see dim. Unmanaged windows, OmniWM's own windows, utility and Picture in Picture windows, and every window on a display showing a native full-screen Space keep their normal brightness. A focused sheet or dialog keeps its window bright, and a focused native full-screen window keeps other displays dimmed. Dimming pauses while an unmanaged app or nothing has focus and while Overview is open, and it waits for workspace slides to finish. To keep an app bright, add an [app rule](/features/app-rules/) with **Keep Matching Windows Bright**.
+Only windows you can see dim. Unmanaged windows, OmniWM's own windows, utility and Picture in Picture windows, and every window on a display showing a native full-screen Space keep their normal brightness. A focused sheet or dialog keeps its window bright, and a focused native full-screen window keeps other displays dimmed. Dimming pauses while an unmanaged app or nothing has focus and while Overview is open, and it waits for workspace slides to finish. To keep an app bright, add an [app rule](/features/app-rules/) with **Keep matching windows bright**.
 
 If OmniWM quits unexpectedly while windows are dimmed, the next launch restores them.
 

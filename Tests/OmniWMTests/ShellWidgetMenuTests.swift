@@ -45,51 +45,44 @@ final class ShellWidgetMenuTests: XCTestCase {
             profile: ShellDefaults.profile,
             customized: false
         )
+        let bar: [WorkspaceBarMenuItem] = [
+            .separator,
+            .action("Edit Bar…", .editBar(.widgets, nil), icon: "menubar.rectangle"),
+            .action("Try a Style…", .editBar(.styles, nil), icon: "paintpalette"),
+            .separator
+        ]
+        let settings = WorkspaceBarMenuItem.action("Bar Settings…", .openBarWidgetSettings, icon: "gearshape")
         XCTAssertEqual(WorkspaceBarManager.widgetMenuItems(
             for: "omniwm", layout: layout, vertical: false, permissions: true
         ), [
-            .header("OmniWM"),
-            .action("Move Left", .editShellWidget("omniwm", .earlier), isEnabled: false),
-            .action("Move Right", .editShellWidget("omniwm", .later), isEnabled: true),
+            .action("Edit OmniWM…", .editBar(.widget("omniwm"), nil), icon: "slider.horizontal.3"),
             .action(
-                "Move to \("Center")",
-                .editShellWidget("omniwm", .lane(.center))
+                "Add Widget Before OmniWM…", .editBar(.widgets, BarPlace(lane: .leading, index: 0)), icon: "plus"
             ),
-            .action(
-                "Move to \("Right")",
-                .editShellWidget("omniwm", .lane(.trailing))
-            ),
-            .separator,
-            .action("Remove from Bar", .editShellWidget("omniwm", .remove)),
-            .separator,
-            .action("Bar Widgets…", .openBarWidgetSettings),
-            .action("Network & Permissions…", .openNetworkPermissions("omniwm"))
-        ])
-        let vertical = WorkspaceBarManager.widgetMenuItems(
+            .submenu("Move OmniWM", [
+                .action("Left", .editShellWidget("omniwm", .earlier), isEnabled: false),
+                .action("Right", .editShellWidget("omniwm", .later)),
+                .separator,
+                .action("To Center", .editShellWidget("omniwm", .lane(.center))),
+                .action("To Right", .editShellWidget("omniwm", .lane(.trailing)))
+            ], icon: "arrow.left.and.right"),
+            .action("Remove from Bar", .editShellWidget("omniwm", .remove), icon: "minus.circle")
+        ] + bar + [.action("Permissions…", .openNetworkPermissions("omniwm"), icon: "network"), settings])
+        XCTAssertEqual(WorkspaceBarManager.widgetMenuItems(
             for: "clock", layout: layout, vertical: true, permissions: false
-        )
-        XCTAssertEqual(vertical.last, .action("Bar Widgets…", .openBarWidgetSettings))
-        XCTAssertEqual(
-            vertical[1],
-            .action("Move Up", .editShellWidget("clock", .earlier), isEnabled: false)
-        )
-        XCTAssertEqual(
-            vertical[2],
-            .action("Move Down", .editShellWidget("clock", .later), isEnabled: false)
-        )
-        XCTAssertEqual(
-            vertical[3],
+        ), [
+            .action("Edit Clock…", .editBar(.widget("clock"), nil), icon: "slider.horizontal.3"),
             .action(
-                "Move to \("Top")",
-                .editShellWidget("clock", .lane(.leading))
-            )
-        )
-        XCTAssertEqual(
-            vertical[4],
-            .action(
-                "Move to \("Center")",
-                .editShellWidget("clock", .lane(.center))
-            )
-        )
+                "Add Widget Before Clock…", .editBar(.widgets, BarPlace(lane: .trailing, index: 0)), icon: "plus"
+            ),
+            .submenu("Move Clock", [
+                .action("Up", .editShellWidget("clock", .earlier), isEnabled: false),
+                .action("Down", .editShellWidget("clock", .later), isEnabled: false),
+                .separator,
+                .action("To Top", .editShellWidget("clock", .lane(.leading))),
+                .action("To Center", .editShellWidget("clock", .lane(.center)))
+            ], icon: "arrow.up.and.down"),
+            .action("Remove from Bar", .editShellWidget("clock", .remove), icon: "minus.circle")
+        ] + bar + [settings])
     }
 }

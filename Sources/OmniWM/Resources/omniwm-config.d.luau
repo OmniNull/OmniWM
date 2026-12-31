@@ -524,10 +524,12 @@ export type OmniWMSettings = {
         showControlHelp: boolean?,
         showControls: boolean?,
         showMenuItems: boolean?,
+        tiles: { string }?,
     }?,
     windowSwitcher: {
         commandTab: ("disabled" | "remembered" | "activeWorkspace" | "visibleWorkspaces" | "allWorkspaces")?,
         enabled: boolean?,
+        look: ("picture" | "name" | "place")?,
         optionTab: ("disabled" | "remembered" | "activeWorkspace" | "visibleWorkspaces" | "allWorkspaces")?,
         order: ("omniLayout" | "lastUsed")?,
         scope: ("allWorkspaces" | "visibleWorkspaces" | "activeWorkspace")?,

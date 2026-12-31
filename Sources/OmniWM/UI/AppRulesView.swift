@@ -4,107 +4,148 @@
 import SwiftUI
 
 struct AppRulesView: View {
-    @Bindable var settings: SettingsStore
-    @Bindable var controller: WMController
+    let settings: SettingsStore
+    let controller: WMController
     let editorState: AppRulesEditorState
-
-    @State private var selectedRuleId: AppRule.ID?
-    @State private var addDraft: AppRuleDraft?
-    @State private var pendingDeleteRule: AppRule?
-    @State private var searchText = ""
-    @State private var pendingSelection: AppRule.ID?
-    @State private var pendingDraft: AppRuleDraft?
-    @State private var isConfirmingDiscard = false
-    @GestureState private var dragOriginWidth: CGFloat?
+    @Environment(SettingsNavigationModel.self) private var navigation
+    @Environment(SettingsApps.self) private var apps: SettingsApps?
     @Environment(\.layoutDirection) private var layoutDirection
+    @GestureState private var dragOriginWidth: CGFloat?
+    @State private var editor: AppRuleEdit?
+    @State private var inspecting = false
+    @State private var searchText = ""
+
+    private var context: SettingsControlContext {
+        SettingsControlContext(settings: settings, controller: controller, undo: navigation.undo)
+    }
+
+    private var scripts: [ConfigScriptRule] {
+        controller.configScript?.acceptedRules ?? []
+    }
 
     var body: some View {
-        GeometryReader { geometry in
+        let index = AppRuleListIndex(rules: settings.appRules, scriptRules: scripts) { apps?.apps[$0.bundleId]?.name }
+        return GeometryReader { geometry in
             let availableWidth = geometry.size.width
             let wide = availableWidth >= AppRulesSidebarSizing.wideLayoutThreshold
-            let sidebarWidth = AppRulesSidebarSizing.clamped(editorState.sidebarWidth, availableWidth: availableWidth)
-            let layout = wide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-            layout {
-                sidebar
-                    .frame(width: wide ? sidebarWidth : nil)
-                    .frame(maxHeight: wide ? .infinity : selectedRuleId == nil ? 220 : 0)
-                    .clipped()
-                if wide {
-                    sidebarResizeHandle(width: sidebarWidth, availableWidth: availableWidth)
+            let width = AppRulesSidebarSizing.clamped(editorState.sidebarWidth, availableWidth: availableWidth)
+            HStack(alignment: .top, spacing: 0) {
+                if wide || editor == nil {
+                    AppRulesSidebar(
+                        index: index, searchText: $searchText,
+                        selected: editor?.selection, choose: select, add: { newRule() },
+                        inspect: { inspecting = true }, fromFocus: fromFocus,
+                        remove: { context.removeRule($0.id) }, move: context.moveRules
+                    )
+                    .frame(width: wide ? width : nil)
                 }
-                VStack(alignment: .leading, spacing: 0) {
-                    if !wide, selectedRuleId != nil {
-                        Button("All Rules", systemImage: "chevron.left") { selectionBinding.wrappedValue = nil }
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 10)
+                if wide { sidebarResizeHandle(width: width, availableWidth: availableWidth) }
+                if let editor {
+                    VStack(spacing: 10) {
+                        if !wide {
+                            Button("All Rules", systemImage: "chevron.left") { self.editor = nil }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        AppRuleDetailView(editor: editor, context: context, remove: { context.removeRule($0.id) })
+                            .id(ObjectIdentifier(editor))
                     }
-                    detailColumn
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-            }
-        }
-        .sheet(item: $addDraft, content: addSheet)
-        .onAppear(perform: presentRequestedDraft)
-        .onChange(of: editorState.requestedDraft?.id) { _, _ in presentRequestedDraft() }
-        .confirmationDialog(
-            "Delete app rule?",
-            isPresented: isConfirmingDelete,
-            presenting: pendingDeleteRule
-        ) { rule in
-            Button("Delete Rule", role: .destructive) {
-                deleteRule(rule)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: { rule in
-            Text("Delete the rule for \(rule.displayLabel)?")
-        }
-        .confirmationDialog(
-            "Discard unsaved changes?",
-            isPresented: $isConfirmingDiscard
-        ) {
-            Button("Discard Changes", role: .destructive) {
-                editorState.isDirty = false
-                if let pendingDraft {
-                    selectedRuleId = nil
-                    addDraft = pendingDraft
-                    self.pendingDraft = nil
-                } else {
-                    selectedRuleId = pendingSelection
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.leading, wide ? 8 : 0)
                 }
             }
-            Button("Cancel", role: .cancel) { pendingDraft = nil }
-        } message: {
-            Text("You have unsaved changes to this app rule.")
         }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 12)
+        .padding(.horizontal, AppRulesSidebarSizing.inset)
+        .padding(.bottom, 16)
+        .onChange(of: navigation.visit, initial: true) {
+            if editorState.requestedDraft != nil { showRequest() }
+            else if let choice = AppRuleSelection.target(
+                navigation.route.itemID,
+                rules: settings.appRules,
+                scripts: scripts
+            ) {
+                searchText = ""
+                select(choice)
+            } else if editor == nil { selectFirst() }
+        }
+        .onChange(of: editorState.requestedDraft?.id) { showRequest() }
+        .onChange(of: settings.appRules) { syncSelection() }
+        .onChange(of: scripts) { syncSelection() }
+        .sheet(isPresented: $inspecting) {
+            VStack(alignment: .trailing) {
+                FocusedWindowInspectorView(controller: controller) { snapshot in
+                    if let draft = AppRuleDraft.guided(from: snapshot) {
+                        inspecting = false
+                        newRule(draft)
+                    }
+                }
+                Button("Done") { inspecting = false }.keyboardShortcut(.cancelAction)
+            }
+            .padding().frame(width: 510)
+        }
     }
 
-    private var selectionBinding: Binding<AppRule.ID?> {
-        Binding(
-            get: { selectedRuleId },
-            set: { newValue in
-                if editorState.isDirty {
-                    pendingSelection = newValue
-                    isConfirmingDiscard = true
-                } else {
-                    selectedRuleId = newValue
-                }
+    private func select(_ choice: AppRuleSelection) {
+        switch choice {
+        case let .rule(id):
+            if let rule = settings.appRules.first(where: { $0.id == id }) {
+                editor = AppRuleEdit(rule: rule)
             }
-        )
+        case let .script(id):
+            if let item = scripts.first(where: { $0.rule.id == id }) {
+                editor = AppRuleEdit(rule: item.rule, script: item)
+            }
+        }
     }
 
-    private var sidebar: some View {
-        AppRulesSidebar(
-            rules: settings.appRules,
-            scriptRules: controller.configScript?.acceptedRules ?? [],
-            searchText: $searchText,
-            selection: selectionBinding,
-            onAdd: { presentNewRule() },
-            onDelete: { pendingDeleteRule = $0 },
-            onMove: moveHandler
-        )
+    private func selectFirst() {
+        if let rule = settings.appRules.first { editor = AppRuleEdit(rule: rule) }
+        else if let script = scripts.first { editor = AppRuleEdit(rule: script.rule, script: script) }
+        else { editor = AppRuleEdit() }
+    }
+
+    private func syncSelection() {
+        guard let choice = editor?.selection else {
+            if let id = editor?.draft.id { select(.rule(id)) }
+            return
+        }
+        switch choice {
+        case let .rule(id):
+            guard let rule = settings.appRules.first(where: { $0.id == id }) else {
+                selectFirst()
+                return
+            }
+            if editor?.saved != rule { editor = AppRuleEdit(rule: rule) }
+        case let .script(id):
+            guard let item = scripts.first(where: { $0.rule.id == id }) else {
+                selectFirst()
+                return
+            }
+            if editor?.script != item { editor = AppRuleEdit(rule: item.rule, script: item) }
+        }
+    }
+
+    private func showRequest() {
+        if let draft = editorState.requestedDraft {
+            editorState.requestedDraft = nil
+            newRule(draft)
+        }
+    }
+
+    private func newRule(_ draft: AppRuleDraft = AppRuleDraft()) {
+        searchText = ""
+        let next = AppRuleEdit(new: draft)
+        if draft.isValid { next.update(draft, in: context) }
+        editor = next
+    }
+
+    private func fromFocus() {
+        guard let snapshot = controller.focusedWindowDecisionDebugSnapshot(),
+              let draft = AppRuleDraft.guided(from: snapshot)
+        else {
+            inspecting = true
+            return
+        }
+        newRule(draft)
     }
 
     private func sidebarResizeHandle(width: CGFloat, availableWidth: CGFloat) -> some View {
@@ -149,323 +190,15 @@ struct AppRulesView: View {
                 editorState.sidebarWidth = AppRulesSidebarSizing.clamped(width + delta, availableWidth: availableWidth)
             }
     }
-
-    @ViewBuilder private var detailColumn: some View {
-        if let ruleId = selectedRuleId,
-           let ruleIndex = settings.appRules.firstIndex(where: { $0.id == ruleId })
-        {
-            AppRuleDetailView(
-                rule: $settings.appRules[ruleIndex],
-                workspaceNames: workspaceNames,
-                controller: controller,
-                editorState: editorState,
-                onCreateRuleFromSnapshot: presentNewRule(from:),
-                onDelete: { pendingDeleteRule = settings.appRules[ruleIndex] }
-            )
-            .id(ruleId)
-        } else {
-            AppRulesEmptyState(
-                controller: controller,
-                onAdd: { presentNewRule() },
-                onCreateRuleFromSnapshot: presentNewRule(from:)
-            )
-        }
-    }
-
-    private func addSheet(_ draft: AppRuleDraft) -> AppRuleAddSheet {
-        AppRuleAddSheet(
-            initialDraft: draft,
-            workspaceNames: workspaceNames,
-            controller: controller,
-            onSave: { newRule in
-                settings.appRules.append(newRule)
-                controller.updateAppRules()
-                selectedRuleId = newRule.id
-                addDraft = nil
-            },
-            onCancel: { addDraft = nil }
-        )
-    }
-
-    private var workspaceNames: [String] {
-        settings.workspaces.configurations.map(\.name)
-    }
-
-    private var isSearching: Bool {
-        !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    private var moveHandler: ((IndexSet, Int) -> Void)? {
-        guard !isSearching else { return nil }
-        return { source, destination in
-            settings.appRules.move(fromOffsets: source, toOffset: destination)
-            controller.updateAppRules()
-        }
-    }
-
-    private var isConfirmingDelete: Binding<Bool> {
-        Binding(
-            get: { pendingDeleteRule != nil },
-            set: { isPresented in
-                if !isPresented {
-                    pendingDeleteRule = nil
-                }
-            }
-        )
-    }
-
-    private func deleteRule(_ rule: AppRule) {
-        settings.appRules.removeAll { $0.id == rule.id }
-        controller.updateAppRules()
-        if selectedRuleId == rule.id {
-            selectedRuleId = nil
-        }
-    }
-
-    private func presentRequestedDraft() {
-        guard let draft = editorState.requestedDraft else { return }
-        editorState.requestedDraft = nil
-        selectedRuleId = nil
-        presentNewRule(draft)
-    }
-
-    private func presentNewRule(_ draft: AppRuleDraft = AppRuleDraft()) {
-        if editorState.isDirty {
-            pendingDraft = draft
-            isConfirmingDiscard = true
-        } else {
-            addDraft = draft
-        }
-    }
-
-    private func presentNewRule(from snapshot: WindowDecisionDebugSnapshot) {
-        guard let draft = AppRuleDraft.guided(from: snapshot) else { return }
-        presentNewRule(draft)
-    }
-}
-
-struct AppRulesSidebar: View {
-    let rules: [AppRule]
-    let scriptRules: [ConfigScriptRule]
-    @Binding var searchText: String
-    @Binding var selection: AppRule.ID?
-    let onAdd: () -> Void
-    let onDelete: (AppRule) -> Void
-    let onMove: ((IndexSet, Int) -> Void)?
-
-    var body: some View {
-        let rows = AppRulesSidebarRows(rules: rules, scriptRules: scriptRules, search: searchText)
-        VStack(alignment: .leading, spacing: 12) {
-            TextField("Search rules", text: $searchText)
-                .textFieldStyle(.bordered)
-            Button("Add Rule", systemImage: "plus", action: onAdd)
-                .settingsField(.appRules)
-            List(selection: $selection) {
-                ForEach(rows.rules) { rule in
-                    AppRuleSidebarRow(rule: rule)
-                        .settingsField(.appRules, row: rule.id.uuidString)
-                        .tag(rule.id)
-                        .contextMenu {
-                            Button(role: .destructive) {
-                                onDelete(rule)
-                            } label: {
-                                Label("Delete", systemImage: "trash")
-                            }
-                        }
-                }
-                .onMove(perform: onMove)
-
-                if rules.count > 1, onMove != nil {
-                    Text(
-                        "Each setting comes from the most specific matching rule that sets it; ties break by order — drag to reorder."
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .selectionDisabled()
-                    .listRowSeparator(.hidden)
-                }
-                if !rows.scriptRules.isEmpty {
-                    Section("Script Rules") {
-                        ForEach(rows.scriptRules, id: \.rule.id) { row in
-                            let location = row.sourceLocation
-                            VStack(alignment: .leading, spacing: 2) {
-                                AppRuleSidebarRow(rule: row.rule)
-                                Text(verbatim: location)
-                                    .font(.caption.monospaced())
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                    .help(location)
-                                if rows.configuredIDs.contains(row.rule.id) {
-                                    Text("Overridden by Settings")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            .selectionDisabled()
-                        }
-                    }
-                }
-            }
-            .listStyle(.inset)
-            .overlay {
-                if rules.isEmpty, scriptRules.isEmpty {
-                    ContentUnavailableView(
-                        "No App Rules",
-                        systemImage: "app.badge.checkmark",
-                        description: Text("Add a rule to choose how an app’s windows are managed.")
-                    )
-                } else if rows.rules.isEmpty, rows.scriptRules.isEmpty {
-                    ContentUnavailableView.search(text: searchText)
-                }
-            }
-        }
-        .padding(12)
-    }
-}
-
-struct AppRuleSidebarRow: View {
-    let rule: AppRule
-
-    var body: some View {
-        HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(rule.displayLabel)
-                    .font(.system(.body, design: .monospaced))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .help(rule.displayLabel)
-
-                HStack(spacing: 4) {
-                    badges
-                }
-            }
-
-            Spacer()
-
-            Text(rule.specificity.formatted())
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(.tertiary)
-                .help(
-                    "Match specificity \(rule.specificity) — for each setting, the most specific matching rule wins; ties break by list order"
-                )
-                .accessibilityLabel("Specificity \(rule.specificity)")
-        }
-        .padding(.vertical, 2)
-    }
-
-    @ViewBuilder private var badges: some View {
-        switch rule.effectiveLayoutAction {
-        case .float:
-            RuleBadge(text: "Float", color: .blue, accessibilityLabel: "Floating")
-        case .tile:
-            RuleBadge(text: "Tile", color: .teal, accessibilityLabel: "Tiled")
-        case .auto:
-            EmptyView()
-        }
-        if let workspace = rule.assignToWorkspace {
-            RuleBadge(
-                text: "WS",
-                color: .green,
-                accessibilityLabel: "Assigned to workspace \(workspace)"
-            )
-        }
-        if let slot = rule.validScratchpad {
-            RuleBadge(
-                text: "SP \(slot.rawValue)",
-                color: .mint,
-                accessibilityLabel: "Joins scratchpad \(slot.rawValue)"
-            )
-        } else if rule.scratchpad != nil {
-            RuleBadge(
-                text: "Scratchpad invalid",
-                color: .red,
-                accessibilityLabel: "Invalid scratchpad"
-            )
-        }
-        if let width = rule.validInitialContainerPrimarySpan {
-            let percent = AppRulePrimarySpanPercent.displayText(for: width)
-            RuleBadge(
-                text: "Primary \(percent)%",
-                color: .indigo,
-                accessibilityLabel: "Initial Niri container primary span \(percent) percent"
-            )
-        } else if rule.initialContainerPrimarySpan != nil {
-            RuleBadge(
-                text: "Primary invalid",
-                color: .red,
-                accessibilityLabel: "Invalid initial Niri container primary span"
-            )
-        }
-        if rule.minWidth != nil || rule.minHeight != nil {
-            RuleBadge(
-                text: "Size",
-                color: .orange,
-                accessibilityLabel: "Minimum size set"
-            )
-        }
-        if rule.hasAdvancedMatchers {
-            RuleBadge(
-                text: "Advanced",
-                color: .purple,
-                accessibilityLabel: "Advanced matchers"
-            )
-        }
-    }
-}
-
-struct AppRulesEmptyState: View {
-    let controller: WMController
-    let onAdd: () -> Void
-    let onCreateRuleFromSnapshot: (WindowDecisionDebugSnapshot) -> Void
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 16) {
-                ContentUnavailableView {
-                    Label("No App Rule Selected", systemImage: "app.badge.checkmark")
-                } description: {
-                    Text("Select a rule from the sidebar to edit it, or add a new rule to get started.")
-                } actions: {
-                    Button("Add Rule", action: onAdd)
-                        .buttonStyle(.borderedProminent)
-                }
-
-                FocusedWindowInspectorView(
-                    controller: controller,
-                    onCreateRuleFromSnapshot: onCreateRuleFromSnapshot
-                )
-                .frame(maxWidth: 560)
-            }
-            .padding()
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-}
-
-struct RuleBadge: View {
-    let text: String
-    let color: Color
-    var accessibilityLabel: String?
-
-    var body: some View {
-        Text(text)
-            .font(.caption2)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
-            .background(color.opacity(0.2))
-            .foregroundStyle(color)
-            .clipShape(RoundedRectangle(cornerRadius: 4))
-            .accessibilityLabel(accessibilityLabel ?? text)
-    }
 }
 
 enum AppRulesSidebarSizing {
     static let minimum: CGFloat = 200
-    static let standard: CGFloat = 230
+    static let inset: CGFloat = 20
+    static let standard: CGFloat = 400
     static let handleWidth: CGFloat = 7
     static let minimumEditorWidth: CGFloat = 400
-    static let wideLayoutThreshold: CGFloat = 760
+    static let wideLayoutThreshold: CGFloat = 760 - 2 * inset
     static let keyboardStep: CGFloat = 20
 
     static func clamped(_ width: CGFloat, availableWidth: CGFloat) -> CGFloat {
@@ -481,5 +214,63 @@ enum AppRulesSidebarSizing {
     ) -> CGFloat {
         let growth = layoutDirection == .rightToLeft ? -dividerOffset : dividerOffset
         return clamped(origin + growth, availableWidth: availableWidth)
+    }
+}
+
+struct FocusedWindowInspectorView: View {
+    let controller: WMController
+    let onCreateRuleFromSnapshot: (WindowDecisionDebugSnapshot) -> Void
+
+    @State private var snapshot: WindowDecisionDebugSnapshot?
+    @State private var isTroubleshootingExpanded = false
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Focused Window Inspector")
+                        .font(.headline)
+                    Spacer()
+                    Button("Refresh") {
+                        refreshSnapshot()
+                    }
+                }
+
+                if let snapshot {
+                    Button("New Rule from Focused Window") {
+                        onCreateRuleFromSnapshot(snapshot)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(AppRuleDraft.guided(from: snapshot) == nil)
+
+                    SettingsDisclosure("Window details", isExpanded: $isTroubleshootingExpanded) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ScrollView(.vertical) {
+                                Text(snapshot.formattedDump())
+                                    .font(.system(.caption, design: .monospaced))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .textSelection(.enabled)
+                            }
+                            .frame(minHeight: 140, maxHeight: 220)
+
+                            Button("Copy Debug Dump") {
+                                controller.copyDebugDump(snapshot)
+                            }
+                            .buttonStyle(.bordered)
+                        }
+                    }
+                } else {
+                    SettingsCaption("No focused window is available for inspection.")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .onAppear {
+                refreshSnapshot()
+            }
+        }
+    }
+
+    private func refreshSnapshot() {
+        snapshot = controller.focusedWindowDecisionDebugSnapshot()
     }
 }

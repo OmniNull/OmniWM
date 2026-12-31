@@ -112,17 +112,17 @@ export interface ToggleTile {
 }
 
 export const toggleTiles: ToggleTile[] = [
-  { name: 'Borders', detail: 'Focused-window outline with optional gradients and glow', defaultOn: true },
-  { name: 'Workspace Bar', detail: 'Per-display clickable workspace island', defaultOn: true },
-  { name: 'Keep Awake', detail: 'Blocks idle display sleep', defaultOn: false },
-  { name: 'Focus Mouse', detail: 'Focus follows mouse, no click needed', defaultOn: false },
-  { name: 'Focus Edge', detail: 'Focus crosses to the adjacent display at a layout edge', defaultOn: false },
-  { name: 'Mouse to Focused', detail: 'Pointer warps to the window after keyboard focus', defaultOn: false },
-  { name: 'Follow Monitor', detail: 'Follow windows you move to another workspace', defaultOn: false },
-  { name: 'Move Edge', detail: 'Move crosses to the adjacent display at a layout edge', defaultOn: false },
-  { name: 'Mouse Warp', detail: 'Pointer crosses displays via your routing map', defaultOn: true },
-  { name: 'Hide Menu Icons', detail: 'Conceal menu-bar icons, Ice-style', defaultOn: true },
-  { name: 'Dim Inactive', detail: 'Dims other windows so the focused one stands out', defaultOn: false },
+  { name: 'Bar', detail: 'Show or hide the workspace bar on all displays', defaultOn: true },
+  { name: 'Borders', detail: 'Outline the focused window', defaultOn: true },
+  { name: 'Dim Others', detail: 'Dim other windows so the focused one stands out', defaultOn: false },
+  { name: 'Keep Awake', detail: 'Keep the display awake while the Mac is idle', defaultOn: false },
+  { name: 'Focus Follows Mouse', detail: 'Focus the window under the pointer without clicking', defaultOn: false },
+  { name: 'Mouse Follows Focus', detail: 'Move the pointer into the window you focus with a shortcut', defaultOn: false },
+  { name: 'Mouse Crosses Displays', detail: 'Move the pointer between displays according to your map', defaultOn: true },
+  { name: 'Focus Crosses Displays', detail: 'Continue to the next display when focus reaches an edge', defaultOn: false },
+  { name: 'Windows Cross Displays', detail: 'Send a window to the next display when it reaches an edge', defaultOn: false },
+  { name: 'Follow Sent Windows', detail: 'Switch to the workspace you send a window to', defaultOn: false },
+  { name: 'Hide Menu Icons', detail: 'Hide selected icons in the macOS menu bar', defaultOn: true },
 ];
 
 export interface ExtraFeature {

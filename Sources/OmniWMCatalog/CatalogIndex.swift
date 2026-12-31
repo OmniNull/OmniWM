@@ -33,9 +33,11 @@ package struct CatalogIndex: Codable, Equatable, Sendable {
     package let packages: [CatalogPackage]
     package let removed: [CatalogRemoval]
     package let skipped: [CatalogSkip]
+    package let styleSponsors: [String: String]
 
     package init(
-        generatedAt: Date, packages: [CatalogPackage], removed: [CatalogRemoval] = [], skipped: [CatalogSkip] = []
+        generatedAt: Date, packages: [CatalogPackage], removed: [CatalogRemoval] = [], skipped: [CatalogSkip] = [],
+        styleSponsors: [String: String] = [:]
     ) {
         format = Self.currentFormat
         self.generatedAt = generatedAt
@@ -44,10 +46,11 @@ package struct CatalogIndex: Codable, Equatable, Sendable {
             ($0.id, $0.reason, $0.critical ? 1 : 0) < ($1.id, $1.reason, $1.critical ? 1 : 0)
         }
         self.skipped = skipped.sorted { ($0.source, $0.reason) < ($1.source, $1.reason) }
+        self.styleSponsors = styleSponsors
     }
 
     private enum CodingKeys: String, CodingKey {
-        case format, generatedAt, packages, removed, skipped
+        case format, generatedAt, packages, removed, skipped, styleSponsors
     }
 
     private enum PackageKey: String, CodingKey {
@@ -73,7 +76,8 @@ package struct CatalogIndex: Codable, Equatable, Sendable {
             generatedAt: try container.decode(Date.self, forKey: .generatedAt),
             packages: packages,
             removed: try container.decode([CatalogRemoval].self, forKey: .removed),
-            skipped: try container.decode([CatalogSkip].self, forKey: .skipped)
+            skipped: try container.decode([CatalogSkip].self, forKey: .skipped),
+            styleSponsors: try container.decodeIfPresent([String: String].self, forKey: .styleSponsors) ?? [:]
         )
     }
 

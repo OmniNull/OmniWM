@@ -5,7 +5,7 @@ return {
     options = {
         agendaEvents = {
             type = "number",
-            title = "Upcoming events shown",
+            title = "Events in the list",
             default = 6,
             min = 1,
             max = 12,

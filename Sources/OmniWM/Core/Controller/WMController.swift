@@ -202,8 +202,7 @@ final class WMController {
 
     @ObservationIgnored
     private(set) lazy var sponsorsWindowController: SponsorsWindowController = .init(
-        motionPolicy: motionPolicy,
-        ownedWindowRegistry: ownedWindowRegistry
+        motionPolicy: motionPolicy, presenter: HostedWindowPresenter(ownedWindowRegistry: ownedWindowRegistry)
     )
 
     @ObservationIgnored

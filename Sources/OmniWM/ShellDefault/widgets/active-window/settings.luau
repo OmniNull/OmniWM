@@ -11,7 +11,7 @@ return {
         },
         maxWidth = {
             type = "number",
-            title = "Maximum title width",
+            title = "Room for the title",
             default = 260,
             min = 40,
             max = 1000,

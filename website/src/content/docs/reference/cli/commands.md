@@ -140,7 +140,7 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command move-to-monitor` | `<left\|right\|up\|down>` | shared | Move the focused window to the active workspace on an adjacent monitor |
 | `command swap-workspace-with-monitor` | `<left\|right\|up\|down>` | shared | Swap active workspace with the workspace on an adjacent monitor |
 
-`command move-to-monitor` does not wrap when no monitor exists in the requested direction. It honors **Follow Window to Monitor** and operates independently of **Move Window Across Monitor at Edge**.
+`command move-to-monitor` does not wrap when no monitor exists in the requested direction. It honors **Follow a window you send to another workspace** and operates independently of **At the edge, windows move to the next display**.
 
 ### Container and Column Operations
 
@@ -168,12 +168,12 @@ Workspace IDs are global, so `switch-workspace 3` targets workspace `3` wherever
 | `command set-container-primary-span` | `<size-change>` | niri | Set or adjust the focused container primary span |
 | `command set-window-primary-span` | `<size-change>` | niri | Set or adjust the focused window primary span |
 | `command set-window-secondary-span` | `<size-change>` | niri | Set or adjust the focused window secondary span |
-| `command set-visible-containers` | `<number>` | shared | Set how many Niri columns fit on screen, from 1 to 5, or `0` for Off, as the Visible Containers setting does |
-| `command set-center-focused-column` | `never\|always\|on-overflow` | shared | Change the global Niri **Center Focused Column** setting from any workspace |
+| `command set-visible-containers` | `<number>` | shared | Set how many Niri columns fit on screen, from 1 to 5, or `0` for Off, as the Visible columns setting does |
+| `command set-center-focused-column` | `never\|always\|on-overflow` | shared | Change the global Niri **The window you’re in** setting from any workspace |
 
 `<size-change>` accepts fixed pixels (`100`), proportions (`50%`), fixed deltas (`+10`), or proportional deltas (`-10%`).
 
-`command align-column` moves the viewport once and leaves focus, widths and settings alone. It works with **Center Focused Column** set to **Always**, and the next focus move follows that setting. Left and right use the effective working-area gaps and make room for edge peeks when enabled. The viewport can stop at a strip end. A fullscreen or oversized column uses its usual fit behavior. Left and right leave a lone window using **Fill** or **Custom** fit, or a strip centered by **Always Center Single Column**, in place. Use `command align-column center` in place of `command center-column`.
+`command align-column` moves the viewport once and leaves focus, widths and settings alone. It works with **The window you’re in** set to **Always**, and the next focus move follows that setting. Left and right use the effective working-area gaps and make room for edge peeks when enabled. The viewport can stop at a strip end. A fullscreen or oversized column uses its usual fit behavior. Left and right leave a lone window that fills the screen or has a set size, or a strip centered by **Center columns that all fit**, in place. Use `command align-column center` in place of `command center-column`.
 
 Use `omniwmctl command set-center-focused-column on-overflow` to keep neighboring columns together when they fit. Use `always` to center each column you focus or `never` to scroll only as needed. The setting is saved in [`settings.luau`](/config/settings-reference/#niri) and survives a restart. The file spells `on-overflow` as `onOverflow`. Displays with their own override keep it. Selecting the current global value returns `no_change`.
 

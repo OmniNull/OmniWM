@@ -5,7 +5,7 @@ return {
     options = {
         tab = {
             type = "choice",
-            title = "Initial tab",
+            title = "Opens on",
             default = "overview",
             choices = { "overview", "audio", "displays", "media", "calendar", "weather", "system" },
         },

@@ -68,28 +68,19 @@ extension CommunityCatalog {
             browseProblem = snapshot.problem ?? snapshot.batch?.warnings.joined(separator: "\n")
             return false
         }
-        var fetched: Set<String> = []
-        for offer in batch.offers where !isRemoved(.style(offer)) {
-            fetched.insert(CommunityListing.comparisonID(offer.id))
-        }
-        guard !fetched.isEmpty else {
+        guard batch.offers.contains(where: { !isRemoved(.style($0)) }) else {
             browseProblem = "Every style in \(repository.id) was removed from the community catalog."
             return false
         }
         service.styles.remember(repository, session: session)
         updateStyleOffers()
         service.publish(updates: updateCount, sourceID: updateSourceID)
-        show(repository, selectingFrom: fetched)
-        return true
-    }
-
-    private func show(_ repository: ShellGitHubStyleSource.Repository, selectingFrom fetched: Set<String>) {
         query = repository.id
         kind = nil
         category = nil
         onlyInstalled = false
         onlyUpdates = false
-        selection = sorted.first { fetched.contains(CommunityListing.comparisonID($0.id)) }?.id
+        return true
     }
 
     func cancelBrowse() {

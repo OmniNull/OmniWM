@@ -6,7 +6,6 @@ import Foundation
 struct NetworkPermissionsPage: Equatable {
     static let widgetsAnchor = "Widgets"
     static let programsAnchor = "Programs"
-    static let servicesAnchor = "Built-in Services"
 
     enum HostState: Equatable {
         case notAsked

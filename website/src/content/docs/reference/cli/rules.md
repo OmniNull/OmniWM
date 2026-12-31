@@ -12,7 +12,7 @@ Rule add, replace, remove, move, and config reload trigger automatic reevaluatio
 the initial default whenever the matching app currently has no tracked windows. Additional windows use the
 workspace active when creation began. Automatic reevaluation preserves existing managed windows' workspaces, while
 readmission, structural replacements, and unique persisted restore matches preserve placement continuity.
-With **Restore Windows of Reopened Apps** on, that includes
+With **Reopened apps get their place back** on, that includes
 windows reopened by a relaunched app. While OmniWM keeps running, it can use the departure for two minutes after
 the app quits. A departure saved during that period can still restore after OmniWM restarts, including after a
 reboot.
@@ -78,7 +78,7 @@ either precise inclusion gate.
 it as a percentage in human-readable table or text output. It applies only when a matching resizable window
 creates or claims a new Niri container, and the user can resize that container afterward.
 
-Niri's Single Window Fit policy retains precedence for a lone window, so it can visually mask the seeded
+Niri's **When one window is left** setting retains precedence for a lone window, so it can visually mask the seeded
 primary span. Physical minimum-size constraints can clamp the resolved span in pixels, but they do not rewrite
 the stored `initialContainerPrimarySpan` proportion.
 

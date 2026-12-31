@@ -59,7 +59,7 @@ enum WelcomeFeature: CaseIterable, Identifiable {
         case .barMenus: "Read Guide"
         case .commandPalette: "Keyboard Shortcuts…"
         case .quakeTerminal: "Quake Terminal Settings…"
-        case .widgetPermissions: "Network & Permissions…"
+        case .widgetPermissions: "Permissions…"
         }
     }
 
@@ -375,7 +375,7 @@ struct WelcomeView: View {
                 onOpenSettings: onOpenSettings
             )
         }
-        Text("Reopen Welcome from Help & Links in the OmniWM menu or from the Command Palette.")
+        Text("Reopen Welcome from More in the OmniWM menu or from the Command Palette.")
             .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)

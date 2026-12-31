@@ -268,17 +268,10 @@ final class OpenAppHotkeyTests: XCTestCase {
         XCTAssertEqual(entry.bundleIdentifier, bundleID)
         XCTAssertFalse(settings.hotkeyBindings.contains { $0.id == actionID })
         let destination = SettingsRoute(section: .hotkeys, itemID: actionID)
-        var requestedRoutes: [SettingsRoute?] = []
-        navigation.leaveGuard = { route in
-            requestedRoutes.append(route)
-            XCTAssertEqual(settings.hotkeyBindings.first { $0.id == actionID }?.command, .openApp(bundleID))
-            return false
-        }
-
         page.configureShortcut(bundleID: try XCTUnwrap(entry.bundleIdentifier))
 
-        XCTAssertEqual(requestedRoutes, [destination])
-        XCTAssertEqual(navigation.route, destination)
+        XCTAssertEqual(navigation.destination, .page(destination))
+        XCTAssertEqual(settings.hotkeyBindings.first { $0.id == actionID }?.command, .openApp(bundleID))
         XCTAssertEqual(settings.hotkeyBindings.first { $0.id == actionID }?.binding, .unassigned)
     }
 

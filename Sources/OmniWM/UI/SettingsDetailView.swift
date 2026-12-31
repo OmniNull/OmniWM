@@ -11,77 +11,94 @@ struct SettingsDetailView: View {
     @Bindable var navigation: SettingsNavigationModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(navigation.section.displayName)
-                    .font(.title2.weight(.semibold))
-                Text(navigation.section.subtitle)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        let topic = SettingsTopic.containing(navigation.route)
+        VStack(spacing: 0) {
+            if topic.pages.count > 1 {
+                Picker("Page", selection: Binding(
+                    get: { topic.pages.first { $0.contains(navigation.route) } ?? topic.pages[0] },
+                    set: { navigation.request($0.route) }
+                )) {
+                    ForEach(topic.pages) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .padding(.vertical, 12)
             }
-            .padding(.horizontal, 24)
-            .padding(.top, 22)
-            .padding(.bottom, 16)
             ScrollViewReader { proxy in
                 GeometryReader { geometry in
                     contentView
                         .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
-                        .onChange(of: navigation.route, initial: true) { _, route in
-                            if let anchor = route.anchor { proxy.scrollTo(anchor, anchor: .top) }
+                        .onChange(of: navigation.visit, initial: true) {
+                            if let anchor = navigation.route.anchor { proxy.scrollTo(anchor, anchor: .top) }
                         }
                 }
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
-        .navigationTitle(navigation.section.displayName)
-        .toolbar(removing: .title)
+        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
     }
 
     @ViewBuilder
     private var contentView: some View {
         switch navigation.section {
         case .general:
-            GeneralSettingsTab(settings: settings, controller: controller, updateCoordinator: updateCoordinator)
-        case .appearance:
-            AppearanceSettingsPage(
-                settings: settings,
-                controller: controller,
-                windowCornerPreferences: windowCornerPreferences
+            GeneralSettingsPage(
+                settings: settings, controller: controller, updateCoordinator: updateCoordinator,
+                navigation: navigation
             )
+        case .appearance:
+            if navigation.route.tab == "borders" {
+                BorderSettingsPage(settings: settings, controller: controller, navigation: navigation)
+            } else {
+                MovementSettingsPage(
+                    settings: settings, controller: controller, corners: windowCornerPreferences,
+                    navigation: navigation
+                )
+            }
         case .appTheming:
-            AppThemingSettingsPage(settings: settings, controller: controller)
+            AppThemingSettingsPage(settings: settings, controller: controller, navigation: navigation)
         case .styles:
-            ShellDesktopEditorPage(settings: settings, controller: controller)
+            switch navigation.route.tab {
+            case "island": BarIslandPage(controller: controller, navigation: navigation)
+            case "drawers": BarDrawersPage(controller: controller, navigation: navigation)
+            default: BarSettingsPage(settings: settings, controller: controller, navigation: navigation)
+            }
         case .menuBar:
-            MenuBarSettingsPage(settings: settings, controller: controller)
+            MenuBarSettingsPage(settings: settings, controller: controller, navigation: navigation)
         case .network:
-            NetworkPermissionsSettingsPage(settings: settings, controller: controller)
+            PermissionsSettingsPage(settings: settings, controller: controller, navigation: navigation)
         case .workspaces:
-            WorkspacesSettingsTab(settings: settings, controller: controller)
+            WorkspacesSettingsPage(settings: settings, controller: controller, navigation: navigation)
         case .layouts:
-            LayoutSettingsPage(settings: settings, controller: controller)
+            WindowsSettingsPage(settings: settings, controller: controller, navigation: navigation)
         case .monitors:
-            MonitorSettingsTab(settings: settings, controller: controller, navigation: navigation)
+            DisplaysSettingsPage(settings: settings, controller: controller, navigation: navigation)
         case .appRules:
             AppRulesView(settings: settings, controller: controller, editorState: navigation.ruleEditorState)
         case .overview:
-            OverviewSettingsTab(settings: settings, controller: controller)
+            tool(.overview)
         case .windowSwitcher:
-            WindowSwitcherSettingsTab(settings: settings, controller: controller)
+            tool(.switcher)
         case .hotkeys:
             HotkeySettingsView(settings: settings, controller: controller)
         case .mouseTrackpad:
-            MouseTrackpadSettingsTab(settings: settings, controller: controller)
+            if navigation.route.tab == "mouse" {
+                MouseSettingsPage(settings: settings, controller: controller, navigation: navigation)
+            } else {
+                TrackpadSettingsPage(settings: settings, controller: controller, navigation: navigation)
+            }
         case .commandPalette:
-            CommandPaletteSettingsTab(settings: settings)
+            tool(.palette)
         case .launcher:
             LauncherSettingsPage(settings: settings, controller: controller, navigation: navigation)
         case .quakeTerminal:
-            QuakeTerminalSettingsTab(settings: settings, controller: controller)
+            tool(.terminal)
         case .diagnostics:
-            DiagnosticsSettingsTab(controller: controller)
-        case .advanced:
-            AdvancedSettingsPage(settings: settings, controller: controller)
+            TroubleshootingSettingsPage(settings: settings, controller: controller, navigation: navigation)
         }
+    }
+
+    private func tool(_ tool: SettingsTool) -> some View {
+        ToolSettingsPage(tool: tool, settings: settings, controller: controller, navigation: navigation).id(tool)
     }
 }

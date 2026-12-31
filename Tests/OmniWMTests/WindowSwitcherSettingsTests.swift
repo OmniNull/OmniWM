@@ -8,12 +8,14 @@ import XCTest
 final class WindowSwitcherSettingsTests: XCTestCase {
     func testRoundTripPersistsEnabledAndWorkspaceScope() throws {
         let scopes = WindowSwitcherScope.allCases
+        let looks = WindowSwitcherLook.allCases
         for (index, shortcut) in WindowSwitcherShortcutScope.allCases.enumerated() {
             var settings = SettingsExport.defaults()
             settings.windowSwitcher.enabled = true
             settings.windowSwitcher.scope = scopes[index % scopes.count]
             settings.windowSwitcher.commandTab = .remembered
             settings.windowSwitcher.optionTab = shortcut
+            settings.windowSwitcher.look = looks[index % looks.count]
             settings.windowSwitcher.showFooter = false
             settings.windowSwitcher.order = .lastUsed
             let data = try SettingsLuauDocument.initialSource(settings)
@@ -34,6 +36,7 @@ final class WindowSwitcherSettingsTests: XCTestCase {
         XCTAssertEqual(settings.optionTab, .allWorkspaces)
         XCTAssertTrue(settings.showFooter)
         XCTAssertEqual(settings.order, .omniLayout)
+        XCTAssertEqual(settings.look, .picture)
     }
 
     func testExistingSwitcherConfigurationDefaultsToLayoutOrder() throws {
@@ -75,6 +78,7 @@ final class WindowSwitcherSettingsTests: XCTestCase {
         export.windowSwitcher.optionTab = .remembered
         export.windowSwitcher.showFooter = false
         export.windowSwitcher.order = .lastUsed
+        export.windowSwitcher.look = .name
         settings.applyExport(export)
         XCTAssertEqual(settings.windowSwitcher.export(), export.windowSwitcher)
     }

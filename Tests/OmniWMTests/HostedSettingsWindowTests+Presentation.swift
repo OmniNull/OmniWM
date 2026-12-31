@@ -39,6 +39,22 @@ extension HostedSettingsWindowTests {
         XCTAssertEqual(entry.target.hostedMetadata?.minimumSize, window.minSize)
     }
 
+    func testANewWindowStartsOnTheBoardAndALinkOpensItsPage() throws {
+        let fixture = try HostedSettingsWindowFixture()
+        defer { fixture.close() }
+        let controller = fixture.controller
+        let settings = fixture.makeSettingsController()
+        settings.show(settings: controller.settings, controller: controller, section: .layouts)
+        let page = SettingsTopic.windows.title
+        XCTAssertEqual(settings.window?.title, page)
+        settings.show(settings: controller.settings, controller: controller)
+        XCTAssertEqual(settings.window?.title, page)
+        settings.window?.close()
+        XCTAssertNil(settings.window)
+        settings.show(settings: controller.settings, controller: controller)
+        XCTAssertEqual(settings.window?.title, HostedWindowMetadata.settingsTitle)
+    }
+
     func testReshowingAnAdmittedSettingsWindowFocusesItWithoutASecondEntry() async throws {
         let fixture = try HostedSettingsWindowFixture()
         defer { fixture.close() }
@@ -188,7 +204,7 @@ extension HostedSettingsWindowTests {
             XCTAssertTrue(controller.workspaceManager.setActiveWorkspace(fixture.second, on: fixture.monitor.id))
             let window = fixture.makeWindow(reportsKey: true)
             window.orderFront(nil)
-            XCTAssertFalse(fixture.manager.showSettingsWindow(window, shouldClose: { true }))
+            XCTAssertFalse(fixture.manager.showSettingsWindow(window))
             XCTAssertTrue(controller.workspaceManager.setActiveWorkspace(fixture.first, on: fixture.monitor.id))
 
             controller.hasStartedServices = true
@@ -214,7 +230,7 @@ extension HostedSettingsWindowTests {
         let window = fixture.makeWindow()
         let token = WindowToken(ownWindow: window)
         controller.hasStartedServices = false
-        XCTAssertFalse(fixture.manager.showSettingsWindow(window, shouldClose: { true }))
+        XCTAssertFalse(fixture.manager.showSettingsWindow(window))
         window.reportsMiniaturized = true
 
         controller.hasStartedServices = true

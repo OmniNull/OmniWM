@@ -340,6 +340,7 @@ extension SettingsFileModel {
         statusMenu.showMenuItems = statusMenu.showMenuItems ?? defaults.showMenuItems
         statusMenu.hiddenControls = statusMenu.hiddenControls ?? defaults.hiddenControls
         statusMenu.hiddenMenuItems = statusMenu.hiddenMenuItems ?? defaults.hiddenMenuItems
+        statusMenu.tiles = statusMenu.tiles ?? defaults.tiles
         return statusMenu
     }
 

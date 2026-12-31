@@ -37,6 +37,10 @@ final class WorkspaceBarManager {
     private weak var settings: SettingsStore?
     let menuPresenter = WorkspaceBarMenuPresenter()
     var renamePanel: WorkspaceBarRenamePanel?
+    weak var sharedDesktopEditor: ShellDesktopEditor?
+    var barEditor: BarEditor?
+    var barEditPanel: BarEditPanel?
+    var barEditLayer: BarEditLayer?
     var menuMonitorId: Monitor.ID?
     var renameMonitorId: Monitor.ID?
     let dragController = WorkspaceBarDragController()
@@ -239,6 +243,7 @@ final class WorkspaceBarManager {
             dragController.cancel()
             hoverPreview?.dismiss(suppressing: shellPreview?.key)
         }
+        panel.onMenu = { [weak self] in self?.showBarMenu($0) }
         return panel
     }
 
@@ -290,6 +295,8 @@ final class WorkspaceBarManager {
         if menuMonitorId != nil { MenuAnywhereController.shared.cancelTracking() }
         menuPresenter.cancel()
         renamePanel?.dismiss()
+        barEditor?.end()
+        barEditor = nil
         menuMonitorId = nil
         renameMonitorId = nil
         for monitorId in Array(barsByMonitor.keys) {
@@ -304,7 +311,9 @@ final class WorkspaceBarManager {
         statusItemBridge?.session.cancel()
         menuBarHold?.update(hiding: false)
     }
+}
 
+extension WorkspaceBarManager {
     private func updateBarFrameAndPosition(
         for monitor: Monitor,
         resolved: ResolvedBarSettings,
@@ -338,13 +347,6 @@ final class WorkspaceBarManager {
         if !resolved.systemStatsButton {
             closeShellSystemStats(on: instance.monitorId)
         }
-    }
-}
-
-extension WorkspaceBarManager {
-    func updateAppearance() {
-        guard let settings else { return }
-        refreshShellBarColors(settings)
     }
 
     private func updateIslandView(

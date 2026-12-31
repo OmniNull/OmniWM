@@ -29,16 +29,6 @@ enum MonitorSettingsTabModel {
         case exact
         case inherited
         case macOS
-
-        var explanation: String {
-            switch self {
-            case .exact: "This map is saved for the connected displays. Changes update only this map."
-            case .inherited:
-                "This map was saved with more displays connected. Editing or resetting it saves one of its own for the displays connected now."
-            case .macOS:
-                "No saved map covers the connected displays, so this shows your desk. Moving a display saves a map for them."
-            }
-        }
     }
 
     struct RoutingEditorLayout {
@@ -48,27 +38,6 @@ enum MonitorSettingsTabModel {
 
         var usesMacOSFallback: Bool {
             source == .macOS && !settings.isEmpty
-        }
-
-        func neighborPreview(
-            from selected: Monitor.ID?,
-            monitors: [Monitor],
-            labels: [Monitor.ID: MonitorDisplayLabel]
-        ) -> [(direction: String, name: String)] {
-            guard let selected else { return [] }
-            let directions: [(String, Direction)] = [
-                ("Left", .left),
-                ("Right", .right),
-                ("Up", .up),
-                ("Down", .down)
-            ]
-            let grid = MonitorRouting.Grid(layout: settings, monitors: monitors)
-            return directions.map { label, direction in
-                guard case let .monitor(neighbor)? = grid?.adjacent(
-                    from: selected, direction: direction, wrapAround: false
-                ) else { return (label, "None") }
-                return (label, labels[neighbor.id]?.numberedName ?? neighbor.name)
-            }
         }
     }
 
@@ -117,25 +86,6 @@ enum MonitorSettingsTabModel {
 
     static func sortedMonitors(_ monitors: [Monitor]) -> [Monitor] {
         Monitor.sortedByPosition(monitors)
-    }
-
-    static func refreshedSelection(_ previous: Monitor?, monitors: [Monitor]) -> Monitor.ID? {
-        if let previous, let current = OutputId(from: previous).resolveMonitor(in: monitors) {
-            return current.id
-        }
-        return sortedMonitors(monitors).first?.id
-    }
-
-    static func normalizedSelection(_ selectedMonitor: Monitor.ID?, monitors: [Monitor]) -> Monitor.ID? {
-        guard !monitors.isEmpty else { return nil }
-
-        if let selectedMonitor,
-           monitors.contains(where: { $0.id == selectedMonitor })
-        {
-            return selectedMonitor
-        }
-
-        return monitors.first?.id
     }
 
     static func displayLabels(for monitors: [Monitor]) -> [Monitor.ID: MonitorDisplayLabel] {
