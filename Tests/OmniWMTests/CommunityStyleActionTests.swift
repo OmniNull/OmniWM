@@ -32,7 +32,7 @@ extension CommunityCatalogTests {
 
         await catalog.requestReplace(listing)
         XCTAssertNil(catalog.confirmingReplace)
-        await catalog.remove(listing)
+        await catalog.takeOrNote(listing)
 
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: folder), receipt)
         for file in files {
@@ -59,9 +59,19 @@ extension CommunityCatalogTests {
         XCTAssertEqual(catalog.status(of: listing), .otherCopy(from: nil))
         XCTAssertTrue(catalog.canReplace(listing))
         XCTAssertTrue(catalog.canRemove(listing))
+
+        try await catalog.putBack(try await catalog.take(try XCTUnwrap(catalog.thing(listing))))
+        XCTAssertEqual(catalog.status(of: listing), .otherCopy(from: nil))
+
+        let other = ShellStyleInstaller.Receipt(
+            source: "github:someone/else", version: firstVersion, files: [:]
+        )
+        try JSONEncoder().encode(other).write(to: folder.appending(path: ShellStyleInstaller.receiptName))
+        try await context.configuration.refresh()
+        XCTAssertFalse(catalog.canRemove(listing))
     }
 
-    func testABrowseSelectsASurvivingStyleWhenTheFirstFetchedStyleWasRemoved() async throws {
+    func testABrowseShowsASurvivingStyleWhenTheFirstFetchedStyleWasRemoved() async throws {
         let context = try await context()
         let remote = try ShellGitHubStyleBrowseFixture(root: false)
         let repository = try ShellGitHubStyleSource.Repository(remote.address)
@@ -86,7 +96,6 @@ extension CommunityCatalogTests {
         catalog.category = .other
         catalog.onlyInstalled = true
         catalog.onlyUpdates = true
-        catalog.selection = removed.id
 
         let browsed = await catalog.addRepository(remote.address, session: remote.session)
 
@@ -99,7 +108,7 @@ extension CommunityCatalogTests {
         XCTAssertFalse(catalog.onlyInstalled)
         XCTAssertFalse(catalog.onlyUpdates)
         XCTAssertEqual(catalog.results.map(\.id), [survivorID])
-        XCTAssertEqual(catalog.selection, survivorID)
+        XCTAssertNil(catalog.listing(removed.id))
     }
 
     func testABrowseWithOnlyRemovedStylesFailsAndDoesNotRememberTheRepository() async throws {
@@ -117,6 +126,6 @@ extension CommunityCatalogTests {
         XCTAssertTrue(try XCTUnwrap(catalog.browseProblem).contains(repository.id))
         XCTAssertFalse(context.service.styles.browsedRepositories.contains(repository))
         XCTAssertTrue(catalog.results.isEmpty)
-        XCTAssertNil(catalog.selection)
+        XCTAssertNil(catalog.listing(removed.id))
     }
 }

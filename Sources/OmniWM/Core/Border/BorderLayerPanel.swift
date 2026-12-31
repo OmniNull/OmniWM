@@ -200,26 +200,34 @@ class BorderLayerPanel: NSPanel {
         color: CGColor,
         scale: CGFloat
     ) {
-        let radii = cornerRadii.normalized(to: geometry.targetFrame.size)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if containerLayer.contentsScale != scale { containerLayer.contentsScale = scale }
+        if borderLayer.contentsScale != scale { borderLayer.contentsScale = scale }
+        borderLayer.setRim(
+            width: geometry.width, color: color, radii: cornerRadii.normalized(to: geometry.targetFrame.size)
+        )
+        CATransaction.commit()
+    }
+}
+
+extension CALayer {
+    @MainActor
+    func setRim(width: CGFloat, color: CGColor, radii: WindowCornerRadii) {
         let nativeRadii = CACornerRadii(
             topLeft: CGSize(width: radii.topLeft, height: radii.topLeft),
             topRight: CGSize(width: radii.topRight, height: radii.topRight),
             bottomRight: CGSize(width: radii.bottomRight, height: radii.bottomRight),
             bottomLeft: CGSize(width: radii.bottomLeft, height: radii.bottomLeft)
         )
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        if containerLayer.contentsScale != scale { containerLayer.contentsScale = scale }
-        if borderLayer.contentsScale != scale { borderLayer.contentsScale = scale }
-        if borderLayer.rimWidth != geometry.width { borderLayer.rimWidth = geometry.width }
-        if borderLayer.rimColor != color { borderLayer.rimColor = color }
-        let currentRadii = borderLayer.cornerRadii
+        if rimWidth != width { rimWidth = width }
+        if rimColor != color { rimColor = color }
+        let currentRadii = cornerRadii
         if currentRadii.topLeft != nativeRadii.topLeft || currentRadii.topRight != nativeRadii.topRight
             || currentRadii.bottomRight != nativeRadii.bottomRight || currentRadii.bottomLeft != nativeRadii.bottomLeft
         {
-            borderLayer.cornerRadii = nativeRadii
+            cornerRadii = nativeRadii
         }
-        CATransaction.commit()
     }
 }
 

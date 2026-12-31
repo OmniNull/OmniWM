@@ -55,6 +55,10 @@ struct SkyLightSurfaceFunctions {
         Int32, UnsafePointer<UInt32>, UnsafePointer<Float>, Int
     ) -> CGError
 
+    typealias GetWindowSharingStateFunc = @Sendable @convention(c) (
+        Int32, UInt32, UnsafeMutablePointer<UInt32>
+    ) -> CGError
+
     static let fullBackingCaptureOptions: UInt32 = (1 << 11) | (1 << 15)
 
     let newWindow: NewWindowFunc
@@ -79,6 +83,7 @@ struct SkyLightSurfaceFunctions {
     let startWindowStream: ControlWindowStreamFunc?
     let stopWindowStream: ControlWindowStreamFunc?
     let getStreamUpdateRects: GetStreamUpdateRectsFunc?
+    let getWindowSharingState: GetWindowSharingStateFunc?
     let setWindowListBrightness: SetWindowListBrightnessFunc?
 
     init(resolver: inout SkyLightSymbolResolver) {
@@ -118,14 +123,15 @@ struct SkyLightSurfaceFunctions {
             "SLSHWCaptureWindowListInRect", as: CaptureWindowListInRectFunc.self
         )
         createWindowStream = resolver.resolveOptional(
-            "SLSHWCaptureStreamCreateWithWindow",
-            as: CreateWindowStreamFunc.self
+            "SLSHWCaptureStreamCreateWithWindow", as: CreateWindowStreamFunc.self
         )
         startWindowStream = resolver.resolveOptional("SLDisplayStreamStart", as: ControlWindowStreamFunc.self)
         stopWindowStream = resolver.resolveOptional("SLDisplayStreamStop", as: ControlWindowStreamFunc.self)
         getStreamUpdateRects = resolver.resolveOptional(
-            "SLDisplayStreamUpdateGetRects",
-            as: GetStreamUpdateRectsFunc.self
+            "SLDisplayStreamUpdateGetRects", as: GetStreamUpdateRectsFunc.self
+        )
+        getWindowSharingState = resolver.resolveOptional(
+            "SLSGetWindowSharingState", as: GetWindowSharingStateFunc.self
         )
         setWindowListBrightness = resolver.resolveOptional(
             "SLSSetWindowListBrightness",

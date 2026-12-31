@@ -277,13 +277,21 @@ final class HostedManagementWindow: NSWindow {
 }
 
 @MainActor
+private func showsHosted(_ value: String, in session: ShellAppRuntime) -> Bool {
+    session.surface.text?.strings.contains("You wrote: " + value) == true
+}
+
+@MainActor
 extension XCTestCase {
-    func hostedRender(_ session: ShellAppRuntime, after action: () -> Void) async {
+    func hostedRender(
+        _ session: ShellAppRuntime, until isShown: @escaping @MainActor () -> Bool = { true }, after action: () -> Void
+    ) async {
         let sequence = session.renderedSequence
         let published = expectation(description: "Hosted management content publishes or fails")
         let renderFailureDeadline: TimeInterval = 10
         session.onRender = { [weak session] in
-            guard let session, session.failure != nil || session.renderedSequence > sequence else { return }
+            guard let session, session.failure != nil || session.renderedSequence > sequence && isShown()
+            else { return }
             session.onRender = nil
             published.fulfill()
         }
@@ -308,11 +316,11 @@ extension XCTestCase {
         })
         let surface = session.surface
         let apply = try hostedSheetAction("Apply", surface: surface)
-        await hostedRender(session, after: apply)
+        await hostedRender(session, until: { showsHosted(value, in: session) }, after: apply)
     }
 
     func assertHostedContent(_ value: String, in session: ShellAppRuntime) {
         XCTAssertEqual(session.surface.textInputs.values.first?.text, value)
-        XCTAssertTrue(session.surface.text?.strings.contains("You wrote: " + value) == true)
+        XCTAssertTrue(showsHosted(value, in: session))
     }
 }

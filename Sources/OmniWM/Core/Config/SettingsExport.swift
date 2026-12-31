@@ -58,6 +58,7 @@ struct SettingsExport: Equatable {
     var statusMenu = StatusMenu.defaults()
     var hiddenBar: HiddenBar
     var animationsEnabled: Bool
+    var animationFeel: MotionFeel
     var animationSpeed: Double
     var slideWorkspaceSwitches = false
     var workspaceSlideDirection = WorkspaceSlideDirection.swipe
@@ -145,6 +146,7 @@ struct SettingsExport: Equatable {
         var keepSizesOnSettingsChange: Bool?
         var keepStripEndsOnScreen: Bool?
         var showSharedEdgePreviews: Bool?
+        var picturesWhileSliding: Bool?
     }
 
     struct Dwindle: Codable, Equatable {
@@ -251,6 +253,7 @@ struct SettingsExport: Equatable {
         var showMenuItems: Bool?
         var hiddenControls: [String]?
         var hiddenMenuItems: [String]?
+        var tiles: [String]?
 
         static func defaults() -> Self {
             Self(
@@ -258,7 +261,8 @@ struct SettingsExport: Equatable {
                 showControlHelp: true,
                 showMenuItems: true,
                 hiddenControls: [],
-                hiddenMenuItems: []
+                hiddenMenuItems: [],
+                tiles: StatusMenuTile.all.map(\.rawValue)
             )
         }
     }

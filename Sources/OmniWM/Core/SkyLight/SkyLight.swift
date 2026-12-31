@@ -93,11 +93,23 @@ final class SkyLight {
         return deferredPictureConnection
     }
 
+    func inputConnection() -> WindowInfoConnection? {
+        makeWindowInfoConnection()
+    }
+
+    nonisolated static func visitOnScreenWindows(
+        on connection: WindowInfoConnection?, _ visit: (OnScreenWindow) -> Bool
+    ) -> Bool {
+        if connection?.visitOnScreenWindows(visit) == true { return true }
+        FallbackFiringRecorder.shared.note(.skylight, "onScreenWindowQueryFailed")
+        return OnScreenWindow.visitWindowList(visit)
+    }
+
     func workspaceSwipeCapture() -> SkyLightSwipeCapture? {
         if let swipeCapture { return swipeCapture }
         guard let connection = makeWindowInfoConnection(), let capture = surfaces.captureWindowListInRect
         else { return nil }
-        let worker = SkyLightSwipeCapture(connection: connection, queries: queries, capture: capture)
+        let worker = SkyLightSwipeCapture(connection: connection, capture: capture)
         swipeCapture = worker
         return worker
     }
@@ -108,6 +120,7 @@ final class SkyLight {
         return WindowInfoConnection(
             mainConnectionId: getMainConnectionID(),
             queue: queue,
+            queries: queries,
             create: {
                 var cid: Int32 = 0
                 let error = newConnection(0, &cid)
@@ -128,24 +141,27 @@ final class SkyLight {
     final class WindowInfoConnection: Sendable {
         private let mainConnectionId: Int32
         private let queue: DispatchQueue
+        private let queries: SkyLightQueryFunctions?
         private let create: @Sendable () -> (CGError, Int32)
         private let release: @Sendable (Int32) -> Void
-        private let connectionId = Mutex<Int32?>(nil)
+        private let session = Mutex<(connectionId: Int32?, onScreenRequest: CFTypeRef?)>((nil, nil))
 
         nonisolated init(
             mainConnectionId: Int32,
             queue: DispatchQueue = windowInfoQueue,
+            queries: SkyLightQueryFunctions? = nil,
             create: @escaping @Sendable () -> (CGError, Int32),
             release: @escaping @Sendable (Int32) -> Void
         ) {
             self.mainConnectionId = mainConnectionId
             self.queue = queue
+            self.queries = queries
             self.create = create
             self.release = release
         }
 
         deinit {
-            guard let cid = connectionId.withLock({ $0 }) else { return }
+            guard let cid = session.withLock({ $0.connectionId }) else { return }
             let release = release
             queue.async {
                 release(cid)
@@ -161,15 +177,58 @@ final class SkyLight {
         }
 
         nonisolated func performNow<Result: Sendable>(_ read: (Int32) -> Result?) -> Result? {
-            connectionId.withLock { cid in
-                if cid == nil {
-                    let (error, created) = create()
-                    guard error == .success, created != 0, created != mainConnectionId else { return nil }
-                    cid = created
-                }
-                guard let cid else { return nil }
-                return read(cid)
+            session.withLock { session in
+                open(&session.connectionId).flatMap(read)
             }
+        }
+
+        nonisolated func onScreenWindows(
+            matching isWanted: @escaping @Sendable (OnScreenWindow) -> Bool
+        ) async throws -> [OnScreenWindow]? {
+            try await SkyLight.performWindowInfoQuery(on: queue) { [self] in
+                var windows: [OnScreenWindow] = []
+                let isComplete = visitOnScreenWindows { window in
+                    if isWanted(window) { windows.append(window) }
+                    return true
+                }
+                return isComplete ? windows : nil
+            }
+        }
+
+        nonisolated func visitOnScreenWindows(_ visit: (OnScreenWindow) -> Bool) -> Bool {
+            guard let queries, let onScreen = queries.onScreen else { return false }
+            return session.withLock { session in
+                guard let connectionId = open(&session.connectionId) else { return false }
+                if session.onScreenRequest == nil {
+                    session.onScreenRequest = SkyLightQueryFunctions.OnScreen.makeRequest()
+                }
+                guard let request = session.onScreenRequest,
+                      let result = onScreen.queryRun(connectionId, request, 0)?.takeRetainedValue(),
+                      let iterator = queries.windowQueryResultCopyWindows(result)?.takeRetainedValue(),
+                      queries.windowIteratorGetCount(iterator) > 0
+                else { return false }
+                while queries.windowIteratorAdvance(iterator) {
+                    guard WindowServerInfo.hasVisibleAttribute(queries.windowIteratorGetAttributes(iterator))
+                    else { continue }
+                    guard visit(OnScreenWindow(
+                        id: queries.windowIteratorGetWindowID(iterator),
+                        pid: queries.windowIteratorGetPID(iterator),
+                        level: queries.windowIteratorGetLevel(iterator),
+                        bounds: queries.windowIteratorGetBounds(iterator),
+                        frame: onScreen.iteratorGetScreenRect(iterator)
+                    )) else { break }
+                }
+                return true
+            }
+        }
+
+        private nonisolated func open(_ connectionId: inout Int32?) -> Int32? {
+            if connectionId == nil {
+                let (error, created) = create()
+                guard error == .success, created != 0, created != mainConnectionId else { return nil }
+                connectionId = created
+            }
+            return connectionId
         }
     }
 

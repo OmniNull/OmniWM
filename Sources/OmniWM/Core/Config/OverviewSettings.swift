@@ -87,9 +87,10 @@ final class OverviewSettings {
         matchFocusBorder = values.matchFocusBorder ?? baseline.matchFocusBorder ?? true
     }
 
+    static let zoomRange: ClosedRange<Double> = 1 ... 3
+
     private static func validatedZoom(_ value: Double) -> Double {
-        guard value.isFinite else { return defaults.zoom }
-        return min(1.5, max(0.5, value))
+        value.isFinite ? value.clamped(to: zoomRange) : defaults.zoom
     }
 
     nonisolated static func validatedMouseScrollSpeed(_ value: Double) -> Double {

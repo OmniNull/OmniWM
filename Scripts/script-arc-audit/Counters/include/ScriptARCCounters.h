@@ -47,5 +47,4 @@ void script_arc_placement_external_begin(unsigned call);
 void script_arc_placement_external_end(void);
 void script_arc_placement_warmup(void);
 bool script_arc_placement_frame_mailbox(unsigned count, bool is_parked);
-bool script_arc_placement_skylight(unsigned count);
 void script_arc_placement_report(const char *route);

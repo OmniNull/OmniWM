@@ -5,7 +5,7 @@ return {
     options = {
         variant = {
             type = "choice",
-            title = "Display style",
+            title = "Show as",
             default = "meters",
             choices = { "meters", "gauge", "graph" },
         },

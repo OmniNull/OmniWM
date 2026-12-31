@@ -5,7 +5,7 @@ return {
     options = {
         icons = {
             type = "boolean",
-            title = "Use symbols",
+            title = "Symbols instead of dots",
             default = false,
         },
     },

@@ -693,7 +693,7 @@ extension AppAXEnhancedUISessionTests {
                 for: managedWindowId, frame: baseFrame.offsetBy(dx: -baseFrame.width, dy: 0)
             )
             if let livePosition {
-                controller.axManager.recordSkyLightMove(windowId: managedWindowId, origin: livePosition)
+                controller.axManager.recordParkIntent(windowId: managedWindowId, origin: livePosition)
             }
             let target = AXFrameApplicationTarget(
                 pid: pid, window: window(managedWindowId, pid: pid), frame: baseFrame, components: .position

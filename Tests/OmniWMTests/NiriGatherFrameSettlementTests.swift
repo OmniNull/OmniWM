@@ -27,12 +27,11 @@ final class NiriGatherFrameSettlementTests: XCTestCase {
     }
 
     private func completeSuccessfully(_ request: AXFrameApplicationRequest, in fixture: NiriGatherFixture) {
-        fixture.controller.axManager.handleFrameApplyResults(
-            [WindowAdmissionTestSupport.successfulFrameResult(request: request)],
-            applyParkPosition: { _ in
-                XCTFail("A gathered window is not parked")
-                return .submitted
-            }
+        fixture.controller.axManager
+            .handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: request)])
+        XCTAssertFalse(
+            fixture.controller.axManager.pendingParkWindowIds.contains(request.windowId),
+            "A gathered window is not parked"
         )
     }
 

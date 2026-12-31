@@ -63,6 +63,7 @@ struct PresentationShortcuts: Equatable {
     let menuNavigation: MenuNavigationKeys
     let paletteChords: [KeyBinding]
     let overviewChords: [KeyBinding]
+    let overviewUndoKey: UInt16?
 
     init(
         bindings: [HotkeyBinding],
@@ -70,6 +71,7 @@ struct PresentationShortcuts: Equatable {
         overviewToggleChords: [KeyBinding] = []
     ) {
         let layout = layout.mapValues(KeyboardLayoutKeyCode.lowercased)
+        overviewUndoKey = Self.letterKeyCodes("z", fallback: UInt16(kVK_ANSI_Z), layout: layout).first
         let rows = bindings.compactMap { row -> (HotkeyCommand, [KeyBinding])? in
             guard row.command.isPresentationLocal else { return nil }
             return (row.command, Self.resolvedChords(for: row, layout: layout))

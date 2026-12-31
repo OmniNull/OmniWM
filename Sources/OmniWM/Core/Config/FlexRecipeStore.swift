@@ -181,11 +181,11 @@ final class FlexRecipeStore {
         }
     }
 
-    func add(_ recipe: FlexRecipe) throws {
+    func add(_ recipe: FlexRecipe, enabled: Bool = false, approving: Bool = false) throws {
         let key = CatalogVerification.pathKey(recipe.name)
-        try save { rows in
+        try save(approvals: approving ? approvals(adding: recipe) : nil) { rows in
             guard let index = rows.firstIndex(where: { CatalogVerification.pathKey($0.name) == key }) else {
-                rows.append(Row(name: recipe.name, version: recipe.version, enabled: false))
+                rows.append(Row(name: recipe.name, version: recipe.version, enabled: enabled))
                 return
             }
             guard problems[rows[index].name] != nil else { throw Failure("\(recipe.name) is already installed") }

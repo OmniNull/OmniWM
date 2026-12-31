@@ -49,7 +49,7 @@ final class HostedSettingsWindowTests: XCTestCase {
             XCTAssertEqual(entry.target.hostedMetadata?.minimumSize, fixture.minimumSize)
 
             controller.settings.tileSettingsWindow = false
-            fixture.manager.showSettingsWindow(window) { true }
+            fixture.manager.showSettingsWindow(window)
             XCTAssertEqual(controller.workspaceManager.entry(for: token)?.mode, .tiling)
             XCTAssertTrue(fixture.manager.close(token))
             XCTAssertNil(controller.workspaceManager.entry(for: token))
@@ -94,30 +94,6 @@ final class HostedSettingsWindowTests: XCTestCase {
         XCTAssertNil(fixture.controller.workspaceManager.entry(for: directToken))
     }
 
-    func testCloseGuardDecidesWhetherTheSettingsWindowCloses() throws {
-        let fixture = try HostedSettingsWindowFixture()
-        defer { fixture.close() }
-        let window = fixture.makeWindow()
-        let guardState = CloseGuard()
-        let token = try XCTUnwrap(fixture.admit(window) {
-            guardState.consulted += 1
-            return guardState.allowsClose
-        })
-
-        window.performClose(nil)
-
-        XCTAssertEqual(guardState.consulted, 1)
-        XCTAssertTrue(fixture.manager.windows[token] === window)
-        XCTAssertNotNil(fixture.controller.workspaceManager.entry(for: token))
-
-        guardState.allowsClose = true
-        XCTAssertTrue(fixture.manager.close(token))
-
-        XCTAssertEqual(guardState.consulted, 2)
-        XCTAssertNil(fixture.manager.windows[token])
-        XCTAssertNil(fixture.controller.workspaceManager.entry(for: token))
-    }
-
     func testSwitcherListsTheAdmittedSettingsWindowWithItsTitle() throws {
         let fixture = try HostedSettingsWindowFixture()
         defer { fixture.close() }
@@ -131,7 +107,7 @@ final class HostedSettingsWindowTests: XCTestCase {
         controller.commandHandler.frontmostFocusedWindowTokenProvider = { token }
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture(consumer: .windowSwitcher, hasCaptureAccess: { false })
-        let switcher = WindowSwitcherController(controller: controller, previewCapture: capture)
+        let switcher = WindowSwitcherController(controller: controller, previewCapture: capture, marker: .unseen())
         defer {
             switcher.shutdown()
             driver.finish()
@@ -147,7 +123,7 @@ final class HostedSettingsWindowTests: XCTestCase {
         let card = try XCTUnwrap(cards.first { $0.handle.id == token })
         XCTAssertTrue(card.handle === controller.workspaceManager.handle(for: token))
         XCTAssertEqual(card.toolTip, fixture.title)
-        XCTAssertTrue(presentationSubviews(NSTextField.self, in: card).map(\.stringValue).contains(fixture.title))
+        XCTAssertEqual(card.name.text, fixture.title)
         switcher.handle(.cancel)
     }
 
@@ -309,10 +285,4 @@ final class HostedSettingsWindowTests: XCTestCase {
         XCTAssertEqual(controller.workspaceManager.nativeManagedFocusToken, token)
         XCTAssertNil(controller.workspaceManager.externalFocusIdentity)
     }
-}
-
-@MainActor
-private final class CloseGuard {
-    var allowsClose = false
-    var consulted = 0
 }

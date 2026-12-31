@@ -111,11 +111,15 @@ final class ShellIslandConfigWriter: Sendable {
         _ operation: @escaping @Sendable (URL) throws -> Value,
         completion: @escaping @Sendable (UInt64, Result<Value, Error>) -> Void
     ) {
+        let step = ShellUndoStep.recording
         state.withLock { state in
             state.submitted += 1
             let revision = state.submitted
             queue.async { [self] in
-                let result = Result { try operation(shellDirectory) }
+                let result = Result {
+                    guard let step else { return try operation(shellDirectory) }
+                    return try ShellLuauDocument.$undoStep.withValue(step) { try operation(shellDirectory) }
+                }
                 self.state.withLock { state in
                     state.completed = revision
                     guard state.completed == state.submitted, state.deferredReload else { return }

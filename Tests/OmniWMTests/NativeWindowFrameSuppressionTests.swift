@@ -145,25 +145,24 @@ final class NativeWindowFrameSuppressionTests: XCTestCase {
         XCTAssertEqual(writtenWindowIds, [visibleWindowId])
     }
 
-    func testSkyLightFilteringExcludesOnlyNativeSuppressedWindowEvenWhenAllowingInactiveWindows() {
+    func testOnlyTheNativeSuppressedWindowOfAnAppRefusesFrameWrites() {
         let manager = AXManager()
         defer { manager.cleanup() }
         let suppressedToken = WindowToken(pid: 688_201, windowId: 688_101)
         let visibleToken = WindowToken(pid: suppressedToken.pid, windowId: suppressedToken.windowId + 1)
-        let positions = [suppressedToken, visibleToken].map {
-            SkyLightPositionTarget(token: $0, frame: CGRect(x: 10, y: 20, width: 300, height: 200))
+        let targets = [suppressedToken, visibleToken].map {
+            AXFrameApplicationTarget(
+                pid: $0.pid,
+                window: WindowAdmissionTestSupport.axRef(for: $0),
+                frame: CGRect(x: 10, y: 20, width: 300, height: 200)
+            )
         }
         manager.setWindowNativeSuppressed(true, token: suppressedToken)
-        manager.markWindowInactive(suppressedToken.windowId)
 
-        XCTAssertEqual(manager.positionsAllowedToWrite(positions, allowInactive: false).map(\.token), [visibleToken])
-        XCTAssertEqual(manager.positionsAllowedToWrite(positions, allowInactive: true).map(\.token), [visibleToken])
+        XCTAssertEqual(targets.map(manager.isFrameAllowedToWrite), [false, true])
 
         manager.setWindowNativeSuppressed(false, token: suppressedToken)
-        XCTAssertEqual(
-            manager.positionsAllowedToWrite(positions, allowInactive: true).map(\.token),
-            [suppressedToken, visibleToken]
-        )
+        XCTAssertEqual(targets.map(manager.isFrameAllowedToWrite), [true, true])
     }
 
     func testWorkerFenceMovesWithWindowAndClearsOnRetirement() {

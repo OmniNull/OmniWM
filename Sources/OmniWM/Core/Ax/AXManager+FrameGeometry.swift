@@ -24,7 +24,7 @@ extension AXManager {
 
     func invalidateAppliedFrame(for windowId: Int) {
         frameLedger.invalidateAppliedFrame(for: windowId)
-        clearSkyLightLivePosition(for: windowId)
+        clearParkIntent(for: windowId)
     }
 
     func lastAppliedFrame(for windowId: Int) -> CGRect? {
@@ -130,6 +130,6 @@ extension AXManager {
 
     func confirmFrameWrite(for windowId: Int, frame: CGRect) {
         frameLedger.confirmFrameWrite(for: windowId, frame: frame)
-        clearSkyLightLivePosition(for: windowId)
+        clearParkIntent(for: windowId)
     }
 }

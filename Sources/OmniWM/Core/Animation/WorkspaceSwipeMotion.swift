@@ -38,9 +38,18 @@ final class WorkspaceSwipeMotion {
         progress - velocity / projectionDecay
     }
 
-    func progress(at timestamp: TimeInterval) -> Double {
-        guard let spring, timestamp.isFinite else { return trackedProgress }
+    func progress(at timestamp: TimeInterval, fingerTime: TimeInterval? = nil) -> Double {
+        guard let spring else {
+            guard let fingerTime else { return trackedProgress }
+            return (trackedProgress + tracker.position(seenAt: fingerTime) - tracker.position)
+                .clamped(to: Self.progressBounds)
+        }
+        guard timestamp.isFinite else { return trackedProgress }
         return spring.value(at: timestamp).clamped(to: Self.progressBounds)
+    }
+
+    func outruns(_ correction: Double) -> Bool {
+        tracker.outruns(correction)
     }
 
     func velocity(at timestamp: TimeInterval) -> Double {
@@ -71,7 +80,8 @@ final class WorkspaceSwipeMotion {
         timestamp: TimeInterval,
         allowFlick: Bool,
         animationTime: TimeInterval,
-        motion: MotionSnapshot = .enabled
+        motion: MotionSnapshot = .enabled,
+        shownProgress: Double? = nil
     ) -> Bool {
         guard spring == nil, timestamp.isFinite, timestamp >= lastTimestamp,
               animationTime.isFinite else { return false }
@@ -85,7 +95,7 @@ final class WorkspaceSwipeMotion {
         target = destination
         lastTimestamp = timestamp
         spring = SpringAnimation(
-            from: trackedProgress,
+            from: shownProgress ?? trackedProgress,
             to: destination,
             initialVelocity: velocity,
             startTime: animationTime,

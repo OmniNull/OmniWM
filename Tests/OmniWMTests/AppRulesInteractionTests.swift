@@ -10,6 +10,25 @@ import XCTest
 
 @MainActor
 final class AppRulesSidebarRowsTests: XCTestCase {
+    func testBadgeCountsActionsAndKeepsTheConditionVisible() {
+        let title = "Report"
+        let workspace = "Office"
+        var rule = AppRule(
+            bundleId: "com.apple.TextEdit", titleSubstring: title, layout: .tile,
+            assignToWorkspace: workspace, borderPlacement: .above
+        )
+        let summary = AppRuleRowSummary(rule)
+        let additional = ["Workspace \(workspace)", "Border above window"]
+        XCTAssertEqual(summary.badge, "Tile +\(additional.count)")
+        XCTAssertEqual(summary.effects, (["Tile"] + additional).joined(separator: "\n"))
+        XCTAssertEqual(summary.detail, "Title contains “\(title)”")
+        rule.layout = nil
+        rule.assignToWorkspace = nil
+        XCTAssertEqual(AppRuleRowSummary(rule).badge, "Border")
+        rule.borderPlacement = nil
+        XCTAssertNil(AppRuleRowSummary(rule).badge)
+    }
+
     func testSourceSearchKeepsScriptRowsSeparateFromEditableRules() {
         let base = AppRule(bundleId: "com.apple.TextEdit", layout: .tile)
         let script = ConfigScriptRule(
@@ -20,23 +39,25 @@ final class AppRulesSidebarRowsTests: XCTestCase {
             rule: AppRule(bundleId: "com.apple.finder", layout: .tile), source: "init.luau", line: 5
         )
         let scripts = [script, second]
-        let all = AppRulesSidebarRows(rules: [base], scriptRules: scripts, search: "")
-        XCTAssertEqual(all.rules, [base])
-        XCTAssertEqual(all.scriptRules, scripts)
-        XCTAssertEqual(all.configuredIDs, [base.id])
+        let index = AppRuleListIndex(rules: [base], scriptRules: scripts) { _ in nil }
+        let all = index.matching("")
+        XCTAssertEqual(all.rules.map { index.rules[$0.index] }, [base])
+        XCTAssertEqual(all.scriptRules.map { index.scripts[$0.index] }, scripts)
+        XCTAssertEqual(index.configuredIDs, [base.id])
 
         let location = "\(script.source):\(script.line)"
         for query in [location, "WORK.LUAU", script.rule.displayLabel, "float"] {
-            let found = AppRulesSidebarRows(rules: [base], scriptRules: scripts, search: query)
+            let found = index.matching(query)
             XCTAssertTrue(found.rules.isEmpty)
-            XCTAssertEqual(found.scriptRules, [script])
-            XCTAssertEqual(found.scriptRules.first?.sourceLocation, location)
-            XCTAssertTrue(found.configuredIDs.contains(script.rule.id))
+            XCTAssertEqual(found.scriptRules.map { index.scripts[$0.index] }, [script])
+            XCTAssertEqual(found.scriptRules.first.map { index.scripts[$0.index].sourceLocation }, location)
+            XCTAssertTrue(index.configuredIDs.contains(script.rule.id))
         }
-        let scriptOnly = AppRulesSidebarRows(rules: [], scriptRules: scripts, search: second.source)
+        let scriptIndex = AppRuleListIndex(rules: [], scriptRules: scripts) { _ in nil }
+        let scriptOnly = scriptIndex.matching(second.source)
         XCTAssertTrue(scriptOnly.rules.isEmpty)
-        XCTAssertEqual(scriptOnly.scriptRules, [second])
-        XCTAssertTrue(scriptOnly.configuredIDs.isEmpty)
+        XCTAssertEqual(scriptOnly.scriptRules.map { scriptIndex.scripts[$0.index] }, [second])
+        XCTAssertTrue(scriptIndex.configuredIDs.isEmpty)
     }
 }
 
@@ -52,11 +73,14 @@ final class AppRulesSidebarRowsTests: XCTestCase {
             defer { fixture.close() }
             try await fixture.present()
 
-            try await fixture.dragDivider(by: 80)
-            XCTAssertEqual(fixture.editorState.sidebarWidth, 310)
+            let change: CGFloat = 80
+            try await fixture.dragDivider(by: change)
+            XCTAssertEqual(fixture.editorState.sidebarWidth, AppRulesSidebarSizing.standard + change)
 
-            try await fixture.dragDivider(by: 2000)
-            XCTAssertEqual(fixture.editorState.sidebarWidth, 609)
+            try await fixture.dragDivider(by: Self.wideSize.width)
+            let available = Self.wideSize.width - 2 * AppRulesSidebarSizing.inset
+            let maximum = available - AppRulesSidebarSizing.minimumEditorWidth - AppRulesSidebarSizing.handleWidth
+            XCTAssertEqual(fixture.editorState.sidebarWidth, maximum)
         }
 
         func testDraggingTheDividerTowardTheEditorWidensTheRuleListRightToLeft() async throws {
@@ -64,8 +88,9 @@ final class AppRulesSidebarRowsTests: XCTestCase {
             defer { fixture.close() }
             try await fixture.present()
 
-            try await fixture.dragDivider(by: -30)
-            XCTAssertEqual(fixture.editorState.sidebarWidth, 260)
+            let growth: CGFloat = 30
+            try await fixture.dragDivider(by: -growth)
+            XCTAssertEqual(fixture.editorState.sidebarWidth, AppRulesSidebarSizing.standard + growth)
         }
 
         func testDragInterruptedByTheNarrowLayoutDoesNotLeakItsStartingWidth() async throws {
@@ -73,36 +98,38 @@ final class AppRulesSidebarRowsTests: XCTestCase {
             defer { fixture.close() }
             try await fixture.present()
 
+            let initialDrag: CGFloat = 70
+            let nextDrag: CGFloat = 10
             let start = fixture.dividerPoint()
             try fixture.send(.leftMouseDown, at: start)
-            try fixture.send(.leftMouseDragged, at: NSPoint(x: start.x + 70, y: start.y))
+            try fixture.send(.leftMouseDragged, at: NSPoint(x: start.x + initialDrag, y: start.y))
             await fixture.display()
-            XCTAssertEqual(fixture.editorState.sidebarWidth, 300)
+            XCTAssertEqual(fixture.editorState.sidebarWidth, AppRulesSidebarSizing.standard + initialDrag)
             await fixture.resize(to: Self.narrowSize)
-            try fixture.send(.leftMouseUp, at: NSPoint(x: start.x + 70, y: start.y))
+            try fixture.send(.leftMouseUp, at: NSPoint(x: start.x + initialDrag, y: start.y))
             await fixture.resize(to: Self.wideSize)
 
-            try await fixture.dragDivider(by: 10)
-            XCTAssertEqual(fixture.editorState.sidebarWidth, 310)
+            try await fixture.dragDivider(by: nextDrag)
+            XCTAssertEqual(fixture.editorState.sidebarWidth, AppRulesSidebarSizing.standard + initialDrag + nextDrag)
         }
 
-        func testCrossingTheWideBreakpointKeepsTheUnsavedRuleDraft() async throws {
+        func testCrossingTheWideBreakpointKeepsTheAppliedRuleAndUndo() async throws {
             let fixture = try Fixture(layoutDirection: .leftToRight)
             defer { fixture.close() }
             try await fixture.present()
 
-            try await fixture.click("Editor")
+            let original = fixture.settings.appRules
+            var edited = original
+            let first = try XCTUnwrap(edited.indices.first)
+            edited[first].layout = .float
             try await fixture.click("Float")
-            XCTAssertTrue(fixture.editorState.isDirty)
-            XCTAssertNoThrow(try fixture.renderedBounds(for: "Unsaved changes"))
-
-            await fixture.resize(to: Self.narrowSize)
-            XCTAssertTrue(fixture.editorState.isDirty)
-            XCTAssertNoThrow(try fixture.renderedBounds(for: "Unsaved changes"))
-
-            await fixture.resize(to: Self.wideSize)
-            XCTAssertTrue(fixture.editorState.isDirty)
-            XCTAssertNoThrow(try fixture.renderedBounds(for: "Unsaved changes"))
+            for size in [Self.wideSize, Self.narrowSize, Self.wideSize] {
+                await fixture.resize(to: size)
+                XCTAssertEqual(fixture.settings.appRules, edited)
+                XCTAssertNoThrow(try fixture.renderedBounds(for: "Window layout"))
+            }
+            fixture.navigation.undo.undo()
+            XCTAssertEqual(fixture.settings.appRules, original)
         }
 
         func testArrowKeysMoveTheFocusedDivider() async throws {
@@ -116,16 +143,21 @@ final class AppRulesSidebarRowsTests: XCTestCase {
             await fixture.display()
             try fixture.pressArrow(NSRightArrowFunctionKey, keyCode: 124)
             await fixture.display()
-            XCTAssertEqual(fixture.editorState.sidebarWidth, 250)
+            XCTAssertEqual(
+                fixture.editorState.sidebarWidth,
+                AppRulesSidebarSizing.standard + AppRulesSidebarSizing.keyboardStep
+            )
             try fixture.pressArrow(NSLeftArrowFunctionKey, keyCode: 123)
             await fixture.display()
-            XCTAssertEqual(fixture.editorState.sidebarWidth, 230)
+            XCTAssertEqual(fixture.editorState.sidebarWidth, AppRulesSidebarSizing.standard)
         }
 
         @MainActor
         private final class Fixture {
             let window: NSWindow
+            let navigation = SettingsNavigationModel()
             let editorState = AppRulesEditorState()
+            let settings: SettingsStore
             private let directory: URL
             private let layoutDirection: LayoutDirection
             private let originalActivationPolicy: NSApplication.ActivationPolicy
@@ -136,7 +168,7 @@ final class AppRulesSidebarRowsTests: XCTestCase {
                 XCTAssertTrue(NSApp.setActivationPolicy(.accessory))
                 directory = FileManager.default.temporaryDirectory
                     .appendingPathComponent("AppRulesInteractionTests-\(UUID().uuidString)")
-                let settings = SettingsStore(
+                settings = SettingsStore(
                     persistence: SettingsFilePersistence(
                         directory: directory.appendingPathComponent("config"), startWatching: false, deferSaves: false
                     ),
@@ -168,6 +200,7 @@ final class AppRulesSidebarRowsTests: XCTestCase {
                     rootView: AppRulesView(
                         settings: settings, controller: controller, editorState: editorState
                     )
+                    .environment(navigation)
                     .environment(\.locale, Locale(identifier: "en"))
                     .environment(\.layoutDirection, layoutDirection)
                     .transaction { $0.animation = nil }
@@ -207,7 +240,8 @@ final class AppRulesSidebarRowsTests: XCTestCase {
 
             func dividerPoint() -> NSPoint {
                 let bounds = window.contentView?.bounds ?? .zero
-                let inset = 12 + editorState.sidebarWidth + AppRulesSidebarSizing.handleWidth / 2
+                let inset = AppRulesSidebarSizing.inset + editorState.sidebarWidth + AppRulesSidebarSizing
+                    .handleWidth / 2
                 let x = layoutDirection == .rightToLeft ? bounds.maxX - inset : bounds.minX + inset
                 return window.contentView?.convert(NSPoint(x: x, y: bounds.midY), to: nil) ?? .zero
             }

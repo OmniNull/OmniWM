@@ -61,7 +61,7 @@ extension NiriLayoutHandler {
             case let .keep(reason):
                 MouseTrace.record("overflow-kept win=\(token.windowId) \(reason)")
             case let .undo(columnId, joined, asked, shown, age):
-                guard stepLayoutHistory(.undo, in: workspaceId, keepingFocus: true) else {
+                guard stepLayoutHistory(.undo, in: workspaceId, focus: .keep) else {
                     MouseTrace.record("overflow-kept win=\(token.windowId) undo-refused")
                     continue
                 }

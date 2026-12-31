@@ -8,113 +8,95 @@ struct RuleApplicationSection: View {
     let row: String?
     let controller: WMController
 
+    @Environment(SettingsApps.self) private var apps: SettingsApps?
     @State private var runningApps: [RunningAppInfo] = []
     @State private var isPickerPresented = false
-    @State private var selectedAppId: RunningAppInfo.ID?
+    @State private var selectedApp: RunningAppInfo?
+    @State private var search = ""
 
     var body: some View {
-        Section("Application") {
-            TextField("Bundle ID", text: $draft.bundleId)
-                .textFieldStyle(.bordered)
-                .settingsField(.appRules, row: row, leaf: "bundleId")
-            if let error = draft.bundleIdError {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
-
-            Button("Pick from running apps") {
-                refreshRunningApps()
-                isPickerPresented = true
-            }
-            .buttonStyle(.bordered)
-            .popover(isPresented: $isPickerPresented, arrowEdge: .bottom) { [runningApps] in
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Running Apps")
-                        .font(.headline)
-
-                    if runningApps.isEmpty {
-                        SettingsCaption("No running apps found")
-                    } else {
-                        ScrollView(.vertical) {
-                            LazyVStack(spacing: 0) {
-                                ForEach(runningApps) { app in
-                                    Button {
-                                        selectApp(app)
-                                    } label: {
-                                        RunningAppRow(app: app)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-                                }
-                            }
-                        }
-                        .frame(height: 280)
-                        .scrollIndicators(.visible)
+        let app = apps?.apps[draft.bundleId]
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 12) {
+                AppRuleIcon(app: app, size: 46)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(app?.name ?? displayName).font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                    RuleTextField(prompt: "Bundle ID", value: $draft.bundleId) {
+                        var proposed = draft
+                        proposed.bundleId = $0
+                        return proposed.bundleIdError
                     }
+                    .help("Use the app’s runtime bundle ID, or leave it blank to match by app name or title.")
+                    .settingsField(.appRules, row: row, leaf: "bundleId")
                 }
-                .padding(12)
-                .frame(width: 420)
-                .onExitCommand {
-                    isPickerPresented = false
+                Button("Choose App…") {
+                    search = ""
+                    runningApps = controller.runningAppsForRulePicker()
+                    isPickerPresented = true
                 }
+                .popover(isPresented: $isPickerPresented) { picker }
+                .settingsField(.appRules, row: row, leaf: "bundleId", "appNameSubstring")
             }
-            .settingsField(.appRules, row: row, leaf: "bundleId", "appNameSubstring")
-
-            if let windowSize = selectedAppInfo?.trackedWindowSize {
+            if let selectedApp,
+               selectedApp.bundleId == draft.bundleId || selectedApp.appName == draft.appNameSubstring,
+               let size = selectedApp.trackedWindowSize
+            {
                 Button {
-                    useCurrentWindowSize(windowSize)
+                    var next = draft
+                    next.minWidth = size.width
+                    next.minHeight = size.height
+                    next.minWidthEnabled = true
+                    next.minHeightEnabled = true
+                    draft = next
                 } label: {
                     Label(
-                        "Use current size: \(Int(windowSize.width)) × \(Int(windowSize.height)) px",
+                        "Use current size as minimum · \(Int(size.width)) × \(Int(size.height)) px",
                         systemImage: "arrow.down.document"
                     )
                 }
-                .buttonStyle(.bordered)
                 .settingsField(.appRules, row: row, leaf: "minWidth", "minHeight")
             }
-
-            Toggle("Also match by app name", isOn: $draft.appNameMatcherEnabled)
-                .settingsField(.appRules, row: row, leaf: "appNameSubstring")
-            if draft.appNameMatcherEnabled {
-                TextField("App name contains, e.g. Preview", text: $draft.appNameSubstring)
-                    .textFieldStyle(.bordered)
-                    .settingsField(.appRules, row: row, leaf: "appNameSubstring")
-            }
-
-            SettingsCaption(
-                "Bundle ID is the app's runtime identifier (e.g. com.apple.finder). Some apps have none — leave it blank and match by app name or title instead. A codesign identifier won't match."
-            )
-
-            if let identifierHint = draft.identifierHint {
-                Text(identifierHint)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-            }
+            Divider()
+            AppRuleMatcherEditor(draft: $draft, row: row)
         }
     }
 
-    private var selectedAppInfo: RunningAppInfo? {
-        selectedAppId.flatMap { selectedAppId in
-            runningApps.first { $0.id == selectedAppId }
+    private var displayName: String {
+        if draft.appNameMatcherEnabled, !draft.appNameSubstring.isEmpty { return draft.appNameSubstring }
+        if !draft.bundleId.isEmpty { return "Application" }
+        return "Any app"
+    }
+
+    private var picker: some View {
+        let matches = search.isEmpty ? runningApps : runningApps.filter {
+            $0.appName.localizedCaseInsensitiveContains(search) || $0.bundleId?
+                .localizedCaseInsensitiveContains(search) == true
         }
-    }
-
-    private func selectApp(_ app: RunningAppInfo) {
-        selectedAppId = app.id
-        draft.selectApplication(bundleId: app.bundleId, appName: app.appName)
-        isPickerPresented = false
-    }
-
-    private func refreshRunningApps() {
-        runningApps = controller.runningAppsForRulePicker()
-    }
-
-    private func useCurrentWindowSize(_ size: CGSize) {
-        draft.minWidth = size.width
-        draft.minHeight = size.height
-        draft.minWidthEnabled = true
-        draft.minHeightEnabled = true
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Running Apps").font(.headline)
+            TextField("Find a running app", text: $search)
+            if matches.isEmpty {
+                SettingsCaption("No matching apps")
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(matches) { app in
+                            Button {
+                                selectedApp = app
+                                draft.selectApplication(bundleId: app.bundleId, appName: app.appName)
+                                isPickerPresented = false
+                            } label: { RunningAppRow(app: app).contentShape(.rect) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(height: 280)
+                .scrollIndicators(.visible)
+            }
+        }
+        .padding(14)
+        .frame(width: 390)
+        .onExitCommand { isPickerPresented = false }
     }
 }
 

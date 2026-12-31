@@ -10,8 +10,15 @@ import QuartzCore
 final class OverviewSnapshot {
     private weak var wmController: WMController?
     private let facts: OverviewWindowFacts
-    private(set) var workspaces: [OverviewWorkspaceLayoutItem] = []
-    private(set) var windows: [WindowHandle: OverviewWindowLayoutData] = [:]
+    private(set) var workspaces: [OverviewWorkspaceLayoutItem] = [] {
+        didSet { localizedWindowsByMonitor.removeAll(keepingCapacity: true) }
+    }
+
+    private(set) var windows: [WindowHandle: OverviewWindowLayoutData] = [:] {
+        didSet { localizedWindowsByMonitor.removeAll(keepingCapacity: true) }
+    }
+
+    private var localizedWindowsByMonitor: [Monitor.ID: [WindowHandle: OverviewWindowLayoutData]] = [:]
     private(set) var niriSnapshotsByWorkspace: [WorkspaceDescriptor.ID: NiriOverviewWorkspaceSnapshot] = [:]
     private(set) var dwindleGroupsByWorkspace: [WorkspaceDescriptor.ID: [OverviewDwindleGroup]] = [:]
 
@@ -29,6 +36,53 @@ final class OverviewSnapshot {
         windows = [:]
         niriSnapshotsByWorkspace = [:]
         dwindleGroupsByWorkspace = [:]
+        facts.releasePictures()
+    }
+
+    func localizedWindows(
+        on monitor: Monitor,
+        in workspaces: [OverviewWorkspaceLayoutItem]
+    ) -> [WindowHandle: OverviewWindowLayoutData] {
+        if let known = localizedWindowsByMonitor[monitor.id] { return known }
+        let workspaceIds = Set(workspaces.map(\.id))
+        let localized = windows.filter { workspaceIds.contains($0.value.workspaceId) }.mapValues { data in
+            var data = data
+            data.frame = OverviewLayoutCalculator.localizedFrame(data.frame, to: monitor.frame)
+            data.floatingPreviewFrame = data.floatingPreviewFrame.map {
+                OverviewLayoutCalculator.localizedFrame($0, to: monitor.frame)
+            }
+            return data
+        }
+        localizedWindowsByMonitor[monitor.id] = localized
+        return localized
+    }
+
+    private func layoutItems(
+        on monitor: Monitor,
+        activeWorkspaceId: WorkspaceDescriptor.ID?,
+        workspaceManager: WorkspaceManager
+    ) -> [OverviewWorkspaceLayoutItem] {
+        guard let wmController else { return [] }
+        let scale = wmController.backingScaleFactor(for: monitor)
+        let workingFrame = OverviewLayoutCalculator.localizedFrame(
+            wmController.layoutFrames(for: monitor, scale: scale).workingFrame, to: monitor.frame
+        )
+        let gap = wmController.resolvedDwindleSettings(for: monitor, scale: scale).innerGap
+        return displayedWorkspaces(
+            on: monitor, activeWorkspaceId: activeWorkspaceId, workspaceManager: workspaceManager
+        ).enumerated().map { index, workspace in
+            let name = wmController.settings.workspaces.displayName(for: workspace.name)
+            return OverviewWorkspaceLayoutItem(
+                id: workspace.id,
+                number: workspace.name,
+                name: name == workspace.name ? "" : name,
+                isActive: workspace.id == activeWorkspaceId,
+                tint: (Int(workspace.name) ?? index + 1) - 1,
+                displayId: monitor.displayId,
+                workingFrame: workingFrame,
+                gap: gap
+            )
+        }
     }
 
     func remove(_ handle: WindowHandle) -> OverviewWindowLayoutData? {
@@ -64,22 +118,12 @@ final class OverviewSnapshot {
         affectedWorkspaceIds: Set<WorkspaceDescriptor.ID>,
         workspaceManager: WorkspaceManager
     ) {
-        guard let wmController else { return }
         var workspaces: [OverviewWorkspaceLayoutItem] = []
         for monitor in workspaceManager.monitors {
             let activeWorkspaceId = workspaceManager.activeWorkspace(on: monitor.id)?.id
-            for workspace in displayedWorkspaces(
-                on: monitor,
-                activeWorkspaceId: activeWorkspaceId,
-                workspaceManager: workspaceManager
-            ) {
-                workspaces.append(OverviewWorkspaceLayoutItem(
-                    id: workspace.id,
-                    name: wmController.settings.workspaces.displayName(for: workspace.name),
-                    isActive: workspace.id == activeWorkspaceId,
-                    displayId: monitor.displayId
-                ))
-            }
+            workspaces.append(contentsOf: layoutItems(
+                on: monitor, activeWorkspaceId: activeWorkspaceId, workspaceManager: workspaceManager
+            ))
         }
         self.workspaces = workspaces
 
@@ -146,9 +190,10 @@ final class OverviewSnapshot {
             }
             let frame = engineFrames[entry.token] ?? data.frame
             let title = facts.presentationTitle(for: entry, fallback: data.title)
-            if entry.token != data.token || entry.workspaceId != data.workspaceId || frame != data.frame || data
-                .floatingPreviewFrame != facts.floatingPreviewFrame(for: entry)
-                || data.title != title
+            let isFloating = entry.mode == .floating
+            if entry.token != data.token || entry.workspaceId != data.workspaceId || frame != data.frame
+                || data.floatingPreviewFrame != facts.floatingPreviewFrame(for: entry)
+                || data.title != title || data.isFloating != isFloating
             {
                 windows[handle] = OverviewWindowLayoutData(
                     token: entry.token,
@@ -158,7 +203,8 @@ final class OverviewSnapshot {
                     appIcon: data.appIcon,
                     frame: frame,
                     isNativeFullscreen: data.isNativeFullscreen,
-                    floatingPreviewFrame: facts.floatingPreviewFrame(for: entry)
+                    floatingPreviewFrame: facts.floatingPreviewFrame(for: entry),
+                    isFloating: isFloating
                 )
             }
         }
@@ -178,18 +224,11 @@ final class OverviewSnapshot {
         for monitor in workspaceManager.monitors {
             let activeWs = workspaceManager.activeWorkspace(on: monitor.id)
 
-            for ws in displayedWorkspaces(
-                on: monitor,
-                activeWorkspaceId: activeWs?.id,
-                workspaceManager: workspaceManager
-            ) {
-                workspaces.append(OverviewWorkspaceLayoutItem(
-                    id: ws.id,
-                    name: wmController.settings.workspaces.displayName(for: ws.name),
-                    isActive: ws.id == activeWs?.id,
-                    displayId: monitor.displayId
-                ))
-
+            let items = layoutItems(
+                on: monitor, activeWorkspaceId: activeWs?.id, workspaceManager: workspaceManager
+            )
+            workspaces.append(contentsOf: items)
+            for ws in items {
                 let dwindleProjection = dwindleOverviewProjection(for: ws.id)
 
                 for entry in workspaceManager.entries(in: ws.id) {

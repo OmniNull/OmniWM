@@ -52,15 +52,31 @@ final class SpringAnimationTests: XCTestCase {
     }
 
     func testReversalVelocityTracksTheBrakedPositionInBothDirections() {
-        let config = SpringConfig.niriHorizontalViewMovement
-        let period = 1 / sqrt(config.stiffness)
+        let base = SpringConfig.niriHorizontalViewMovement
+        for feel in MotionFeel.allCases {
+            checkReversal(MotionSnapshot(animationsEnabled: true, animationFeel: feel).scaled(base))
+        }
+        checkReversal(SpringConfig(
+            dampingRatio: 1 / MotionFeel.gentle.dampingScale, stiffness: base.stiffness, epsilon: base.epsilon
+        ))
+    }
+
+    private func checkReversal(_ config: SpringConfig) {
+        let period = 1 / (config.dampingRatio * sqrt(config.stiffness))
         let step = period * cbrt(Double.ulpOfOne)
         for direction in [-1.0, 1.0] {
             let speed = direction / period
+            let forward = SpringAnimation(
+                from: direction, to: 0, initialVelocity: speed, startTime: 0, config: config, navigation: .forward
+            )
             let spring = SpringAnimation(
                 from: direction, to: 0, initialVelocity: speed, startTime: 0, config: config, navigation: .reversal
             )
+            XCTAssertEqual(spring.value(at: 0), direction)
+            XCTAssertEqual(spring.velocity(at: 0), speed, accuracy: abs(speed) * sqrt(Double.ulpOfOne))
             let time = period / 2
+            XCTAssertLessThan(direction * spring.value(at: time), direction * forward.value(at: time))
+            XCTAssertLessThan(direction * spring.velocity(at: time), direction * forward.velocity(at: time))
             let slope = (spring.value(at: time + step) - spring.value(at: time - step)) / (2 * step)
             XCTAssertEqual(spring.velocity(at: time), slope, accuracy: abs(speed) * sqrt(Double.ulpOfOne))
         }
@@ -128,5 +144,42 @@ final class SpringAnimationTests: XCTestCase {
 
         XCTAssertTrue(animation.value(at: 0).isFinite)
         XCTAssertTrue(animation.isComplete(at: 0))
+    }
+
+    func testNoFeelEndsWithALargerStepThanTheOneBefore() {
+        let way = 2560.0
+        for feel in MotionFeel.allCases {
+            let motion = MotionSnapshot(animationsEnabled: true, animationFeel: feel)
+            for velocity in [0, way] {
+                let spring = SpringAnimation(
+                    from: 0, to: way, initialVelocity: velocity, startTime: 0,
+                    config: motion.scaled(.niriHorizontalViewMovement)
+                )
+                for refreshRate in [60.0, 120, 144] {
+                    let refresh = 1 / refreshRate
+                    let last = spring.value(at: spring.duration - refresh)
+                    let previous = spring.value(at: spring.duration - 2 * refresh)
+                    XCTAssertLessThanOrEqual(abs(way - last), abs(last - previous), "\(feel) \(refreshRate)")
+                }
+            }
+        }
+    }
+
+    func testVelocityStaysTheSlopeOfThePositionUntilTheEnd() {
+        let config = SpringConfig.niriHorizontalViewMovement
+        let period = 1 / (config.dampingRatio * sqrt(config.stiffness))
+        let step = period * cbrt(Double.ulpOfOne)
+        let spring = SpringAnimation(from: 1, to: 0, startTime: 0, config: config)
+        for time in [period / 2, spring.duration / 2, spring.duration - period, spring.duration - 2 * step] {
+            let slope = (spring.value(at: time + step) - spring.value(at: time - step)) / (2 * step)
+            XCTAssertEqual(spring.velocity(at: time), slope, accuracy: sqrt(Double.ulpOfOne) / period)
+        }
+    }
+
+    func testUnitDecayReachesItsEndWithoutAJump() {
+        let decay = SpringAnimation.UnitDecay(startTime: 0, config: .default)
+        let refresh = 1 / 144.0
+        let last = decay.value(at: decay.duration - refresh)
+        XCTAssertLessThanOrEqual(last, decay.value(at: decay.duration - 2 * refresh) - last)
     }
 }

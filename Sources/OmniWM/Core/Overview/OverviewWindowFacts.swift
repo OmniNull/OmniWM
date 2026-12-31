@@ -10,6 +10,8 @@ import QuartzCore
 final class OverviewWindowFacts {
     private weak var wmController: WMController?
     private let environment: OverviewEnvironment
+    private var pictures: [ObjectIdentifier: (icon: NSImage, picture: CGImage)] = [:]
+    static let iconPictureSize = CGSize(width: 128, height: 128)
 
     init(wmController: WMController, environment: OverviewEnvironment) {
         self.wmController = wmController
@@ -33,11 +35,24 @@ final class OverviewWindowFacts {
             workspaceId: entry.workspaceId,
             title: title.isEmpty ? (presentation.name ?? "Window") : title,
             appName: presentation.name ?? "Unknown",
-            appIcon: presentation.icon,
+            appIcon: presentation.icon.flatMap(picture),
             frame: preferredFrame ?? windowFrame(entry) ?? .zero,
             isNativeFullscreen: entry.layoutReason == .nativeFullscreen,
-            floatingPreviewFrame: floatingPreviewFrame(for: entry)
+            floatingPreviewFrame: floatingPreviewFrame(for: entry),
+            isFloating: entry.mode == .floating
         )
+    }
+
+    private func picture(of icon: NSImage) -> CGImage? {
+        if let known = pictures[ObjectIdentifier(icon)] { return known.picture }
+        var rect = CGRect(origin: .zero, size: Self.iconPictureSize)
+        guard let picture = icon.cgImage(forProposedRect: &rect, context: nil, hints: nil) else { return nil }
+        pictures[ObjectIdentifier(icon)] = (icon, picture)
+        return picture
+    }
+
+    func releasePictures() {
+        pictures.removeAll()
     }
 
     func presentationTitle(for entry: WindowState, fallback: String) -> String {

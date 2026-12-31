@@ -5,6 +5,7 @@ return {
     api = 1,
     author = "OmniNull",
     license = "GPL-2.0-only",
+    tags = { "vertical" },
     title = "Celestial",
     summary = "A vertical bar with spacious app and workspace tiles.",
     previews = { "bar.jpg", "desktop.jpg" },

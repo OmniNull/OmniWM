@@ -85,7 +85,7 @@ After either installation, finish with the [first-launch setup](#first-launch-se
 5. Return to OmniWM’s permissions window and click **Start OmniWM** or **Continue Without Screen Recording**. If a required permission still appears missing, click **Check Again**.
 
 :::note
-An optional **System Hyper Trigger** (acting as the `Hyper` chord while a key or mouse button is held) also needs the Input Monitoring permission. See [Keyboard Shortcuts](/guides/keyboard-shortcuts/).
+An optional **Hyper key** (acting as the `Hyper` chord while a key or mouse button is held) also needs the Input Monitoring permission. See [Keyboard Shortcuts](/guides/keyboard-shortcuts/).
 :::
 
 ## Canary builds
@@ -111,6 +111,6 @@ OmniWM checks for updates by default:
 - v0.9.7 and earlier, and Canary builds from before macOS 27 became the minimum, can't install newer releases themselves. Update those once with Homebrew, or choose `Open Release Page`, download the app ZIP, quit OmniWM and replace `OmniWM.app`.
 - The update popup shows release notes and lets you install the update (when available), open the release page, or copy the Homebrew command for your channel.
 - `Skip This Version` stops automatic reminders for that release. You can still check for it manually.
-- You can control this from **Settings > General > Updates** or trigger a manual check from the status bar menu with `Check for Updates...`.
+- Change automatic checks in **Settings > General**. To check now, click OmniWM’s menu bar icon and choose **More > Check for Updates**.
 
 Choose `Not Now`, press Escape, or close the popup to dismiss it until the next check. The `Copy Command` button now sits beside the Homebrew command.

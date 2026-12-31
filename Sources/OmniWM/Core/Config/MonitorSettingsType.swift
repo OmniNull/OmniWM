@@ -35,42 +35,19 @@ enum MonitorSettingsStore {
         stampedItem.monitorDisplayUUID = monitor.displayUUID
         stampedItem.monitorDisplayId = monitor.displayId
 
-        if let uuid = monitor.displayUUID {
-            if replaceMatches(with: stampedItem, in: &settings, where: {
-                $0.monitorDisplayUUID == uuid ||
-                    ($0.monitorDisplayUUID == nil &&
-                        $0.monitorDisplayId == monitor.displayId &&
-                        Monitor.namesMatch($0.monitorName, monitor.name))
-            }) {
-                return
-            }
-        } else if replaceMatches(with: stampedItem, in: &settings, where: {
-            $0.monitorDisplayUUID == nil &&
-                $0.monitorDisplayId == monitor.displayId &&
-                Monitor.namesMatch($0.monitorName, monitor.name)
-        }) {
-            return
+        if !replaceMatches(with: stampedItem, in: &settings, where: { belongs($0, to: monitor) }) {
+            settings.append(stampedItem)
         }
+    }
 
-        settings.append(stampedItem)
+    static func belongs(_ setting: some MonitorSettingsType, to monitor: Monitor) -> Bool {
+        if let uuid = monitor.displayUUID, setting.monitorDisplayUUID == uuid { return true }
+        return setting.monitorDisplayUUID == nil && setting.monitorDisplayId == monitor.displayId
+            && Monitor.namesMatch(setting.monitorName, monitor.name)
     }
 
     static func remove<T: MonitorSettingsType>(for monitor: Monitor, from settings: inout [T]) {
-        if let monitorUUID = monitor.displayUUID {
-            settings.removeAll {
-                $0.monitorDisplayUUID == monitorUUID ||
-                    ($0.monitorDisplayUUID == nil &&
-                        $0.monitorDisplayId == monitor.displayId &&
-                        Monitor.namesMatch($0.monitorName, monitor.name))
-            }
-            return
-        }
-
-        settings.removeAll {
-            $0.monitorDisplayUUID == nil &&
-                $0.monitorDisplayId == monitor.displayId &&
-                Monitor.namesMatch($0.monitorName, monitor.name)
-        }
+        settings.removeAll { belongs($0, to: monitor) }
     }
 
     private static func uniqueMatch<T>(

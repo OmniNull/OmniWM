@@ -245,6 +245,7 @@ extension AXEventHandler {
     ) -> Bool {
         guard source.isAuthoritative, origin == .external else { return false }
         guard let controller, let observedToken else { return true }
+        guard !leavesAppTerminationWorkspace(observedToken) else { return false }
         switch controller.intentLedger.classifyFocusObservation(token: observedToken) {
         case .echoOf,
              .lateEcho:

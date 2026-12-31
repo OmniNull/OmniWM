@@ -10,12 +10,13 @@ struct WorkspaceBarView: View {
     var slice: WorkspaceBarIslandSlice = .all
     @Bindable var motionPolicy: MotionPolicy
     var fitsOverflow = false
+    var editGap: BarEditGap?
     var shellSurface: ((String) -> NSView?)?
     var shaderBackground: (() -> NSView?)?
     var openFailures: (CGRect) -> Void = { _ in }
 
     var body: some View {
-        if model.content.orientation.isVertical, model.zones == nil {
+        if model.content.orientation.isVertical, model.zones == nil, editGap == nil {
             ScrollView(.vertical) {
                 content.fixedSize(horizontal: false, vertical: true)
             }
@@ -33,6 +34,7 @@ struct WorkspaceBarView: View {
             hiddenBarJoinEdge: slice == .secondary ? nil : model.hiddenBarJoinEdge,
             zones: model.zones,
             fitsOverflow: fitsOverflow,
+            editGap: editGap,
             animationsEnabled: motionPolicy.animationsEnabled,
             shellSurface: shellSurface,
             shaderBackground: shaderBackground,
@@ -67,6 +69,7 @@ private struct WorkspaceBarContentView: View {
     var hiddenBarJoinEdge: PopupAttachment.Edge?
     var zones: WorkspaceBarZones?
     var fitsOverflow = false
+    var editGap: BarEditGap?
     let animationsEnabled: Bool
     var shellSurface: ((String) -> NSView?)?
     var shaderBackground: (() -> NSView?)?
@@ -99,7 +102,7 @@ private struct WorkspaceBarContentView: View {
 
     private var layoutZones: WorkspaceBarZones? {
         if let zones { return zones }
-        return fitsOverflow ? WorkspaceBarZones(notch: nil, mode: .off) : nil
+        return fitsOverflow || editGap != nil ? WorkspaceBarZones(notch: nil, mode: .off) : nil
     }
 
     @ViewBuilder
@@ -109,6 +112,7 @@ private struct WorkspaceBarContentView: View {
                 slots
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(animationsEnabled ? Self.makingRoom : nil, value: edited)
         } else {
             content.orientation.stack(spacing: WorkspaceBarZoneLayout.slotSpacing) {
                 slots
@@ -118,9 +122,26 @@ private struct WorkspaceBarContentView: View {
         }
     }
 
+    private static let makingRoom = Animation.snappy(duration: 0.2)
+
+    private struct Edit: Equatable {
+        let place: BarPlace?
+        let order: BarOrder
+    }
+
+    private var edited: Edit? {
+        editGap.map { Edit(place: $0.place, order: $0.order) }
+    }
+
+    private func widgets(in lane: ShellLane) -> [WorkspaceBarShellWidget] {
+        var slots = editGap?.projected?.filter { $0.lane == lane } ?? slice.shellWidgets(in: content, lane: lane)
+        editGap?.project(&slots, in: lane)
+        return slots
+    }
+
     private var slots: some View {
         ForEach(ShellLane.allCases, id: \.self) { lane in
-            ForEach(slice.shellWidgets(in: content, lane: lane)) { widget in
+            ForEach(widgets(in: lane)) { widget in
                 slot(widget)
                     .layoutValue(key: WorkspaceBarZoneLayout.Lane.self, value: lane)
                     .layoutValue(key: WorkspaceBarZoneLayout.Priority.self, value: widget.priority)
@@ -131,11 +152,14 @@ private struct WorkspaceBarContentView: View {
 
     @ViewBuilder
     private func slot(_ widget: WorkspaceBarShellWidget) -> some View {
-        if widget.id == ShellFailureBadge.slot {
+        if editGap != nil, widget.id == BarEditGap.slot {
+            BarEditGapView(size: widget.size)
+        } else if widget.id == ShellFailureBadge.slot {
             ShellFailureBadge(failures: content.shellFailures, open: openFailures)
         } else {
             ShellWidgetSlot(
-                widget: widget, view: shellSurface?(widget.id), cuttable: layoutZones != nil,
+                widget: widget, view: editGap?.pictures[widget.id] ?? shellSurface?(widget.id),
+                cuttable: layoutZones != nil,
                 resizeAnchor: layoutZones?.resizeAnchor(for: widget.lane, vertical: content.orientation.isVertical)
             )
         }

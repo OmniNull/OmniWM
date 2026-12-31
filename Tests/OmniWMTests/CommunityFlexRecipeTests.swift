@@ -23,7 +23,7 @@ extension CommunityCatalogTests {
         let catalog = try await load([first], in: context, flexRecipes: store)
         XCTAssertTrue(
             CatalogPackage.capabilityLines(kind: .flex, capabilities: .init())
-                .contains("Installs turned off")
+                .contains("Arrives turned off")
         )
 
         await catalog.installConfirmed(.catalog(first))
@@ -52,7 +52,7 @@ extension CommunityCatalogTests {
         let backup = try XCTUnwrap(catalog.notice)
         XCTAssertTrue(backup.contains(ShellStyleInstaller.backupsFolder))
 
-        await catalog.remove(.catalog(second))
+        await catalog.takeOrNote(.catalog(second))
         XCTAssertEqual(store.recipes, [])
         XCTAssertEqual(catalog.status(of: .catalog(second)), .available)
         XCTAssertFalse(FileManager.default.fileExists(atPath: updated.folder.path))
@@ -64,9 +64,9 @@ extension CommunityCatalogTests {
             kind: .flex, name: recipe, version: firstVersion, files: recipeFiles(firstVersion), in: context
         )
         let catalog = try await load([package], in: context)
-        await catalog.installConfirmed(.catalog(package))
+        let outcome = await catalog.installConfirmed(.catalog(package))
         XCTAssertEqual(catalog.status(of: .catalog(package)), .available)
-        XCTAssertNotNil(catalog.notice)
+        XCTAssertEqual(outcome, .failed("OmniFlex recipes aren't available here"))
     }
 
     private func recipeFiles(_ version: String) -> [CatalogPayloadFile] {

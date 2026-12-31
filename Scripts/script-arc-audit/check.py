@@ -126,9 +126,10 @@ NIRI_SCROLL_NATIVE_COSTS = {
 ROUTES.update(WORKSPACE_ACTION_COSTS)
 ROUTES.update(NIRI_SCROLL_NATIVE_COSTS)
 GESTURE_PREVIEW_COSTS = {
-    "native/overview-pinch-began": (32, 44, 6, 7, 28, 30),
-    "native/overview-pinch-changed": (1, 2, 0, 1, 0, 0),
-    "native/overview-pinch-ended": (3, 7, 0, 2, 0, 0),
+    "native/overview-pinch-began": (25, 32, 0, 0, 38, 38),
+    "native/overview-pinch-leaves-everything": (557, 930, 85, 574, 545, 967),
+    "native/overview-pinch-changed": (313, 633, 64, 71, 568, 723),
+    "native/overview-pinch-ended": (34, 42, 0, 0, 48, 48),
     "native/swipe-update": (28, 33, 1, 2, 20, 15),
     "native/swipe-tick": (30, 32, 0, 1, 21, 14),
 }
@@ -364,7 +365,7 @@ PLACEMENT_ADMISSION_COSTS = {
     ('tab', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
     ('tab', 'admit'): (267, 362, 50, 59, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 358, 371, 0),
     ('tab', 'plan'): (471, 603, 41, 41, 36, 0, 0, 5, 10, 0, 0, 0, 0, 1, 0, 215, 243, 0),
-    ('tab', 'submit'): (764, 971, 102, 108, 11, 0, 1, 49, 52, 1, 0, 0, 0, 0, 0, 821, 895, 0),
+    ('tab', 'submit'): (762, 959, 99, 105, 11, 0, 1, 49, 52, 1, 0, 0, 0, 0, 0, 820, 889, 0),
     ('redirect', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
     ('redirect', 'admit'): (269, 363, 50, 59, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 364, 379, 0),
     ('redirect', 'plan'): (541, 695, 53, 54, 41, 0, 0, 4, 8, 0, 0, 0, 0, 1, 0, 233, 267, 0),
@@ -372,14 +373,14 @@ PLACEMENT_ADMISSION_COSTS = {
     ('native-tab', 'event'): (30, 46, 11, 14, 6, 0, 0, 3, 5, 4, 0, 0, 0, 1, 1, 18, 15, 0),
     ('native-tab', 'admit'): (262, 356, 49, 58, 14, 0, 0, 35, 40, 9, 0, 0, 0, 3, 4, 356, 369, 0),
     ('native-tab', 'plan'): (549, 824, 75, 77, 64, 0, 0, 4, 14, 0, 0, 0, 0, 5, 0, 238, 351, 0),
-    ('native-tab', 'submit'): (557, 731, 82, 88, 11, 0, 1, 46, 49, 1, 0, 0, 0, 0, 0, 574, 640, 0),
+    ('native-tab', 'submit'): (555, 719, 79, 85, 11, 0, 1, 46, 49, 1, 0, 0, 0, 0, 0, 573, 634, 0),
 }
 PLACEMENT_ADMISSION_WORK = {
-    ('platform', 'absent'): (1, 1, 1, 1, 1, 2, 0, 0),
-    ('platform', 'below'): (1, 1, 1, 1, 1, 2, 0, 0),
-    ('platform', 'tab'): (1, 1, 1, 1, 1, 1, 1, 1),
-    ('platform', 'redirect'): (1, 1, 1, 1, 1, 1, 0, 0),
-    ('platform', 'native-tab'): (1, 1, 1, 1, 1, 1, 1, 1),
+    ('platform', 'absent'): (1, 1, 1, 1, 1, 2, 0),
+    ('platform', 'below'): (1, 1, 1, 1, 1, 2, 0),
+    ('platform', 'tab'): (1, 1, 1, 1, 1, 1, 1),
+    ('platform', 'redirect'): (1, 1, 1, 1, 1, 1, 0),
+    ('platform', 'native-tab'): (1, 1, 1, 1, 1, 1, 1),
     ('work', 'absent'): (1, 1, 1, 3, 1),
     ('work', 'below'): (1, 1, 1, 3, 1),
     ('work', 'tab'): (1, 1, 1, 3, 1),

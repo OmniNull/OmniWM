@@ -14,7 +14,8 @@ extension DwindleLayoutHandler {
         _ direction: DwindleLayoutHistoryDirection,
         in workspaceId: WorkspaceDescriptor.ID,
         engine: DwindleLayoutEngine,
-        controller: WMController
+        controller: WMController,
+        inOverview: Bool
     ) -> DwindleLayoutHistoryStep? {
         repeat {
             while engine.hasLayoutTransferHistory(direction, in: workspaceId) {
@@ -24,7 +25,8 @@ extension DwindleLayoutHandler {
                 else { return nil }
                 if prepared.mixed {
                     guard let result = controller.stepMixedLayoutHistory(
-                        direction, in: workspaceId, preparedMoves: prepared.moves
+                        direction, in: workspaceId, preparedMoves: prepared.moves,
+                        focus: inOverview ? .overview : .restore
                     ) else { return nil }
                     guard result.changed else { continue }
                     return DwindleLayoutHistoryStep(focused: result.followed ? nil : result.focused)
@@ -46,7 +48,7 @@ extension DwindleLayoutHandler {
                     direction, in: workspaceId, entry: consume entry, inverse: consume inverse,
                     arrivals: consume arrivals
                 ) else { continue }
-                let followed = finishTransferHistory(
+                let followed = !inOverview && finishTransferHistory(
                     moves,
                     in: workspaceId,
                     broughtBack: broughtBack,

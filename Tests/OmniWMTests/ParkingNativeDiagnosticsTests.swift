@@ -8,22 +8,19 @@ import XCTest
 
 @MainActor
 final class ParkingNativeDiagnosticsTests: XCTestCase {
-    func testFilteredParkIsNotReportedAsSubmitted() {
-        let controller = WindowAdmissionTestSupport.controller()
+    func testParkOfAnAppHiddenByMacOSIsNeitherSubmittedNorReported() {
+        let manager = AXManager()
         let token = WindowToken(pid: 999_991, windowId: 999_992)
-        controller.axManager.setMacOSAppHidden(true, pid: token.pid, entries: [])
-        defer { controller.axManager.cleanup() }
+        manager.setMacOSAppHidden(true, pid: token.pid, entries: [])
+        defer { manager.cleanup() }
         FrameApplyTrace.shared.beginCapture()
         defer { FrameApplyTrace.shared.endCapture() }
-        let result = controller.axManager.applyPositionsViaSkyLight(
-            [.init(token: token, frame: CGRect(x: -1000, y: 0, width: 800, height: 600))],
-            allowInactive: true, tracingPark: true
-        )
-        XCTAssertEqual(result, .submitted)
-        let dump = FrameApplyTrace.shared.dump()
-        XCTAssertTrue(dump.contains("event=outcome=sls-park-submission/filtered"), dump)
-        XCTAssertTrue(dump.contains("win=999992 pid=999991"), dump)
-        XCTAssertFalse(dump.contains("event=outcome=sls-park-submission/submitted"), dump)
+        manager.applyParkFramesParallel([.init(
+            pid: token.pid, window: WindowAdmissionTestSupport.axRef(for: token),
+            frame: CGRect(x: -1000, y: 0, width: 800, height: 600)
+        )])
+        XCTAssertNil(manager.parkTargetFrame(for: token.windowId))
+        XCTAssertEqual(FrameApplyTrace.shared.dump(), "none")
     }
 
     func testSixteenHiddenSamplesKeepSeparateReadIntervalsAndParkOwnership() {

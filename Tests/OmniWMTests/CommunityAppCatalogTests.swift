@@ -55,9 +55,15 @@ extension CommunityCatalogTests {
         )
         let catalog = try await load([package], in: context)
 
-        await catalog.installConfirmed(.catalog(package))
+        await catalog.requestReview([.catalog(package)])
 
-        XCTAssertTrue(catalog.notice?.contains("declares \(tool), which isn't an executable file") == true)
+        let review = try XCTUnwrap(catalog.review)
+        XCTAssertTrue(review.items.isEmpty)
+        XCTAssertEqual(review.failures.map(\.listing), [.catalog(package)])
+        XCTAssertTrue(
+            try XCTUnwrap(review.failures.first).message
+                .contains("declares \(tool), which isn't an executable file")
+        )
         let installed = ShellStyleInstaller.appsDirectory(for: context.shell).appendingPathComponent(app)
         XCTAssertFalse(FileManager.default.fileExists(atPath: installed.path))
     }

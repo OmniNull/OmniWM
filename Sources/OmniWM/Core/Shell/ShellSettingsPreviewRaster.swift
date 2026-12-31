@@ -185,7 +185,7 @@ enum ShellSettingsPreviewRaster {
 
     private static func icon(_ bundle: String?) -> NSImage? {
         let path = switch bundle {
-        case "com.apple.Safari": "/Applications/Safari.app"
+        case "com.apple.Safari": "/System/Cryptexes/App/System/Applications/Safari.app"
         case "com.apple.Notes": "/System/Applications/Notes.app"
         case "com.apple.Terminal": "/System/Applications/Utilities/Terminal.app"
         case "com.apple.Music": "/System/Applications/Music.app"

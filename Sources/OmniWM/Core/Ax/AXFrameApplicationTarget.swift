@@ -50,11 +50,6 @@ struct AXClosingFrameTarget: Sendable {
     }
 }
 
-struct SkyLightPositionTarget {
-    let token: WindowToken
-    let frame: CGRect
-}
-
 struct AXManagerPIDBufferRuntimeSnapshot: Equatable, Sendable {
     var currentSize = 0
     var highWater = 0

@@ -4,6 +4,30 @@
 import Foundation
 
 extension ShellConfigurationCoordinator {
+    func editBar(
+        profile: String? = nil,
+        slot: ShellBarSlot? = nil,
+        confirm: ShellIslandConfigWriter.Confirmation? = nil,
+        _ change: @escaping @MainActor (inout ShellBarLayout) -> Void
+    ) async throws {
+        let profile = try await targetProfile(profile)
+        try await ordered { [self] in
+            let snapshot = try await load(profile: profile)
+            var layout = try await persistence().perform {
+                ShellBarLayout(config: snapshot, shellDirectory: $0)
+            }
+            let current = layout
+            change(&layout)
+            let next = layout
+            guard next != current else { return try await saved() }
+            _ = try await persistence().perform(confirm: confirm) { directory in
+                try next.save(shellDirectory: directory, slot: slot)
+                return true
+            }
+            try await saved()
+        }
+    }
+
     func resetBarLayout(profile: String? = nil) async throws {
         let profile = try await targetProfile(profile)
         _ = try await editFile(refreshMetadata: false, scansSources: false) { directory in
@@ -25,40 +49,6 @@ extension ShellConfigurationCoordinator {
                 [(ShellProfiles.key("widgets", of: profile) + [widget], nil)],
                 in: directory
             )
-        }
-    }
-
-    func addConfiguredSlot(
-        base: String,
-        hint: String,
-        options: [String: ShellComponentValue],
-        to lane: ShellLane,
-        profile: String? = nil
-    ) async throws -> String {
-        try await ensureLoaded()
-        return try await edit(refreshMetadata: false, scansSources: false) { directory in
-            let snapshot = try ShellConfigurationInputs.load(in: directory, profile: profile).config
-            if let profile, snapshot.profile != profile {
-                throw ShellBarLayout.Unreadable(problem: profile)
-            }
-            var layout = ShellBarLayout(config: snapshot, shellDirectory: directory)
-            let existing = Set(layout.leading + layout.center + layout.trailing + snapshot.widgetSettings.keys)
-            let slot = ShellSlotID.make(base: base, hint: hint, existing: existing)
-            layout.add(slot, to: lane)
-            let targetProfile = snapshot.profile
-            var entries: [([String], SettingsLuauValue?)] = ShellLane.allCases.map {
-                (
-                    ShellProfiles.key($0.rawValue, of: targetProfile),
-                    .list(layout.names(in: $0).map(SettingsLuauValue.string))
-                )
-            }
-            for key in options.keys.sorted() {
-                if let value = options[key] {
-                    entries.append((ShellProfiles.key("widgets", of: targetProfile) + [slot, key], value.node))
-                }
-            }
-            let changed = try ShellProfiles.setNodes(entries, in: directory)
-            return (changed, slot)
         }
     }
 }

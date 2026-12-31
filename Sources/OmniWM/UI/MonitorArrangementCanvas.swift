@@ -250,39 +250,3 @@ struct RoutingArrangementCanvas: View {
             }
     }
 }
-
-struct RoutingAccessibleEditor: View {
-    struct Row: Identifiable {
-        let id: Monitor.ID
-        let name: String
-    }
-
-    let rows: [Row]
-    let onMove: (Monitor.ID, Direction) -> Void
-
-    var body: some View {
-        ForEach(rows) { row in
-            LabeledContent(row.name) {
-                HStack(spacing: 6) {
-                    moveButton(row, .left, symbol: "arrow.left", label: "left")
-                    moveButton(row, .up, symbol: "arrow.up", label: "up")
-                    moveButton(row, .down, symbol: "arrow.down", label: "down")
-                    moveButton(row, .right, symbol: "arrow.right", label: "right")
-                }
-                .environment(\.layoutDirection, .leftToRight)
-            }
-        }
-    }
-
-    private func moveButton(_ row: Row, _ direction: Direction, symbol: String, label: String) -> some View {
-        Button {
-            onMove(row.id, direction)
-        } label: {
-            Label("Move \(row.name) \(label)", systemImage: symbol)
-                .labelStyle(.iconOnly)
-                .frame(width: 28, height: 28)
-        }
-        .buttonStyle(.bordered)
-        .accessibilityLabel("Move \(row.name) \(label)")
-    }
-}

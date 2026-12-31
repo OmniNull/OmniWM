@@ -449,7 +449,7 @@ extension AppDelegate {
                         application.reply(toApplicationShouldTerminate: false)
                         return
                     }
-                    CommunityWindowController.shared.cancelRecipeConfirmation()
+                    await CommunityWindowController.shared.finish()
                     await controller.stopConfigScriptForQuit()
                     controller.serviceLifecycleManager.stopRestoringWindows(forQuit: true, completion: completion)
                 }

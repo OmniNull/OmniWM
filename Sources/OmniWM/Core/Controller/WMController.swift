@@ -75,10 +75,10 @@ final class WMController {
                 hotkeys.cancelArmedKeyboardMode()
                 layoutRefreshController.suspendForLockScreen()
                 resetWorkspaceBarReveal()
-                mouseEventHandler.handleInputSuppressionBegan()
             } else {
                 layoutRefreshController.awaitPostUnlockTopologySample()
             }
+            mouseEventHandler.lockScreenActivityChanged()
         }
     }
 
@@ -202,8 +202,7 @@ final class WMController {
 
     @ObservationIgnored
     private(set) lazy var sponsorsWindowController: SponsorsWindowController = .init(
-        motionPolicy: motionPolicy,
-        ownedWindowRegistry: ownedWindowRegistry
+        motionPolicy: motionPolicy, presenter: HostedWindowPresenter(ownedWindowRegistry: ownedWindowRegistry)
     )
 
     @ObservationIgnored
@@ -302,10 +301,7 @@ final class WMController {
         )
         self.workspaceBarIconResolver = workspaceBarIconResolver
             ?? WorkspaceBarIconResolver(settingsFileURL: settings.settingsFileURL)
-        motionPolicy = MotionPolicy(
-            animationsEnabled: settings.animationsEnabled,
-            animationSpeed: settings.animationSpeed
-        )
+        motionPolicy = MotionPolicy(settings: settings)
         self.hiddenBarController = hiddenBarController ?? HiddenBarController(settings: settings)
         appVolumeMixer = AppVolumeMixer(settings: settings)
         self.clipboardHistoryDirectory = clipboardHistoryDirectory

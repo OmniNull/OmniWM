@@ -321,13 +321,18 @@ final class ScratchpadRevealTests: XCTestCase {
             fixture.focusRecorder.offScreenWindowIds = [leaving.windowId]
             fixture.focusRecorder.endedPIDs = ended ? [leaving.pid] : []
 
-            for _ in 0 ..< 2 {
+            for isRepeated in [false, true] {
                 bringForward(parked, in: fixture)
+                verifyQuitApp(in: fixture)
 
                 XCTAssertNil(manager.revealedScratchpadIndex())
                 XCTAssertEqual(manager.hiddenState(for: parked)?.isScratchpad, true)
                 XCTAssertEqual(manager.activeWorkspace(on: fixture.monitor.id)?.id, otherWorkspaceId)
-                XCTAssertEqual(fixture.focusRecorder.focusedWindowIds, [UInt32(visible.windowId)])
+                XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.token, visible)
+                let keepsOpenRequest = ended && isRepeated
+                XCTAssertEqual(
+                    fixture.focusRecorder.focusedWindowIds, keepsOpenRequest ? [] : [UInt32(visible.windowId)]
+                )
             }
         }
     }
@@ -2468,6 +2473,15 @@ final class ScratchpadRevealTests: XCTestCase {
             controller.layoutRefreshController.resetState()
             controller.hasStartedServices = false
         }
+    }
+
+    private func verifyQuitApp(in fixture: Fixture) {
+        guard let recovery = fixture.controller.intentLedger.openAppTerminationFocusRecovery(),
+              case .verifying = recovery.payload.phase
+        else { return }
+        fixture.controller.deadlineWheel.cancel(intentId: recovery.intent.id)
+        fixture.controller.axEventHandler.handleIntentExpired(recovery.intent.id)
+        fixture.controller.eventIntake.drainNow()
     }
 
     private func bringForward(_ token: WindowToken, in fixture: Fixture) {

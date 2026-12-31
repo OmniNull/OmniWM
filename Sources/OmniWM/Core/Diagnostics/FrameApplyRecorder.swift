@@ -36,7 +36,7 @@ enum FrameApplyTrace {
         sectionTitle: "Frame Apply Trace",
         capacity: 65_536
     ) { record in
-        "scope=ax-ordinary+ax-park closing=excluded skylight-position=park-submission+audit"
+        "scope=ax-ordinary+ax-park closing=excluded skylight-position=audit"
             + " t_ns=\(record.uptimeNs) trace=\(record.requestTraceId) effect=\(record.effectId)"
             + " origin=\(record.effectKind.traceDescription) display=\(record.displayId)"
             + " parent=\(record.parentTraceId) related=\(record.relatedTraceId)"

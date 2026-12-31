@@ -139,7 +139,7 @@ final class LayoutDiffExecutor {
         let axManager = controller.axManager
         var canSkipReadback = onlyForwardNavigationSamples
         if !isAnimationTick {
-            for update in frameUpdates where axManager.skyLightLivePosition(for: update.windowId) != nil {
+            for update in frameUpdates where axManager.parkIntentOrigin(for: update.windowId) != nil {
                 axManager.forceApplyNextFrame(for: update.windowId)
                 canSkipReadback = false
             }

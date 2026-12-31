@@ -10,7 +10,7 @@ struct ClaimPlatform {
     var inventory: @MainActor (Set<UInt32>)
         -> [UInt32: WindowServerInfo]? = { SkyLight.shared.queryWindowInfo(windowIds: $0) }
     var settledInventory: @MainActor (Set<UInt32>) async throws -> [UInt32: WindowServerInfo]? = {
-        try await SkyLight.shared.queryAfterSubmittedMoves(windowIds: $0)
+        try await SkyLight.shared.queryAfterSubmittedWindowOperations(windowIds: $0)
     }
 
     var resolve: @MainActor (UInt32, pid_t) -> AXWindowRef? = { AXWindowService.axWindowRef(for: $0, pid: $1) }

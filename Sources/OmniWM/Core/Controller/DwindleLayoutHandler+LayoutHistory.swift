@@ -7,7 +7,8 @@ extension DwindleLayoutHandler {
     @discardableResult
     func stepLayoutHistory(
         _ direction: DwindleLayoutHistoryDirection,
-        in workspaceId: WorkspaceDescriptor.ID
+        in workspaceId: WorkspaceDescriptor.ID,
+        inOverview: Bool = false
     ) -> Bool {
         guard let controller,
               let engine = controller.dwindleEngine,
@@ -19,8 +20,15 @@ extension DwindleLayoutHandler {
             applyResolvedSettings(controller.resolvedDwindleSettings(for: monitor), to: engine)
             let focusedBefore = engine.projectedActiveToken(in: workspaceId)
             guard let step = engine.stepLayoutHistory(direction, in: workspaceId)
-                ?? stepLayoutHistoryAcrossWorkspaces(direction, in: workspaceId, engine: engine, controller: controller)
+                ?? stepLayoutHistoryAcrossWorkspaces(
+                    direction,
+                    in: workspaceId,
+                    engine: engine,
+                    controller: controller,
+                    inOverview: inOverview
+                )
             else { return false }
+            if inOverview { return true }
             recordLayoutOperation(.windowsSwapped, in: workspaceId)
             if let token = step.focused, token != focusedBefore,
                groupMemberActivationIsAllowed(token, workspaceId: workspaceId)

@@ -8,39 +8,6 @@ import XCTest
 
 @MainActor
 final class OverviewDwindleControlsTests: XCTestCase {
-    func testTabMotionLayersKeepEachControlWithItsDirectChildrenAndMask() {
-        let renderer = OverviewLayerRenderer()
-        XCTAssertTrue(renderer.tabMotionLayers.isEmpty)
-
-        let handles = Fixture(count: 4).handles
-        let segmented = CALayer()
-        let first = CALayer()
-        let second = CALayer()
-        first.addSublayer(CALayer())
-        segmented.sublayers = [first, second]
-        let mask = CALayer()
-        segmented.mask = mask
-        let compact = CALayer()
-        let label = CALayer()
-        compact.addSublayer(label)
-        let empty = CALayer()
-        let masked = CALayer()
-        let standaloneMask = CALayer()
-        masked.mask = standaloneMask
-        renderer.tabControlLayers = [
-            handles[0]: segmented, handles[1]: compact, handles[2]: empty, handles[3]: masked
-        ]
-
-        let groups = [
-            handles[0]: [segmented, first, second, mask],
-            handles[1]: [compact, label],
-            handles[2]: [empty],
-            handles[3]: [masked, standaloneMask]
-        ]
-        let expected = renderer.tabControlLayers.keys.flatMap { groups[$0] ?? [] }
-        XCTAssertEqual(renderer.tabMotionLayers.map(ObjectIdentifier.init), expected.map(ObjectIdentifier.init))
-    }
-
     func testDwindleControlThresholdsPreserveNiriGeometry() throws {
         let fixture = Fixture()
         for (size, style) in [
@@ -69,7 +36,7 @@ final class OverviewDwindleControlsTests: XCTestCase {
         XCTAssertTrue(narrowNiri.tabControls(for: narrowNiri.workspaceSections[0]).isEmpty)
     }
 
-    func testControlsClearRenderedCaptionsAndCloseTargets() throws {
+    func testControlsStayOffIconNameAndCloseButton() throws {
         let fixture = Fixture()
         for size in [
             CGSize(width: 100, height: 92), CGSize(width: 140, height: 300),
@@ -78,20 +45,17 @@ final class OverviewDwindleControlsTests: XCTestCase {
             let layout = fixture.layout(size: size)
             let renderer = fixture.renderer(layout)
             let control = try XCTUnwrap(layout.tabControls(for: layout.workspaceSections[0]).first)
-            let item = try XCTUnwrap(layout.window(for: fixture.handles[1]))
-            XCTAssertFalse(control.frame.intersects(item.closeButtonFrame))
-            let card = try XCTUnwrap(renderer.windowLayers[item.handle])
-            let caption = try XCTUnwrap(card.root.sublayers?.compactMap { $0 as? CAGradientLayer }.first)
-            for text in caption.sublayers?.compactMap({ $0 as? CATextLayer }) ?? [] where !text.isHidden {
-                let frame = text.frame.offsetBy(
-                    dx: item.overviewFrame.minX + caption.frame.minX,
-                    dy: item.overviewFrame.minY + caption.frame.minY
-                )
-                XCTAssertFalse(control.frame.intersects(frame))
+            let card = try XCTUnwrap(renderer.windowLayers[control.handle])
+            let layer = try XCTUnwrap(renderer.tabControlLayers[control.handle])
+            let frame = layer.convert(layer.bounds, to: card.root)
+            for other in card.caption.motionLayers.dropFirst() where !OverviewMapFixture.isHidden(other) {
+                XCTAssertFalse(frame.intersects(other.convert(other.bounds, to: card.root)), "\(size)")
             }
-            let layer = try XCTUnwrap(renderer.tabControlLayers[item.handle])
-            let visibleLabels = layer.sublayers?.compactMap { $0 as? CATextLayer }.filter { !$0.isHidden }
-            XCTAssertEqual(visibleLabels?.count, control.style == .pickerOnly ? 1 : 3)
+            XCTAssertEqual(
+                try XCTUnwrap(renderer.windowHit(at: control.frame.center, layout: layout)).isCloseButton, false
+            )
+            let labels = layer.sublayers?.compactMap { $0 as? CATextLayer }.filter { !$0.isHidden }
+            XCTAssertEqual(labels?.count, control.style == .pickerOnly ? 1 : 3)
         }
     }
 
@@ -134,11 +98,11 @@ final class OverviewDwindleControlsTests: XCTestCase {
     func testCompactHitsFollowRenderedControlDuringReflowAndFreeze() throws {
         let fixture = Fixture()
         var initial = fixture.layout(size: CGSize(width: 74, height: 68))
-        initial.scrollOffset = 20
+        initial.scrollOffset = CGPoint(x: 0, y: 20)
         let renderer = fixture.renderer(initial)
         let originalLayer = try XCTUnwrap(renderer.tabControlLayers[fixture.handles[1]])
         var destination = fixture.layout(size: CGSize(width: 90, height: 80), x: 300)
-        destination.scrollOffset = 40
+        destination.scrollOffset = CGPoint(x: 0, y: 40)
         renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .structural)
         XCTAssertTrue(renderer.tabControlLayers[fixture.handles[1]] === originalLayer)
         for _ in 0 ..< 2 {
@@ -149,81 +113,56 @@ final class OverviewDwindleControlsTests: XCTestCase {
         }
     }
 
-    func testStyleChangesReplaceOnlyControlLayerAndKeepHitsAligned() throws {
+    func testAGrowingOrShrinkingCardNeverLetsItsControlStickOut() throws {
         for compactDestination in [true, false] {
             let fixture = Fixture()
             let compact = CGSize(width: 74, height: 68)
             let full = CGSize(width: 140, height: 100)
             let initial = fixture.layout(size: compactDestination ? full : compact)
             let renderer = fixture.renderer(initial)
-            let oldControl = try XCTUnwrap(renderer.tabControlLayers[fixture.handles[1]])
-            let card = try XCTUnwrap(renderer.windowLayers[fixture.handles[1]])
             let destination = fixture.layout(size: compactDestination ? compact : full, x: 300)
             renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .structural)
+            let card = try XCTUnwrap(renderer.windowLayers[fixture.handles[1]])
             let control = try XCTUnwrap(renderer.tabControlLayers[fixture.handles[1]])
-            XCTAssertFalse(control === oldControl)
-            XCTAssertTrue(renderer.windowLayers[fixture.handles[1]] === card)
-            XCTAssertNil(control.animation(forKey: "overview.bounds"))
+            let holder = try XCTUnwrap(control.superlayer)
+
+            XCTAssertTrue(holder.masksToBounds)
+            XCTAssertTrue(holder.superlayer === card.root)
+            XCTAssertNotNil(holder.animation(forKey: "overview.bounds"))
+            XCTAssertTrue(
+                CGRect(origin: .zero, size: card.displayedFrame.size)
+                    .contains(OverviewLayerMotion.displayedFrame(of: holder))
+            )
             if compactDestination {
                 try assertPickerHits(renderer: renderer, layout: destination, handle: fixture.handles[1])
-            } else {
-                let mask = try XCTUnwrap(control.mask)
-                XCTAssertNotNil(mask.animation(forKey: "overview.bounds"))
-                XCTAssertTrue(visibleFrame(control: control, card: card, renderer: renderer).isEmpty)
-                renderer.cancelReflow()
-                renderer.updatePresentation(destination, state: fixture.state)
-                XCTAssertEqual(
-                    visibleFrame(control: control, card: card, renderer: renderer),
-                    displayedFrame(control: control, card: card, renderer: renderer)
-                )
-                for text in control.sublayers?.compactMap({ $0 as? CATextLayer }) ?? [] {
-                    let frame = displayedFrame(control: control, card: card, renderer: renderer)
-                    let point = CGPoint(x: frame.minX + text.frame.midX, y: frame.minY + text.frame.midY)
-                    let hit = try XCTUnwrap(renderer.tabControl(at: point, layout: destination))
-                    XCTAssertEqual(hit.style, .segmented)
-                    if text.string as? String == "‹" {
-                        XCTAssertEqual(hit.steppedHandle(at: point), fixture.handles[0])
-                    } else if text.string as? String == "›" {
-                        XCTAssertEqual(hit.steppedHandle(at: point), fixture.handles[2])
-                    } else {
-                        XCTAssertTrue(hit.frame(for: .picker).contains(point))
-                    }
-                }
             }
+            renderer.cancelReflow()
+            renderer.updatePresentation(destination, state: fixture.state)
+            let shown = try XCTUnwrap(destination.tabControls(for: destination.workspaceSections[0]).first)
+            XCTAssertTrue(holder.frame.contains(control.frame))
+            XCTAssertEqual(
+                displayedFrame(control: control, card: card, renderer: renderer), shown.frame
+            )
         }
     }
 
-    func testGroupMembershipChangeInvalidatesChromeWithoutCardChanges() {
+    func testAnotherTabOrderChangesTheCounterWithoutMovingTheCard() throws {
         let fixture = Fixture()
         let initial = fixture.layout(size: CGSize(width: 100, height: 92))
         let renderer = fixture.renderer(initial)
-        XCTAssertFalse(renderer.workspaceChromeNeedsUpdate(initial))
+        XCTAssertTrue(OverviewMapFixture.texts(in: renderer.root).contains("2 / 3"))
         var reordered = initial
+        let handles = [fixture.handles[1], fixture.handles[0], fixture.handles[2]]
         reordered.dwindleGroupsByWorkspace[fixture.workspaceId] = [OverviewDwindleGroup(
-            id: fixture.groupId, windowHandles: Array(fixture.handles.reversed()), activeHandle: fixture.handles[1]
+            id: fixture.groupId, windowHandles: handles, activeHandle: fixture.handles[1]
         )]
-        XCTAssertTrue(renderer.workspaceChromeNeedsUpdate(reordered))
-    }
+        let frame = renderer.windowLayers[fixture.handles[1]]?.root.frame
 
-    func testResizingGroupControlDoesNotCoverDisplayedCloseButton() throws {
-        for compactDestination in [true, false] {
-            let fixture = Fixture()
-            let compact = CGSize(width: 74, height: 68)
-            let full = CGSize(width: 140, height: 100)
-            let initial = fixture.layout(size: compactDestination ? full : compact)
-            let renderer = fixture.renderer(initial)
-            let destination = fixture.layout(size: compactDestination ? compact : full, x: 300)
-            renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .structural)
-            let card = try XCTUnwrap(renderer.windowLayers[fixture.handles[1]])
-            let close = try XCTUnwrap(card.root.sublayers?.first { $0.sublayers?.first is CAShapeLayer })
-            let closeFrame = displayedFrame(control: close, card: card, renderer: renderer)
-            if let control = renderer.tabControlLayers[fixture.handles[1]] {
-                XCTAssertFalse(visibleFrame(control: control, card: card, renderer: renderer).intersects(closeFrame))
-            }
-            let point = CGPoint(x: closeFrame.midX, y: closeFrame.midY)
-            XCTAssertTrue(try XCTUnwrap(renderer.windowHit(at: point, layout: destination)).isCloseButton)
-            XCTAssertNil(renderer.tabControl(at: point, layout: destination))
-        }
+        renderer.updateLayout(reordered, state: fixture.state, caretAnimated: false)
+        renderer.updatePresentation(reordered, state: fixture.state)
+
+        XCTAssertTrue(OverviewMapFixture.texts(in: renderer.root).contains("1 / 3"))
+        XCTAssertEqual(renderer.windowLayers[fixture.handles[1]]?.root.frame, frame)
     }
 
     private func assertPickerHits(
@@ -254,19 +193,6 @@ final class OverviewDwindleControlsTests: XCTestCase {
             dx: card.displayedFrame.minX + content.minX,
             dy: card.displayedFrame.minY + content.minY
         )
-    }
-
-    private func visibleFrame(
-        control: CALayer,
-        card: OverviewWindowLayer,
-        renderer: OverviewLayerRenderer
-    ) -> CGRect {
-        let frame = displayedFrame(control: control, card: card, renderer: renderer)
-        guard let mask = control.mask else { return frame }
-        return frame.intersection(OverviewLayerMotion.displayedFrame(of: mask).offsetBy(
-            dx: frame.minX,
-            dy: frame.minY
-        ))
     }
 
     @MainActor
@@ -309,9 +235,9 @@ final class OverviewDwindleControlsTests: XCTestCase {
             layout.viewportFrame = screen
             layout.searchBarFrame = CGRect(x: 200, y: 540, width: 400, height: 44)
             layout.replaceWorkspaceSections([OverviewWorkspaceSection(
-                workspaceId: workspaceId, name: "Workspace", windows: windows,
-                sectionFrame: screen, labelFrame: .zero, gridFrame: screen, isActive: true,
-                viewportFrame: screen, visibleFrame: screen, ribbonFrame: screen
+                workspaceId: workspaceId, number: "1", name: "Workspace", windows: windows,
+                sectionFrame: screen, labelFrame: .zero, contentFrame: screen, isActive: true,
+                viewportFrame: screen, visibleFrame: screen
             )])
             if niri {
                 layout.niriColumnsByWorkspace[workspaceId] = [OverviewNiriColumn(

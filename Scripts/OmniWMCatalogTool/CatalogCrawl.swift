@@ -12,6 +12,7 @@ struct CatalogCrawl: Codable {
     var finished = false
     var checks: [String: CatalogRepositoryCheck] = [:]
     var active: CatalogRepositoryPreparation?
+    var styleCredits: CatalogStyleCredits?
 
     init(topic: String, policy: String, startedAt: Date) {
         self.topic = topic

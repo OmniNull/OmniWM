@@ -21,6 +21,8 @@ final class SkyLightWindowStreamTests: XCTestCase {
         var stuckWindow: UInt32?
         var onStuck: (@Sendable () -> Void)?
         var capturedShape: CGSize?
+        var sizeRequests = 0
+        var isProtected = false
         var releasedBetweenFrames: [Bool] = []
     }
 
@@ -57,12 +59,13 @@ final class SkyLightWindowStreamTests: XCTestCase {
     }
 
     private func makeStream(
-        _ received: Received = Received(), windowId: Int? = nil, ownsWindow: Bool = true
+        _ received: Received = Received(), windowId: Int? = nil, ownsWindow: Bool = true,
+        pace: SkyLightWindowStream.Pace = .preview
     ) -> SkyLightWindowStream {
         SkyLightWindowStream(
             token: WindowToken(pid: token.pid, windowId: windowId ?? token.windowId),
             pixelSize: Self.windowSize,
-            framesPerSecond: 5,
+            pace: pace,
             functions: SkyLightWindowStream.Functions(
                 create: { windowId, _, _, _, handler in
                     let onStuck = SkyLightWindowStreamTests.calls.withLock { calls in
@@ -91,10 +94,12 @@ final class SkyLightWindowStreamTests: XCTestCase {
                 },
                 capturedShape: { _ in SkyLightWindowStreamTests.calls.withLock { $0.capturedShape } },
                 windowBounds: { _, _, bounds in
+                    SkyLightWindowStreamTests.calls.withLock { $0.sizeRequests += 1 }
                     bounds.pointee = CGRect(origin: .zero, size: SkyLightWindowStreamTests.windowSize)
                     return .success
                 },
                 ownsWindow: { _, _, _ in ownsWindow },
+                isProtected: { _, _ in SkyLightWindowStreamTests.calls.withLock { $0.isProtected } },
                 isDenied: { SkyLightWindowStreamTests.calls.withLock { $0.isDenied } }
             ),
             connection: SkyLight.WindowInfoConnection(
@@ -201,9 +206,41 @@ final class SkyLightWindowStreamTests: XCTestCase {
         try await reportEnd(to: received)
     }
 
+    func testASlideTakesTheSizeFromTheFrameAndAsksOnlyWithoutOne() async throws {
+        let received = Received()
+        let stream = makeStream(received, pace: .slide)
+        try await stream.start()
+        let surface = try makeOverviewPreviewSurface()
+        let resized = CGSize(width: Self.windowSize.width / 2, height: Self.windowSize.height)
+        for shape in [Self.windowSize, resized] {
+            Self.calls.withLock { $0.capturedShape = shape }
+            try deliver(CGDisplayStreamFrameStatus.frameComplete.rawValue, surface)
+        }
+        XCTAssertEqual(received.sizes.withLock { $0 }, [Self.windowSize, resized])
+        XCTAssertEqual(Self.calls.withLock { $0.sizeRequests }, 0)
+        Self.calls.withLock { $0.capturedShape = nil }
+        try deliver(CGDisplayStreamFrameStatus.frameComplete.rawValue, surface)
+        XCTAssertEqual(received.sizes.withLock { $0.last }, Self.windowSize)
+        XCTAssertEqual(Self.calls.withLock { $0.sizeRequests }, 1)
+        await stream.stop()
+        try await reportEnd(to: received)
+    }
+
     func testUnavailableWindowIsNeverCaptured() async throws {
         await assertStart(of: makeStream(ownsWindow: false), fails: .windowUnavailable)
         XCTAssertTrue(Self.calls.withLock { $0.creates }.isEmpty)
+    }
+
+    func testAProtectedWindowIsNeverCapturedForASlide() async throws {
+        Self.calls.withLock { $0.isProtected = true }
+        await assertStart(of: makeStream(pace: .slide), fails: .windowUnavailable)
+        XCTAssertEqual(Self.calls.withLock { $0.creates }, [])
+        let received = Received()
+        let preview = makeStream(received)
+        try await preview.start()
+        XCTAssertEqual(Self.calls.withLock { $0.creates }, [UInt32(token.windowId)])
+        await preview.stop()
+        try await reportEnd(to: received)
     }
 
     func testRefusedCreationAndRefusedStartFailWithoutAStreamToStop() async throws {

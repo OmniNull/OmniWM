@@ -11,36 +11,21 @@ import XCTest
 @MainActor
 final class SettingsViewTests: XCTestCase {
     func testCapsLockTapControlChangesThePolicyWithoutReplacingHyper() throws {
-        _ = NSApplication.shared
         let controller = InputControllerTestSupport.controller(for: self)
         let settings = controller.settings
         settings.hotkeyBindings = []
         settings.systemHyperTrigger = .key(UInt32(kVK_CapsLock))
-        settings.capsLockTapEnabled = false
         controller.updateHotkeyBindings([])
-        let navigation = SettingsNavigationModel()
-        let result = try XCTUnwrap(SettingsSearchIndex.results(for: "Caps Lock").first { $0.route.section == .hotkeys })
-        navigation.request(result.route)
-        let view = HotkeySettingsView(settings: settings, controller: controller).environment(navigation)
-        let host = NSHostingView(rootView: view)
-        let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 720, height: 600),
-            styleMask: [.titled], backing: .buffered, defer: false
-        )
-        window.isReleasedWhenClosed = false
-        window.contentView = host
-        defer {
-            window.contentView = nil
-            window.close()
+        let context = SettingsControlContext(settings: settings, controller: controller, undo: SettingsUndo())
+            .control(.capsLockTap)
+        guard case let .toggle(field) = context.value(of: .capsLockTap) else {
+            return XCTFail("Caps Lock tap setting is not a toggle")
         }
-        // Exercise the hosted control's change handler without installing a real HID mapping.
+        XCTAssertTrue(field.isAvailable)
         controller.hotkeys.hyperTrigger.configure(trigger: settings.systemHyperTrigger, capsLockRemapped: true)
         let key = CapsLockHyperMapping.f18KeyCode
         for enabled in [false, true, false] {
-            settings.capsLockTapEnabled = enabled
-            NSApp.updateWindows()
-            host.layoutSubtreeIfNeeded()
-            window.display()
+            context.choose(enabled, in: field)
             XCTAssertEqual(controller.hotkeys.hyperTrigger.handleKeyDown(key), .suppress)
             XCTAssertEqual(
                 controller.hotkeys.hyperTrigger.handleKeyUp(key, timestamp: 0.1),

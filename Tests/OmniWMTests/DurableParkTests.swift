@@ -113,7 +113,7 @@ final class DurableParkTests: XCTestCase {
         let manager = fixture.controller.axManager
         let entry = try XCTUnwrap(fixture.controller.workspaceManager.entry(for: fixture.token))
         let hidden = fixture.controller.workspaceManager.hiddenState(for: fixture.token)
-        manager.clearSkyLightLivePosition(for: fixture.token.windowId)
+        manager.clearParkIntent(for: fixture.token.windowId)
         FrameApplyTrace.shared.beginCapture()
         defer { FrameApplyTrace.shared.endCapture() }
 
@@ -121,7 +121,7 @@ final class DurableParkTests: XCTestCase {
             for: entry, side: .left, observedFrame: CGRect(x: 100, y: 16, width: 800, height: 600)
         )
 
-        XCTAssertNil(manager.skyLightLivePosition(for: fixture.token.windowId))
+        XCTAssertNil(manager.parkIntentOrigin(for: fixture.token.windowId))
         XCTAssertNil(manager.verifiedParkFrame(for: fixture.token.windowId))
         XCTAssertEqual(manager.parkTargetFrame(for: fixture.token.windowId), fixture.parkedFrame)
         XCTAssertEqual(fixture.controller.workspaceManager.hiddenState(for: fixture.token), hidden)
@@ -242,7 +242,7 @@ final class DurableParkTests: XCTestCase {
         let applied = CGRect(x: 100, y: 16, width: 800, height: 600)
         let constrainedSize = CGSize(width: 960, height: 640)
         fixture.controller.axManager.confirmFrameWrite(for: fixture.token.windowId, frame: applied)
-        XCTAssertNil(fixture.controller.axManager.skyLightLivePosition(for: fixture.token.windowId))
+        XCTAssertNil(fixture.controller.axManager.parkIntentOrigin(for: fixture.token.windowId))
         var physical = CGRect(origin: applied.origin, size: constrainedSize)
         var reads = 0
         refresh.fastFrameProvider = { _, _ in
@@ -254,7 +254,7 @@ final class DurableParkTests: XCTestCase {
             workspaceId: fixture.workspaceId, monitor: fixture.monitor, token: fixture.token, isAnimationTick: true
         )))
         XCTAssertEqual(reads, 0)
-        let tickOrigin = try XCTUnwrap(fixture.controller.axManager.skyLightLivePosition(for: fixture.token.windowId))
+        let tickOrigin = try XCTUnwrap(fixture.controller.axManager.parkIntentOrigin(for: fixture.token.windowId))
         XCTAssertEqual(tickOrigin, refresh.liveFrameHideOrigin(
             for: applied, monitor: fixture.monitor, side: .left, reason: .layoutTransient
         ))
@@ -271,7 +271,7 @@ final class DurableParkTests: XCTestCase {
         ))
         XCTAssertNotEqual(settledOrigin.x, tickOrigin.x)
         let settled = FrameApplyTrace.shared.dump().split(separator: "\n").filter {
-            $0.contains("win=\(fixture.token.windowId) ") && $0.contains("event=outcome=sls-park-intent/settled")
+            $0.contains("win=\(fixture.token.windowId) ") && $0.contains("event=outcome=park-intent/settled")
         }
         XCTAssertEqual(settled.count, 1)
         XCTAssertEqual(
@@ -333,7 +333,7 @@ final class DurableParkTests: XCTestCase {
             ))
             let target = "target=\(TraceFormat.rect(CGRect(origin: origin, size: frame.size)))"
             let settled = trace.filter {
-                $0.contains("win=\(token.windowId) ") && $0.contains("event=outcome=sls-park-intent/settled")
+                $0.contains("win=\(token.windowId) ") && $0.contains("event=outcome=park-intent/settled")
             }
             XCTAssertEqual(settled.filter { $0.contains(target) }.count, 1)
         }
@@ -530,14 +530,14 @@ final class DurableParkTests: XCTestCase {
         )))
         XCTAssertEqual(reads, 1)
         XCTAssertEqual(
-            fixture.controller.axManager.skyLightLivePosition(for: fixture.token.windowId),
+            fixture.controller.axManager.parkIntentOrigin(for: fixture.token.windowId),
             refresh.liveFrameHideOrigin(
                 for: physical, monitor: fixture.monitor, side: .left, reason: .layoutTransient
             )
         )
     }
 
-    func testMatchingSkyLightFrameStaysPendingUntilVerifiedAXPark() throws {
+    func testMatchingObservedFrameStaysPendingUntilVerifiedAXPark() throws {
         let controller = Self.controller()
         let monitor = Self.monitor()
         FrameApplyTrace.shared.beginCapture()
@@ -567,9 +567,9 @@ final class DurableParkTests: XCTestCase {
         )
         XCTAssertTrue(controller.axManager.pendingParkWindowIds.contains(token.windowId))
         XCTAssertNil(controller.axManager.pendingParkFrameRequest(for: token.windowId))
-        XCTAssertTrue(FrameApplyTrace.shared.dump().contains("outcome=sls-park-intent/animation"))
+        XCTAssertTrue(FrameApplyTrace.shared.dump().contains("outcome=park-intent/animation"))
         XCTAssertFalse(FrameApplyTrace.shared.dump().contains("outcome=ax-park-"))
-        let parkOrigin = try XCTUnwrap(controller.axManager.skyLightLivePosition(for: token.windowId))
+        let parkOrigin = try XCTUnwrap(controller.axManager.parkIntentOrigin(for: token.windowId))
 
         FrameApplyTrace.shared.beginCapture()
         physicalFrame = CGRect(origin: parkOrigin, size: onscreenFrame.size)
@@ -585,7 +585,7 @@ final class DurableParkTests: XCTestCase {
         )
         XCTAssertTrue(controller.axManager.pendingParkWindowIds.contains(token.windowId))
         XCTAssertNil(controller.axManager.verifiedParkFrame(for: token.windowId))
-        XCTAssertTrue(FrameApplyTrace.shared.dump().contains("outcome=sls-park-intent/settled"))
+        XCTAssertTrue(FrameApplyTrace.shared.dump().contains("outcome=park-intent/settled"))
         XCTAssertTrue(FrameApplyTrace.shared.dump().contains("outcome=ax-park-failed/contextUnavailable"))
 
         let parkFrame = CGRect(origin: parkOrigin, size: onscreenFrame.size)
@@ -653,7 +653,7 @@ final class DurableParkTests: XCTestCase {
                 side: .left,
                 reason: .layoutTransient
             ))
-            XCTAssertEqual(controller.axManager.skyLightLivePosition(for: token.windowId), parkOrigin)
+            XCTAssertEqual(controller.axManager.parkIntentOrigin(for: token.windowId), parkOrigin)
             XCTAssertEqual(
                 CGRect(origin: parkOrigin, size: frame.size).intersection(monitor.frame).width,
                 LayoutRefreshController.hiddenWindowEdgeRevealEpsilon
@@ -662,7 +662,7 @@ final class DurableParkTests: XCTestCase {
         }
     }
 
-    func testAnimationTickDiffSkipsPendingParksAlreadyMovedBySkyLight() throws {
+    func testAnimationTickDiffSkipsPendingParksWithARecordedIntent() throws {
         let controller = Self.controller()
         let monitor = Self.monitor()
         controller.workspaceManager.applyMonitorConfigurationChange([monitor])
@@ -694,12 +694,12 @@ final class DurableParkTests: XCTestCase {
 
         let parked = tokens.filter { controller.workspaceManager.hiddenState(for: $0) != nil }
         XCTAssertGreaterThanOrEqual(parked.count, 2)
-        let movedBySkyLight = try XCTUnwrap(parked.first)
-        let awaitingMove = try XCTUnwrap(parked.last)
+        let intended = try XCTUnwrap(parked.first)
+        let withoutIntent = try XCTUnwrap(parked.last)
         for token in parked {
             controller.axManager.markParkPending(for: token.windowId, pid: pid)
         }
-        controller.axManager.recordSkyLightMove(windowId: movedBySkyLight.windowId, origin: .zero)
+        controller.axManager.recordParkIntent(windowId: intended.windowId, origin: .zero)
 
         let snapshot = try XCTUnwrap(handler.makeWorkspaceSnapshot(
             workspaceId: workspaceId,
@@ -723,8 +723,8 @@ final class DurableParkTests: XCTestCase {
             return token
         })
 
-        XCTAssertFalse(rehidden.contains(movedBySkyLight))
-        XCTAssertTrue(rehidden.contains(awaitingMove))
+        XCTAssertFalse(rehidden.contains(intended))
+        XCTAssertTrue(rehidden.contains(withoutIntent))
     }
 
     func testLayoutParkedWindowThatGrowsIsReparkedWhenIdle() async throws {
@@ -751,7 +751,7 @@ final class DurableParkTests: XCTestCase {
 
     func testLayoutParkedWindowThatGrowsDuringScrollIsReparkedWithoutWaitingForSettle() async throws {
         let fixture = try Self.layoutParkFixture(pid: 969_002, windowId: 969_102, isAnimationTick: true)
-        XCTAssertNotNil(fixture.controller.axManager.skyLightLivePosition(for: fixture.token.windowId))
+        XCTAssertNotNil(fixture.controller.axManager.parkIntentOrigin(for: fixture.token.windowId))
         XCTAssertTrue(fixture.controller.layoutRefreshController.niriHandler.registerScrollAnimation(
             fixture.workspaceId,
             on: fixture.monitor.displayId
@@ -1549,7 +1549,7 @@ final class DurableParkTests: XCTestCase {
                 label
             )
             XCTAssertTrue(controller.axManager.pendingParkWindowIds.contains(windowId), label)
-            XCTAssertTrue(trace.contains("outcome=sls-park-intent/settled"), label)
+            XCTAssertTrue(trace.contains("outcome=park-intent/settled"), label)
             XCTAssertTrue(trace.contains("outcome=ax-park-failed/contextUnavailable"), label)
         }
     }
@@ -1807,7 +1807,7 @@ final class DurableParkTests: XCTestCase {
         try await waitForQueries(queries, count: 3)
 
         XCTAssertNil(fixture.controller.axManager.verifiedParkFrame(for: fixture.token.windowId))
-        XCTAssertTrue(Self.frameTrace(fixture).contains("outcome=sls-park-intent/settled"))
+        XCTAssertTrue(Self.frameTrace(fixture).contains("outcome=park-intent/settled"))
         XCTAssertEqual(handler.frameObservations.byWindowId[windowId]?.needsRequery, false)
         queries.answer(windowId, with: Self.windowServerInfo(fixture, frame: fixture.parkFrame))
         queries.answer(otherWindowId, with: nil)
@@ -1880,7 +1880,7 @@ final class DurableParkTests: XCTestCase {
         await handler.settleFrameObservations(windowId: windowId)
 
         XCTAssertNil(fixture.controller.axManager.verifiedParkFrame(for: fixture.token.windowId))
-        XCTAssertTrue(Self.frameTrace(fixture).contains("outcome=sls-park-intent/settled"))
+        XCTAssertTrue(Self.frameTrace(fixture).contains("outcome=park-intent/settled"))
         XCTAssertEqual(queries.requestedWindowIds.count, 1)
     }
 
@@ -1937,7 +1937,7 @@ final class DurableParkTests: XCTestCase {
         )
         await handler.settleFrameObservations(windowId: windowId)
 
-        XCTAssertFalse(Self.frameTrace(fixture).contains("outcome=sls-park-intent"))
+        XCTAssertFalse(Self.frameTrace(fixture).contains("outcome=park-intent"))
         XCTAssertEqual(queries.requestedWindowIds.count, 2)
     }
 
@@ -2169,7 +2169,7 @@ final class DurableParkTests: XCTestCase {
         let trace = Self.frameTrace(fixture)
         XCTAssertNil(controller.axManager.verifiedParkFrame(for: fixture.token.windowId))
         XCTAssertTrue(controller.axManager.pendingParkWindowIds.contains(fixture.token.windowId))
-        XCTAssertTrue(trace.contains("outcome=sls-park-intent/settled"), trace)
+        XCTAssertTrue(trace.contains("outcome=park-intent/settled"), trace)
         XCTAssertTrue(trace.contains("outcome=ax-park-failed/contextUnavailable"), trace)
         XCTAssertTrue(trace.contains("target=\(TraceFormat.rect(fixture.parkFrame))"), trace)
         XCTAssertEqual(fastFrameReads, 0)
@@ -2269,7 +2269,7 @@ final class DurableParkTests: XCTestCase {
         let entry = try XCTUnwrap(fixture.controller.workspaceManager.entry(for: fixture.token))
         let plan = LayoutRefreshController.WindowPositionPlan(entry: entry, frame: fixture.parkFrame)
         fixture.controller.layoutRefreshController.applyParkPositionPlans(
-            [plan], movablePlans: [plan], animationTick: false
+            [plan], animationTick: false
         )
 
         XCTAssertEqual(manager.pendingParkFrameRequest(for: fixture.token.windowId), pending)
@@ -2583,7 +2583,7 @@ final class DurableParkTests: XCTestCase {
     private static func settledParkEventCount(windowId: Int, target: CGRect) -> Int {
         FrameApplyTrace.shared.dump().split(separator: "\n").filter {
             $0.contains("win=\(windowId) ")
-                && $0.contains("outcome=sls-park-intent/settled")
+                && $0.contains("outcome=park-intent/settled")
                 && $0.contains("target=\(TraceFormat.rect(target))")
         }.count
     }

@@ -61,7 +61,6 @@ extension WorkspaceSwipePresentation {
         let incoming: [UInt32: CGRect]
         let outgoing: [UInt32: CGRect]
         var readback: Task<Void, Never>?
-        var deadline: Task<Void, Never>?
         var reportedWaiting = false
 
         var windowIds: Set<UInt32> {
@@ -83,11 +82,6 @@ extension WorkspaceSwipePresentation {
                 in: windows,
                 incoming: false
             )
-        }
-
-        func cancel() {
-            readback?.cancel()
-            deadline?.cancel()
         }
 
         private static func frames(of items: [WorkspaceSwipePreview.Item]) -> [UInt32: CGRect] {
@@ -117,6 +111,24 @@ extension WorkspaceSwipePresentation {
         }
     }
 
+    func beginPlacement(_ flight: Flight, controller: WMController) {
+        flight.phase = .committing
+        let start = ContinuousClock.now
+        flight.handoffDeadline = Task { [weak self, weak flight, handoffSleep] in
+            do { try await handoffSleep(start, Self.handoffTimeout) } catch { return }
+            guard !Task.isCancelled, let self, let flight else { return }
+            finishHandoff(flight, confirmed: false)
+        }
+        previews[flight.preparation.monitor.id]?.freezeSource()
+        let windows = controller.workspaceManager.windowQueries
+        var tokens = Set<WindowToken>(minimumCapacity: windows.windowCount(in: flight.destination.id))
+        windows.forEachToken(in: flight.destination.id) { tokens.insert($0) }
+        let settlement = AXFrameSettlement(tokens: tokens)
+        flight.settlement = settlement
+        settlement.onChange = { [weak self] in self?.checkSettlement() }
+        controller.axManager.workspaceFrameSettlements.append(settlement)
+    }
+
     func confirmHandoff(_ flight: Flight) {
         guard flight.handoff == nil else { return }
         let handoff = Handoff(flight: flight)
@@ -125,11 +137,6 @@ extension WorkspaceSwipePresentation {
             return
         }
         flight.handoff = handoff
-        handoff.deadline = Task { [weak self, weak flight] in
-            do { try await self?.handoffSleep(Self.handoffTimeout) } catch { return }
-            guard let self, let flight else { return }
-            finishHandoff(flight, confirmed: false)
-        }
         readHandoffGeometry(flight)
     }
 

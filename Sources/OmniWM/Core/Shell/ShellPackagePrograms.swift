@@ -6,9 +6,9 @@ import OmniWMCatalog
 
 enum ShellPackagePrograms {
     static let warnings = [
-        "Runs with your full user rights, outside OmniShell's sandbox.",
+        "Runs with your full user rights, outside OmniShell’s sandbox.",
         "Processes it started, and their effects, can outlast an update or removal.",
-        "Network and link permissions don't limit a program."
+        "Network and link permissions don’t limit a program."
     ]
 
     static func validate(_ update: ShellPackageNetworkUpdate) throws -> [CatalogProgram] {

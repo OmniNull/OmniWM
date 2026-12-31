@@ -76,8 +76,39 @@ extension WorkspaceSwipePresentation {
         startTracking(flight, after: nil, controller: controller)
     }
 
-    func present(_ flight: Flight, at timestamp: TimeInterval) {
-        flight.progress = flight.motion.progress(at: timestamp)
+    @discardableResult
+    func tick(displayId: CGDirectDisplayID, timestamp: TimeInterval) -> Bool {
+        var movedByItself = false
+        for flight in flights.values where hasDisplayWork(flight, displayId) {
+            movedByItself = movedByItself || !flight.isFollowing
+            guard flight.isFollowing
+                || participantsAreCurrent(flight) && controller?.motionPolicy.animationsEnabled == true
+            else {
+                cancel(flight, reason: "invalidated")
+                continue
+            }
+            present(flight, at: timestamp)
+            if flight.motion.isComplete(at: timestamp) {
+                if flight.committing {
+                    finishKeyboardMotion(flight)
+                } else if flight.motion.target == 1 {
+                    commit(flight)
+                } else {
+                    cancel(flight, reason: "cancelled")
+                }
+            }
+        }
+        return movedByItself
+    }
+
+    func present(_ flight: Flight, at timestamp: TimeInterval, onReport: Bool = false) {
+        let finger = flight.phase == .tracking ? flight.clockOffset.map { timestamp + $0 } : nil
+        let progress = flight.motion.progress(at: timestamp, fingerTime: finger)
+        let follows = flight.isFollowing && finger != nil
+        flight.followedRefresh = finger == nil ? nil : timestamp
+        let correction = progress - flight.progress
+        if follows, correction == 0 || onReport && flight.motion.outruns(correction) { return }
+        flight.progress = progress
         flight.carried = flight.carry?(timestamp) ?? .zero
         if flight.carried == .zero { flight.carry = nil }
         previews[flight.preparation.monitor.id]?.update(

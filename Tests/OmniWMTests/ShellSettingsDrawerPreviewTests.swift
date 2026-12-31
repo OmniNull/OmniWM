@@ -142,25 +142,6 @@ final class ShellSettingsDrawerPreviewTests: XCTestCase {
         }
     }
 
-    func testRetainedImageContextSeparatesDrawersAndIslandAndKeepsChromeChangesTogether() {
-        var config = ShellConfig()
-        config.drawers = [
-            .init(id: "first", edge: .left, widgets: ["clock"], hover: true),
-            .init(id: "second", edge: .left, widgets: ["clock"], hover: true)
-        ]
-        let first = ShellDesktopPreview.context(for: request(config, id: "first"))
-        XCTAssertNotEqual(first, ShellDesktopPreview.context(for: request(config, id: "second")))
-        for expanded in [false, true] {
-            let island = ShellSettingsPreview.Request(
-                config: config, surface: .island(expanded: expanded), style: .init(),
-                scale: 1, dark: false, fullWidth: false, sourceGeneration: 0
-            )
-            XCTAssertNotEqual(first, ShellDesktopPreview.context(for: island))
-        }
-        config.drawers[0].chrome.toggle()
-        XCTAssertEqual(first, ShellDesktopPreview.context(for: request(config, id: "first")))
-    }
-
     private func assertMaterialSuppression(_ tree: ShellSettingsPreviewRenderer.Tree, directory: URL) throws {
         let text = ShellTextStore()
         text.ingest(tree.strings, count: tree.stringCount)

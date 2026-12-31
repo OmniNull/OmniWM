@@ -177,7 +177,6 @@ final class MissionControlGestureProbeTests: XCTestCase {
             ),
             autosaveEnabled: false
         )
-        let controller = WMController(settings: settings)
         let fixture = Fixture()
         fixture.set(NSNumber(value: false), key: authoritativeKey, domain: dockDomain)
         let appeared = expectation(description: "Appearance refresh reads the authoritative preference")
@@ -186,11 +185,10 @@ final class MissionControlGestureProbeTests: XCTestCase {
         }
         defer { fixture.onRead = nil }
         let probe = fixture.makeProbe()
-        let hostingView = NSHostingView(rootView: MouseTrackpadSettingsTab(
-            settings: settings,
-            controller: controller,
-            missionControlGestureProbe: probe
-        ).environment(SettingsNavigationModel()))
+        let hostingView = NSHostingView(rootView: TrackpadSettingsPage(
+            settings: settings, controller: WMController(settings: settings), navigation: SettingsNavigationModel(),
+            probe: probe
+        ))
         let window = NSWindow(
             contentRect: CGRect(x: 0, y: 0, width: 760, height: 560),
             styleMask: [.titled],

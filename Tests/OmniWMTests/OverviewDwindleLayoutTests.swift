@@ -22,7 +22,7 @@ final class OverviewDwindleLayoutTests: XCTestCase {
         XCTAssertEqual(layout.tabMembers(for: fixture.handles[0]).map(\.handle), Array(fixture.handles.prefix(3)))
         XCTAssertTrue(layout.niriColumnsByWorkspace.isEmpty)
         XCTAssertTrue(layout.niriColumnDropZonesByWorkspace.isEmpty)
-        XCTAssertTrue(section.windows.allSatisfy { !$0.isTiled })
+        XCTAssertTrue(section.windows.allSatisfy(\.isTiled))
     }
 
     func testInactiveTitleMatchUsesGroupGeometryAndHitTarget() throws {
@@ -36,7 +36,7 @@ final class OverviewDwindleLayoutTests: XCTestCase {
         XCTAssertEqual(layout.window(for: fixture.handles[0])?.isDisplayed, false)
         XCTAssertEqual(matching.overviewFrame, original.window(for: fixture.handles[0])?.overviewFrame)
         XCTAssertEqual(matching.originalFrame, fixture.windows[fixture.handles[0]]?.frame)
-        XCTAssertEqual(layout.searchFeedback(query: "bUdGeT"), "1 result")
+        XCTAssertEqual(layout.searchFeedback(query: "bUdGeT"), "1 of \(fixture.handles.count)")
         XCTAssertEqual(
             layout.windowAt(point: CGPoint(x: matching.overviewFrame.midX, y: matching.overviewFrame.midY))?
                 .handle,
@@ -72,7 +72,6 @@ final class OverviewDwindleLayoutTests: XCTestCase {
         XCTAssertEqual(layout.window(for: fixture.handles[4])?.isDisplayed, true)
         XCTAssertEqual(layout.window(for: fixture.handles[4])?.overviewFrame, firstFrame)
         XCTAssertEqual(layout.window(for: fixture.handles[0])?.isDisplayed, true)
-        XCTAssertEqual(layout.stripPanByWorkspace, [:])
     }
 
     func testNoMatchesRetainsWorkspaceGeometryWithoutSelectableResults() throws {
@@ -84,7 +83,7 @@ final class OverviewDwindleLayoutTests: XCTestCase {
         XCTAssertNil(OverviewSearchFilter.firstMatchingWindow(in: layout))
         XCTAssertTrue(OverviewNavigation.selections(in: layout, searching: true).isEmpty)
         XCTAssertEqual(layout.allWindows.map(\.overviewFrame), original.allWindows.map(\.overviewFrame))
-        XCTAssertEqual(layout.workspaceSections.first?.ribbonFrame, original.workspaceSections.first?.ribbonFrame)
+        XCTAssertEqual(layout.workspaceSections.first?.contentFrame, original.workspaceSections.first?.contentFrame)
         XCTAssertTrue(layout.tabControls(for: try XCTUnwrap(layout.workspaceSections.first)).isEmpty)
     }
 
@@ -194,7 +193,7 @@ final class OverviewDwindleLayoutTests: XCTestCase {
     }
 
     private func makeLayout(_ fixture: Fixture, query: String = "") -> OverviewLayout {
-        OverviewLayoutCalculator(screenFrame: screen, scale: 1).calculateLayout(
+        OverviewLayoutCalculator(screenFrame: screen).calculateLayout(
             workspaces: [OverviewWorkspaceLayoutItem(id: fixture.workspaceId, name: "Dwindle", isActive: true)],
             windows: fixture.windows,
             dwindleGroupsByWorkspace: [fixture.workspaceId: fixture.groups],

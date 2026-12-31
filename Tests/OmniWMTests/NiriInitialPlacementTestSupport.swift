@@ -139,6 +139,7 @@ final class NiriInitialPlacementFixture {
     private func installAdmissionFacts() {
         handler.windowSubscriptionProvider = { _ in true }
         handler.frontmostApplicationPIDProvider = { nil }
+        handler.applicationIsTerminatedProvider = { _ in false }
         handler.windowInfoProvider = { [weak self] in self?.staged[$0]?.info }
         handler.windowInfoBatchProvider = { [weak self] ids in
             ids.reduce(into: [:]) { $0[$1] = self?.staged[$1]?.info }

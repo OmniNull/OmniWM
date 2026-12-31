@@ -133,7 +133,7 @@ ui.text{ text = ctx.format.bytes(ctx.data.system and ctx.data.system.memory.used
 
 ## Weather and lyrics access
 
-**Settings > Network & Permissions > Built-in Services** controls Weather and Lyrics. Both default to on and ask no per-host prompt. Weather uses `api.open-meteo.com` and `geocoding-api.open-meteo.com` for your configured city or coordinates; Lyrics uses `lrclib.net` for the playing track. Organization host rules and service blocks apply to both, including redirects. Turning a service off cancels its work and clears its data; Lyrics also clears its cache. Turning it back on re-evaluates current widget demand.
+**Settings > Permissions > Online services** controls Weather and Lyrics. Both default to on and ask no per-host prompt. Weather uses `api.open-meteo.com` and `geocoding-api.open-meteo.com` for your configured city or coordinates; Lyrics uses `lrclib.net` for the playing track. Organization host rules and service blocks apply to both, including redirects. Turning a service off cancels its work and clears its data; Lyrics also clears its cache. Turning it back on re-evaluates current widget demand.
 
 When present, both feeds include `access`: `"ok"`, `"off"` or `"blocked"`. A disabled or blocked weather value contains **only** `access`, with no temperature, status or forecast arrays. Lyrics keeps `status="none"` and an empty `lines` array. Check access before reading measurements or treating missing lyrics as a search result:
 
@@ -169,7 +169,7 @@ Wi-Fi and Bluetooth power switches open System Settings through `wifi settings` 
 
 ## Keep awake and microphone
 
-`session awake on` turns on OmniWM's **Prevent Sleep** until `session awake off`; `session awake <minutes>` keeps the Mac awake for more than zero and at most 1440 minutes. `ctx.data.awake.on` is that shared state, the same one the status menu switch shows, and `until` is the optional Unix expiry of a timed run. A timed run is not saved and expires even when no widget reads it.
+`session awake on` turns on OmniWM’s **Prevent Sleep** until `session awake off`. Use `session awake <minutes>` for a duration greater than zero and up to 1440 minutes. `ctx.data.awake.on` shows the same state as the **Keep Awake** tile in the OmniWM menu. For a timed run, `until` gives the expiry as a Unix timestamp. A timed run is not saved and expires even when no widget reads it.
 
 `microphone set <0-100>` and `microphone mute` control the default input device. The feed listens for device and control changes only while demanded. Unsupported volume or mute controls are `nil`; no audio is recorded and these commands do not request microphone recording access.
 
@@ -285,9 +285,9 @@ Read `ctx.data.barWindowLayout` when a widget needs individually actionable Niri
 
 IDs are host-issued identities. Use a current snapshot for actions; titles and labels are presentation data. `BarStyle` describes the effective native bar settings, while `bar.island` indicates which split-bar group is rendering. Hidden Bar menu row IDs are valid only for the displayed native-menu page.
 
-`bar.layout` is the layout of the workspace active on the bar's display, `"niri"` or `"dwindle"`, while **Show Layout** (`statusBar.showLayout`) is on, and `nil` otherwise. The bundled OmniWM button shows it as a glyph beside the logo.
+`bar.layout` is the layout of the workspace active on the bar's display, `"niri"` or `"dwindle"`, while **The layout** (`statusBar.showLayout`) is on, and `nil` otherwise. The bundled OmniWM button shows it as a glyph beside the logo.
 
-`ctx.data.visibleContainers` is the Niri **Visible Containers** setting for the bar's display, display override included: `1` to `5`, or `0` when it is Off, the same values as `set-visible-containers`. OmniWM resolves it only while a widget reads it. It is `nil` outside bar and island placements, and on an island whose display has no bar. A widget that shows it:
+`ctx.data.visibleContainers` is the Niri **Visible columns** setting for the bar's display, display override included: `1` to `5`, or `0` when it is Off, the same values as `set-visible-containers`. OmniWM resolves it only while a widget reads it. It is `nil` outside bar and island placements, and on an island whose display has no bar. A widget that shows it:
 
 ```lua
 function render(ctx)

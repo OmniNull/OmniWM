@@ -14,8 +14,10 @@ struct NiriLayoutChangeStart {
 }
 
 extension NiriLayoutHandler {
-    func layoutChangeStart(in workspaceId: WorkspaceDescriptor.ID?) -> NiriLayoutChangeStart? {
-        layoutChangeStart(in: workspaceId, coveringEveryNiriWorkspace: false)
+    func layoutChangeStart(
+        in workspaceId: WorkspaceDescriptor.ID?, alsoCovering other: WorkspaceDescriptor.ID? = nil
+    ) -> NiriLayoutChangeStart? {
+        layoutChangeStart(in: workspaceId, coveringEveryNiriWorkspace: false, alsoCovering: other)
     }
 
     func layoutChangeStartCoveringEveryNiriWorkspace(
@@ -26,7 +28,8 @@ extension NiriLayoutHandler {
 
     private func layoutChangeStart(
         in workspaceId: WorkspaceDescriptor.ID?,
-        coveringEveryNiriWorkspace: Bool
+        coveringEveryNiriWorkspace: Bool,
+        alsoCovering other: WorkspaceDescriptor.ID? = nil
     ) -> NiriLayoutChangeStart? {
         guard let controller,
               let workspaceId,
@@ -38,6 +41,9 @@ extension NiriLayoutHandler {
         var sizes = engine.windowSizes(in: workspaceId)
         if coveringEveryNiriWorkspace {
             captureEveryOtherNiriWorkspace(into: &snapshots, sizes: &sizes, engine: engine, controller: controller)
+        } else if let other, other != workspaceId {
+            snapshots[other] = engine.layoutSnapshot(in: other, focused: focusedToken(in: other)) ?? .empty
+            sizes.merge(engine.windowSizes(in: other)) { here, _ in here }
         }
         return NiriLayoutChangeStart(
             workspaceId: workspaceId,
@@ -85,9 +91,10 @@ extension NiriLayoutHandler {
         layoutChangeStart(in: controller?.activeWorkspace()?.id)
     }
 
-    func recordLayoutChange(since start: NiriLayoutChangeStart?) {
-        guard let start, let engine = controller?.niriEngine else { return }
-        engine.recordLayoutChanges(
+    @discardableResult
+    func recordLayoutChange(since start: NiriLayoutChangeStart?) -> Bool {
+        guard let start, let engine = controller?.niriEngine else { return false }
+        let recorded = engine.recordLayoutChanges(
             in: start.workspaceId,
             since: start.snapshots,
             coveringEveryWorkspace: start.coversEveryNiriWorkspace,
@@ -99,13 +106,14 @@ extension NiriLayoutHandler {
             )
         )
         scheduleOverflowCheck()
+        return recorded
     }
 
     @discardableResult
     func stepLayoutHistory(
         _ direction: NiriLayoutHistoryDirection,
         in requestedWorkspaceId: WorkspaceDescriptor.ID? = nil,
-        keepingFocus: Bool = false
+        focus: LayoutHistoryFocus = .restore
     ) -> Bool {
         guard let controller,
               let workspaceId = requestedWorkspaceId ?? layoutHistoryWorkspaceId(),
@@ -117,8 +125,8 @@ extension NiriLayoutHandler {
         else { return false }
         if applyLayoutHistoryStep(
             in: workspaceId,
-            keepingFocus: keepingFocus,
-            frontsRestoredWindow: !keepingFocus,
+            keepingFocus: focus != .restore,
+            frontsRestoredWindow: focus == .restore,
             step: { engine, wsId, focused in
                 engine.stepLayoutHistory(direction, in: wsId, focused: focused)
             }
@@ -126,17 +134,19 @@ extension NiriLayoutHandler {
             return true
         }
         if let result = stepMixedLayoutHistory(
-            direction, in: workspaceId, keepingFocus: keepingFocus, engine: engine, controller: controller
+            direction, in: workspaceId, focus: focus, engine: engine,
+            controller: controller
         ) { return result }
         return stepLayoutHistoryAcrossWorkspaces(
-            direction, in: workspaceId, keepingFocus: keepingFocus, engine: engine, controller: controller
+            direction, in: workspaceId, focus: focus, engine: engine,
+            controller: controller
         )
     }
 
     private func stepLayoutHistoryAcrossWorkspaces(
         _ direction: NiriLayoutHistoryDirection,
         in workspaceId: WorkspaceDescriptor.ID,
-        keepingFocus: Bool,
+        focus: LayoutHistoryFocus,
         engine: NiriLayoutEngine,
         controller: WMController
     ) -> Bool {
@@ -159,16 +169,17 @@ extension NiriLayoutHandler {
             }
         }
         let broughtBack = transfers.bringIn.last?.token
-        let keyboardFocus = controller.focusedManagedTokenForCommand()
-        let followed = broughtBack != nil ? nil : transfers.sendAway.last { isShownOnADisplay($0.workspaceId) }
+        let keyboardFocus = focus == .overview ? nil : controller.focusedManagedTokenForCommand()
+        let followed = focus == .overview || broughtBack != nil ? nil : transfers.sendAway
+            .last { isShownOnADisplay($0.workspaceId) }
             .flatMap { away in away.tokens.last.map { (token: $0, workspaceId: away.workspaceId) } }
-            .flatMap { followed in !keepingFocus || followed.token == keyboardFocus ? followed : nil }
+            .flatMap { followed in focus == .restore || followed.token == keyboardFocus ? followed : nil }
         let stepped = applyLayoutHistoryStep(
             in: workspaceId,
             drawn: drawn,
             focusedBefore: focused,
-            keepingFocus: keepingFocus,
-            frontsRestoredWindow: !keepingFocus && followed == nil
+            keepingFocus: focus != .restore,
+            frontsRestoredWindow: focus == .restore && followed == nil
         ) { engine, wsId, _ in
             engine.commitTransferredLayoutHistoryStep(direction, in: wsId, inverse: inverse).map { step in
                 broughtBack.map { NiriLayoutHistoryStep(focused: $0) } ?? step

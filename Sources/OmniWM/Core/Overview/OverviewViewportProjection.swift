@@ -2,18 +2,36 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import Carbon
 import Foundation
-import QuartzCore
 
 @MainActor
 final class OverviewViewportProjection {
+    struct SelectedViewportAnchor {
+        let handle: WindowHandle
+        let midpoint: CGPoint
+    }
+
+    struct View {
+        fileprivate let selection: OverviewSelection?
+        fileprivate let zooms: [Monitor.ID: CGFloat]
+        fileprivate let offsets: [Monitor.ID: CGPoint]
+    }
+
+    static let zoomEpsilon: CGFloat = 0.0001
+    private static let closestVisitedScale: CGFloat = 0.42
+    private static let widestVisitedScale: CGFloat = 0.6
+
     private weak var wmController: WMController?
     private let overviewSnapshot: OverviewSnapshot
     private(set) var layoutsByMonitor: [Monitor.ID: OverviewLayout] = [:]
+    private var lineStartsByMonitor: [Monitor.ID: OverviewLineMemory.Starts] = [:]
     var searchQuery = ""
     var isSearchTextSelected = false
-    var scale: CGFloat = 1.0
+    var moving: OverviewMoveState? {
+        didSet { if (oldValue == nil) != (moving == nil) { refreshControls() } }
+    }
+
+    var openingZoom: CGFloat = 1
     var selection: OverviewSelection?
     var selectedWindowHandle: WindowHandle? {
         get { selection?.windowHandle }
@@ -21,78 +39,45 @@ final class OverviewViewportProjection {
     }
 
     var activeInteractionMonitorId: Monitor.ID?
-    static let zoomEpsilon: CGFloat = 0.0001
 
-    init(wmController: WMController, snapshot: OverviewSnapshot, scale: CGFloat) {
+    init(wmController: WMController, snapshot: OverviewSnapshot) {
         self.wmController = wmController
         overviewSnapshot = snapshot
-        self.scale = scale
     }
 
     func resetLayouts() {
         layoutsByMonitor = [:]
     }
 
-    private enum ScrollTuning {
-        static let preciseScrollMultiplier: CGFloat = 3.5
-        static let nonPreciseScrollMultiplier: CGFloat = 40.0
-        static let zoomStep: CGFloat = 0.05
-    }
-
-    struct SelectedViewportAnchor {
-        let handle: WindowHandle
-        let midpointY: CGFloat
-    }
-
     func rebuildProjectedLayouts(
         preservingSelectedAnchors anchors: [Monitor.ID: SelectedViewportAnchor] = [:],
-        preservingStripViewportOrigins stripViewportOrigins: [WorkspaceDescriptor.ID: CGFloat] = [:],
-        revealingSelection: Bool = true
+        revealingSelection: Bool = true,
+        keepingLines: Bool = true
     ) {
         guard let wmController else { return }
 
         let previousLayouts = layoutsByMonitor
         let monitors = wmController.workspaceManager.monitors
 
-        if let selectedWindowHandle,
-           overviewSnapshot.windows[selectedWindowHandle] == nil
-        {
+        if let selectedWindowHandle, overviewSnapshot.windows[selectedWindowHandle] == nil {
             self.selectedWindowHandle = nil
         }
 
         layoutsByMonitor = [:]
         for monitor in monitors {
-            var stripPans = previousLayouts[monitor.id]?.stripPanByWorkspace ?? [:]
-            for (workspaceId, origin) in stripViewportOrigins {
-                if let strip = overviewSnapshot.niriSnapshotsByWorkspace[workspaceId]?.strip {
-                    stripPans[workspaceId] = strip.viewportPosition - origin
-                }
-            }
-            var layout = projectedLayout(
+            layoutsByMonitor[monitor.id] = projectedLayout(
                 for: monitor,
-                niriSnapshotsByWorkspace: overviewSnapshot.niriSnapshotsByWorkspace,
-                stripPans: stripPans
+                zoom: previousLayouts[monitor.id]?.zoom ?? openingZoom,
+                after: previousLayouts[monitor.id],
+                keepingLines: keepingLines
             )
-            let viewportFrame = OverviewLayoutCalculator.viewportFrame(for: monitor.frame)
-            let previousOffset = previousLayouts[monitor.id]?.scrollOffset ?? 0
-            layout.scrollOffset = OverviewLayoutCalculator.clampedScrollOffset(
-                previousOffset,
-                layout: layout,
-                screenFrame: viewportFrame
-            )
-            restoreTabPreviews(from: previousLayouts[monitor.id], in: &layout)
-            layout.dragTarget = previousLayouts[monitor.id]?.dragTarget
-            layoutsByMonitor[monitor.id] = layout
         }
 
         reconcileSelectedWindowHandle()
 
-        if let activeInteractionMonitorId,
-           layoutsByMonitor[activeInteractionMonitorId] == nil
-        {
+        if let activeInteractionMonitorId, layoutsByMonitor[activeInteractionMonitorId] == nil {
             self.activeInteractionMonitorId = nil
         }
-
         if activeInteractionMonitorId == nil {
             activeInteractionMonitorId = monitors.first?.id
         }
@@ -100,10 +85,49 @@ final class OverviewViewportProjection {
         restoreSelectedViewportAnchors(anchors)
         if revealingSelection {
             revealSelectedWindow(on: activeInteractionMonitorId)
-        } else if !stripViewportOrigins.isEmpty, let selectedWindowHandle, let activeInteractionMonitorId {
+        } else if let selectedWindowHandle, let activeInteractionMonitorId {
             mutateLayout(for: activeInteractionMonitorId) { $0.revealTab(selectedWindowHandle) }
         }
         settleRestFrames(targetWindow: nil)
+    }
+
+    private func projectedLayout(
+        for monitor: Monitor,
+        zoom: CGFloat,
+        after previous: OverviewLayout?,
+        keepingLines: Bool = true
+    ) -> OverviewLayout {
+        let workspaces = overviewSnapshot.workspaces.filter { $0.displayId == monitor.displayId }
+        var layout = OverviewLayoutCalculator(
+            screenFrame: OverviewLayoutCalculator.viewportFrame(for: monitor.frame),
+            zoom: zoom,
+            topSafeAreaInset: monitor.notchHeight
+        ).calculateLayout(
+            workspaces: workspaces,
+            windows: overviewSnapshot.localizedWindows(on: monitor, in: workspaces),
+            niriSnapshotsByWorkspace: overviewSnapshot.niriSnapshotsByWorkspace,
+            dwindleGroupsByWorkspace: overviewSnapshot.dwindleGroupsByWorkspace,
+            searchQuery: searchQuery,
+            monitorId: monitor.id,
+            lines: OverviewLineMemory(
+                starts: previous?.lineStarts ?? lineStartsByMonitor[monitor.id] ?? .init(),
+                isOpen: previous != nil && keepingLines
+            )
+        )
+        lineStartsByMonitor[monitor.id] = layout.lineStarts
+        layout.scrollOffset = OverviewLayoutCalculator.clampedScrollOffset(
+            previous?.scrollOffset ?? .zero, layout: layout
+        )
+        restoreTabPreviews(from: previous, in: &layout)
+        layout.dragTarget = previous?.dragTarget
+        if moving != nil { layout.controls = OverviewControls(layout: layout, isMoving: true) }
+        return layout
+    }
+
+    private func refreshControls() {
+        for monitorId in Array(layoutsByMonitor.keys) {
+            mutateLayout(for: monitorId) { $0.controls = OverviewControls(layout: $0, isMoving: moving != nil) }
+        }
     }
 
     func settleRestFrames(targetWindow: WindowHandle?) {
@@ -119,101 +143,41 @@ final class OverviewViewportProjection {
         }
     }
 
-    private func projectedLayout(
-        for monitor: Monitor,
-        niriSnapshotsByWorkspace: [WorkspaceDescriptor.ID: NiriOverviewWorkspaceSnapshot],
-        stripPans: [WorkspaceDescriptor.ID: CGFloat]
-    ) -> OverviewLayout {
-        let workspaces = overviewSnapshot.workspaces.filter { $0.displayId == monitor.displayId }
-        let workspaceIds = Set(workspaces.map(\.id))
-        let localizedWindowData = overviewSnapshot.windows
-            .filter { workspaceIds.contains($0.value.workspaceId) }
-            .mapValues { windowData in
-                OverviewWindowLayoutData(
-                    token: windowData.token,
-                    workspaceId: windowData.workspaceId,
-                    title: windowData.title,
-                    appName: windowData.appName,
-                    appIcon: windowData.appIcon,
-                    frame: OverviewLayoutCalculator.localizedFrame(windowData.frame, to: monitor.frame),
-                    isNativeFullscreen: windowData.isNativeFullscreen,
-                    floatingPreviewFrame: windowData.floatingPreviewFrame.map { OverviewLayoutCalculator.localizedFrame(
-                        $0,
-                        to: monitor.frame
-                    ) }
-                )
-            }
-
-        let viewportFrame = OverviewLayoutCalculator.viewportFrame(for: monitor.frame)
-        let layout = OverviewLayoutCalculator(
-            screenFrame: viewportFrame,
-            scale: scale,
-            topSafeAreaInset: monitor.notchHeight
-        ).calculateLayout(
-            workspaces: workspaces,
-            windows: localizedWindowData,
-            niriSnapshotsByWorkspace: niriSnapshotsByWorkspace,
-            dwindleGroupsByWorkspace: overviewSnapshot.dwindleGroupsByWorkspace,
-            searchQuery: searchQuery,
-            stripPans: stripPans,
-            monitorId: monitor.id
-        )
-        return layout
-    }
-
     func canonicalLayout(preferredMonitorId: Monitor.ID? = nil) -> OverviewLayout? {
         let monitorId = preferredMonitorId
             ?? activeInteractionMonitorId
             ?? wmController?.workspaceManager.monitors.first?.id
-        if let monitorId,
-           let layout = layoutsByMonitor[monitorId]
-        {
+        if let monitorId, let layout = layoutsByMonitor[monitorId] {
             return layout
         }
         return layoutsByMonitor.values.first
     }
 
-    func captureStripViewportOrigins(
-        in workspaceIds: Set<WorkspaceDescriptor.ID>
-    ) -> [WorkspaceDescriptor.ID: CGFloat] {
-        var origins: [WorkspaceDescriptor.ID: CGFloat] = [:]
-        for layout in layoutsByMonitor.values {
-            for section in layout.workspaceSections where workspaceIds.contains(section.workspaceId) {
-                guard let strip = overviewSnapshot.niriSnapshotsByWorkspace[section.workspaceId]?.strip
-                else { continue }
-                origins[section.workspaceId] = strip.viewportPosition
-                    - (layout.stripPanByWorkspace[section.workspaceId] ?? 0)
-            }
-        }
-        return origins
-    }
-
     func captureSelectedViewportAnchors() -> [Monitor.ID: SelectedViewportAnchor] {
         guard let selectedWindowHandle else { return [:] }
-
-        var anchors: [Monitor.ID: SelectedViewportAnchor] = [:]
-        anchors.reserveCapacity(layoutsByMonitor.count)
-        for (monitorId, layout) in layoutsByMonitor {
-            guard let window = layout.window(for: selectedWindowHandle), window.matchesSearch else { continue }
-            anchors[monitorId] = SelectedViewportAnchor(
+        return layoutsByMonitor.compactMapValues { layout in
+            guard let window = layout.window(for: selectedWindowHandle), window.matchesSearch else { return nil }
+            return SelectedViewportAnchor(
                 handle: selectedWindowHandle,
-                midpointY: window.overviewFrame.midY - layout.scrollOffset
+                midpoint: CGPoint(
+                    x: window.overviewFrame.midX - layout.scrollOffset.x,
+                    y: window.overviewFrame.midY - layout.scrollOffset.y
+                )
             )
         }
-        return anchors
     }
 
     private func restoreSelectedViewportAnchors(_ anchors: [Monitor.ID: SelectedViewportAnchor]) {
         guard let selectedWindowHandle else { return }
-
         for (monitorId, anchor) in anchors where anchor.handle == selectedWindowHandle {
             mutateLayout(for: monitorId) { layout in
                 guard let window = layout.window(for: selectedWindowHandle), window.matchesSearch else { return }
-                let screenFrame = viewportFrame(for: monitorId)
                 layout.scrollOffset = OverviewLayoutCalculator.clampedScrollOffset(
-                    window.overviewFrame.midY - anchor.midpointY,
-                    layout: layout,
-                    screenFrame: screenFrame
+                    CGPoint(
+                        x: window.overviewFrame.midX - anchor.midpoint.x,
+                        y: window.overviewFrame.midY - anchor.midpoint.y
+                    ),
+                    layout: layout
                 )
             }
         }
@@ -221,43 +185,41 @@ final class OverviewViewportProjection {
 
     @discardableResult
     func revealSelectedWindow(on monitorId: Monitor.ID?) -> Bool {
-        if let selection, selection.windowHandle == nil,
-           let monitorId, var layout = layoutsByMonitor[monitorId],
-           let frame = selection.frame(in: layout)
-        {
-            let offset = OverviewLayoutCalculator.scrollOffsetRevealing(
-                targetFrame: frame,
-                currentOffset: layout.scrollOffset,
-                layout: layout,
-                screenFrame: viewportFrame(for: monitorId)
-            )
-            guard offset != layout.scrollOffset else { return false }
-            layout.scrollOffset = offset
-            layoutsByMonitor[monitorId] = layout
-            return true
+        guard let monitorId, let selection, var layout = layoutsByMonitor[monitorId] else { return false }
+        var revealedTab = false
+        if let handle = selection.windowHandle {
+            guard let window = layout.window(for: handle), window.matchesSearch else { return false }
+            revealedTab = !window.isDisplayed
+            layout.revealTab(handle)
         }
-        guard let monitorId,
-              let selectedWindowHandle,
-              var layout = layoutsByMonitor[monitorId],
-              let window = layout.window(for: selectedWindowHandle),
-              window.matchesSearch
-        else {
-            return false
-        }
-        let revealedTab = !window.isDisplayed
-        layout.revealTab(selectedWindowHandle)
-        let panned = layout.panStrip(window.workspaceId, by: layout.stripPanRevealing(selectedWindowHandle))
-        let revealedFrame = layout.window(for: selectedWindowHandle)?.overviewFrame ?? window.overviewFrame
-        let scrollOffset = OverviewLayoutCalculator.scrollOffsetRevealing(
-            targetFrame: revealedFrame,
-            currentOffset: layout.scrollOffset,
-            layout: layout,
-            screenFrame: viewportFrame(for: monitorId)
-        )
-        guard revealedTab || panned || scrollOffset != layout.scrollOffset else { return false }
-        layout.scrollOffset = scrollOffset
+        guard let frame = selection.frame(in: layout) else { return false }
+        let offset = OverviewLayoutCalculator.scrollOffsetRevealing(frame, layout: layout)
+        guard revealedTab || offset != layout.scrollOffset else { return false }
+        layout.scrollOffset = offset
         layoutsByMonitor[monitorId] = layout
         return true
+    }
+
+    var view: View {
+        View(
+            selection: selection,
+            zooms: layoutsByMonitor.mapValues(\.zoom),
+            offsets: layoutsByMonitor.mapValues(\.scrollOffset)
+        )
+    }
+
+    func restore(_ view: View, keepingSelection: Bool = false) {
+        let activeMonitorId = activeInteractionMonitorId
+        defer { activeInteractionMonitorId = activeMonitorId }
+        if !keepingSelection { selection = view.selection }
+        rebuildProjectedLayouts(revealingSelection: false)
+        for (monitorId, zoom) in view.zooms {
+            setZoom(zoom, on: monitorId)
+            guard let offset = view.offsets[monitorId] else { continue }
+            mutateLayout(for: monitorId) {
+                $0.scrollOffset = OverviewLayoutCalculator.clampedScrollOffset(offset, layout: $0)
+            }
+        }
     }
 
     func setSelectedWindowHandle(_ handle: WindowHandle?) {
@@ -288,34 +250,38 @@ final class OverviewViewportProjection {
         for monitorId: Monitor.ID,
         _ mutate: (inout OverviewLayout) -> Void
     ) {
-        guard var layout = layoutsByMonitor[monitorId] else { return }
-        mutate(&layout)
-        layoutsByMonitor[monitorId] = layout
+        guard let index = layoutsByMonitor.index(forKey: monitorId) else { return }
+        mutate(&layoutsByMonitor.values[index])
     }
 
-    func setDragTarget(_ target: OverviewDragTarget?, for monitorId: Monitor.ID) {
-        for id in layoutsByMonitor.keys {
-            mutateLayout(for: id) { layout in
-                layout.dragTarget = id == monitorId ? target : nil
+    private func restoreTabPreviews(from previous: OverviewLayout?, in layout: inout OverviewLayout) {
+        guard let previous else { return }
+        for section in previous.workspaceSections {
+            for members in previous.tabbedWindowGroups(in: section.workspaceId) {
+                if let handle = members.first(where: { previous.window(for: $0)?.isDisplayed == true }),
+                   layout.window(for: handle)?.matchesSearch == true
+                {
+                    layout.revealTab(handle)
+                }
             }
+        }
+    }
+}
+
+extension OverviewViewportProjection {
+    func setDragTarget(_ target: OverviewDragTarget?, for monitorId: Monitor.ID?) {
+        var index = layoutsByMonitor.startIndex
+        while index != layoutsByMonitor.endIndex {
+            let next = layoutsByMonitor.keys[index] == monitorId ? target : nil
+            if layoutsByMonitor.values[index].dragTarget != next {
+                layoutsByMonitor.values[index].dragTarget = next
+            }
+            layoutsByMonitor.formIndex(after: &index)
         }
     }
 
     func clearDragTargets() {
-        for monitorId in layoutsByMonitor.keys {
-            mutateLayout(for: monitorId) { layout in
-                layout.dragTarget = nil
-            }
-        }
-    }
-
-    func viewportFrame(for monitorId: Monitor.ID) -> CGRect {
-        guard let wmController,
-              let monitor = wmController.workspaceManager.monitor(byId: monitorId)
-        else {
-            return .zero
-        }
-        return OverviewLayoutCalculator.viewportFrame(for: monitor.frame)
+        setDragTarget(nil, for: nil)
     }
 
     func pointerLocation(
@@ -332,77 +298,8 @@ final class OverviewViewportProjection {
     }
 
     func globalPoint(from localPoint: CGPoint, on monitorId: Monitor.ID) -> CGPoint {
-        guard let wmController,
-              let monitor = wmController.workspaceManager.monitor(byId: monitorId)
-        else {
-            return localPoint
-        }
-        return CGPoint(
-            x: monitor.frame.minX + localPoint.x,
-            y: monitor.frame.minY + localPoint.y
-        )
-    }
-}
-
-extension OverviewViewportProjection {
-    private func restoreTabPreviews(from previous: OverviewLayout?, in layout: inout OverviewLayout) {
-        guard let previous else { return }
-        for section in previous.workspaceSections {
-            for members in previous.tabbedWindowGroups(in: section.workspaceId) {
-                if let handle = members.first(where: { previous.window(for: $0)?.isDisplayed == true }),
-                   layout.window(for: handle)?.matchesSearch == true
-                {
-                    layout.revealTab(handle)
-                }
-            }
-        }
-    }
-
-    @discardableResult
-    func panStrip(
-        _ workspaceId: WorkspaceDescriptor.ID, by delta: CGFloat, on monitorId: Monitor.ID,
-        dragging: Bool = false
-    ) -> Bool {
-        activeInteractionMonitorId = monitorId
-        var panned = false
-        mutateLayout(for: monitorId) { layout in
-            panned = layout.panStrip(workspaceId, by: delta, dragging: dragging)
-        }
-        return panned
-    }
-
-    func pageStrip(_ pill: OverviewOverflowPill, on monitorId: Monitor.ID) -> Bool {
-        guard let layout = layoutsByMonitor[monitorId],
-              let section = layout.workspaceSections.first(where: { $0.workspaceId == pill.workspaceId })
-        else { return false }
-        let axis = OverviewRibbonAxis(section.orientation)
-        let delta: CGFloat
-        switch pill.edge {
-        case .leading:
-            guard let column = section.windows
-                .filter({
-                    $0.isTiled && $0.isDisplayed && axis.maximum($0.overviewFrame) <= axis.minimum(section.ribbonFrame)
-                })
-                .max(by: { axis.maximum($0.overviewFrame) < axis.maximum($1.overviewFrame) }) else { return false }
-            delta = axis.minimum(section.ribbonFrame) - axis.minimum(column.overviewFrame)
-        case .trailing:
-            guard let column = section.windows
-                .filter({
-                    $0.isTiled && $0.isDisplayed && axis.minimum($0.overviewFrame) >= axis.maximum(section.ribbonFrame)
-                })
-                .min(by: { axis.minimum($0.overviewFrame) < axis.minimum($1.overviewFrame) }) else { return false }
-            delta = axis.maximum(section.ribbonFrame) - axis.maximum(column.overviewFrame)
-        }
-        return panStrip(pill.workspaceId, by: delta, on: monitorId)
-    }
-
-    func drainStripPans() -> [WorkspaceDescriptor.ID: CGFloat] {
-        var pans: [WorkspaceDescriptor.ID: CGFloat] = [:]
-        for monitorId in layoutsByMonitor.keys {
-            pans.merge(layoutsByMonitor[monitorId]?.stripPanByWorkspace ?? [:]) { _, new in new }
-            layoutsByMonitor[monitorId]?.clearPendingStripPans()
-        }
-        return pans
+        guard let monitor = wmController?.workspaceManager.monitor(byId: monitorId) else { return localPoint }
+        return CGPoint(x: monitor.frame.minX + localPoint.x, y: monitor.frame.minY + localPoint.y)
     }
 
     func performSelectionNavigation(
@@ -422,18 +319,23 @@ extension OverviewViewportProjection {
         selection = nextSelection
         return (true, revealSelectedWindow(on: targetMonitorId))
     }
+}
+
+extension OverviewViewportProjection {
+    private enum ScrollTuning {
+        static let wheelStep: CGFloat = 40
+        static let preciseZoomRate: CGFloat = 0.005
+        static let wheelZoomRate: CGFloat = 0.1
+    }
 
     @discardableResult
-    func adjustScrollOffset(by delta: CGFloat, on monitorId: Monitor.ID) -> Bool {
+    func adjustScrollOffset(by delta: CGVector, on monitorId: Monitor.ID) -> Bool {
         activeInteractionMonitorId = monitorId
         var changed = false
         mutateLayout(for: monitorId) { layout in
-            let screenFrame = viewportFrame(for: monitorId)
-            let nextOffset = layout.scrollOffset + delta
             let offset = OverviewLayoutCalculator.clampedScrollOffset(
-                nextOffset,
-                layout: layout,
-                screenFrame: screenFrame
+                CGPoint(x: layout.scrollOffset.x + delta.dx, y: layout.scrollOffset.y + delta.dy),
+                layout: layout
             )
             changed = offset != layout.scrollOffset
             layout.scrollOffset = offset
@@ -441,31 +343,122 @@ extension OverviewViewportProjection {
         return changed
     }
 
-    func handleScroll(_ event: OverviewScrollInput.Event, on monitorId: Monitor.ID) -> Bool {
+    @discardableResult
+    func setZoom(_ zoom: CGFloat, around point: CGPoint? = nil, on monitorId: Monitor.ID) -> Bool {
+        guard let previous = layoutsByMonitor[monitorId],
+              let monitor = wmController?.workspaceManager.monitor(byId: monitorId)
+        else { return false }
         activeInteractionMonitorId = monitorId
-        let delta = event.dominantDelta
-
-        if event.modifiers.contains([.option, .shift]) {
-            guard abs(delta) > Self.zoomEpsilon else { return false }
-            let step: CGFloat = delta > 0 ? ScrollTuning.zoomStep : -ScrollTuning.zoomStep
-            let nextScale = (scale + step).clamped(to: 0.5 ... 1.5)
-            guard abs(nextScale - scale) > Self.zoomEpsilon else { return false }
-            let anchors = captureSelectedViewportAnchors()
-            scale = nextScale
-            rebuildProjectedLayouts(preservingSelectedAnchors: anchors)
-            return true
+        let zoom = min(OverviewLayoutCalculator.clampedZoom(zoom), previous.closestZoom)
+        guard abs(zoom - previous.zoom) > Self.zoomEpsilon else { return false }
+        let focus = point ?? CGPoint(x: previous.areaFrame.midX, y: previous.areaFrame.midY)
+        let anchor = OverviewZoomAnchor(at: previous.contentPoint(at: focus), in: previous)
+        var layout = projectedLayout(for: monitor, zoom: zoom, after: previous)
+        let target = anchor.point(in: layout)
+        layout.scrollOffset = OverviewLayoutCalculator.clampedScrollOffset(
+            CGPoint(x: target.x - focus.x, y: target.y - focus.y), layout: layout
+        )
+        layout.settleRestFrames(
+            anchorWorkspaceId: wmController?.workspaceManager.activeWorkspace(on: monitorId)?.id
+        )
+        if moving?.monitorId == monitorId, let target = moving?.place?.target,
+           let frame = layout.placeFrame(for: target)
+        {
+            moving?.place?.frame = frame
         }
+        layoutsByMonitor[monitorId] = layout
+        return true
+    }
 
+    func visit(_ workspaceId: WorkspaceDescriptor.ID, on monitorId: Monitor.ID) -> Bool {
+        guard let layout = layoutsByMonitor[monitorId],
+              let section = layout.workspaceSections.first(where: { $0.workspaceId == workspaceId })
+        else { return false }
+        let area = layout.areaFrame.size
+        let fitting = min(
+            (area.width - layout.metrics.padding * 2) / max(1, section.contentFrame.width),
+            (area.height - layout.metrics.header - layout.metrics.padding) / max(1, section.contentFrame.height)
+        ) * section.contentScale
+        let scale = max(Self.closestVisitedScale, min(Self.widestVisitedScale, fitting))
+        let before = (layout.zoom, layout.scrollOffset)
+        if !section.isEmpty {
+            setZoom(layout.zoom * scale / max(section.contentScale, Self.zoomEpsilon), on: monitorId)
+        }
+        guard let visited = layoutsByMonitor[monitorId]?.workspaceSections
+            .first(where: { $0.workspaceId == workspaceId }) else { return false }
+        let frame = visited.isEmpty ? visited.sectionFrame : visited.visibleFrame
+        center(on: CGPoint(x: frame.midX, y: visited.sectionFrame.midY), on: monitorId)
+        guard let layout = layoutsByMonitor[monitorId] else { return false }
+        return before.0 != layout.zoom || before.1 != layout.scrollOffset
+    }
+
+    func centerSelections() {
+        for (monitorId, layout) in layoutsByMonitor where !layout.showsEverything {
+            let active = layout.workspaceSections.first(where: \.isActive)?.visibleFrame
+            let frame = selectedWindowHandle.flatMap { layout.window(for: $0)?.overviewFrame } ?? active
+            guard let frame else { continue }
+            center(on: CGPoint(x: frame.midX, y: frame.midY), on: monitorId)
+        }
+    }
+
+    func reveal(_ frame: CGRect, on monitorId: Monitor.ID) {
+        mutateLayout(for: monitorId) { layout in
+            let margin = layout.metrics.header
+            layout.scrollOffset = OverviewLayoutCalculator.scrollOffsetRevealing(
+                frame.insetBy(dx: -margin, dy: -margin), layout: layout
+            )
+        }
+    }
+
+    func center(on point: CGPoint, on monitorId: Monitor.ID) {
+        mutateLayout(for: monitorId) { layout in
+            layout.scrollOffset = OverviewLayoutCalculator.centeredScrollOffset(on: point, layout: layout)
+        }
+    }
+
+    func handleScroll(_ event: OverviewScrollInput.Event, on monitorId: Monitor.ID) -> Bool {
+        if event.zooms {
+            let rate = event.isPrecise ? ScrollTuning.preciseZoomRate : ScrollTuning.wheelZoomRate
+            return setZoom(
+                (layoutsByMonitor[monitorId]?.zoom ?? 1) * exp(event.dominantDelta * rate),
+                around: event.location, on: monitorId
+            )
+        }
         let settings = wmController?.settings.overview
-        let multiplier = event.isPrecise
-            ? ScrollTuning.preciseScrollMultiplier
-            : ScrollTuning.nonPreciseScrollMultiplier
+        let step = event.isPrecise
+            ? 1
+            : ScrollTuning.wheelStep
             * CGFloat(OverviewSettings.validatedMouseScrollSpeed(settings?.mouseScrollSpeed ?? 1))
-        let scrollDelta = delta * multiplier * (settings?.invertScrollDirection == true ? -1 : 1)
-        if event.dominantAxis == .horizontal {
-            guard let section = layoutsByMonitor[monitorId]?.ribbonSection(at: event.location) else { return false }
-            return panStrip(section.workspaceId, by: scrollDelta, on: monitorId)
+        let direction: CGFloat = settings?.invertScrollDirection == true ? -step : step
+        return adjustScrollOffset(
+            by: CGVector(dx: -event.deltaX * direction, dy: event.deltaY * direction), on: monitorId
+        )
+    }
+}
+
+struct OverviewZoomAnchor {
+    private let workspaceId: WorkspaceDescriptor.ID?
+    private let fraction: CGPoint
+
+    init(at point: CGPoint, in layout: OverviewLayout) {
+        let nearest = layout.workspaceSections.min {
+            Self.distance(from: point, to: $0.sectionFrame) < Self.distance(from: point, to: $1.sectionFrame)
         }
-        return adjustScrollOffset(by: scrollDelta, on: monitorId)
+        workspaceId = nearest?.workspaceId
+        let frame = nearest?.contentFrame ?? layout.contentFrame
+        fraction = CGPoint(
+            x: frame.width > 0 ? (point.x - frame.minX) / frame.width : 0,
+            y: frame.height > 0 ? (point.y - frame.minY) / frame.height : 0
+        )
+    }
+
+    func point(in layout: OverviewLayout) -> CGPoint {
+        let frame = layout.workspaceSections.first { $0.workspaceId == workspaceId }?.contentFrame
+            ?? layout.contentFrame
+        return CGPoint(x: frame.minX + fraction.x * frame.width, y: frame.minY + fraction.y * frame.height)
+    }
+
+    private static func distance(from point: CGPoint, to frame: CGRect) -> CGFloat {
+        hypot(max(frame.minX - point.x, 0, point.x - frame.maxX), max(frame.minY - point.y, 0, point.y - frame.maxY))
     }
 }

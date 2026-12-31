@@ -111,14 +111,7 @@ extension ShellConfig {
         var order = priorityOrder(hiddenBarEnabled: hiddenBarEnabled)
         guard let from = order.firstIndex(of: name) else { return nil }
         order.remove(at: from)
-        order.insert(name, at: min(max(0, from < index ? index - 1 : index), order.count))
-        return order + priority.filter { !order.contains($0) }
-    }
-
-    func priority(shifting name: String, by delta: Int, hiddenBarEnabled: Bool) -> [String]? {
-        var order = priorityOrder(hiddenBarEnabled: hiddenBarEnabled)
-        guard let index = order.firstIndex(of: name), order.indices.contains(index + delta) else { return nil }
-        order.swapAt(index, index + delta)
+        order.insert(name, at: min(max(0, index), order.count))
         return order + priority.filter { !order.contains($0) }
     }
 }

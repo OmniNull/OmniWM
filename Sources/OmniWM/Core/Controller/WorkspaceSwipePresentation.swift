@@ -34,7 +34,9 @@ final class WorkspaceSwipePresentation {
         try await SkyLight.shared.queryWindowInfoDeferred(windowIds: $0)
     }
 
-    var handoffSleep: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    var handoffSleep: @MainActor (ContinuousClock.Instant, Duration) async throws -> Void = { start, limit in
+        try await Task.sleep(until: start + limit, clock: .continuous)
+    }
 
     init(
         refreshController: LayoutRefreshController,
@@ -64,13 +66,15 @@ final class WorkspaceSwipePresentation {
         flights.values.contains { hasDisplayWork($0, displayId) }
     }
 
-    private func hasDisplayWork(_ flight: Flight, _ displayId: CGDirectDisplayID) -> Bool {
+    func hasDisplayWork(_ flight: Flight, _ displayId: CGDirectDisplayID) -> Bool {
         flight.preparation.monitor.displayId == displayId
             && (!flight.committing || flight.isKeyboard && !flight.motionFinished)
-            && (flight.motion.target != nil || flight.carry != nil)
+            && (flight.motion.target != nil || flight.carry != nil || flight.followedRefresh != nil)
     }
 
-    func prepare(monitorId: Monitor.ID, timestamp: TimeInterval, waitForDirection: Bool = false) -> Bool {
+    func prepare(
+        monitorId: Monitor.ID, timestamp: TimeInterval, waitForDirection: Bool = false, clockOffset: TimeInterval? = nil
+    ) -> Bool {
         gestureFlight = nil
         pendingPreviewMonitorId = nil
         guard let controller, controller.motionPolicy.animationsEnabled else { return false }
@@ -87,8 +91,9 @@ final class WorkspaceSwipePresentation {
                cumulativeUnits: 0, timestamp: timestamp, animationTime: mediaTime
            )
         {
-            existing.progress = existing.motion.progress(at: mediaTime)
             existing.phase = .tracking
+            existing.clockOffset = clockOffset
+            present(existing, at: mediaTime)
             gestureFlight = existing
             trace("caught", progress: existing.progress)
             return true
@@ -132,7 +137,7 @@ final class WorkspaceSwipePresentation {
     @discardableResult
     func begin(
         axis: WorkspaceSwipeAxis, cumulative: Double, timestamp: TimeInterval,
-        recognitionMovement: SwipeEvent? = nil
+        recognitionMovement: SwipeEvent? = nil, clockOffset: TimeInterval? = nil
     ) -> Bool {
         pendingFlight = nil
         guard let controller, controller.motionPolicy.animationsEnabled else { return false }
@@ -167,6 +172,7 @@ final class WorkspaceSwipePresentation {
             timestamp: timestamp,
             recognitionMovement: recognitionMovement
         )
+        flight.clockOffset = clockOffset
         guard participantsAreCurrent(flight) else {
             if predecessor != nil { preview.stop() }
             trace("fallback-participants")
@@ -184,11 +190,13 @@ final class WorkspaceSwipePresentation {
         install(flight, after: predecessor)
         controller.surfaceReconciler.reconcileWorkspacePresentationNow()
         present(flight, at: mediaTimeProvider())
+        if flight.followedRefresh != nil { _ = activateDisplayLink(for: flight) }
     }
 
     @discardableResult
-    func update(cumulative: Double, timestamp: TimeInterval) -> Bool {
+    func update(cumulative: Double, timestamp: TimeInterval, clockOffset: TimeInterval? = nil) -> Bool {
         if let pendingFlight {
+            pendingFlight.clockOffset = clockOffset
             pendingFlight.motion.update(cumulativeUnits: cumulative * pendingFlight.inputSign, timestamp: timestamp)
             return false
         }
@@ -198,7 +206,8 @@ final class WorkspaceSwipePresentation {
             return true
         }
         flight.motion.update(cumulativeUnits: cumulative * flight.inputSign, timestamp: timestamp)
-        present(flight, at: mediaTimeProvider())
+        flight.clockOffset = clockOffset
+        present(flight, at: nextRefresh(for: flight), onReport: true)
         return true
     }
 
@@ -207,19 +216,25 @@ final class WorkspaceSwipePresentation {
         pendingFlight = nil
         guard let flight, !flight.committing else { return false }
         guard flight.motion.release(
-            timestamp: timestamp, allowFlick: allowFlick, animationTime: mediaTimeProvider(),
-            motion: controller?.motionPolicy.snapshot() ?? .enabled
+            timestamp: timestamp, allowFlick: allowFlick, animationTime: nextRefresh(for: flight),
+            motion: controller?.motionPolicy.snapshot() ?? .enabled,
+            shownProgress: flight.followedRefresh == nil ? nil : flight.progress
         ) else {
             cancel(flight, reason: "invalid-release")
             return true
         }
         flight.phase = .settling
+        flight.followedRefresh = nil
         if !activateDisplayLink(for: flight) {
             cancel(flight, reason: "display-link-unavailable")
             return true
         }
         prefetchChainTargets(after: flight)
         return true
+    }
+
+    private func nextRefresh(for flight: Flight) -> TimeInterval {
+        max(mediaTimeProvider(), flight.followedRefresh ?? 0)
     }
 
     func activateDisplayLink(for flight: Flight) -> Bool {
@@ -258,25 +273,6 @@ final class WorkspaceSwipePresentation {
         latestSerial += 1
         latestGesture = (monitorId, origin)
         focusGenerationAtGesture = controller?.intentLedger.focusIssuanceGeneration
-    }
-
-    func tick(displayId: CGDirectDisplayID, timestamp: TimeInterval) {
-        for flight in flights.values where hasDisplayWork(flight, displayId) {
-            guard participantsAreCurrent(flight), controller?.motionPolicy.animationsEnabled == true else {
-                cancel(flight, reason: "invalidated")
-                continue
-            }
-            present(flight, at: timestamp)
-            if flight.motion.isComplete(at: timestamp) {
-                if flight.committing {
-                    finishKeyboardMotion(flight)
-                } else if flight.motion.target == 1 {
-                    commit(flight)
-                } else {
-                    cancel(flight, reason: "cancelled")
-                }
-            }
-        }
     }
 
     func stopPreparing(warm: Bool = false) {
@@ -329,6 +325,7 @@ extension WorkspaceSwipePresentation {
         }
         refreshController?.stopScrollAnimation(for: monitor.displayId)
         refreshController?.stopDwindleAnimation(for: monitor.displayId)
+        refreshController?.slidePictures?.end(monitor.displayId)
         if let predecessor {
             flight.chained = true
             flight.carry = { predecessor.residual(at: $0) }
@@ -362,7 +359,8 @@ extension WorkspaceSwipePresentation {
         let monitorId = flight.preparation.monitor.id
         guard flights[monitorId] === flight else { return }
         flights[monitorId] = nil
-        flight.handoff?.cancel()
+        flight.handoffDeadline?.cancel()
+        flight.handoff?.readback?.cancel()
         flight.settlement?.onChange = nil
         controller?.axManager.workspaceFrameSettlements.removeAll { $0 === flight.settlement }
         if !keepingPreview { previews[monitorId]?.stop() }
@@ -411,13 +409,7 @@ extension WorkspaceSwipePresentation {
             return
         }
         let takesFocus = flight.serial == latestSerial || latestGesture?.monitor == monitor.id
-        flight.phase = .committing
-        previews[monitor.id]?.freezeSource()
-        let settlement =
-            AXFrameSettlement(tokens: Set(controller.workspaceManager.entries(in: flight.destination.id).map(\.token)))
-        flight.settlement = settlement
-        settlement.onChange = { [weak self] in self?.checkSettlement() }
-        controller.axManager.workspaceFrameSettlements.append(settlement)
+        beginPlacement(flight, controller: controller)
         controller.workspaceNavigationHandler.saveNiriViewportState(for: flight.preparation.source.id)
         guard controller.workspaceManager.setActiveWorkspace(
             flight.destination.id, on: monitor.id, updateInteractionMonitor: takesFocus

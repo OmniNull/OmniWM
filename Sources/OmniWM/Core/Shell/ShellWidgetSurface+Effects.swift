@@ -107,7 +107,7 @@ extension ShellWidgetSurface {
 
     func refreshShaders(motionChanged: Bool = true) {
         let repeating = motionChanged ? layout.core.elements { _ in true }.filter(repeats) : []
-        scene.submit([.spectrumMotion(motionPolicy.snapshot())] + repeating.map {
+        scene.submit([.spectrumMotion(motionPolicy.interfaceSnapshot())] + repeating.map {
             paintCommand($0, interactionPaint($0))
         }, animated: false)
         guard !shaders.isEmpty || !effects.isEmpty else { return }

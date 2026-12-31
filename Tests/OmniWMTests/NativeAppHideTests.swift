@@ -273,6 +273,7 @@ final class NativeAppHideTests: XCTestCase {
             _ = controller.workspaceManager.setManagedFocus(hidden, in: activeWorkspace, onMonitor: monitor.id)
             controller.layoutRefreshController.resetState()
             controller.axEventHandler.frontmostApplicationPIDProvider = { [weak self] in self?.frontmostPID }
+            controller.axEventHandler.applicationIsTerminatedProvider = { _ in false }
             controller.axEventHandler.applicationIsHiddenProvider = { [weak self] in
                 self?.nativeHiddenPIDs.contains($0) == true
             }

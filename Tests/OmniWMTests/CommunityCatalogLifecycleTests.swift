@@ -13,15 +13,19 @@ extension CommunityCatalogTests {
         let package = try publishWidget(firstVersion, in: context)
         let catalog = try await load([package], in: context)
 
-        await catalog.requestInstall(.catalog(package))
-        XCTAssertEqual(catalog.confirmingInstall, .catalog(package))
+        let listing = CommunityListing.catalog(package)
+        await catalog.requestReview([listing])
+        let review = try XCTUnwrap(catalog.review)
+        XCTAssertEqual(review.items.filter(\.needsApproval).map(\.listing), [listing])
         XCTAssertFalse(FileManager.default.fileExists(atPath: widgetFolder(context).path))
 
-        await catalog.installConfirmed(.catalog(package))
-        XCTAssertNil(catalog.confirmingInstall)
-        XCTAssertEqual(catalog.status(of: .catalog(package)), .installed)
-        await catalog.requestInstall(.catalog(package))
-        XCTAssertNil(catalog.confirmingInstall)
+        let installed = await catalog.install(review, approved: [package.id])
+        XCTAssertEqual(installed, [package.id: .installed])
+        XCTAssertNil(catalog.review)
+        XCTAssertEqual(catalog.status(of: listing), .installed)
+        await catalog.requestReview([listing])
+        XCTAssertEqual(catalog.review?.items.map(\.id), [])
+        XCTAssertEqual(catalog.review?.failures.map(\.id), [package.id])
     }
 
     func testAnUpdateThatAddsACapabilityWaitsForConfirmationWithoutLocalEdits() async throws {
@@ -103,21 +107,19 @@ extension CommunityCatalogTests {
             id: removal.id, name: widget, kind: .widget, reason: removal.reason, critical: removal.critical,
             receipt: receipt
         )])
-        XCTAssertEqual(catalog.removedResults.map(\.id), [removal.id])
         catalog.onlyUpdates = true
-        XCTAssertEqual(catalog.removedResults, [])
+        XCTAssertEqual(catalog.removedInstalled.map(\.id), [removal.id])
         catalog.onlyUpdates = false
         catalog.kind = .style
-        XCTAssertEqual(catalog.removedResults, [])
+        XCTAssertEqual(catalog.removedInstalled.map(\.id), [removal.id])
         catalog.kind = .widget
         catalog.query = style
-        XCTAssertEqual(catalog.removedResults, [])
-        catalog.showRemoved()
-        XCTAssertEqual(catalog.removedResults.map(\.id), [removal.id])
-        XCTAssertTrue(catalog.onlyInstalled)
+        XCTAssertEqual(catalog.removedInstalled.map(\.id), [removal.id])
+        catalog.onlyInstalled = true
+        XCTAssertEqual(catalog.removedInstalled.map(\.id), [removal.id])
         let entry = try XCTUnwrap(catalog.removedInstalled.first)
 
-        await catalog.remove(entry)
+        let taken = try await catalog.take(catalog.thing(entry))
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: widgetFolder(context).path))
         XCTAssertEqual(catalog.removedInstalled, [])
@@ -126,7 +128,7 @@ extension CommunityCatalogTests {
                 "\(ShellStyleInstaller.widgetsFolder)-\(widget)-\(ShellDefaults.today)", isDirectory: true
             )
         XCTAssertTrue(FileManager.default.fileExists(atPath: backup.path))
-        XCTAssertEqual(catalog.notice?.contains(backup.path), true)
+        XCTAssertEqual(taken.backup.standardizedFileURL, backup.standardizedFileURL)
     }
 
     func testAPackageForAnotherPackageAPIIsIncompatible() async throws {
@@ -137,8 +139,9 @@ extension CommunityCatalogTests {
         guard case .incompatible = catalog.status(of: .catalog(package)) else {
             return XCTFail("\(catalog.status(of: .catalog(package)))")
         }
-        await catalog.requestInstall(.catalog(package))
-        XCTAssertNil(catalog.confirmingInstall)
+        await catalog.requestReview([.catalog(package)])
+        XCTAssertEqual(catalog.review?.items.map(\.id), [])
+        XCTAssertEqual(catalog.review?.failures.map(\.id), [package.id])
     }
 
     func testRefreshesWhileOneRunsShareItAndTheNextOneLoadsAgain() async throws {
@@ -313,7 +316,7 @@ extension CommunityCatalogTests {
         catalog.onlyInstalled = true
         XCTAssertEqual(catalog.results, [.catalog(second)])
 
-        await catalog.remove(.catalog(second))
+        await catalog.takeOrNote(.catalog(second))
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: widgetFolder(context).path))
     }
@@ -391,8 +394,12 @@ extension CommunityCatalogTests {
         )
         await catalog.load()
         let first = try XCTUnwrap(catalog.results.first)
-        await catalog.requestInstall(first)
-        XCTAssertNil(catalog.confirmingInstall)
+        await catalog.requestReview([first])
+        let review = try XCTUnwrap(catalog.review)
+        XCTAssertFalse(review.items.contains(where: \.needsApproval))
+        let outcomes = await catalog.install(review, approved: [])
+        XCTAssertEqual(outcomes, [first.id: .installed])
+        XCTAssertNil(catalog.review)
         XCTAssertEqual(catalog.status(of: first), .installed)
         _ = try officialStyle(secondVersion, in: context)
 
@@ -412,7 +419,7 @@ extension CommunityCatalogTests {
         let installed = try XCTUnwrap(catalog.results.first)
         guard case .installed = installed else { return XCTFail("An unlisted style needs an installed row") }
         XCTAssertEqual(installed.version, firstVersion)
-        await catalog.remove(installed)
+        await catalog.takeOrNote(installed)
         XCTAssertTrue(catalog.results.isEmpty)
     }
 

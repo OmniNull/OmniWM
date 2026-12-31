@@ -153,7 +153,7 @@ extension ShellWidgetSurface {
                 paint: layerPaint(handle, layout.core.paint(of: handle)),
                 params: content.params,
                 follow: content.glassFollow == 0 ? nil : content.glassFollowFixedRadius ? .fixed : .scaled,
-                spectrumMotion: motionPolicy.snapshot()
+                spectrumMotion: motionPolicy.interfaceSnapshot()
             ),
             animation: geometryAnimation(for: handle)
         )

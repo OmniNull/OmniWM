@@ -12,7 +12,7 @@ Rain Terminal: a dark green, monospace style with falling code behind the full-w
 
 ## Controls and commands
 
-Widgets keep their media transport, volume, calendar, weather and system controls. Adjust Matrix Rain under **Settings > Styles & Widgets > Bar**; the effect supports a still frame as well as animation.
+Widgets keep their media transport, volume, calendar, weather and system controls. Adjust Matrix Rain under **Settings > Bar > Moving background**; the effect supports a still frame as well as animation.
 
 ## Credits and licences
 
