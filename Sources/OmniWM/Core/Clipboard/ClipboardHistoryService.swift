@@ -47,11 +47,11 @@ struct ClipboardHistoryServiceEnvironment {
         ClipboardHistoryPasteboard.capture(configuration: $0)
     }
 
-    var writePasteboard: @MainActor (ClipboardHistoryItem) -> Bool = {
+    var writePasteboard: @MainActor (ClipboardHistoryItem) -> Int? = {
         ClipboardHistoryPasteboard.write($0)
     }
 
-    var writePlainTextPasteboard: @MainActor (String, ClipboardHistoryItem) -> Bool = {
+    var writePlainTextPasteboard: @MainActor (String, ClipboardHistoryItem) -> Int? = {
         ClipboardHistoryPasteboard.writePlainText($0, from: $1)
     }
 
@@ -192,12 +192,11 @@ final class ClipboardHistoryService: @unchecked Sendable {
         else {
             return nil
         }
-        let didWrite = if let text {
+        let changeCount = if let text {
             environment.writePlainTextPasteboard(text, item)
         } else {
             environment.writePasteboard(item)
         }
-        let changeCount = didWrite ? environment.pasteboardChangeCount() : nil
         let snapshots = await store.paletteItems()
         if configuration.isEnabled, generation == configurationGeneration {
             applyPaletteItems(snapshots)

@@ -164,7 +164,7 @@ final class ClipboardHistoryServiceTests: XCTestCase {
                 XCTAssertTrue(items.isEmpty)
                 disabledStoreSettled.fulfill()
             }
-            return true
+            return changeCount.value
         }
         environment.makeTimer = { _, action in
             timer.action = action
@@ -207,11 +207,13 @@ final class ClipboardHistoryServiceTests: XCTestCase {
         }
         environment.writePlainTextPasteboard = { text, _ in
             copiedText = text
-            return true
+            let writtenCount = changeCount.value + 1
+            changeCount.value = writtenCount + 1
+            return writtenCount
         }
         environment.writePasteboard = { _ in
             XCTFail("Formatted pasteboard write was used")
-            return false
+            return nil
         }
         environment.makeTimer = { _, action in
             timer.action = action
@@ -236,8 +238,7 @@ final class ClipboardHistoryServiceTests: XCTestCase {
         XCTAssertFalse(item.searchText.contains(tail))
         XCTAssertTrue(item.canPastePlainText)
 
-        let expectedChangeCount = changeCount.value
-        service.onPaletteItemsChanged = { _ in changeCount.value += 1 }
+        let expectedChangeCount = changeCount.value + 1
         let copiedChangeCount = await service.copyItemToPasteboard(id: item.id, plainText: true)
         XCTAssertEqual(copiedChangeCount, expectedChangeCount)
         XCTAssertEqual(changeCount.value, expectedChangeCount + 1)

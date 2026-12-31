@@ -136,15 +136,14 @@ enum ClipboardHistoryPasteboard {
     }
 
     @MainActor
-    static func writePlainText(_ text: String, from item: ClipboardHistoryItem) -> Bool {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        guard pasteboard.setString(text, forType: .string) else { return false }
-        pasteboard.setString("1", forType: markerType)
-        if let source = item.sourceBundleIdentifier {
-            pasteboard.setString(source, forType: sourceType)
-        }
-        return true
+    static func writePlainText(
+        _ text: String,
+        from item: ClipboardHistoryItem,
+        to pasteboard: NSPasteboard = .general
+    ) -> Int? {
+        let contents = NSPasteboardItem()
+        guard contents.setString(text, forType: .string) else { return nil }
+        return write([contents], source: item.sourceBundleIdentifier, to: pasteboard)
     }
 
     private static func kind(for type: NSPasteboard.PasteboardType) -> ClipboardContentKind {
@@ -180,39 +179,44 @@ enum ClipboardHistoryPasteboard {
     }
 
     @MainActor
-    static func write(_ item: ClipboardHistoryItem) -> Bool {
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-
+    static func write(_ item: ClipboardHistoryItem, to pasteboard: NSPasteboard = .general) -> Int? {
         if item.contents.allSatisfy({ $0.kind == .fileURL }),
            let urls = fileURLs(from: item.contents),
            !urls.isEmpty
         {
-            let didWrite = pasteboard.writeObjects(urls as [NSURL])
-            pasteboard.setString("1", forType: markerType)
-            if let source = item.sourceBundleIdentifier {
-                pasteboard.setString(source, forType: sourceType)
+            let contents = urls.map { url in
+                let contents = NSPasteboardItem()
+                contents.setString(url.absoluteString, forType: .fileURL)
+                return contents
             }
-            return didWrite
+            return write(contents, source: item.sourceBundleIdentifier, to: pasteboard)
         }
 
         let grouped = Dictionary(grouping: item.contents, by: \.itemIndex)
         let pasteboardItems = grouped.keys.sorted().compactMap { itemIndex -> NSPasteboardItem? in
-            guard let contents = grouped[itemIndex], !contents.isEmpty else { return nil }
+            guard let contents = grouped[itemIndex] else { return nil }
             let pasteboardItem = NSPasteboardItem()
             for content in contents {
                 pasteboardItem.setData(content.data, forType: NSPasteboard.PasteboardType(content.type))
             }
-            if itemIndex == grouped.keys.min() {
-                pasteboardItem.setString("1", forType: markerType)
-                if let source = item.sourceBundleIdentifier {
-                    pasteboardItem.setString(source, forType: sourceType)
-                }
-            }
             return pasteboardItem
         }
-        guard !pasteboardItems.isEmpty else { return false }
-        return pasteboard.writeObjects(pasteboardItems)
+        return write(pasteboardItems, source: item.sourceBundleIdentifier, to: pasteboard)
+    }
+
+    @MainActor
+    private static func write(_ items: [NSPasteboardItem], source: String?, to pasteboard: NSPasteboard) -> Int? {
+        guard let first = items.first else { return nil }
+        let marker = UUID().uuidString
+        guard first.setString(marker, forType: markerType) else { return nil }
+        if let source {
+            first.setString(source, forType: sourceType)
+        }
+        pasteboard.clearContents()
+        guard pasteboard.writeObjects(items) else { return nil }
+        // The count can already belong to another writer. Accept it only while our marker is present.
+        let changeCount = pasteboard.changeCount
+        return pasteboard.string(forType: markerType) == marker ? changeCount : nil
     }
 
     private static func fileURLs(from contents: [ClipboardHistoryContent]) -> [URL]? {
