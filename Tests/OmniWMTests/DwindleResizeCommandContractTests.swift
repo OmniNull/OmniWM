@@ -43,13 +43,13 @@ final class DwindleResizeCommandContractTests: XCTestCase {
             ExpectedAction(
                 id: "resizeFocusedWindow.grow",
                 command: .dwindle(.resizeFocusedWindow(true)),
-                title: "Grow Focused Window",
+                title: "Make Tile Larger",
                 ipcCommandName: .dwindle(.resizeFocused)
             ),
             ExpectedAction(
                 id: "resizeFocusedWindow.shrink",
                 command: .dwindle(.resizeFocusedWindow(false)),
-                title: "Shrink Focused Window",
+                title: "Make Tile Smaller",
                 ipcCommandName: .dwindle(.resizeFocused)
             )
         ]

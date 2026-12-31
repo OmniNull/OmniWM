@@ -25,6 +25,37 @@ final class NiriResizeIncrementTests: XCTestCase {
         )
     }
 
+    func testSharedResizeStepsAndUndoesAnEntireNiriTabGroup() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        defer { controller.layoutRefreshController.resetState() }
+        let workspace = try XCTUnwrap(controller.activeWorkspace()?.id)
+        let engine = try XCTUnwrap(controller.niriEngine)
+        controller.settings.niri.resizeStepPercent = 7
+        controller.workspaceManager.withEngineMutationScope(in: workspace) {
+            fixture.column.displayMode = .tabbed
+        }
+        let token = fixture.window.token
+        let original = try XCTUnwrap(engine.layoutSnapshot(in: workspace, focused: token))
+        guard case let .proportion(start) = fixture.column.width else {
+            return XCTFail("Expected a proportional column")
+        }
+        let step = CGFloat(controller.settings.niri.resizeStepPercent) / 100
+        for grow in [true, false] {
+            let command = HotkeyCommand.sizing(.resizeContainerPrimarySpan(grow: grow))
+            XCTAssertEqual(controller.commandHandler.performCommand(command), .executed)
+            let window = try XCTUnwrap(engine.findNode(for: token, in: workspace))
+            let column = try XCTUnwrap(engine.findColumn(containing: window, in: workspace))
+            XCTAssertTrue(column.isTabbed)
+            XCTAssertEqual(column.width, .proportion(start + (grow ? step : -step)))
+            XCTAssertEqual(engine.states[workspace]?.layoutHistory.undoSnapshots.count, 1)
+            XCTAssertEqual(controller.commandHandler.performCommand(.sizing(.undo)), .executed)
+            XCTAssertEqual(engine.states[workspace]?.layoutHistory.undoSnapshots.count, 0)
+            let restored = try XCTUnwrap(engine.layoutSnapshot(in: workspace, focused: token))
+            XCTAssertTrue(restored.hasSameLayout(as: original))
+        }
+    }
+
     func testWindowPrimaryResizeUsesCurrentIncrement() throws {
         try assertResize(
             grow: .resizeWindowPrimarySpan(grow: true),
@@ -153,14 +184,13 @@ final class NiriResizeIncrementTests: XCTestCase {
         }
     }
 
-    func testConfiguredAndLiteralSizingCommandsRejectDwindle() throws {
+    func testNiriOnlyAndLiteralSizingCommandsRejectDwindle() throws {
         let fixture = try makeFixture()
         defer { fixture.controller.layoutRefreshController.resetState() }
         fixture.controller.settings.workspaces.configurations = [
             WorkspaceConfiguration(name: "1", layoutType: .dwindle)
         ]
         let actions: [SizingAction] = [
-            .resizeContainerPrimarySpan(grow: true), .resizeContainerPrimarySpan(grow: false),
             .resizeWindowPrimarySpan(grow: true), .resizeWindowPrimarySpan(grow: false),
             .resizeWindowSecondarySpan(grow: true), .resizeWindowSecondarySpan(grow: false)
         ]

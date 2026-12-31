@@ -158,7 +158,7 @@ final class DwindleGroupCommandContractTests: XCTestCase {
             let spec = try XCTUnwrap(ActionCatalog.spec(for: .moveColumn(direction)))
 
             XCTAssertEqual(spec.id, "moveColumn.\(direction.rawValue)")
-            XCTAssertEqual(spec.title, "Move Container \(direction.displayName)")
+            XCTAssertEqual(spec.title, "Swap Places \(direction.displayName)")
             XCTAssertEqual(spec.layoutCompatibility, compatibility)
             XCTAssertEqual(spec.visibility, .advanced)
             XCTAssertEqual(spec.defaultBinding, binding)

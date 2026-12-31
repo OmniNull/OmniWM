@@ -31,98 +31,36 @@ enum SizingAction: Equatable, Hashable {
 extension SizingAction {
     func actionDisplayName() -> String {
         switch self {
-        case .cycleSizeForward: "Cycle Size Forward"
-        case .cycleSizeBackward: "Cycle Size Backward"
-        case .cycleWindowPrimarySpanForward: "Cycle Window Primary Span Forward"
-        case .cycleWindowPrimarySpanBackward: "Cycle Window Primary Span Backward"
-        case .cycleWindowSecondarySpanForward: "Cycle Window Secondary Span Forward"
-        case .cycleWindowSecondarySpanBackward: "Cycle Window Secondary Span Backward"
+        case .cycleSizeForward: "Next Size"
+        case .cycleSizeBackward: "Previous Size"
+        case .cycleWindowPrimarySpanForward: "Next Column or Row Size"
+        case .cycleWindowPrimarySpanBackward: "Previous Column or Row Size"
+        case .cycleWindowSecondarySpanForward: "Next Size in Stack"
+        case .cycleWindowSecondarySpanBackward: "Previous Size in Stack"
+        case .toggleContainerFullPrimarySpan: "Toggle Full Width or Height"
+        case .expandContainerToAvailablePrimarySpan: "Fill Free Space"
+        case .resetWindowSecondarySpan: "Reset Size in Stack"
+        case let .resizeContainerPrimarySpan(grow): grow ? "Make Window Larger" : "Make Window Smaller"
+        case let .resizeWindowPrimarySpan(grow): grow ? "Grow Column or Row" : "Shrink Column or Row"
+        case let .resizeWindowSecondarySpan(grow): grow ? "More Room in Stack" : "Less Room in Stack"
+        case .setContainerPrimarySpan: "Set Column or Row Size"
+        case .setWindowPrimarySpan: "Set Window’s Column or Row Size"
+        case .setWindowSecondarySpan: "Set Size in Stack"
         case .balanceSizes: "Balance Sizes"
-        case let .setVisibleContainers(count): Self.visibleContainersTitle(count)
+        case .setVisibleContainers(0): "Turn Off Automatic Fit"
+        case .setVisibleContainers(1): "Fit 1 Column or Row"
+        case let .setVisibleContainers(count): "Fit \(count) Columns or Rows"
         case let .setCenterFocusedColumn(mode): Self.centerFocusedColumnTitle(mode)
         case .undo: "Undo"
         case .redo: "Redo"
-        case .toggleContainerFullPrimarySpan,
-             .expandContainerToAvailablePrimarySpan,
-             .resetWindowSecondarySpan,
-             .resizeContainerPrimarySpan,
-             .resizeWindowPrimarySpan,
-             .resizeWindowSecondarySpan,
-             .setContainerPrimarySpan,
-             .setWindowPrimarySpan,
-             .setWindowSecondarySpan:
-            spanTitle()
         }
-    }
-
-    private static func visibleContainersTitle(_ count: Int) -> String {
-        guard count > 0 else {
-            return "Set Visible Containers to Off"
-        }
-        return "Set Visible Containers to \(count)"
     }
 
     private static func centerFocusedColumnTitle(_ mode: CenterFocusedColumn) -> String {
         switch mode {
-        case .never: "Center Focused Column: Never"
-        case .always: "Center Focused Column: Always"
-        case .onOverflow: "Center Focused Column: On Overflow"
-        }
-    }
-
-    private func spanTitle() -> String {
-        switch self {
-        case .toggleContainerFullPrimarySpan: "Toggle Container Full Primary Span"
-        case .expandContainerToAvailablePrimarySpan: "Expand Container to Available Primary Span"
-        case .resetWindowSecondarySpan: "Reset Window Secondary Span"
-        case .setContainerPrimarySpan: "Set Container Primary Span"
-        case .setWindowPrimarySpan: "Set Window Primary Span"
-        case .setWindowSecondarySpan: "Set Window Secondary Span"
-        case .resizeContainerPrimarySpan,
-             .resizeWindowPrimarySpan,
-             .resizeWindowSecondarySpan:
-            resizeTitle()
-        case .cycleSizeForward,
-             .cycleSizeBackward,
-             .cycleWindowPrimarySpanForward,
-             .cycleWindowPrimarySpanBackward,
-             .cycleWindowSecondarySpanForward,
-             .cycleWindowSecondarySpanBackward,
-             .balanceSizes,
-             .setVisibleContainers,
-             .setCenterFocusedColumn,
-             .undo,
-             .redo:
-            actionDisplayName()
-        }
-    }
-
-    private func resizeTitle() -> String {
-        switch self {
-        case .resizeContainerPrimarySpan(grow: true): "Grow Container Primary Span"
-        case .resizeContainerPrimarySpan(grow: false): "Shrink Container Primary Span"
-        case .resizeWindowPrimarySpan(grow: true): "Grow Window Primary Span"
-        case .resizeWindowPrimarySpan(grow: false): "Shrink Window Primary Span"
-        case .resizeWindowSecondarySpan(grow: true): "Grow Window Secondary Span"
-        case .resizeWindowSecondarySpan(grow: false): "Shrink Window Secondary Span"
-        case .cycleSizeForward,
-             .cycleSizeBackward,
-             .cycleWindowPrimarySpanForward,
-             .cycleWindowPrimarySpanBackward,
-             .cycleWindowSecondarySpanForward,
-             .cycleWindowSecondarySpanBackward,
-             .toggleContainerFullPrimarySpan,
-             .expandContainerToAvailablePrimarySpan,
-             .resetWindowSecondarySpan,
-             .setContainerPrimarySpan,
-             .setWindowPrimarySpan,
-             .setWindowSecondarySpan,
-             .balanceSizes,
-             .setVisibleContainers,
-             .setCenterFocusedColumn,
-             .undo,
-             .redo:
-            spanTitle()
+        case .never: "Turn Off Automatic Centering"
+        case .always: "Always Center Column or Row"
+        case .onOverflow: "Center Column or Row When Needed"
         }
     }
 
@@ -175,6 +113,7 @@ extension SizingAction {
         switch self {
         case .cycleSizeForward,
              .cycleSizeBackward,
+             .resizeContainerPrimarySpan,
              .balanceSizes,
              .setVisibleContainers,
              .setCenterFocusedColumn,
@@ -188,7 +127,6 @@ extension SizingAction {
              .toggleContainerFullPrimarySpan,
              .expandContainerToAvailablePrimarySpan,
              .resetWindowSecondarySpan,
-             .resizeContainerPrimarySpan,
              .resizeWindowPrimarySpan,
              .resizeWindowSecondarySpan,
              .setContainerPrimarySpan,

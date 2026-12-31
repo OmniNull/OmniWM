@@ -43,7 +43,8 @@ Keep one macOS Space per display and navigate with OmniWM workspaces instead. Ex
 |----------|--------------|
 | `Option + 1-9` | Switch to workspace 1-9 |
 | `Option + Arrow Keys` | Focus the window to the left / right / up / down |
-| `Option + Shift + Arrow Keys` | Move the focused window |
+| `Option + Shift + Arrow Keys` | Move a window in Niri or join or leave a tab group in Dwindle |
+| `Option + =` / `Option + -` | Make Window Larger / Make Window Smaller in either layout |
 | `` Option + ` `` | Toggle the [Quake Terminal](/features/quake-terminal/) |
 | `Control + Option + Space` | Toggle the [Command Palette](/features/command-palette/) |
 | `Option + Shift + O` | Toggle [Overview](/features/overview/) |

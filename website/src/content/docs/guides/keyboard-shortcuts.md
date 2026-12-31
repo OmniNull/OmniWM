@@ -11,7 +11,7 @@ All global shortcuts are customizable in **Settings > Shortcuts**. A shortcut ca
 
 Optionally pick a **Hyper key** — a single key (Caps Lock, F13–F20, or a left- or right-side modifier) or an extra mouse button that acts as `Hyper` while held (this needs the Input Monitoring permission). Leave the trigger as `None` if you already produce `Hyper` another way, such as a Karabiner Elements remap.
 
-Settings > Shortcuts lists all actions that can be assigned a shortcut, including advanced actions.
+Settings > Shortcuts lists every action you can bind. Open a shortcut to see how it works. If you remember an action by an older name, search for that name here or in the Command Palette.
 
 An overlapping [`init.luau` shortcut](/config/init-luau/#rules-and-shortcuts-two-homes) takes precedence over a saved global shortcut or mode key. The saved chord or mode key stays visible with a note that `init.luau` overrides it. Assignments without an overlap, including mouse buttons, keep working.
 
@@ -69,11 +69,11 @@ The explanation shows **App reported by macOS** or **unknown** when OmniWM canno
 | Switch to Previous Workspace (Sequential) | `Unassigned` | `Shared` |
 | Move Focused Window to Workspace Up | `Control + Option + Shift + Up Arrow` | `Shared` |
 | Move Focused Window to Workspace Down | `Control + Option + Shift + Down Arrow` | `Shared` |
-| Move Focused Column to Workspace 1-9 | `Unassigned` | `Niri` |
-| Move Focused Column to Workspace Up | `Control + Option + Shift + Page Up` | `Niri` |
-| Move Focused Column to Workspace Down | `Control + Option + Shift + Page Down` | `Niri` |
+| Move Column or Row to Workspace 1-9 | `Unassigned` | `Niri` |
+| Move Column or Row to Workspace Up | `Control + Option + Shift + Page Up` | `Niri` |
+| Move Column or Row to Workspace Down | `Control + Option + Shift + Page Down` | `Niri` |
 
-Creating workspace 10 or higher adds its Switch, Move, and Move Column actions to **Settings > Shortcuts** as `Unassigned`. The rows disappear when the workspace is removed.
+Creating workspace 10 or higher adds its Switch, Move, and Move Column or Row actions to **Settings > Shortcuts** as `Unassigned`. The rows disappear when the workspace is removed.
 
 Turn on **Settings > Workspaces > The same shortcut again goes back** ([`workspaceAutoBackAndForth`](/config/settings-reference/#general)) to make pressing the shortcut of the workspace you are on return to the previous one, as i3 and AeroSpace do.
 
@@ -85,15 +85,15 @@ Turn off **Settings > Workspaces > After the last one comes the first** ([`works
 |--------|------------------|--------|
 | Focus Left / Right / Up / Down | `Option + Arrow Keys` | `Shared` |
 | Focus Next / Previous Window (Wrap) | `Unassigned` | `Shared` |
-| Focus First / Last Window in Column | `Unassigned` | `Niri` |
+| Focus First / Last Window in Stack | `Unassigned` | `Niri` |
 | Focus Window or Workspace Down / Up | `Unassigned` | `Niri` |
 | Focus Previously Focused Window | `Option + Tab` | `Shared` |
-| Traverse Backward | `Unassigned` | `Niri` |
-| Traverse Forward | `Unassigned` | `Niri` |
-| Focus First Column | `Option + Home` | `Niri` |
-| Focus Last Column | `Option + End` | `Niri` |
-| Focus Column 1-9 | `Control + Option + 1-9` | `Niri` |
-| Focus Window 1-9 in Column | `Unassigned` | `Niri` |
+| Focus Down or Left | `Unassigned` | `Niri` |
+| Focus Up or Right | `Unassigned` | `Niri` |
+| Focus First Column or Row | `Option + Home` | `Niri` |
+| Focus Last Column or Row | `Option + End` | `Niri` |
+| Focus Column or Row 1-9 | `Control + Option + 1-9` | `Niri` |
+| Focus Window 1-9 in Stack | `Unassigned` | `Niri` |
 | Toggle Command Palette | `Control + Option + Space` | `Shared` |
 | Open Menu Anywhere | `Control + Option + M` | `Shared` |
 | Open Settings | `Unassigned` | `Shared` |
@@ -144,10 +144,16 @@ A few keys inside Overview are fixed: `Command + Return` moves the chosen window
 | Move Left / Right / Up / Down | `Option + Shift + Arrow Keys` | `Shared` |
 | Move Window to Previous / Next Position | `Unassigned` | `Shared` |
 | Move Window Down or to Workspace Down / Up or to Workspace Up | `Unassigned` | `Niri` |
-| Pull Top Window from Next Column into Focused Column | `Unassigned` | `Niri` |
-| Push Bottom Window from Focused Column into New Column | `Unassigned` | `Niri` |
+| Pull a Window from the Next Stack | `Unassigned` | `Niri` |
+| Move a Window to a New Stack | `Unassigned` | `Niri` |
 
-The pull action treats the focused column as the destination and does nothing when there is no next column. The push action moves the bottom window from the focused column into a new following column. Neither action wraps, and there is no pull-from-previous action.
+For two side-by-side windows, try moving the left window to the right with `Option + Shift + Right Arrow`.
+
+- **Niri** normally stacks the windows so you can see both. Moving one out gives it a column of its own. If stacking is off or the windows cannot fit, the columns can swap instead. Up and Down reorder windows in a column. With rows, Up and Down move between rows and Left and Right reorder windows within a row.
+- **Dwindle** puts the windows in one tile as tabs. Only the active tab is visible. Repeat the move to give that tab a tile of its own.
+- To exchange whole columns or tiles, use **Swap Places Right** (`Control + Option + Shift + Right Arrow`). Groups stay together.
+
+**Pull a Window from the Next Stack** takes the top window of the next column or the rightmost window of the next row. **Move a Window to a New Stack** moves the bottom window of this column or the leftmost window of this row into a new one. Neither wraps.
 
 ## Monitor
 
@@ -165,22 +171,29 @@ The window-to-monitor actions send the focused window directly to the current wo
 
 ## Layout
 
+**Make Window Larger** and **Make Window Smaller** use the step you set for each layout under **Settings > Windows > One key press resizes by**. Both start at 5 percentage points. You can also set `niri.resizeStepPercent` and `dwindle.resizeStepPercent` from 1 to 100 in `settings.luau`. Explicit `omniwmctl` size arguments keep their own amounts.
+
+- In **Niri**, resize the whole column or row. Add `Shift` to give one window more or less room in its stack.
+- In **Dwindle**, move the tile’s nearest divider. All tabs resize together. **Make Tile Larger** and **Make Tile Smaller** still work if you have assigned them keys.
+
 | Action | Default Shortcut | Layout |
 |--------|------------------|--------|
 | Toggle OmniWM Fullscreen | `Option + Return` | `Shared` |
 | Toggle Native Fullscreen | `Unassigned` | `Shared` |
 | Balance Sizes | `Option + Shift + B` | `Shared` |
-| Set Visible Containers to Off / 1-5 | `Unassigned` | `Shared` |
-| Cycle Size Forward | `Option + .` | `Shared` |
-| Cycle Size Backward | `Option + ,` | `Shared` |
-| Move to Root | `Unassigned` | `Dwindle` |
-| Toggle Split | `Unassigned` | `Dwindle` |
-| Swap Split | `Unassigned` | `Dwindle` |
+| Make Window Larger | `Option + =` | `Shared` |
+| Make Window Smaller | `Option + -` | `Shared` |
+| Turn Off Automatic Fit / Fit 1 Column or Row / Fit 2–5 Columns or Rows | `Unassigned` | `Shared` |
+| Next Size | `Option + .` | `Shared` |
+| Previous Size | `Option + ,` | `Shared` |
+| Give Tile Its Own Side | `Unassigned` | `Dwindle` |
+| Rotate Divider | `Unassigned` | `Dwindle` |
+| Swap Sides of Divider | `Unassigned` | `Dwindle` |
 | Grow Horizontally / Vertically | `Unassigned` | `Dwindle` |
 | Shrink Horizontally / Vertically | `Unassigned` | `Dwindle` |
-| Grow / Shrink Focused Window | `Unassigned` | `Dwindle` |
-| Preselect Left / Right / Up / Down | `Unassigned` | `Dwindle` |
-| Clear Preselection | `Unassigned` | `Dwindle` |
+| Make Tile Larger / Make Tile Smaller | `Unassigned` | `Dwindle` |
+| Open Next Window on the Left / on the Right / Above / Below | `Unassigned` | `Dwindle` |
+| Cancel Next Window Placement | `Unassigned` | `Dwindle` |
 | Raise All Floating Windows | `Option + Shift + R` | `Shared` |
 | Toggle Floating/Tiled Focus | `Unassigned` | `Shared` |
 | Rescue Off-Screen Floating Windows | `Unassigned` | `Shared` |
@@ -189,37 +202,40 @@ The window-to-monitor actions send the focused window directly to the current wo
 | Toggle Scratchpad 1-10 | `Unassigned` | `Shared` |
 | Toggle Workspace Layout | `Option + Shift + L` | `Shared` |
 
-## Container and Column
+**Fit 2 Columns or Rows**, for example, tells Niri how many columns or rows to fit on screen. It changes the saved **Visible columns** setting even if you run it from Dwindle.
+
+**Give Tile Its Own Side** puts one tile on one side of the workspace and all the other tiles on the other. **Rotate Divider** turns the nearest divider. **Swap Sides of Divider** exchanges everything on its two sides.
+
+## Columns and Stacks
 
 | Action | Default Shortcut | Layout |
 |--------|------------------|--------|
-| Move Container Left / Right | `Control + Option + Shift + Left / Right Arrow` | `Shared` |
-| Move Container Up / Down | `Unassigned` | `Dwindle` |
-| Toggle Tabbed Mode for Focused Column | `Option + T` | `Niri` |
-| Toggle Container Full Primary Span | `Option + Shift + F` | `Niri` |
-| Expand Container to Available Primary Span | `Control + Option + F` | `Niri` |
-| Move Focused Column to First / Last Position | `Control + Option + Home / End` | `Niri` |
-| Move Focused Column to Position 1-9 | `Unassigned` | `Niri` |
-| Shrink / Grow Container Primary Span | `Option + -` / `Option + =` | `Niri` |
-| Shrink / Grow Window Secondary Span | `Option + Shift + -` / `Option + Shift + =` | `Niri` |
-| Shrink / Grow Window Primary Span | `Unassigned` | `Niri` |
-| Reset Window Secondary Span | `Control + Option + R` | `Niri` |
-| Cycle Window Primary Span Forward / Backward | `Unassigned` | `Niri` |
-| Cycle Window Secondary Span Forward / Backward | `Unassigned` | `Niri` |
-| Center Focused Column | `Unassigned` | `Niri` |
-| Align Focused Column Left / Right | `Unassigned` | `Niri` |
-| Center Visible Columns | `Unassigned` | `Niri` |
-| Center Focused Column: Never / Always / On Overflow | `Unassigned` | `Shared` |
+| Swap Places Left / Right | `Control + Option + Shift + Left / Right Arrow` | `Shared` |
+| Swap Places Up / Down | `Unassigned` | `Dwindle` |
+| Switch Between Stack and Tabs | `Option + T` | `Niri` |
+| Toggle Full Width or Height | `Option + Shift + F` | `Niri` |
+| Fill Free Space | `Control + Option + F` | `Niri` |
+| Move Column or Row to First / Last Position | `Control + Option + Home / End` | `Niri` |
+| Move Column or Row to Position 1-9 | `Unassigned` | `Niri` |
+| Less Room in Stack / More Room in Stack | `Option + Shift + -` / `Option + Shift + =` | `Niri` |
+| Shrink Column or Row / Grow Column or Row | `Unassigned` | `Niri` |
+| Reset Size in Stack | `Control + Option + R` | `Niri` |
+| Next / Previous Column or Row Size | `Unassigned` | `Niri` |
+| Next / Previous Size in Stack | `Unassigned` | `Niri` |
+| Center Column or Row | `Unassigned` | `Niri` |
+| Align Left or Bottom / Align Right or Top | `Unassigned` | `Niri` |
+| Center Visible Columns or Rows | `Unassigned` | `Niri` |
+| Turn Off Automatic Centering / Always Center Column or Row / Center Column or Row When Needed | `Unassigned` | `Shared` |
 
-The Align Focused Column shortcuts move the selected column once. They work with **The window you’re in** set to **Always**. In a vertical strip, left aligns to the bottom and right aligns to the top.
+**Align Left or Bottom** and **Align Right or Top** line up a column with the left or right edge, or a row with the bottom or top edge. You can use either command once even with **The window you’re in** set to **Always**.
 
-The three mode shortcuts change the saved global Niri setting. See the [Luau recipe for keeping two columns side by side](/config/init-luau/#recipes).
+The three automatic centering shortcuts change the saved global Niri setting. See the [Luau recipe for keeping two columns side by side](/config/init-luau/#recipes).
 
-Niri and Dwindle grow/shrink actions default to 5% per step. Change **One key press resizes by** in Settings > Windows or set `niri.resizeStepPercent` or `dwindle.resizeStepPercent` in `settings.luau` (1–100). Explicit `omniwmctl` size arguments keep their specified amounts.
+With a horizontal Niri layout, **Swap Places Left** and **Swap Places Right** exchange entire columns. In Dwindle, all four directions exchange tiles, including their tabs. These commands stay on the current display.
 
-`Consume or Expel Window Left / Right` exist as automation-only actions. They are reachable from `omniwmctl` but never appear in Settings > Shortcuts, because they intentionally cannot be bound to a shortcut.
+**Toggle Full Width or Height** gives a Niri column the full width or a row the full height. Press again to restore its previous size. **Fill Free Space** expands a column into the available space. It uses the full height for a row and the full width for an always-centered column.
 
-The daily `Focus` and `Move` shortcuts adapt to the active layout and Niri orientation. In horizontal Niri orientation, `Move Left / Right` consumes or expels across columns while `Move Up / Down` reorders within a column. Vertical orientation rotates those roles: `Move Up / Down` consumes or expels across rows while `Move Left / Right` reorders within a row.
+The Command Palette also offers **Stack or Unstack Left (Down in Rows)** and **Stack or Unstack Right (Up in Rows)**. These always request a stack move, even when stacking is off. They have no shortcut rows. Their `omniwmctl` names are unchanged.
 
 ## Dwindle Groups
 
@@ -231,12 +247,12 @@ Dwindle groups use the existing Focus and Move bindings, so there are no separat
 | Select the next / previous tab | `Option + Down / Up Arrow` | Within a group, Down advances and Up goes back. At the group edge OmniWM tries a spatial tile, then the configured monitor transition, and wraps locally only when neither exit succeeds. |
 | Join a singleton into a tile or group | `Option + Shift + Arrow Keys` | Joins the focused singleton with the touching tile in that direction. With no tile on that side, moves the singleton to that edge of the workspace, where it takes half the space. |
 | Extract the active tab | `Option + Shift + Arrow Keys` | When the focused tile is grouped, extracts only its active tab onto the requested side. |
-| Move the complete tile or group | `Control + Option + Shift + Left / Right Arrow` | `Move Container` swaps the whole structure. Up / Down are advanced, unassigned Dwindle actions. |
+| Move the complete tile or group | `Control + Option + Shift + Left / Right Arrow` | `Swap Places Left` and `Swap Places Right` exchange whole tiles. Up and Down start unassigned. |
 | Select an exact tab | Click its tab rail item | Reveals and focuses that member without changing the group order. |
 
 Moving a tab directly from one existing group into another is intentionally a two-step operation: extract it first, then move the resulting singleton toward the destination group. A singleton uses the normal cross-monitor Move behavior only when its tile already covers that whole workspace edge; otherwise the first press moves it to that edge within the workspace and a second press crosses. A rejected group mutation does not fall through to tile swapping or monitor movement.
 
-The unassigned advanced actions are available in Settings > Shortcuts. `Focus Next / Previous Window (Wrap)` always wraps within the active Niri column or Dwindle group. `Move Window to Previous / Next Position` changes the active member's position by one without wrapping. `Move Container` is the whole-structure escape hatch and never transfers to another monitor at a workspace edge. Dwindle join/extract and Move Container operations are intentionally unavailable while Overview is open; leave Overview before changing a Dwindle tree.
+The unassigned advanced actions are available in Settings > Shortcuts. `Focus Next / Previous Window (Wrap)` always wraps within the active Niri column or Dwindle group. `Move Window to Previous / Next Position` changes the active member's position by one without wrapping. In Overview, **Move** and **Swap Places** act on the chosen window. Use **Move…** to pick an exact destination.
 
 ## Quake Terminal (Inside Terminal)
 

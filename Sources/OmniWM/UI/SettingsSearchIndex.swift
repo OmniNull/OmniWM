@@ -163,9 +163,11 @@ extension SettingsSearchIndex {
     static func commands(_ bindings: [HotkeyBinding]) -> [SettingsSearchEntry] {
         bindings.map { binding in
             let keys = binding.binding.isUnassigned ? [] : SettingsKeycaps.symbols(for: binding.binding)
+            var keywords = ["shortcut", binding.category.localizedDisplayName, keys.joined()]
+            if let previous = binding.command.previousTitle { keywords.append(previous) }
             return SettingsSearchEntry(
                 title: binding.command.displayName, route: SettingsRoute(section: .hotkeys, itemID: binding.id),
-                keywords: ["shortcut", binding.category.localizedDisplayName, keys.joined()], keys: keys
+                keywords: keywords, keys: keys
             )
         }
     }

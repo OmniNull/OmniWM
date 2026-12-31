@@ -26,7 +26,9 @@ struct HotkeyCommandCard: View {
                 Image(systemName: "command.square").font(.title).foregroundStyle(SettingsTint.purple.color)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(binding.command.displayName).font(.system(size: 18, weight: .semibold))
-                    Text(item.scope).foregroundStyle(.secondary)
+                    Text(binding.command.shortcutExplanation ?? item.scope)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer()
             }

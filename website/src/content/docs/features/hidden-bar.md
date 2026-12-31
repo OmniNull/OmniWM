@@ -40,7 +40,7 @@ Click OmniWM’s icon in the macOS menu bar or the **OmniWM** button on the work
 
 Once you remove a switch, **All Switches** appears below the tiles. Click it to reach the removed ones, then **Fewer Switches** to fold them away.
 
-On the **Window Width** tile, use **−** for **Narrower** or **+** for **Wider**. Each click applies one step of the resize shortcut for your layout. For window size settings, choose **More > Window Sizes**.
+On the **Window Width** tile, use **−** for **Narrower** or **+** for **Wider**. Each click adjusts width by one step, even when **Make Window Larger** or **Make Window Smaller** would change height. For window size settings, choose **More > Window Sizes**.
 
 To hide a switch from the menu altogether or turn off the explanations, open **Settings → Menu Bar → What’s in the menu**. See the [status menu settings](/config/settings-reference/#statusmenu).
 

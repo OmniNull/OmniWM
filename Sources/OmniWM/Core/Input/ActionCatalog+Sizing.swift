@@ -88,7 +88,7 @@ extension ActionCatalog {
             action(
                 id: "resizeContainerPrimarySpan.shrink",
                 command: .sizing(.resizeContainerPrimarySpan(grow: false)),
-                category: .column,
+                category: .layout,
                 binding: KeyBinding(keyCode: UInt32(kVK_ANSI_Minus), modifiers: UInt32(optionKey)),
                 visibility: .advanced,
                 keywords: ["shrink container", "decrease", "resize primary span"]
@@ -96,7 +96,7 @@ extension ActionCatalog {
             action(
                 id: "resizeContainerPrimarySpan.grow",
                 command: .sizing(.resizeContainerPrimarySpan(grow: true)),
-                category: .column,
+                category: .layout,
                 binding: KeyBinding(keyCode: UInt32(kVK_ANSI_Equal), modifiers: UInt32(optionKey)),
                 visibility: .advanced,
                 keywords: ["grow container", "increase", "resize primary span"]
