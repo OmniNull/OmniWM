@@ -34,6 +34,7 @@ final class CatalogGitHubClient {
     static let api = URL(string: "https://api.github.com")!
     static let raw = URL(string: "https://raw.githubusercontent.com")!
     static let web = URL(string: "https://github.com")!
+    static let avatars = URL(string: "https://avatars.githubusercontent.com")!
 
     private enum Bucket {
         case search
@@ -51,6 +52,8 @@ final class CatalogGitHubClient {
 
     private static let metadataLimit = 16 << 20
     private static let errorBodyLimit = 16 << 10
+    private static let pageLimit = 4 << 20
+    private static let faceLimit = 4 << 20
     private static let secondaryBackoff: TimeInterval = 60
     private static let primaryBackoff: TimeInterval = 3600
 
@@ -107,11 +110,22 @@ final class CatalogGitHubClient {
         }
     }
 
+    func sponsorsPage(_ path: some StringProtocol) async throws -> String {
+        guard let url = URL(string: String(path), relativeTo: Self.web)?.absoluteURL
+        else { throw CatalogGitHubError.unavailable("Invalid address on the Sponsors page") }
+        return try await String(decoding: read(url, limit: Self.pageLimit), as: UTF8.self)
+    }
+
+    func face(of id: Int64, pixels: Int) async throws -> Data {
+        let url = Self.avatars.appending(path: "u/\(id)").appending(queryItems: [.init(name: "s", value: "\(pixels)")])
+        return try await read(url, limit: Self.faceLimit)
+    }
+
     func read(
         _ url: URL, limit: Int, accept: String = "application/vnd.github+json"
     ) async throws -> Data {
         guard url.scheme == "https", url.port == nil, url.user == nil, url.password == nil,
-              url.host == Self.api.host || url.host == Self.raw.host
+              [Self.api, Self.raw, Self.web, Self.avatars].contains(where: { $0.host == url.host })
         else { throw CatalogGitHubError.unavailable("Invalid GitHub download URL") }
         let bucket = Bucket(url)
         try checkBudget(bucket)

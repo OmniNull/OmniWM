@@ -32,7 +32,7 @@ struct CatalogStyleCredits: Codable {
             let document = try LuauLiteralMetadata.json(bytes, filename: entry.path)
             let style = try CatalogManifest.decode(document, path: entry.path, kind: .style)
             guard style.name == String(path[0]), let author = style.author, author.lowercased() != "omninull",
-                  CatalogSponsors.isLogin(author)
+                  SponsorList.isLogin(author)
             else { continue }
             authors[String(path[0])] = author
         }
@@ -51,10 +51,6 @@ struct CatalogSponsors {
         return login
     }
 
-    fileprivate static func isLogin(_ name: String) -> Bool {
-        name.utf8.count <= 39 && name.wholeMatch(of: /[A-Za-z0-9]+(-[A-Za-z0-9]+)*/) != nil
-    }
-
     static func find(
         using github: CatalogGitHubClient, repositories: [CatalogGitHubRepository], authors: [String: String],
         published: CatalogIndex
@@ -63,7 +59,7 @@ struct CatalogSponsors {
         let known = Set(published.packages.compactMap(\.sponsor) + published.styleSponsors.values)
         var sponsors = Self()
         var makers: Set<String> = []
-        for login in Set(owners.values).union(authors.values).filter(isLogin).sorted() {
+        for login in Set(owners.values).union(authors.values).filter(SponsorList.isLogin).sorted() {
             do {
                 if try await github.hasSponsorsPage(login) { makers.insert(login) }
             } catch {

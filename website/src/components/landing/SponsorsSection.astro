@@ -1,5 +1,8 @@
 ---
-import { sponsors } from '../../data/sponsors';
+import shipped from '../../data/sponsors.json';
+import { columns, sponsorCards } from '../../scripts/sponsors.js';
+
+const cards = sponsorCards(shipped);
 ---
 
 <section class="section sponsors" id="sponsors">
@@ -8,19 +11,19 @@ import { sponsors } from '../../data/sponsors';
       <h2>Omni sponsors</h2>
       <p>Thank you to our amazing supporters! Ranks reflect sponsorship order, not donation amounts.</p>
     </div>
-    <div class="grid">
+    <div
+      class="grid"
+      data-revision={shipped.revision}
+      style={`--columns: ${columns}; --faces: url("/credits/sponsors.jpg?v=${shipped.faces}")`}
+    >
       {
-        sponsors.map((sponsor, index) => {
-          const Card = sponsor.handle ? 'a' : 'div';
+        cards.map((card) => {
+          const Card = card.href ? 'a' : 'div';
           return (
-            <Card class="s-card" href={sponsor.handle ? `https://github.com/${sponsor.handle}` : undefined}>
-              {sponsor.avatar ? (
-                <img src={sponsor.avatar} alt={sponsor.name} width="56" height="56" loading="lazy" />
-              ) : (
-                <span class="ph">{sponsor.name.charAt(0)}</span>
-              )}
-              <b>{sponsor.name}</b>
-              <i>{sponsor.note ?? `#${index + 1}`}</i>
+            <Card class="s-card" href={card.href}>
+              <span class={card.position ? 'face' : 'ph'} style={card.position} aria-hidden="true">{card.initial}</span>
+              <b>{card.name}</b>
+              <i>{card.note}</i>
             </Card>
           );
         })
@@ -32,14 +35,62 @@ import { sponsors } from '../../data/sponsors';
   </div>
 </section>
 
+<script>
+  import { checkSheet, downloadSponsors, type sponsorCards } from '../../scripts/sponsors.js';
+
+  function cardElement(card: ReturnType<typeof sponsorCards>[number]) {
+    const element = document.createElement(card.href ? 'a' : 'div');
+    element.className = 's-card';
+    if (card.href) element.setAttribute('href', card.href);
+    const face = document.createElement('span');
+    face.setAttribute('aria-hidden', 'true');
+    face.className = card.position ? 'face' : 'ph';
+    if (card.position) face.style.cssText = card.position;
+    face.textContent = card.initial;
+    const name = document.createElement('b');
+    name.textContent = card.name;
+    const note = document.createElement('i');
+    note.textContent = card.note;
+    element.append(face, name, note);
+    return element;
+  }
+
+  async function refresh(grid: HTMLElement) {
+    const update = await downloadSponsors(Number(grid.dataset.revision));
+    if (!update) return;
+    const url = URL.createObjectURL(new Blob([update.picture], { type: 'image/jpeg' }));
+    try {
+      const sheet = new Image();
+      sheet.src = url;
+      await sheet.decode();
+      checkSheet(update.list, sheet.naturalWidth, sheet.naturalHeight);
+      const cards = update.cards.map(cardElement);
+      grid.style.setProperty('--faces', `url("${url}")`);
+      grid.replaceChildren(...cards);
+    } catch (error) {
+      URL.revokeObjectURL(url);
+      throw error;
+    }
+  }
+
+  const grid = document.querySelector<HTMLElement>('#sponsors .grid');
+  const nearby = new IntersectionObserver(entries => {
+    if (!grid || !entries.some(entry => entry.isIntersecting)) return;
+    nearby.disconnect();
+    refresh(grid).catch(error => console.warn('Keeping the bundled sponsor list.', error));
+  }, { rootMargin: '600px' });
+  if (grid) nearby.observe(grid);
+</script>
+
 <style>
   .grid {
+    --size: 56px;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
     gap: 12px;
   }
 
-  .s-card {
+  .grid :global(.s-card) {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -53,18 +104,25 @@ import { sponsors } from '../../data/sponsors';
     color: var(--page-fg);
   }
 
-  a.s-card:hover {
+  .grid :global(a.s-card:hover) {
     border-color: var(--page-accent);
   }
 
-  .s-card img,
-  .ph {
-    width: 56px;
-    height: 56px;
+  .grid :global(.face),
+  .grid :global(.ph) {
+    width: var(--size);
+    height: var(--size);
     border-radius: 50%;
   }
 
-  .ph {
+  .grid :global(.face) {
+    background-image: var(--faces);
+    background-size: calc(var(--size) * var(--columns)) auto;
+    background-position: calc(var(--size) * var(--col)) calc(var(--size) * var(--row));
+    background-repeat: no-repeat;
+  }
+
+  .grid :global(.ph) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -74,12 +132,13 @@ import { sponsors } from '../../data/sponsors';
     font-size: 22px;
   }
 
-  .s-card b {
+  .grid :global(.s-card b) {
     font-size: 13.5px;
     line-height: 1.25;
+    overflow-wrap: anywhere;
   }
 
-  .s-card i {
+  .grid :global(.s-card i) {
     font-style: normal;
     color: var(--page-muted);
     font-size: 12px;

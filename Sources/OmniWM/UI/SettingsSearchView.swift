@@ -9,12 +9,15 @@ struct SettingsSearchBox: View {
     var prompt = "Find a setting"
     var place: SettingsDestination?
     var move: (Int) -> Void = { _ in }
+    var emptyCommand: (Selector) -> Bool = { _ in false }
     let open: () -> Void
 
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            SettingsSearchInput(text: $text, prompt: prompt, place: place, move: move, open: open)
+            SettingsSearchInput(
+                text: $text, prompt: prompt, place: place, move: move, emptyCommand: emptyCommand, open: open
+            )
             if text.isEmpty {
                 Text("⌘F").foregroundStyle(.tertiary)
             } else {
@@ -32,6 +35,7 @@ struct SettingsSearchInput: NSViewRepresentable {
     let prompt: String
     let place: SettingsDestination?
     let move: (Int) -> Void
+    let emptyCommand: (Selector) -> Bool
     let open: () -> Void
 
     final class Field: NSTextField {
@@ -66,7 +70,7 @@ struct SettingsSearchInput: NSViewRepresentable {
             case #selector(NSResponder.moveDown(_:)): input.move(1)
             case #selector(NSResponder.moveUp(_:)): input.move(-1)
             case #selector(NSResponder.cancelOperation(_:)) where !input.text.isEmpty: input.text = ""
-            default: return false
+            default: return input.text.isEmpty && input.emptyCommand(command)
             }
             return true
         }

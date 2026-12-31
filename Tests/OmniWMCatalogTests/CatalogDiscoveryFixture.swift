@@ -104,7 +104,8 @@ struct CatalogDiscoveryFixture {
             }
             let reply = Self.state.withLock { state in
                 state.requests.append(request)
-                return state.replies[host + url.path] ?? Reply(status: 404)
+                let exact = url.query.flatMap { state.replies[host + url.path + "?" + $0] }
+                return exact ?? state.replies[host + url.path] ?? Reply(status: 404)
             }
             guard let response = HTTPURLResponse(
                 url: url, statusCode: reply.status, httpVersion: nil, headerFields: reply.headers
@@ -134,6 +135,7 @@ struct CatalogDiscoveryFixture {
     private static let apiHost = "api.github.com"
     private static let rawHost = "raw.githubusercontent.com"
     private static let webHost = "github.com"
+    private static let avatarHost = "avatars.githubusercontent.com"
 
     let date: Date
     let nextDate: Date
@@ -228,6 +230,18 @@ struct CatalogDiscoveryFixture {
         let profile = try XCTUnwrap(URL(string: "https://\(Self.webHost)/\(login)"))
         set(Reply(status: 302, target: profile), at: Self.sponsorsPath(login), host: Self.webHost)
         set(Reply(), at: profile.path, host: Self.webHost)
+    }
+
+    func page(_ html: String, at path: String) {
+        set(Reply(data: Data(html.utf8)), at: path, host: Self.webHost)
+    }
+
+    func face(_ picture: Data?, of id: Int64) {
+        set(
+            picture.map { Reply(data: $0) } ?? Reply(status: Self.unavailableStatus),
+            at: "/u/\(id)",
+            host: Self.avatarHost
+        )
     }
 
     func failSponsorsPage(of login: String) {
