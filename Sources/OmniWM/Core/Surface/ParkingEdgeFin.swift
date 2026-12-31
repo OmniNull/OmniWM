@@ -153,6 +153,7 @@ private final class ParkingEdgeFinView: NSView {
         progress.lineWidth = 1.5
         progress.lineCap = .round
         progress.strokeEnd = 0
+        track.isHidden = true
         for shape in [fill, track, progress] {
             layer?.addSublayer(shape)
         }
@@ -235,6 +236,7 @@ private final class ParkingEdgeFinView: NSView {
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         progress.removeAnimation(forKey: "parkingEdge.dwell")
+        track.isHidden = duration == nil
         progress.strokeEnd = duration == nil ? 0 : 1
         if let duration, duration > 0 {
             let animation = CABasicAnimation(keyPath: "strokeEnd")

@@ -91,6 +91,7 @@ struct ParkingEdgeNavigation: Equatable {
     let workspaceId: WorkspaceDescriptor.ID
     let target: WindowToken
     let hoverEnabled: Bool
+    var following = 0
 }
 
 struct DesiredSurfaceScene: Equatable {

@@ -27,13 +27,13 @@ extension SettingsControlKey {
             anchors: ["Focus Lock Modifier"], section: .mouseTrackpad, tab: "mouse", tint: .purple
         ),
         .mouseEdge: Info(
-            title: "Click the edge arrow to move one column", short: "Edge navigation", icon: "arrow.right.to.line",
+            title: "Click the edge arrow to see the next window", short: "Edge arrow", icon: "arrow.right.to.line",
             undo: "Edge Navigation", anchors: ["Niri Edge Navigation"],
             caption: "Hover also moves you when focus follows the mouse and partly visible windows can take focus.",
             section: .mouseTrackpad, tab: "mouse", tint: .coral
         ),
         .mouseEdgeTime: Info(
-            title: "Repeat on hover every", short: "Edge navigation time", icon: "timer", undo: "Edge Navigation",
+            title: "Repeat on hover every", short: "Edge arrow time", icon: "timer", undo: "Edge Navigation",
             anchors: ["Edge navigation interval"], section: .mouseTrackpad, tab: "mouse", tint: .coral
         ),
         .edgeMasks: Info(

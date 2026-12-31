@@ -8,17 +8,21 @@ final class ParkingEdgeMaskManager {
     private var windowsByKey: [ParkingEdgeMaskKey: ParkingEdgeMaskWindow] = [:]
     private let pointerLocation: @MainActor () -> CGPoint
     private let sleep: @MainActor (Duration) async throws -> Void
+    private let pause: @MainActor (Duration) async throws -> Void
     var canInteract: @MainActor (Bool) -> Bool = { _ in true }
+    var describe: (@MainActor (ParkingEdgeMaskKey, ParkingEdgeNavigation) -> ParkingEdgeDestination?)?
     var animationsEnabled: @MainActor () -> Bool = { true }
     var navigationInterval: @MainActor () -> TimeInterval = { SettingsExport.Focus.defaults().edgeNavigationInterval }
     var onActivate: (@MainActor (ParkingEdgeMaskKey, ParkingEdgeNavigation) -> Bool)?
 
     init(
         pointerLocation: @escaping @MainActor () -> CGPoint = { NSEvent.mouseLocation },
-        sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        pause: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.pointerLocation = pointerLocation
         self.sleep = sleep
+        self.pause = pause
     }
 
     isolated deinit {
@@ -44,6 +48,8 @@ final class ParkingEdgeMaskManager {
                     },
                     onActivate: { [weak self] in self?.onActivate?(mask.key, $0) == true }
                 )
+                window.pause = pause
+                window.describe = { [weak self] in self?.describe?(mask.key, $0) }
                 windowsByKey[mask.key] = window
                 return window
             }()
@@ -85,7 +91,11 @@ final class ParkingEdgeMaskWindow: NSPanel {
     private var appliedMask: DesiredParkingEdgeMask?
     private var phase = HoverPhase.outside
     private(set) var dwellTask: Task<Void, Never>?
+    private(set) var nameTask: Task<Void, Never>?
     private var fin: ParkingEdgeFinWindow?
+    private(set) var namePlate: ParkingEdgeNamePlate?
+    fileprivate var pause: @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    fileprivate var describe: @MainActor (ParkingEdgeNavigation) -> ParkingEdgeDestination? = { _ in nil }
 
     init(
         key: ParkingEdgeMaskKey,
@@ -187,9 +197,13 @@ final class ParkingEdgeMaskWindow: NSPanel {
         }
         if mask.navigation == nil {
             cancelDwell()
+            hideName()
             fin?.hide()
         } else {
             updateDwell()
+            if namePlate?.isVisible == true, previous?.navigation != mask.navigation || !canInteract(false) {
+                showName()
+            }
         }
 
         if !isVisible {
@@ -217,14 +231,50 @@ final class ParkingEdgeMaskWindow: NSPanel {
         }()
         fin.show(at: point, maskFrame: frame, animated: animationsEnabled())
         updateDwell()
+        scheduleName()
+    }
+
+    private func scheduleName() {
+        guard nameTask == nil, namePlate?.isVisible != true else { return }
+        nameTask = Task { @MainActor [weak self, pause] in
+            do {
+                try await pause(ParkingEdgeNamePlate.delay)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            self?.nameTask = nil
+            self?.showName()
+        }
+    }
+
+    private var isPointedAt: Bool {
+        let point = pointerLocation()
+        return NSMouseInRect(point, frame, false) || fin?.contains(point) == true
+    }
+
+    private func showName() {
+        guard phase != .outside, let fin, fin.isVisible, isPointedAt, canInteract(false),
+              let navigation = appliedMask?.navigation, let destination = describe(navigation)
+        else {
+            hideName()
+            return
+        }
+        let plate = namePlate ?? ParkingEdgeNamePlate(key: key)
+        namePlate = plate
+        plate.show(destination, beside: fin.frame, animated: animationsEnabled())
+    }
+
+    private func hideName() {
+        nameTask?.cancel()
+        nameTask = nil
+        namePlate?.hide()
     }
 
     private func updateDwell() {
         guard phase == .entered else { return }
         guard appliedMask?.navigation?.hoverEnabled == true,
-              fin?.isVisible == true,
-              NSMouseInRect(pointerLocation(), frame, false) || fin?.contains(pointerLocation()) == true,
-              canInteract(true)
+              fin?.isVisible == true, isPointedAt, canInteract(true)
         else {
             cancelDwell()
             return
@@ -245,9 +295,7 @@ final class ParkingEdgeMaskWindow: NSPanel {
     }
 
     private func activate(isHover: Bool) {
-        guard let navigation = appliedMask?.navigation,
-              NSMouseInRect(pointerLocation(), frame, false) || fin?.contains(pointerLocation()) == true,
-              canInteract(isHover),
+        guard let navigation = appliedMask?.navigation, isPointedAt, canInteract(isHover),
               !isHover || phase == .entered && navigation.hoverEnabled
         else {
             endHover()
@@ -271,6 +319,7 @@ final class ParkingEdgeMaskWindow: NSPanel {
     private func endHover() {
         phase = .outside
         cancelDwell()
+        hideName()
         fin?.hide()
     }
 
@@ -279,6 +328,8 @@ final class ParkingEdgeMaskWindow: NSPanel {
         endHover()
         fin?.destroy()
         fin = nil
+        namePlate?.destroy()
+        namePlate = nil
         SurfaceCoordinator.shared.unregister(id: surfaceId)
         orderOut(nil)
         close()
