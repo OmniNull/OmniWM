@@ -216,6 +216,26 @@ final class AXFrameVerifiedStateTests: XCTestCase {
         XCTAssertFalse(reads(moved, .size))
     }
 
+    func testMatchingHeightKeepsTheWrittenTopEdge() throws {
+        let ledger = AXFrameApplicationLedger()
+        let window = AXWindowRef(element: AXUIElementCreateApplication(getpid()), windowId: 467_510)
+        let target = CGRect(x: 10, y: 20, width: 1506, height: 1248.5)
+        let live = CGSize(width: 1506, height: 1248)
+        let request = try assumedRequest(ledger, window: window, frame: target, components: .all)
+        _ = ledger.handleFrameApplyResults([
+            success(for: request, writeOrder: .positionWithMatchingSize, matchedSize: live)
+        ])
+        let applied = try XCTUnwrap(ledger.lastAppliedFrame(for: window.windowId))
+        XCTAssertEqual(applied, CGRect(x: 10, y: 20.5, width: 1506, height: 1248))
+        XCTAssertEqual(applied.maxY, target.maxY)
+
+        let onePointLower = CGRect(x: 10, y: 19.5, width: 1506, height: 1248)
+        XCTAssertNotNil(ledger.prepareFrameApplication(
+            .init(pid: getpid(), window: window, frame: onePointLower, components: .position),
+            isRetry: false, verify: false, terminalObserver: nil
+        ).request)
+    }
+
     func testSuppressionDiscardsAnInFlightMatchingSize() throws {
         let ledger = AXFrameApplicationLedger()
         let window = AXWindowRef(element: AXUIElementCreateApplication(getpid()), windowId: 467_506)
