@@ -40,31 +40,44 @@ extension WorldView {
                 Self.setParkingEdgeMask(.top, on: monitor, navigation: nil, masks: &masks)
                 continue
             }
-            let columns = engine.projectedColumns(in: workspace.id)
-            guard !columns.isEmpty else { continue }
-            let state = controller.workspaceManager.niriViewportState(for: workspace.id)
-            let activeIndex = engine.projectedActiveColumnIndex(state: state, columns: columns, in: workspace.id)
-            let orientation = controller.settings.monitors.effectiveOrientation(for: monitor)
-            let sides: [ParkingEdgeMaskKey.Side] = orientation == .horizontal ? [.left, .right] : [.bottom, .top]
-            for side in sides {
-                let targetIndex = activeIndex + side.step
-                let navigation: ParkingEdgeNavigation? = if columns.indices.contains(targetIndex),
-                                                            let window = engine
-                                                                .projectedActiveWindow(in: columns[targetIndex])
-                {
-                    ParkingEdgeNavigation(
-                        workspaceId: workspace.id,
-                        target: window.token,
-                        hoverEnabled: controller.focusFollowsMouseEnabled,
-                        following: side.step > 0 ? columns.count - 1 - targetIndex : targetIndex
-                    )
-                } else {
-                    nil
-                }
-                Self.setParkingEdgeMask(side, on: monitor, navigation: navigation, masks: &masks)
-            }
+            setNavigation(in: workspace.id, on: monitor, engine: engine, masks: &masks)
         }
         return masks
+    }
+
+    private func setNavigation(
+        in workspaceId: WorkspaceDescriptor.ID, on monitor: Monitor, engine: NiriLayoutEngine,
+        masks: inout [DesiredParkingEdgeMask]
+    ) {
+        let columns = engine.projectedColumns(in: workspaceId)
+        guard !columns.isEmpty else { return }
+        let orientation = controller.settings.monitors.effectiveOrientation(for: monitor)
+        let sides: [ParkingEdgeMaskKey.Side] = orientation == .horizontal ? [.left, .right] : [.bottom, .top]
+        guard columns.count > 1 else {
+            for side in sides { Self.setParkingEdgeMask(side, on: monitor, navigation: nil, masks: &masks) }
+            return
+        }
+        let interaction = controller.niriInteractionGeometry(for: monitor)
+        let geometry = NiriSizingGeometry(
+            workingFrame: interaction.workingFrame, gaps: interaction.innerGap, orientation: orientation
+        )
+        engine.resolvePrimaryContainerSpans(in: workspaceId, geometry: geometry)
+        let state = controller.workspaceManager.niriViewportState(for: workspaceId)
+        for side in sides {
+            let target = engine.columnBeyondView(
+                step: side.step, columns: columns, state: state, geometry: geometry, in: workspaceId
+            )
+            let navigation = target.flatMap { index in
+                engine.projectedActiveWindow(in: columns[index]).map { window in
+                    ParkingEdgeNavigation(
+                        workspaceId: workspaceId, target: window.token,
+                        hoverEnabled: controller.focusFollowsMouseEnabled,
+                        following: side.step > 0 ? columns.count - 1 - index : index
+                    )
+                }
+            }
+            Self.setParkingEdgeMask(side, on: monitor, navigation: navigation, masks: &masks)
+        }
     }
 
     private static func setParkingEdgeMask(

@@ -98,7 +98,7 @@ Drag a window's edge or corner to resize it as anywhere in macOS. When you let g
 
 It is set as a share of the display's width, from 0% to 10%. It starts at 0%, which turns it off. Each display can have its own value: pick the display at the top of **Settings > Windows** and set **The next window peeks in**. An edge shared with another display shows no peek.
 
-**The edge arrow** works without a peek too. Move the pointer to the edge of the display, and an arrow appears where windows wait beyond it. After a short moment a plate beside it names the next one and says how many follow. Click to bring it into view; keep clicking to go on. With focus following the mouse, resting at the edge does the same, and a line around the arrow shows how long. Turn it off with **Click the edge arrow to see the next window** in **Settings > Mouse**.
+**The edge arrow** works without a peek too. Move the pointer to the edge of the display, and an arrow appears where windows wait beyond it. After a short moment a plate beside it names the next one and says how many follow. Click to bring it into view; keep clicking to go on. Windows you already see are skipped. With focus following the mouse, resting at the edge does the same, and a line around the arrow shows how long. Turn it off with **Click the edge arrow to see the next window** in **Settings > Mouse**.
 
 ## More than one display
 

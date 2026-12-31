@@ -425,7 +425,7 @@ final class NiriKeyboardFocusTests: XCTestCase {
                     modifiersRawValue: controller.settings.gestures.scrollModifierKey.cgEventFlag.rawValue
                 ))
             case .edge:
-                XCTAssertTrue(controller.niriLayoutHandler.focusAdjacentColumn(
+                XCTAssertTrue(controller.niriLayoutHandler.focusColumnBeyondView(
                     step: 1, in: fixture.workspaceId, on: monitor
                 ))
             }
