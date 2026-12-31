@@ -44,6 +44,18 @@ final class NewYearGreetingTests: XCTestCase {
         )
     }
 
+    func testLetterStaysAboveOrdinaryAppWindows() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let presenter = try greetOnReleaseDay(fixture)
+        fixture.delegate.newYearGreeting.showIfDue(fixture.runtimeState, animates: false) {}
+        let letter = try XCTUnwrap(presenter.window)
+        for level in [NSWindow.Level.normal, .floating, .modalPanel, .mainMenu, .statusBar] {
+            XCTAssertGreaterThan(letter.level.rawValue, level.rawValue)
+        }
+        presenter.close()
+    }
+
     func testSomebodyNewIsGreetedBeforeTheWelcomeAndOnlyOnce() throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }

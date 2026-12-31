@@ -39,6 +39,8 @@ struct NewYearGreetingView: View {
             }
             .foregroundStyle(ink)
             .ignoresSafeArea()
+            .allowsWindowActivationEvents()
+            .environment(\.appearsActive, true)
             .onExitCommand(perform: close)
     }
 

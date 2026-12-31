@@ -39,6 +39,7 @@ struct NewYearGreetingController {
                 window.titlebarAppearsTransparent = true
                 window.titleVisibility = .hidden
                 window.isMovableByWindowBackground = true
+                window.level = .popUpMenu
                 for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
                     window.standardWindowButton(button)?.isHidden = true
                 }
