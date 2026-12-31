@@ -232,7 +232,7 @@ The application starts in `Sources/OmniWMApp/OmniWMApp.swift`:
        └─ applicationDidFinishLaunching()
             └─ bootstrapApplication()
                  ├─ conflict found / scan unavailable → warning → retry or quit
-                 └─ clear process snapshot → launch permission check → finishBootstrap()
+                 └─ clear process snapshot → first page and permissions → finishBootstrap()
 ```
 
 Before `finishBootstrap()` builds the runtime object graph, `bootstrapApplication()` takes a one-shot snapshot of the current user's
@@ -242,10 +242,12 @@ While the warning is shown OmniWM rescans every second and dismisses the warning
 or service is gone; Check Again forces an immediate rescan. There is no bypass and no background conflict monitoring
 after bootstrap succeeds.
 
-The launch permission check requires Accessibility and Input Monitoring before bootstrap. Screen Recording is
-optional and only controls capture-derived visuals. After granting permissions, the user returns to the permissions
-window and chooses **Start OmniWM** or **Continue Without Screen Recording** to finish bootstrap. Ticking **Don't ask
-about Screen Recording again** stores the choice in runtime state, and later launches skip the window while
+The launch permission check requires Accessibility and Input Monitoring before bootstrap. `WelcomeWindowController`
+asks for them, on a first launch after the first page, where the user picks a layout. `WelcomeFlow` goes on to bootstrap
+by itself when both are granted, noticed through the notifications of `tccd` and the accessibility service and whenever
+OmniWM becomes active. The choice waits in runtime state as `welcomePlan`, so it survives the restart macOS may ask for,
+and is applied to `SettingsStore` before `WMController` is built. Screen Recording is optional and only controls
+capture-derived visuals. Going on without it is stored in runtime state, and later launches skip the window while
 Accessibility and Input Monitoring stay granted.
 
 The potentially interfering resident-manager catalog covers a second OmniWM instance plus AeroSpace, Amethyst,
@@ -280,10 +282,10 @@ snapshot are outside scope.
 11. **Automatic update checks** — started after the rest of the core bootstrap succeeds.
 11. **Launch, Welcome and monitor-setup presentation** — starts monitor-readiness observation and plays
     `LaunchOverlayController` on the primary display the first time each version launches with animations enabled.
-    When the overlay finishes or is skipped, `presentWelcomeIfNeeded` shows the first-run Welcome window and sets
-    `RuntimeStateStore.welcomePresented`. Closing that first-run window schedules monitor-setup evaluation; later
-    launches evaluate setup directly. Settings links leave Welcome open. Choosing **Welcome to OmniWM**
-    under **More** in the OmniWM menu reopens it without restarting the first-run setup sequence.
+    When the overlay finishes or is skipped, `presentWelcomeIfNeeded` sets `RuntimeStateStore.welcomePresented` and
+    lets a first run go on with the practice on real windows (`WelcomePractice`) or the last page. Closing it schedules
+    monitor-setup evaluation; later launches evaluate setup directly. Choosing **Welcome to OmniWM** under **More** in
+    the OmniWM menu starts again at the first page.
 
 `FatalCapture` is not a process-wide Swift trap handler. Preconditions, force unwraps, Core Foundation ownership
 faults, and other raw traps bypass those explicit shims. GhosttyKit's embedded crash handler can instead write a

@@ -141,24 +141,11 @@ extension MouseEventHandler {
         {
             return .putBack(drag.token, seenIn: shown)
         }
-        let frame = if controller.workspaceManager.activeLayoutKind(for: workspaceId) == .dwindle {
-            controller.dwindleEngine?.contentFrame(for: drag.token, in: workspaceId)
-        } else {
-            settledNiriFrame(of: drag.token, in: workspaceId, by: controller)
-        }
-        return DragLanding(token: drag.token, workspaceId: workspaceId, place: .home, frame: frame ?? .null)
-    }
-
-    private func settledNiriFrame(
-        of token: WindowToken, in workspaceId: WorkspaceDescriptor.ID, by controller: WMController
-    ) -> CGRect? {
-        guard let engine = controller.niriEngine, let context = liveColumnContext(for: workspaceId),
-              let window = engine.findNode(for: token, in: workspaceId),
-              let column = engine.findColumn(containing: window, in: workspaceId)
-        else { return nil }
-        return engine.liveWindowFrame(
-            of: window, in: column, context: context,
-            state: controller.workspaceManager.niriViewportState(for: workspaceId)
+        return DragLanding(
+            token: drag.token,
+            workspaceId: workspaceId,
+            place: .home,
+            frame: controller.settledFrame(of: drag.token) ?? .null
         )
     }
 }

@@ -4,8 +4,16 @@
 extension SettingsStore {
     func edit(_ change: () -> Void) {
         guard hasGroupedEdit == nil else { return change() }
-        hasGroupedEdit = false
+        pauseSaving()
         change()
+        resumeSaving()
+    }
+
+    func pauseSaving() {
+        if hasGroupedEdit == nil { hasGroupedEdit = false }
+    }
+
+    func resumeSaving() {
         let needsSaving = hasGroupedEdit == true
         hasGroupedEdit = nil
         if needsSaving { scheduleSave() }

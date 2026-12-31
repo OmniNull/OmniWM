@@ -73,6 +73,7 @@ struct RuntimeState: Codable, Equatable, Sendable {
     var quakeTerminalUseCustomFrame: Bool?
     var quakeTerminalCustomFrame: RuntimeQuakeTerminalFrame?
     var welcomePresented: Bool?
+    var welcomePlan: WelcomePlan?
     var screenRecordingPromptDeclined: Bool?
     var monitorSetupStatus: MonitorSetupStatus?
     var answeredDisplayArrangements: [String]?
@@ -318,20 +319,23 @@ final class RuntimeStateStore {
 
     var welcomePresented: Bool {
         get { state.welcomePresented ?? false }
-        set {
-            guard welcomePresented != newValue else { return }
-            state.welcomePresented = newValue
-            scheduleSave()
-        }
+        set { keep(newValue, in: \.welcomePresented) }
+    }
+
+    var welcomePlan: WelcomePlan? {
+        get { state.welcomePlan }
+        set { keep(newValue, in: \.welcomePlan) }
+    }
+
+    private func keep<Value: Equatable>(_ value: Value?, in path: WritableKeyPath<RuntimeState, Value?>) {
+        guard state[keyPath: path] != value else { return }
+        state[keyPath: path] = value
+        scheduleSave()
     }
 
     var monitorSetupStatus: MonitorSetupStatus {
         get { state.monitorSetupStatus ?? Self.defaultMonitorSetupStatus }
-        set {
-            guard monitorSetupStatus != newValue else { return }
-            state.monitorSetupStatus = newValue
-            scheduleSave()
-        }
+        set { keep(newValue, in: \.monitorSetupStatus) }
     }
 
     var menuBarHideHold: MenuBarHideHold? {
@@ -345,11 +349,7 @@ final class RuntimeStateStore {
 
     var launchOverlayPlayedVersion: String? {
         get { state.launchOverlayPlayedVersion }
-        set {
-            guard state.launchOverlayPlayedVersion != newValue else { return }
-            state.launchOverlayPlayedVersion = newValue
-            scheduleSave()
-        }
+        set { keep(newValue, in: \.launchOverlayPlayedVersion) }
     }
 
     var appVolumes: [String: AppVolumeSetting] {

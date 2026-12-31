@@ -21,17 +21,18 @@ These guides follow current `main`. Features newer than the latest [GitHub relea
 
 ## First launch
 
-1. Launch OmniWM from your Applications folder.
-2. In **System Settings > Desktop & Dock > Mission Control**, turn **ON** `Displays have separate Spaces`, then log out of macOS and back in for the change to take effect (skip the logout if it was already on). OmniWM pauses window management until this setting is enabled.
-3. Grant **Accessibility** and **Input Monitoring** in the launch permissions window.
-4. Optionally grant **Screen Recording** for capture-derived visuals such as Overview thumbnails.
-5. Return to OmniWM’s permissions window and click **Start OmniWM** or **Continue Without Screen Recording**. If a required permission still appears missing, click **Check Again**.
+1. Launch OmniWM from your Applications folder. The first page opens the same window on two small desktops. One fits all windows in, the other keeps their width and scrolls. Take the one you like.
+2. macOS asks you two things: **Accessibility**, so OmniWM may move your windows, and **Input Monitoring**, so it hears your shortcuts. OmniWM goes on by itself once both are allowed. **Screen Recording** is optional and shows pictures of your windows in Overview.
+3. Practice with your own windows. Go to another window, pull the gap between two of them, pick a look, and choose how wide a window is when it’s the only one. **End Practice** skips the rest.
+4. The last page says in plain words how your desktop works now. Click a word to change it. An arrow shows where the OmniWM menu is.
 
-On first launch, Welcome checks your Mac and offers mouse-first tiling, keyboard-first tiling or scrolling. Choose **Apply Setup** to try the preset live. **Undo Setup** restores your previous choices for the settings Welcome changed. **Skip Setup** keeps your current settings. On a fresh install, that means Niri and the standard keyboard shortcuts.
+If you know tiling already, take **Quick Setup…** on the first page. It starts with the layout and keys you’re used to, from AeroSpace, yabai, i3 and Amethyst to niri and PaperWM. If you come from Rectangle or Magnet, windows share the display, you click and drag, and the macOS menu bar stays.
 
-If you are coming from Rectangle or Magnet, start with mouse-first tiling. Dwindle tiles windows automatically and uses click-to-focus and the macOS menu bar.
+**Undo Everything** brings back what your settings were before. **Skip Setup** changes nothing. On a fresh install that means Niri and the standard shortcuts. To go through it again, look under **More** in the OmniWM menu for **Welcome to OmniWM** or search for **Welcome** in the Command Palette.
 
-The tour shows your shortcuts and links to feature guides. With multiple displays, choose **Set Up Multiple Displays…** to open Monitor Setup. To reopen the tour, look under **More** in the OmniWM menu for **Welcome to OmniWM** or search for **Welcome** in the Command Palette.
+:::note[Separate Spaces]
+OmniWM needs **Displays have separate Spaces**, which is on unless you changed it. If it’s off, the second page says so. Turn it on in **System Settings > Desktop & Dock > Mission Control**, then log out of macOS and back in. OmniWM pauses window management until then. The same page tells you when Stage Manager is on.
+:::
 
 :::note[One Space per display]
 Keep one macOS Space per display and navigate with OmniWM workspaces instead. Extra native Spaces are tolerated — their windows are left to macOS, not tiled.

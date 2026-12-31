@@ -41,6 +41,22 @@ final class DwindleGroupFocusIntegrationTests: XCTestCase {
         XCTAssertTrue(frontedTokens.isEmpty)
     }
 
+    func testTheAnnouncedDestinationIsTheTabTheKeySelects() throws {
+        for direction in [Direction.up, .down, .left, .right] {
+            let fixture = try makeFixture { _, _ in }
+            let blocker = try blockLayoutRefresh(fixture.controller, workspaceId: fixture.workspaceId)
+            defer { unblockLayoutRefresh(fixture.controller, blocker: blocker) }
+            let handler = fixture.controller.dwindleLayoutHandler
+            let expected = handler.focusDestination(of: direction, in: fixture.workspaceId)
+
+            XCTAssertEqual(expected, direction == .up ? fixture.inactiveToken : nil, "\(direction)")
+            XCTAssertEqual(handler.focusNeighbor(direction: direction), expected != nil, "\(direction)")
+            XCTAssertEqual(
+                fixture.engine.activeToken(in: fixture.workspaceId), expected ?? fixture.activeToken, "\(direction)"
+            )
+        }
+    }
+
     func testDirectionalGroupFocusSkipsSuspendedMember() throws {
         let fixture = try makeFixture { _, _ in }
         let third = addGroupedMember(to: fixture)

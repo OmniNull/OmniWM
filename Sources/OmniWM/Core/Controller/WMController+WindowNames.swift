@@ -18,4 +18,18 @@ extension WMController {
         var frame = CGRect(origin: .zero, size: OverviewWindowFacts.iconPictureSize)
         return icon.cgImage(forProposedRect: &frame, context: nil, hints: nil)
     }
+
+    func settledFrame(of token: WindowToken) -> CGRect? {
+        guard let workspaceId = workspaceManager.workspace(for: token) else { return nil }
+        if workspaceManager.activeLayoutKind(for: workspaceId) == .dwindle {
+            return dwindleEngine?.contentFrame(for: token, in: workspaceId)
+        }
+        guard let engine = niriEngine, let context = mouseEventHandler.liveColumnContext(for: workspaceId),
+              let window = engine.findNode(for: token, in: workspaceId),
+              let column = engine.findColumn(containing: window, in: workspaceId)
+        else { return nil }
+        return engine.liveWindowFrame(
+            of: window, in: column, context: context, state: workspaceManager.niriViewportState(for: workspaceId)
+        )
+    }
 }

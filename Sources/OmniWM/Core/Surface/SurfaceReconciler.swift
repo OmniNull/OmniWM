@@ -19,6 +19,7 @@ final class SurfaceReconciler {
     private(set) var forceOrderingOnNextReconcile = false
     var onPlacesChanged: (@MainActor (_ isAnimationTick: Bool) -> Void)?
     var showsDragSign = false
+    var onSceneApplied: (@MainActor () -> Void)?
     private(set) var pendingReconcileScope: ReconcileScope?
     var overlayOrderCheckTask: Task<Void, Never>?
     var pendingOverlaySelection: WindowToken?
@@ -255,6 +256,7 @@ extension SurfaceReconciler {
         if outcome.needsWindowLevelRetry {
             noteBorderChanged()
         }
+        onSceneApplied?()
     }
 
     private func runBorderReconcile(forceOrdering: Bool, beforePreviewUncover: Bool = false) {

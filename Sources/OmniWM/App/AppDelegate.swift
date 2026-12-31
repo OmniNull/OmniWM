@@ -36,7 +36,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var monitorSetupScreenObserver: NSObjectProtocol?
     private(set) var monitorSetupEvaluationTask: Task<Void, Never>?
     private var launchOverlayFinished = false
-    private var launchPermissionsWindowController: LaunchPermissionsWindowController?
     private var didFinishBootstrap = false
     private var terminationPending = false
 
@@ -78,34 +77,31 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func beginPermissionGate() {
-        guard !didFinishBootstrap, launchPermissionsWindowController == nil else { return }
+        guard !didFinishBootstrap, !welcomeWindowController.isVisible else { return }
 
         let runtimeState = RuntimeStateStore(directory: OmniWMStoragePaths.live.stateDirectory)
         runtimeStateStore = runtimeState
         InactiveWindowDimmer.recover(runtimeState)
-        let windowController = LaunchPermissionsWindowController(runtimeState: runtimeState)
-        guard windowController.needsPrompt else {
+        let permissions = LaunchPermissionsModel(runtimeState: runtimeState)
+        guard !runtimeState.welcomePresented || permissions.needsPrompt else {
             finishBootstrap(runtimeState: runtimeState)
             return
         }
 
-        launchPermissionsWindowController = windowController
         NSApplication.shared.setActivationPolicy(.regular)
-        windowController.show(
-            onStart: { [weak self] in
-                self?.endPermissionGate()
+        let flow = WelcomeFlow(
+            reason: runtimeState.welcomePresented ? .permissionsOnly : .firstRun, permissions: permissions,
+            plan: runtimeState.welcomePresented ? nil : runtimeState.welcomePlan
+        )
+        flow.remember = { runtimeState.welcomePlan = $0 }
+        welcomeWindowController.begin(
+            flow,
+            start: { [weak self] in
+                NSApplication.shared.setActivationPolicy(.accessory)
                 self?.finishBootstrap(runtimeState: runtimeState)
             },
-            onQuit: { [weak self] in
-                self?.endPermissionGate()
-                NSApplication.shared.terminate(nil)
-            }
+            quit: { NSApplication.shared.terminate(nil) }
         )
-    }
-
-    private func endPermissionGate() {
-        launchPermissionsWindowController = nil
-        NSApplication.shared.setActivationPolicy(.accessory)
     }
 
     func finishBootstrap(runtimeState: RuntimeStateStore) {
@@ -113,11 +109,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         didFinishBootstrap = true
 
         let storagePaths = OmniWMStoragePaths.live
-
         let settings = TOMLImportLaunch.loadSettings(
-            configDirectory: storagePaths.configDirectory,
-            runtimeState: runtimeState
+            configDirectory: storagePaths.configDirectory, runtimeState: runtimeState
         )
+        welcomeWindowController.flow?.apply(to: settings)
         let menuBarHold = MenuBarAutohideHold(runtimeState: runtimeState)
         let hiddenBarController = HiddenBarController.live(
             settings: settings,
@@ -181,7 +176,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func observeSettings(_ settings: SettingsStore, controller: WMController) {
         controller.commandHandler.openWelcome = { [weak self, weak controller] in
-            if let controller { self?.presentWelcome(settings: settings, controller: controller, reason: .reopened) }
+            if let controller { self?.presentWelcome(settings: settings, controller: controller) }
         }
         let configDirectory = settings.settingsFileURL.deletingLastPathComponent()
         ConfigAuthoringFiles.install(in: configDirectory)
@@ -395,18 +390,24 @@ extension AppDelegate {
     }
 
     private func presentWelcomeIfNeeded(runtimeState: RuntimeStateStore, controller: WMController) {
-        guard !runtimeState.welcomePresented else {
+        guard welcomeWindowController.isVisible else {
             scheduleMonitorSetupEvaluation()
             return
         }
-        presentWelcome(settings: controller.settings, controller: controller, reason: .firstRun)
         runtimeState.welcomePresented = true
+        runtimeState.welcomePlan = nil
+        welcomeWindowController.continueAfterStart(with: controller) { [weak self] in
+            self?.scheduleMonitorSetupEvaluation()
+        }
     }
 
-    func presentWelcome(settings: SettingsStore, controller: WMController, reason: WelcomeReason) {
+    func presentWelcome(settings: SettingsStore, controller: WMController) {
         monitorSetupEvaluationTask?.cancel()
         monitorSetupEvaluationTask = nil
-        welcomeWindowController.show(settings: settings, controller: controller, reason: reason) { [weak self] in
+        welcomeWindowController.show(
+            settings: settings, controller: controller,
+            permissions: LaunchPermissionsModel(runtimeState: settings.runtimeState)
+        ) { [weak self] in
             self?.scheduleMonitorSetupEvaluation()
         }
     }

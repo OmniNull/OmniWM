@@ -80,19 +80,6 @@ final class LaunchPermissionsTests: XCTestCase {
         XCTAssertTrue(model.snapshot.inputMonitoringGranted)
     }
 
-    func testPrimaryActionDescribesOptionalDegradation() {
-        let state = State()
-        state.accessibilityGranted = true
-        state.inputMonitoringGranted = true
-        let model = LaunchPermissionsModel(environment: environment(state), runtimeState: runtimeState())
-
-        XCTAssertEqual(model.primaryActionTitle, "Continue Without Screen Recording")
-
-        state.screenRecordingGranted = true
-        model.refresh()
-        XCTAssertEqual(model.primaryActionTitle, "Start OmniWM")
-    }
-
     func testConfirmStartPersistsDeclineOnlyOnceRequiredPermissionsAreGranted() {
         let state = State()
         state.accessibilityGranted = true

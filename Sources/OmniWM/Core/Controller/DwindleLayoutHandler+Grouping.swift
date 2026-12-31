@@ -104,7 +104,7 @@ extension DwindleLayoutHandler {
         return didMove
     }
 
-    private func groupMemberReorderDestination(
+    func groupMemberReorderDestination(
         direction: Direction,
         engine: DwindleLayoutEngine,
         workspaceId: WorkspaceDescriptor.ID
