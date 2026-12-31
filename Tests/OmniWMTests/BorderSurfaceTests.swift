@@ -638,7 +638,12 @@ final class BorderSurfaceTests: XCTestCase {
         _ = surfaces.apply(both, isTracked: { _ in true }, forceOrdering: false, refreshCornerRadii: { _ in false })
         XCTAssertEqual(Set(surfaces.applied.keys), [first, second])
 
-        _ = surfaces.apply([both[1]], isTracked: { _ in true }, forceOrdering: false, refreshCornerRadii: { _ in false })
+        _ = surfaces.apply(
+            [both[1]],
+            isTracked: { _ in true },
+            forceOrdering: false,
+            refreshCornerRadii: { _ in false }
+        )
         XCTAssertEqual(Set(surfaces.applied.keys), [second])
         _ = surfaces.apply(both, isTracked: { _ in true }, forceOrdering: false, refreshCornerRadii: { _ in false })
         XCTAssertEqual(surfaceIDs.count, 2)
