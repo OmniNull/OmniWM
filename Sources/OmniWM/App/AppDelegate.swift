@@ -26,6 +26,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     var welcomeWindowController = WelcomeWindowController.shared
+    var newYearGreeting = NewYearGreetingController()
     private var statusBarController: StatusBarController?
     private var ipcServer: IPCServerLifecycle?
     private var cliManager: AppCLIManager?
@@ -77,7 +78,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func beginPermissionGate() {
-        guard !didFinishBootstrap, !welcomeWindowController.isVisible else { return }
+        guard !didFinishBootstrap, !welcomeWindowController.isVisible, !newYearGreeting.isVisible else { return }
 
         let runtimeState = RuntimeStateStore(directory: OmniWMStoragePaths.live.stateDirectory)
         runtimeStateStore = runtimeState
@@ -89,6 +90,22 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         NSApplication.shared.setActivationPolicy(.regular)
+        greetThenWelcome(runtimeState: runtimeState, permissions: permissions)
+    }
+
+    func greetThenWelcome(runtimeState: RuntimeStateStore, permissions: LaunchPermissionsModel) {
+        guard !runtimeState.welcomePresented else {
+            beginWelcome(runtimeState: runtimeState, permissions: permissions)
+            return
+        }
+        newYearGreeting.showIfDue(
+            runtimeState, animates: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        ) { [weak self] in
+            self?.beginWelcome(runtimeState: runtimeState, permissions: permissions)
+        }
+    }
+
+    private func beginWelcome(runtimeState: RuntimeStateStore, permissions: LaunchPermissionsModel) {
         let flow = WelcomeFlow(
             reason: runtimeState.welcomePresented ? .permissionsOnly : .firstRun, permissions: permissions,
             plan: runtimeState.welcomePresented ? nil : runtimeState.welcomePlan
@@ -383,6 +400,12 @@ extension AppDelegate {
     }
 
     func launchOverlayDidFinish(runtimeState: RuntimeStateStore, controller: WMController) {
+        newYearGreeting.showIfDue(runtimeState, animates: controller.motionPolicy.animationsEnabled) { [weak self] in
+            self?.settleAfterLaunch(runtimeState: runtimeState, controller: controller)
+        }
+    }
+
+    private func settleAfterLaunch(runtimeState: RuntimeStateStore, controller: WMController) {
         launchOverlayFinished = true
         settingsConfigNoticeController?.refresh()
         startOfferingDisplayArrangement(controller: controller)

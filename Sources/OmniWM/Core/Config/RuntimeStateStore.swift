@@ -78,6 +78,7 @@ struct RuntimeState: Codable, Equatable, Sendable {
     var monitorSetupStatus: MonitorSetupStatus?
     var answeredDisplayArrangements: [String]?
     var launchOverlayPlayedVersion: String?
+    var greetedYear: Int?
     var appVolumes: [String: AppVolumeSetting]?
     var menuBarHideHold: MenuBarHideHold?
     var statusItemDisplay: CGDirectDisplayID?
@@ -350,6 +351,11 @@ final class RuntimeStateStore {
     var launchOverlayPlayedVersion: String? {
         get { state.launchOverlayPlayedVersion }
         set { keep(newValue, in: \.launchOverlayPlayedVersion) }
+    }
+
+    var greetedYear: Int? {
+        get { state.greetedYear }
+        set { keep(newValue, in: \.greetedYear) }
     }
 
     var appVolumes: [String: AppVolumeSetting] {

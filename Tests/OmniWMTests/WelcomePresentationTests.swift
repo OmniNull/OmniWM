@@ -432,6 +432,7 @@ private final class Fixture {
         welcome = WelcomeWindowController(registry: controller.ownedWindowRegistry) { recorder.windows.append($0) }
         delegate = AppDelegate()
         delegate.welcomeWindowController = welcome
+        delegate.newYearGreeting = NewYearGreetingController { .distantFuture }
     }
 
     @discardableResult
