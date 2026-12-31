@@ -339,10 +339,11 @@ extension HotkeyCenter {
     }
 
     func handleHyperTriggerEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .keyDown || type == .keyUp, isRunning, !heldTapKeys.isEmpty,
-           heldTapKeys.contains(UInt32(event.getIntegerValueField(.keyboardEventKeycode)))
-        {
-            return handleHyperTriggerKeyEvent(type: type, event: event)
+        if type == .keyDown || type == .keyUp, isRunning {
+            let keyCode = UInt32(event.getIntegerValueField(.keyboardEventKeycode))
+            if heldTapKeys.contains(keyCode) || hyperTrigger.isRemappedCapsLockKey(keyCode) {
+                return handleHyperTriggerKeyEvent(type: type, event: event)
+            }
         }
         if handleWindowSwitcherEvent(type: type, event: event, source: .shortcut) { return nil }
         if type == .keyUp,

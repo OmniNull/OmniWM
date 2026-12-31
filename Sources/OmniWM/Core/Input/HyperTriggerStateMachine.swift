@@ -90,6 +90,14 @@ struct HyperTriggerStateMachine: Equatable {
         forwardedModifiers = []
     }
 
+    mutating func cancelCapsLockTap() {
+        capsDownTimestamp = nil
+    }
+
+    func isRemappedCapsLockKey(_ keyCode: UInt32) -> Bool {
+        trigger == .capsLockF18 && keyCode == CapsLockHyperMapping.f18KeyCode
+    }
+
     mutating func addingModifiers(_ mask: UInt64, to flags: CGEventFlags) -> CGEventFlags {
         forwardedModifiers = CGEventFlags(rawValue: mask).subtracting(flags)
         return flags.union(forwardedModifiers)
