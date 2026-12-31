@@ -81,6 +81,10 @@ final class OverviewWindowSession {
         windows.map(\.displayId)
     }
 
+    func contentsScale(on displayId: CGDirectDisplayID) -> CGFloat? {
+        windowsByDisplayId[displayId]?.contentsScale
+    }
+
     func updatePalette(_ palette: OverviewRenderPalette) {
         self.palette = palette
         for window in windows { window.updatePalette(palette) }

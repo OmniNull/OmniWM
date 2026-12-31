@@ -127,8 +127,8 @@ ROUTES.update(WORKSPACE_ACTION_COSTS)
 ROUTES.update(NIRI_SCROLL_NATIVE_COSTS)
 GESTURE_PREVIEW_COSTS = {
     "native/overview-pinch-began": (25, 32, 0, 0, 38, 38),
-    "native/overview-pinch-leaves-everything": (562, 937, 85, 574, 547, 969),
-    "native/overview-pinch-changed": (318, 640, 64, 71, 570, 725),
+    "native/overview-pinch-leaves-everything": (557, 930, 85, 574, 545, 967),
+    "native/overview-pinch-changed": (313, 633, 64, 71, 568, 723),
     "native/overview-pinch-ended": (34, 42, 0, 0, 48, 48),
     "native/swipe-update": (28, 33, 1, 2, 20, 15),
     "native/swipe-tick": (30, 32, 0, 1, 21, 14),

@@ -350,13 +350,12 @@ extension OverviewController {
             thumbnailCapture.reconcile(represented: represented, visible: [])
             return
         }
-        let screens = NSScreen.screens
         let projections: [OverviewPreviewProjection] = wmController.workspaceManager.monitors.compactMap { monitor in
             guard let layout = projection.layoutsByMonitor[monitor.id] else { return nil }
             return OverviewPreviewProjection(
                 layout: layout,
                 viewportFrame: OverviewLayoutCalculator.viewportFrame(for: monitor.frame),
-                backingScaleFactor: screens.first(where: { $0.displayId == monitor.displayId })?.backingScaleFactor ?? 1
+                backingScaleFactor: windowSession.contentsScale(on: monitor.displayId) ?? 1
             )
         }
         var requests = OverviewThumbnailSizing.captureRequests(projections: projections)

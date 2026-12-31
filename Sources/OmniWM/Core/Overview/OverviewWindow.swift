@@ -40,6 +40,10 @@ final class OverviewWindow: NSPanel {
     var onDragBegin: ((Monitor.ID, WindowHandle, CGPoint) -> Void)?
     var onDragUpdate: ((Monitor.ID, CGPoint) -> Void)?
     var onDragEnd: ((Monitor.ID, CGPoint) -> Void)?
+    var contentsScale: CGFloat {
+        overlayView.layerRenderer.contentsScale
+    }
+
     var previewForHandle: ((WindowHandle) -> OverviewPreviewFrame?)? {
         get { overlayView.layerRenderer.previewForHandle }
         set { overlayView.layerRenderer.previewForHandle = newValue }
