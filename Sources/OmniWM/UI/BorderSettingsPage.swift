@@ -110,8 +110,8 @@ struct SettingsDarkColors: Equatable {
     var gradient: BorderGradientColors?
 
     var isEmpty: Bool {
-        border == nil && floating == nil && inactive == nil && glow == nil && gradient?.start == nil && gradient?
-            .end == nil
+        border == nil && floating == nil && inactive == nil && glow == nil
+            && gradient?.start == nil && gradient?.end == nil
     }
 }
 
