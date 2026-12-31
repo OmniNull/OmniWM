@@ -68,6 +68,7 @@ struct Monitor: Identifiable, Hashable {
     let id: ID
     let displayId: CGDirectDisplayID
     let frame: CGRect
+    let deskFrame: CGRect
     let visibleFrame: CGRect
     let hasNotch: Bool
     let isMain: Bool
@@ -83,6 +84,7 @@ struct Monitor: Identifiable, Hashable {
         id: ID,
         displayId: CGDirectDisplayID,
         frame: CGRect,
+        deskFrame: CGRect? = nil,
         visibleFrame: CGRect,
         hasNotch: Bool,
         notchRange: ClosedRange<CGFloat>? = nil,
@@ -96,6 +98,7 @@ struct Monitor: Identifiable, Hashable {
         self.id = id
         self.displayId = displayId
         self.frame = frame
+        self.deskFrame = deskFrame ?? frame
         self.visibleFrame = visibleFrame
         self.hasNotch = hasNotch
         self.notchRange = notchRange
@@ -116,6 +119,7 @@ struct Monitor: Identifiable, Hashable {
         let screens = NSScreen.screens
         var menuBar = MenuBarInsetSample(autoHides: MenuBarInsetSample.autohidePreference == true)
         let mainDisplayId = Self.mainDisplayId { screens.first { $0.frame.origin == .zero }?.displayId }
+        let mainHeight = screens.first { $0.frame.origin == .zero }?.frame.height ?? 0
         let monitors = screens.compactMap { screen -> Monitor? in
             guard let displayId = screen.displayId else {
                 FallbackFiringRecorder.shared.note(.monitor, "nsScreenDisplayIdNil")
@@ -126,6 +130,7 @@ struct Monitor: Identifiable, Hashable {
                 id: ID(displayId: displayId),
                 displayId: displayId,
                 frame: screen.frame,
+                deskFrame: DisplayDesk.frame(of: displayId, actual: screen.frame, mainHeight: mainHeight),
                 visibleFrame: menuBar.visibleFrame(
                     screen.visibleFrame,
                     screen: screen.frame,
@@ -191,6 +196,7 @@ struct Monitor: Identifiable, Hashable {
                 id: monitor.id,
                 displayId: monitor.displayId,
                 frame: monitor.frame,
+                deskFrame: monitor.deskFrame,
                 visibleFrame: monitor.visibleFrame,
                 hasNotch: monitor.hasNotch,
                 notchRange: monitor.notchRange,
@@ -274,7 +280,7 @@ extension Monitor {
     }
 
     var workspaceAnchorPoint: CGPoint {
-        frame.topLeftCorner
+        deskFrame.topLeftCorner
     }
 
     func relation(to monitor: Monitor) -> Orientation {
@@ -283,12 +289,19 @@ extension Monitor {
         return myYRange.overlaps(otherYRange) ? .horizontal : .vertical
     }
 
+    func onDesk(_ rect: CGRect, beside other: Monitor) -> CGRect {
+        rect.offsetBy(
+            dx: deskFrame.minX - frame.minX - (other.deskFrame.minX - other.frame.minX),
+            dy: deskFrame.minY - frame.minY - (other.deskFrame.minY - other.frame.minY)
+        )
+    }
+
     static func sortedByPosition(_ monitors: [Monitor]) -> [Monitor] {
         monitors.sorted {
-            if $0.frame.minX != $1.frame.minX {
-                return $0.frame.minX < $1.frame.minX
+            if $0.deskFrame.minX != $1.deskFrame.minX {
+                return $0.deskFrame.minX < $1.deskFrame.minX
             }
-            return $0.frame.maxY > $1.frame.maxY
+            return $0.deskFrame.maxY > $1.deskFrame.maxY
         }
     }
 }

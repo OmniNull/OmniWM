@@ -15,11 +15,15 @@ final class OverviewViewInteractionTests: XCTestCase {
         var dragUpdates: [CGPoint] = []
         var dragEnds: [CGPoint] = []
         var workspaces: [WorkspaceDescriptor.ID] = []
-        var pills: [OverviewOverflowPill] = []
+        var named: [WorkspaceDescriptor.ID] = []
+        var controls: [OverviewControl] = []
+        var pans: [CGVector] = []
+        var pinches: [(pinch: OverviewPinch, point: CGPoint)] = []
     }
 
     private let cardFrame = CGRect(x: 100, y: 100, width: 200, height: 140)
     private let cardInterior = CGPoint(x: 200, y: 170)
+    private let outside = CGPoint(x: 750, y: 40)
 
     func testPressAndReleaseActivatesThePressedCardOnMouseUp() throws {
         let surface = try makeSurface()
@@ -95,10 +99,9 @@ final class OverviewViewInteractionTests: XCTestCase {
     func testCloseButtonClosesOnMouseDownWithoutArmingADrag() throws {
         let surface = try makeSurface()
         defer { surface.panel.close() }
-        let size = OverviewRenderStyle.Metrics.closeButtonSize
-        let padding = OverviewRenderStyle.Metrics.closeButtonPadding
-        let closeButton = CGPoint(x: cardFrame.maxX - padding - size / 2, y: cardFrame.maxY - padding - size / 2)
+        let closeButton = try closeButtonCenter(of: surface.item, in: surface.view)
 
+        surface.view.mouseMoved(with: try mouseEvent(.mouseMoved, at: closeButton, in: surface.panel))
         surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: closeButton, in: surface.panel))
         XCTAssertEqual(surface.recorder.closed, [surface.item.handle])
         surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: closeButton, in: surface.panel))
@@ -108,44 +111,16 @@ final class OverviewViewInteractionTests: XCTestCase {
         XCTAssertTrue(surface.recorder.dragBegins.isEmpty)
     }
 
-    func testRibbonPressActivatesWorkspaceAndOverflowPillPages() throws {
+    func testAnInvisibleCloseButtonGoesToTheWindowInsteadOfClosingIt() throws {
         let surface = try makeSurface()
         defer { surface.panel.close() }
-        var section = try XCTUnwrap(surface.view.layout.workspaceSections.first)
-        section.ribbonFrame = CGRect(x: 20, y: 40, width: 760, height: 300)
-        section.hiddenColumnsAfter = 2
-        var layout = surface.view.layout
-        layout.replaceWorkspaceSections([section])
-        surface.view.updateLayout(layout, state: .open, searchQuery: "", selectedWindowHandle: nil)
-        surface.view.updateLayer()
+        let closeButton = try closeButtonCenter(of: surface.item, in: surface.view)
 
-        let ribbonBackground = CGPoint(x: 600, y: 60)
-        surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: ribbonBackground, in: surface.panel))
-        XCTAssertEqual(surface.recorder.workspaces, [section.workspaceId])
-        XCTAssertEqual(surface.recorder.dismissals, 0)
+        surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: closeButton, in: surface.panel))
+        surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: closeButton, in: surface.panel))
 
-        let pill = try XCTUnwrap(layout.overflowPills(for: section).first)
-        surface.view.mouseDown(with: try mouseEvent(
-            .leftMouseDown,
-            at: CGPoint(x: pill.frame.midX, y: pill.frame.midY),
-            in: surface.panel
-        ))
-        XCTAssertEqual(surface.recorder.pills, [pill])
-        XCTAssertEqual(surface.recorder.workspaces.count, 1)
-        XCTAssertTrue(surface.recorder.selected.isEmpty)
-    }
-
-    func testBackdropPressDismissesOnMouseDown() throws {
-        let surface = try makeSurface()
-        defer { surface.panel.close() }
-        let backdrop = CGPoint(x: 700, y: 500)
-
-        surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: backdrop, in: surface.panel))
-        XCTAssertEqual(surface.recorder.dismissals, 1)
-        surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: backdrop, in: surface.panel))
-
-        XCTAssertEqual(surface.recorder.dismissals, 1)
-        XCTAssertTrue(surface.recorder.selected.isEmpty)
+        XCTAssertTrue(surface.recorder.closed.isEmpty)
+        XCTAssertEqual(surface.recorder.selected, [surface.item.handle])
     }
 
     func testClearSearchHasItsOwnHitTargetWithoutDismissal() throws {
@@ -163,51 +138,6 @@ final class OverviewViewInteractionTests: XCTestCase {
         XCTAssertEqual(cleared, 1)
         XCTAssertEqual(surface.recorder.dismissals, 0)
         XCTAssertTrue(surface.recorder.selected.isEmpty)
-    }
-
-    func testMagnifyZoomsProxiesAroundPointerAndActivatesOnlyOnRelease() throws {
-        let surface = try makeSurface()
-        defer { surface.panel.close() }
-        let renderer = surface.view.layerRenderer
-        let card = try XCTUnwrap(renderer.windowLayers[surface.item.handle]?.root)
-        let point = CGPoint(x: 140, y: 125)
-        let original = card.convert(card.bounds, to: renderer.root)
-        let magnification: CGFloat = 0.75
-        let scale = 1 + magnification
-
-        surface.view.magnify(.began(point, magnification: 0))
-        surface.view.magnify(.changed(magnification: magnification))
-        let displayed = card.convert(card.bounds, to: renderer.root)
-        XCTAssertEqual(displayed.width, original.width * scale)
-        XCTAssertEqual(displayed.minX, point.x + (original.minX - point.x) * scale)
-        XCTAssertEqual(displayed.minY, point.y + (original.minY - point.y) * scale)
-        XCTAssertTrue(surface.recorder.selected.isEmpty)
-
-        let outsideOriginalCard = CGPoint(x: original.maxX + 8, y: point.y)
-        surface.view.magnify(.ended(outsideOriginalCard, magnification: 0))
-        surface.view.magnify(.ended(outsideOriginalCard, magnification: 0))
-        XCTAssertEqual(surface.recorder.selected, [surface.item.handle])
-        XCTAssertTrue(surface.recorder.closed.isEmpty)
-        XCTAssertEqual(surface.recorder.dismissals, 0)
-    }
-
-    func testPinchReleaseOutsideThePanelDoesNotActivateAClippedCard() throws {
-        let surface = try makeSurface()
-        defer { surface.panel.close() }
-        let renderer = surface.view.layerRenderer
-        let card = try XCTUnwrap(renderer.windowLayers[surface.item.handle]?.root)
-        let anchor = CGPoint(x: 290, y: 160)
-        let outside = CGPoint(x: -20, y: anchor.y)
-        surface.view.updateLayout(
-            surface.view.layout, state: .open, searchQuery: "", selectedWindowHandle: nil, animationsEnabled: false
-        )
-
-        surface.view.magnify(.began(anchor, magnification: 1))
-        XCTAssertTrue(card.convert(card.bounds, to: renderer.root).contains(outside))
-        surface.view.magnify(.ended(outside, magnification: 0))
-
-        XCTAssertTrue(surface.recorder.selected.isEmpty)
-        XCTAssertFalse(renderer.camera.isTracking)
     }
 
     func testLocalPinchMonitorKeepsThePanelUnderTheInitialPointer() throws {
@@ -251,137 +181,168 @@ final class OverviewViewInteractionTests: XCTestCase {
         let panels = registry.visibleWindows(kind: .overview).compactMap { $0 as? OverviewWindow }
         let secondary = try XCTUnwrap(panels.first { $0 !== primary })
         let receive = try XCTUnwrap(monitorHandler, "Overview does not monitor magnification events")
-        var selections: [Monitor.ID] = []
-        for panel in panels {
-            panel.updateLayout(
-                surface.view.layout,
-                state: .open,
-                searchQuery: "",
-                selectedWindowHandle: nil,
-                animationsEnabled: false
-            )
-            panel.onWindowSelected = { monitorId, _ in selections.append(monitorId) }
-        }
+        var pinched: [Monitor.ID] = []
+        for panel in panels { panel.onMagnify = { monitorId, _, _ in pinched.append(monitorId) } }
         let view = try XCTUnwrap(secondary.contentView?.subviews.compactMap { $0 as? OverviewView }.first)
-        view.updateLayer()
-        let camera = view.layerRenderer.camera
         let secondaryPoint = secondary.convertPoint(toScreen: view.convert(cardInterior, to: nil))
         let primaryPoint = primary.convertPoint(toScreen: cardInterior)
         XCTAssertTrue(secondary.frame.contains(secondaryPoint))
         XCTAssertFalse(primary.frame.contains(secondaryPoint))
 
-        let magnification: CGFloat = 0.75
         pointerReads = 0
         pointer = secondaryPoint
         XCTAssertNil(receive(MagnifyEvent(.began, at: primary.convertPoint(fromScreen: pointer), in: primary)))
-        XCTAssertTrue(camera.isTracking)
         pointer = primaryPoint
-        XCTAssertNil(receive(MagnifyEvent(.changed, at: cardInterior, delta: magnification, in: primary)))
-        XCTAssertEqual(camera.layer.transform.m11, 1 + magnification)
+        XCTAssertNil(receive(MagnifyEvent(.changed, at: cardInterior, delta: 0.75, in: primary)))
         XCTAssertEqual(pointerReads, 1)
         XCTAssertNil(receive(MagnifyEvent(.ended, at: cardInterior, in: primary)))
-        XCTAssertTrue(selections.isEmpty)
-        XCTAssertFalse(camera.isTracking)
-
-        pointer = secondaryPoint
-        let sourcePoint = primary.convertPoint(fromScreen: pointer)
-        XCTAssertNil(receive(MagnifyEvent(.began, at: sourcePoint, delta: magnification, in: primary)))
-        XCTAssertNil(receive(MagnifyEvent(.ended, at: sourcePoint, in: primary)))
-        XCTAssertEqual(selections, [secondary.monitorId])
+        XCTAssertEqual(pinched, [secondary.monitorId, secondary.monitorId, secondary.monitorId])
     }
 
-    func testSmallCancelledAndBackdropPinchesLeaveGridInteractive() throws {
+    func testGroundOfABlockGoesThereWhileItsNameOnlyComesCloser() throws {
         let surface = try makeSurface()
         defer { surface.panel.close() }
-        surface.view.updateLayout(
-            surface.view.layout,
-            state: .open,
-            searchQuery: "",
-            selectedWindowHandle: nil,
-            animationsEnabled: false
-        )
-        let renderer = surface.view.layerRenderer
-        let card = try XCTUnwrap(renderer.windowLayers[surface.item.handle]?.root)
-        let original = card.convert(card.bounds, to: renderer.root)
-        let backdrop = CGPoint(x: 750, y: 40)
-        let release = OverviewPinch.ended(cardInterior, magnification: 0)
-        for (start, magnification, finish): (CGPoint, CGFloat, OverviewPinch) in [
-            (cardInterior, 0.2, release), (cardInterior, 0.8, .cancelled), (backdrop, 0.8, release)
-        ] {
-            surface.view.magnify(.began(start, magnification: 0))
-            surface.view.magnify(.changed(magnification: magnification))
-            surface.view.magnify(finish)
-            XCTAssertEqual(card.convert(card.bounds, to: renderer.root), original)
-            XCTAssertTrue(surface.recorder.selected.isEmpty)
+        let section = try XCTUnwrap(surface.view.layout.workspaceSections.first)
+        let name = CGPoint(x: section.labelFrame.minX + 30, y: section.labelFrame.midY)
+        let ground = CGPoint(x: section.labelFrame.maxX - 8, y: section.labelFrame.midY)
+
+        try click(name, on: surface)
+        XCTAssertEqual(surface.recorder.named, [section.workspaceId])
+        XCTAssertTrue(surface.recorder.workspaces.isEmpty)
+
+        try click(ground, on: surface)
+        XCTAssertEqual(surface.recorder.workspaces, [section.workspaceId])
+        XCTAssertEqual(surface.recorder.dismissals, 0)
+        XCTAssertTrue(surface.recorder.selected.isEmpty)
+    }
+
+    func testClickingBesideEverythingLeavesOverviewOnRelease() throws {
+        let surface = try makeSurface()
+        defer { surface.panel.close() }
+        surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: outside, in: surface.panel))
+        XCTAssertEqual(surface.recorder.dismissals, 0)
+        surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: outside, in: surface.panel))
+
+        XCTAssertEqual(surface.recorder.dismissals, 1)
+        XCTAssertTrue(surface.recorder.selected.isEmpty)
+    }
+
+    func testDraggingTheGroundMovesTheViewAndOpensNothing() throws {
+        let surface = try makeSurface()
+        defer { surface.panel.close() }
+        let start = CGPoint(x: surface.view.layout.workspaceSections[0].labelFrame.maxX - 8, y: 300)
+        for from in [outside, start] {
+            surface.recorder.pans.removeAll()
+            surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: from, in: surface.panel))
+            for step in [CGPoint(x: from.x - 40, y: from.y + 10), CGPoint(x: from.x - 70, y: from.y + 25)] {
+                surface.view.mouseDragged(with: try mouseEvent(.leftMouseDragged, at: step, in: surface.panel))
+            }
+            surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: from, in: surface.panel))
+            XCTAssertEqual(surface.recorder.pans, [CGVector(dx: 40, dy: -10), CGVector(dx: 30, dy: -15)])
         }
-        surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: cardInterior, in: surface.panel))
-        surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: cardInterior, in: surface.panel))
-        XCTAssertEqual(surface.recorder.selected, [surface.item.handle])
+        assertNothingOpened(surface.recorder)
     }
 
-    func testRegrabbingReturningCameraKeepsPreviewPointUnderNewAnchor() throws {
+    func testRightButtonMovesTheViewEvenOverAWindow() throws {
         let surface = try makeSurface()
         defer { surface.panel.close() }
-        let renderer = surface.view.layerRenderer
-        let card = try XCTUnwrap(renderer.windowLayers[surface.item.handle]?.root)
-        let nextAnchor = CGPoint(x: cardInterior.x + 36, y: cardInterior.y)
-        renderer.camera.layer.speed = 0
-        surface.view.magnify(.began(cardInterior, magnification: 0.4))
-        let localPoint = card.convert(nextAnchor, from: renderer.root)
-        surface.view.magnify(.ended(cardInterior, magnification: 0))
-        surface.view.magnify(.began(nextAnchor, magnification: 0.1))
-        let projected = card.convert(localPoint, to: renderer.root)
-        let rounding = CGFloat.rounding(operations: 8, at: cardFrame.maxX)
-        XCTAssertEqual(projected.x, nextAnchor.x, accuracy: rounding)
-        XCTAssertEqual(projected.y, nextAnchor.y, accuracy: rounding)
+        let end = CGPoint(x: cardInterior.x + 35, y: cardInterior.y + 8)
 
-        surface.view.magnify(.changed(magnification: -0.9))
-        let restored = card.convert(card.bounds, to: renderer.root)
-        XCTAssertEqual(restored.minX, cardFrame.minX, accuracy: rounding)
-        XCTAssertEqual(restored.minY, cardFrame.minY, accuracy: rounding)
-        XCTAssertEqual(restored.width, cardFrame.width, accuracy: rounding)
-        XCTAssertEqual(restored.height, cardFrame.height, accuracy: rounding)
+        surface.view.rightMouseDown(with: try mouseEvent(.rightMouseDown, at: cardInterior, in: surface.panel))
+        surface.view.rightMouseDragged(with: try mouseEvent(.rightMouseDragged, at: end, in: surface.panel))
+        surface.view.rightMouseUp(with: try mouseEvent(.rightMouseUp, at: end, in: surface.panel))
+        surface.view.rightMouseDragged(with: try mouseEvent(.rightMouseDragged, at: cardInterior, in: surface.panel))
+
+        XCTAssertEqual(surface.recorder.pans, [CGVector(dx: -35, dy: -8)])
+        assertNothingOpened(surface.recorder)
     }
 
-    func testInterruptedPinchCannotActivateOnLateRelease() throws {
+    func testControlsAtTheTopWinOverWhatLiesBelow() throws {
+        let surface = try makeSurface(zoom: 2)
+        defer { surface.panel.close() }
+        let items = surface.view.layout.controls.items
+        XCTAssertFalse(items.isEmpty)
+        for item in items {
+            surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: item.frame.center, in: surface.panel))
+            surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: item.frame.center, in: surface.panel))
+        }
+
+        XCTAssertEqual(surface.recorder.controls, items.map(\.control))
+        assertNothingOpened(surface.recorder)
+    }
+
+    func testAPinchStaysAtThePointWhereItBegan() throws {
+        let surface = try makeSurface()
+        defer { surface.panel.close() }
+        let elsewhere = CGPoint(x: cardInterior.x + 90, y: cardInterior.y)
+        let pinches: [OverviewPinch] = [
+            .began(cardInterior, magnification: 0), .changed(magnification: 0.4), .ended(elsewhere, magnification: 0)
+        ]
+        for pinch in pinches { surface.view.magnify(pinch) }
+
+        XCTAssertEqual(surface.recorder.pinches.map(\.pinch), pinches)
+        XCTAssertEqual(surface.recorder.pinches.map(\.point), Array(repeating: cardInterior, count: pinches.count))
+    }
+
+    func testAPinchThatEndsOutsideTheDisplayIsCancelled() throws {
+        let surface = try makeSurface()
+        defer { surface.panel.close() }
+
+        surface.view.magnify(.began(cardInterior, magnification: 0))
+        surface.view.magnify(.ended(CGPoint(x: -20, y: cardInterior.y), magnification: 1))
+
+        XCTAssertEqual(surface.recorder.pinches.last?.pinch, .cancelled)
+    }
+
+    func testClosingEndsAPinchSoALateReleaseDoesNothing() throws {
         let surface = try makeSurface()
         defer { surface.panel.close() }
         let layout = surface.view.layout
-        surface.view.magnify(.began(cardInterior, magnification: 0.7))
-        surface.view.updateLayout(.init(), state: .open, searchQuery: "", selectedWindowHandle: nil)
-        surface.view.updateLayout(layout, state: .open, searchQuery: "", selectedWindowHandle: nil)
-        surface.view.magnify(.ended(cardInterior, magnification: 0))
-        XCTAssertTrue(surface.recorder.selected.isEmpty)
-
-        surface.view.magnify(.began(cardInterior, magnification: 0.7))
+        surface.view.magnify(.began(cardInterior, magnification: 0))
         surface.view.updateLayout(
-            layout,
-            state: .closing(targetWindow: nil),
-            searchQuery: "",
-            selectedWindowHandle: nil
+            layout, state: .closing(targetWindow: nil), searchQuery: "", selectedWindowHandle: nil
         )
-        surface.view.magnify(.began(cardInterior, magnification: 0.7))
         surface.view.updateLayout(layout, state: .open, searchQuery: "", selectedWindowHandle: nil)
-        surface.view.magnify(.ended(cardInterior, magnification: 0))
-        XCTAssertTrue(surface.recorder.selected.isEmpty)
+
+        surface.view.magnify(.ended(cardInterior, magnification: 1))
+
+        XCTAssertEqual(surface.recorder.pinches.count, 1)
+        try click(cardInterior, on: surface)
+        XCTAssertEqual(surface.recorder.selected, [surface.item.handle])
     }
 
-    func testMagnificationAndCardPressDoNotTakeOverEachOther() throws {
+    func testPinchAndPressDoNotTakeOverEachOther() throws {
         let surface = try makeSurface()
         defer { surface.panel.close() }
         surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: cardInterior, in: surface.panel))
         surface.view.magnify(.began(cardInterior, magnification: 0.7))
         surface.view.magnify(.ended(cardInterior, magnification: 0))
-        XCTAssertTrue(surface.recorder.selected.isEmpty)
+        XCTAssertTrue(surface.recorder.pinches.isEmpty)
         surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: cardInterior, in: surface.panel))
         XCTAssertEqual(surface.recorder.selected, [surface.item.handle])
 
-        let backdrop = CGPoint(x: 750, y: 40)
         surface.view.magnify(.began(cardInterior, magnification: 0.7))
-        surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: backdrop, in: surface.panel))
-        surface.view.magnify(.ended(backdrop, magnification: 0))
-        XCTAssertEqual(surface.recorder.selected, [surface.item.handle])
+        try click(outside, on: surface)
         XCTAssertEqual(surface.recorder.dismissals, 0)
+    }
+
+    private func click(_ point: CGPoint, on surface: Surface) throws {
+        surface.view.mouseDown(with: try mouseEvent(.leftMouseDown, at: point, in: surface.panel))
+        surface.view.mouseUp(with: try mouseEvent(.leftMouseUp, at: point, in: surface.panel))
+    }
+
+    private func assertNothingOpened(_ recorder: Recorder, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(recorder.selected.isEmpty && recorder.workspaces.isEmpty, file: file, line: line)
+        XCTAssertTrue(recorder.dragBegins.isEmpty && recorder.dragEnds.isEmpty, file: file, line: line)
+        XCTAssertEqual(recorder.dismissals, 0, file: file, line: line)
+    }
+
+    private func closeButtonCenter(of item: OverviewWindowItem, in view: OverviewView) throws -> CGPoint {
+        let points = stride(from: item.overviewFrame.maxY - 1, to: item.overviewFrame.minY, by: -1).map {
+            CGPoint(x: item.overviewFrame.maxX - (item.overviewFrame.maxY - $0), y: $0)
+        }
+        let hits = points.filter { view.layerRenderer.windowHit(at: $0, layout: view.layout)?.isCloseButton == true }
+        return try XCTUnwrap(hits.isEmpty ? nil : hits[hits.count / 2])
     }
 
     private struct Surface {
@@ -391,46 +352,40 @@ final class OverviewViewInteractionTests: XCTestCase {
         let recorder: Recorder
     }
 
-    private func makeSurface() throws -> Surface {
+    private func makeSurface(zoom: CGFloat = 1) throws -> Surface {
+        let screen = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let handle = WindowHandle(id: WindowToken(pid: 1, windowId: 1))
         let workspaceId = UUID()
-        let item = OverviewWindowItem(
-            handle: WindowHandle(id: WindowToken(pid: 1, windowId: 1)),
-            windowId: 1,
-            workspaceId: workspaceId,
-            title: "Window",
-            appName: "App",
-            appIcon: nil,
-            originalFrame: CGRect(x: 50, y: 50, width: 600, height: 400),
-            overviewFrame: cardFrame,
-            matchesSearch: true
+        var layout = OverviewLayoutCalculator(screenFrame: screen, zoom: zoom).calculateLayout(
+            workspaces: [OverviewWorkspaceLayoutItem(id: workspaceId, number: "1", name: "Workspace", isActive: true)],
+            windows: [handle: OverviewWindowLayoutData(
+                token: handle.id, workspaceId: workspaceId, title: "Window", appName: "App", appIcon: nil,
+                frame: CGRect(x: 50, y: 50, width: 600, height: 400)
+            )],
+            searchQuery: "", monitorId: Monitor.ID(displayId: 99)
         )
-        let section = OverviewWorkspaceSection(
-            workspaceId: workspaceId,
-            name: "Workspace",
-            windows: [item],
-            sectionFrame: cardFrame,
-            labelFrame: .zero,
-            gridFrame: cardFrame,
-            isActive: true
-        )
-        var layout = OverviewLayout()
-        layout.replaceWorkspaceSections([section])
-
-        let view = OverviewView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
-        let panel = NSPanel(contentRect: view.frame, styleMask: [.borderless], backing: .buffered, defer: false)
-        panel.isReleasedWhenClosed = false
-        panel.contentView = view
+        var section = try XCTUnwrap(layout.workspaceSections.first)
+        if zoom == 1 {
+            section.sectionFrame = CGRect(x: 40, y: 60, width: 420, height: 260)
+            section.labelFrame = CGRect(x: 40, y: 277, width: 420, height: 43)
+            section.contentFrame = CGRect(x: 52, y: 72, width: 396, height: 205)
+            section.windows[0].overviewFrame = cardFrame
+            layout.replaceWorkspaceSections([section])
+        }
+        let item = try XCTUnwrap(layout.window(for: handle))
+        let (view, panel) = OverviewMapFixture.view(layout)
         let recorder = Recorder()
         view.onWindowSelected = { recorder.selected.append($0) }
         view.onWindowClosed = { recorder.closed.append($0) }
         view.onDismiss = { recorder.dismissals += 1 }
         view.onWorkspaceSelected = { recorder.workspaces.append($0) }
-        view.onOverflowPillPressed = { recorder.pills.append($0) }
+        view.onWorkspaceNamed = { recorder.named.append($0) }
+        view.onControl = { recorder.controls.append($0) }
+        view.onPan = { recorder.pans.append($0) }
+        view.onMagnify = { recorder.pinches.append(($0, $1)) }
         view.onDragBegin = { recorder.dragBegins.append((handle: $0, start: $1)) }
         view.onDragUpdate = { recorder.dragUpdates.append($0) }
         view.onDragEnd = { recorder.dragEnds.append($0) }
-        view.updateLayout(layout, state: .open, searchQuery: "", selectedWindowHandle: nil)
-        view.updateLayer()
         return Surface(view: view, panel: panel, item: item, recorder: recorder)
     }
 

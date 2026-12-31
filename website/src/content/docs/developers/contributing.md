@@ -217,7 +217,9 @@ When Swift tests are selected, **Verify** builds and uploads one shared test bun
 
 ### Trying a Style
 
-A binary launched from the checkout’s `.build/` directory reads the local `styles/` folders. `make run` installs OmniWM Dev in `~/Applications/`, so it uses the regular catalog. In **Community**, install, update or replace the style, then choose **Use Style**. To publish your own style, follow the [style folder guide](https://github.com/OmniNull/OmniWM/tree/main/styles).
+A binary launched from the checkout’s `.build/` directory reads the local `styles/` folders. `make run` installs OmniWM Dev in `~/Applications/`, so it uses the regular catalog. In **Community > Styles**, click **+** on the style to preview it, then **Use It** to switch. If an older copy is there, look under **Installed** for an update. Use **Replace…** to switch sources.
+
+For styles in this repository, follow the [style folder guide](https://github.com/OmniNull/OmniWM/tree/main/styles). For a style in your own repository, see [how to choose a block picture](/omnishell/guides/publish/#your-block). Community checks GitHub Sponsors automatically.
 
 ## Troubleshooting
 
@@ -283,7 +285,7 @@ For an open, mergeable PR, use **Actions → OmniWM CI → Run workflow** and en
 
 ## Trace Files
 
-Include a trace file when useful, especially for bug reports. Open **Settings → Troubleshooting**, click **Start Recording**, reproduce the bug, then click **Stop & Save Recording** and attach the saved `.log` file.
+Include a trace file when useful, especially for bug reports. Open **Settings → Troubleshooting**, click **Start Recording**, reproduce the bug, then click **Stop and Save** and attach the saved `.log` file.
 
 Before attaching a diagnostic, review it: the file can contain OmniWM settings, application and window titles, and title-based App Rule matchers.
 

@@ -36,7 +36,7 @@ extension AXEventHandler {
             return false
         }
         if origin == .external, source != .focusedWindowChanged {
-            latestNativeActivationPID = pid
+            noteNativeActivation(pid: pid)
         }
         return !suppressBackgroundFocusObservationIfNeeded(
             pid: pid,

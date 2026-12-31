@@ -34,7 +34,8 @@ final class WindowSwitcherOrderTests: XCTestCase {
     private func makeItem(_ id: Int) -> WindowSwitcherItem {
         WindowSwitcherItem(
             handle: WindowHandle(id: WindowToken(pid: 123, windowId: id)),
-            title: "Window \(id)", appName: "App", icon: nil, workspaceName: String(id), isMinimized: false
+            title: "Window \(id)", appName: "App", icon: nil,
+            workspace: WindowSwitcherWorkspace(tag: String(id), name: String(id)), isMinimized: false
         )
     }
 }

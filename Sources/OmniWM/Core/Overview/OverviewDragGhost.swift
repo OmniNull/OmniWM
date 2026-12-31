@@ -9,16 +9,42 @@ import QuartzCore
 final class OverviewDragGhost: NSPanel {
     let thumbnail = CALayer()
     private let root = CALayer()
-    private let feedback = CATextLayer()
-    private let thumbnailFrame: CGRect
+    private let picture = CALayer()
+    private let placeholder = CALayer()
+    private let pill = OverviewPillLayer()
+    private let metrics: OverviewMetrics
+    private let accent: CGColor
     private let ownedWindowRegistry: OwnedWindowRegistry
     private var surfaceId: String?
     private(set) var preview: OverviewPreviewFrame?
+    let pictureFrame: CGRect
+    private static let largestPicture = CGSize(width: 154, height: 142)
+    private static let widestLabel: CGFloat = 480
 
-    init(originalFrame: CGRect, ownedWindowRegistry: OwnedWindowRegistry) {
+    init(
+        originalFrame: CGRect,
+        ownedWindowRegistry: OwnedWindowRegistry,
+        appIcon: CGImage? = nil,
+        palette: OverviewRenderPalette = .default,
+        metrics: OverviewMetrics = OverviewMetrics()
+    ) {
         self.ownedWindowRegistry = ownedWindowRegistry
-        let size = CGSize(width: max(240, originalFrame.width * 0.5), height: originalFrame.height * 0.5 + 32)
-        thumbnailFrame = CGRect(x: 0, y: 32, width: size.width, height: size.height - 32)
+        self.metrics = metrics
+        accent = palette.selectedBorder
+        let pictureSize = OverviewRenderGeometry.aspectFitRect(
+            contentSize: originalFrame.size,
+            in: CGRect(
+                x: 0, y: 0, width: Self.largestPicture.width * metrics.unit,
+                height: Self.largestPicture.height * metrics.unit
+            )
+        ).size
+        let pillHeight = OverviewPillLayer.height(metrics)
+        let size = CGSize(
+            width: Self.widestLabel * metrics.unit, height: ceil(pictureSize.height + 8 * metrics.unit + pillHeight)
+        )
+        pictureFrame = CGRect(
+            x: 0, y: size.height - pictureSize.height, width: pictureSize.width, height: pictureSize.height
+        )
         super.init(
             contentRect: CGRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -31,7 +57,7 @@ final class OverviewDragGhost: NSPanel {
         backgroundColor = .clear
         level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
         ignoresMouseEvents = true
-        hasShadow = true
+        hasShadow = false
         hidesOnDeactivate = false
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         titleVisibility = .hidden
@@ -41,7 +67,14 @@ final class OverviewDragGhost: NSPanel {
         animationBehavior = .none
         alphaValue = 1
         configureLayers(size: size)
+        picture.backgroundColor = palette.style.window
+        placeholder.contents = appIcon
+        pill.dress(icon: appIcon, palette: palette, metrics: metrics, contentsScale: backingScaleFactor)
 
+        register()
+    }
+
+    private func register() {
         let surfaceId = "overview-drag-ghost-\(ObjectIdentifier(self).hashValue)"
         self.surfaceId = surfaceId
         ownedWindowRegistry.register(
@@ -62,20 +95,25 @@ final class OverviewDragGhost: NSPanel {
         view.layer = root
         contentView = view
         root.frame = view.bounds
-        root.backgroundColor = OverviewRenderStyle.Colors.windowBackground
-        root.cornerRadius = OverviewRenderStyle.Metrics.windowCornerRadius
-        root.masksToBounds = true
+        picture.frame = pictureFrame
+        picture.cornerRadius = metrics.windowCornerRadius
+        picture.masksToBounds = true
+        picture.borderColor = accent
+        picture.borderWidth = 2.3 * metrics.unit
+        picture.opacity = 0.94
+        root.addSublayer(picture)
+        let iconSize = min(pictureFrame.width, pictureFrame.height) / 2
+        placeholder.contentsGravity = .resizeAspect
+        placeholder.frame = CGRect(
+            x: (pictureFrame.width - iconSize) / 2, y: (pictureFrame.height - iconSize) / 2,
+            width: iconSize, height: iconSize
+        )
+        picture.addSublayer(placeholder)
         thumbnail.contentsGravity = .resize
-        thumbnail.frame = thumbnailFrame
-        thumbnail.opacity = 0.5
-        root.addSublayer(thumbnail)
-        feedback.frame = CGRect(x: 10, y: 7, width: size.width - 20, height: 19)
-        feedback.contentsScale = backingScaleFactor
-        feedback.font = NSFont.systemFont(ofSize: 13, weight: .medium)
-        feedback.fontSize = 13
-        feedback.alignmentMode = .center
-        feedback.truncationMode = .end
-        root.addSublayer(feedback)
+        thumbnail.frame = picture.bounds
+        picture.addSublayer(thumbnail)
+        pill.root.anchorPoint = .zero
+        root.addSublayer(pill.root)
     }
 
     isolated deinit {
@@ -105,27 +143,30 @@ final class OverviewDragGhost: NSPanel {
                 height: CGFloat($0.surface.height) * $0.contentsRect.height
             )
         } ?? .zero
-        thumbnail.frame = OverviewRenderGeometry.aspectFitRect(contentSize: contentSize, in: thumbnailFrame)
+        let height = contentSize.width > 0
+            ? pictureFrame.width * contentSize.height / contentSize.width : pictureFrame.height
+        thumbnail.frame = CGRect(
+            x: 0, y: pictureFrame.height - height, width: pictureFrame.width, height: height
+        )
         CATransaction.commit()
     }
 
+    var feedbackText: String {
+        pill.content.text
+    }
+
     func updateFeedback(_ text: String, isValid: Bool) {
-        guard feedback.string as? String != text else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        feedback.string = text
-        feedback.foregroundColor = isValid
-            ? OverviewRenderStyle.Colors.textWhite
-            : NSColor.systemRed.cgColor
-        CATransaction.commit()
+        OverviewRenderer.withoutAnimation {
+            pill.show(OverviewPillLayer.Content(text: text, isValid: isValid), widest: root.bounds.width)
+        }
     }
 
     func moveTo(cursorLocation: CGPoint) {
         guard surfaceId != nil else { return }
         var target = CGRect(origin: CGPoint(
-            x: cursorLocation.x + 10,
-            y: cursorLocation.y - frame.height - 10
-        ), size: frame.size)
+            x: cursorLocation.x + 17 * metrics.unit,
+            y: cursorLocation.y - frame.height - 20 * metrics.unit
+        ), size: CGSize(width: max(pictureFrame.width, pill.root.frame.width), height: frame.height))
         if let screen = NSScreen.screen(containing: cursorLocation) {
             target = FloatingFrameGeometry.clamped(target, in: screen.frame)
         }

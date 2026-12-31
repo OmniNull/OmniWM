@@ -169,6 +169,8 @@ package struct CatalogPackage: Codable, Equatable, Identifiable, Sendable {
     package let lastPublishedAt: Date
     package let capabilities: CatalogCapabilities
     package let previews: [URL]
+    package let icon: String?
+    package let sponsor: String?
     package private(set) var files: [CatalogFile]
     package let asset: CatalogAsset
 
@@ -179,7 +181,7 @@ package struct CatalogPackage: Codable, Equatable, Identifiable, Sendable {
         repository: CatalogRepository, path: String = "", commit: String = "local", tree: String? = nil,
         minOmniWM: String? = nil, api: Int = defaultAPI, stars: Int = 0,
         firstListedAt: Date, lastPublishedAt: Date? = nil, capabilities: CatalogCapabilities = .init(),
-        previews: [URL] = [], files: [CatalogFile], asset: CatalogAsset
+        previews: [URL] = [], icon: String? = nil, sponsor: String? = nil, files: [CatalogFile], asset: CatalogAsset
     ) {
         self.id = id
         self.kind = kind
@@ -203,6 +205,8 @@ package struct CatalogPackage: Codable, Equatable, Identifiable, Sendable {
         self.lastPublishedAt = lastPublishedAt ?? firstListedAt
         self.capabilities = capabilities
         self.previews = previews
+        self.icon = icon
+        self.sponsor = sponsor
         self.files = files
         self.asset = asset
         sortFiles()

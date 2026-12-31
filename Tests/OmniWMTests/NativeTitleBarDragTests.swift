@@ -150,6 +150,32 @@ final class NativeTitleBarDragTests: NiriInteractionTestCase {
         )
     }
 
+    func testReleaseCorrectsADraggedWindowThatAnAnimationFrameHid() throws {
+        for (pid, isReadable) in [(pid_t(561_033), true), (561_034, false)] {
+            let fixture = try makeFixture(pid: pid)
+            fixture.handler.nativeWindowFrameProvider = { _ in fixture.frame }
+            let blocker = blockRefreshes(fixture)
+            defer { unblockRefreshes(fixture, blocker: blocker) }
+            beginPlainDrag(fixture)
+            fixture.controller.layoutRefreshController.applyLayoutTransientHides(
+                [(fixture.entry, .left)],
+                monitor: try XCTUnwrap(fixture.controller.workspaceManager.monitor(for: fixture.workspaceId)),
+                isAnimationTick: true, preserveWorkspaceInactive: false
+            )
+            XCTAssertNotNil(fixture.controller.axManager.parkIntentOrigin(for: fixture.token.windowId))
+            XCTAssertNil(fixture.controller.layoutRefreshController.layoutState.pendingRefresh)
+
+            fixture.handler.nativeWindowFrameProvider = { _ in isReadable ? fixture.frame : nil }
+            fixture.handler.nativeWindowFrameFallbackProvider = { _ in isReadable ? fixture.frame : nil }
+            fixture.handler.dispatchMouseUp(at: fixture.frame.center)
+
+            XCTAssertEqual(
+                fixture.controller.layoutRefreshController.layoutState.pendingRefresh?.affectedWorkspaceIds,
+                [fixture.workspaceId], "frame readable at release: \(isReadable)"
+            )
+        }
+    }
+
     func testVerifiedExcludedFrameCorrectionRetiresWithoutAnotherRelayout() throws {
         let fixture = try makeFixture(pid: 561_032)
         fixture.handler.nativeWindowFrameProvider = { _ in fixture.frame }

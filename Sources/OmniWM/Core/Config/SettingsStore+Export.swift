@@ -8,7 +8,6 @@ extension SettingsStore {
             focus: focus.export(),
             mouseWarp: pointer.export(),
             routing: monitors.export(),
-            monitorRanking: monitors.ranking, unmanagedMonitors: monitors.unmanaged,
             gaps: gaps.export(),
             niri: niri.export(),
             workspaceConfigurations: workspaces.configurations,
@@ -39,8 +38,8 @@ extension SettingsStore {
             statusMenu: statusMenu.export(),
             hiddenBar: hiddenBar.export(),
             animationsEnabled: animationsEnabled,
+            animationFeel: animationFeel,
             animationSpeed: animationSpeed,
-            slideWorkspaceSwitches: slideWorkspaceSwitches,
             pausePalettePasteDuringSecureInput: pausePalettePasteDuringSecureInput,
             showSecureInputExplanation: showSecureInputExplanation,
             launcher: launcher,
@@ -50,6 +49,7 @@ extension SettingsStore {
             appTheming: appTheming.export(),
             shellPermissions: shellPermissions.export()
         )
+        monitors.exportDisplays(into: &export)
         workspaces.exportBehavior(into: &export)
         exportWindowBehavior(into: &export)
         return export
@@ -61,6 +61,7 @@ extension SettingsStore {
         export.tabRailPosition = tabRailPosition
         export.tileSettingsWindow = tileSettingsWindow
         export.externalClaimsEnabled = externalClaimsEnabled
+        export.slideWorkspaceSwitches = slideWorkspaceSwitches
         export.workspaceSlideDirection = workspaceSlideDirection
     }
 
@@ -75,6 +76,7 @@ extension SettingsStore {
         statusMenu.apply(export.statusMenu)
         hiddenBar.apply(export.hiddenBar)
         animationsEnabled = export.animationsEnabled
+        animationFeel = export.animationFeel
         animationSpeed = export.animationSpeed
         slideWorkspaceSwitches = export.slideWorkspaceSwitches
         workspaceSlideDirection = export.workspaceSlideDirection

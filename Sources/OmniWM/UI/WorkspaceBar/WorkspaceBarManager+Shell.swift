@@ -34,7 +34,13 @@ extension WorkspaceBarManager {
     }
 
     func shellSnapshot(for bar: DesiredBarSurface) -> WorkspaceBarSnapshot {
-        var snapshot = bar.snapshot.replacingShellWidgets(shellHost?.slots(for: bar.monitor.id) ?? [])
+        let slots: [WorkspaceBarShellWidget]
+        if let barEditLayer, barEditLayer.monitor == bar.monitor.id, let shellHost {
+            slots = barEditLayer.editingSlots(bar, host: shellHost)
+        } else {
+            slots = shellHost?.slots(for: bar.monitor.id) ?? []
+        }
+        var snapshot = bar.snapshot.replacingShellWidgets(slots)
         snapshot.barShader = shellHost?.config.barShader
         snapshot.shellFailures = shellHost?.failures ?? []
         return snapshot
@@ -416,11 +422,7 @@ extension WorkspaceBarManager {
 extension WorkspaceBarManager {
     func appTheme() -> ShellTheme {
         guard let shellHost else { return appThemeFallbackTheme() }
-        return ShellWidgetHost.paletteTheme(
-            config: shellHost.config,
-            accent: shellHost.barColors.accent,
-            foreground: shellHost.barColors.foreground
-        )
+        return ShellWidgetHost.paletteTheme(config: shellHost.config, accent: shellHost.barColors.accent)
     }
 
     func offerAppTheme(to service: AppThemeService) {
@@ -440,9 +442,7 @@ extension WorkspaceBarManager {
 
     func appThemeFallbackTheme() -> ShellTheme {
         ShellWidgetHost.paletteTheme(
-            config: commandPaletteConfig,
-            accent: controller?.settings.workspaceBar.accentColor,
-            foreground: controller?.settings.workspaceBar.textColor
+            config: commandPaletteConfig, accent: controller?.settings.workspaceBar.accentColor
         )
     }
 

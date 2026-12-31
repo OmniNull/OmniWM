@@ -72,6 +72,11 @@ extension MouseEventHandler {
         return true
     }
 
+    func lockScreenActivityChanged() {
+        if isInputSuppressed { handleInputSuppressionBegan() }
+        syncTapFilterSnapshot()
+    }
+
     func handleInputSuppressionBegan() {
         state.latestFocusFollowsMouseSample = nil
         clearNativeTitleBarDrag()

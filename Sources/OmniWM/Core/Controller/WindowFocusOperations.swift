@@ -8,6 +8,7 @@ import OmniWMIPC
 @MainActor
 struct WindowFocusOperations {
     let activateApp: (pid_t) -> Void
+    let activateOmniWM: () -> Void
     let focusSpecificWindow: (pid_t, UInt32, AXUIElement) -> Void
     let submitFocusSpecificWindow: (pid_t, UInt32, AXUIElement) -> Void
     let afterSubmittedFocus: (@escaping @MainActor () -> Void) -> Void
@@ -21,6 +22,7 @@ struct WindowFocusOperations {
 
     init(
         activateApp: @escaping (pid_t) -> Void,
+        activateOmniWM: @escaping () -> Void = {},
         focusSpecificWindow: @escaping (pid_t, UInt32, AXUIElement) -> Void,
         submitFocusSpecificWindow: ((pid_t, UInt32, AXUIElement) -> Void)? = nil,
         afterSubmittedFocus: ((@escaping @MainActor () -> Void) -> Void)? = nil,
@@ -44,6 +46,7 @@ struct WindowFocusOperations {
         }
     ) {
         self.activateApp = activateApp
+        self.activateOmniWM = activateOmniWM
         self.focusSpecificWindow = focusSpecificWindow
         self.submitFocusSpecificWindow = submitFocusSpecificWindow ?? focusSpecificWindow
         self.afterSubmittedFocus = afterSubmittedFocus ?? { $0() }
@@ -63,6 +66,12 @@ struct WindowFocusOperations {
                 if let runningApp = NSRunningApplication(processIdentifier: pid) {
                     runningApp.activate(options: [])
                 }
+            }
+        },
+        activateOmniWM: {
+            WindowFocusDispatcher.shared.drain()
+            MainThreadAXSpanTrace.measure(.activateApp, pid: getpid()) {
+                NSApp.activate(ignoringOtherApps: true)
             }
         },
         focusSpecificWindow: { pid, windowId, _ in

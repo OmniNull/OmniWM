@@ -9,7 +9,9 @@ extension WMController {
     func handleSessionStateChanged(surfaceScope: SessionSurfaceInvalidationScope) {
         pruneEdgePictures()
         intentLedger.cancelConfirmedWorkerRaise(unlessFocused: workspaceManager.nativeManagedFocusToken)
-        layoutRefreshController.workspaceSwipe.retryDeferredFocusIfNeeded()
+        let refreshController = layoutRefreshController
+        refreshController.workspaceSwipe.retryDeferredFocusIfNeeded()
+        refreshController.slidePictures?.focusChanged()
         retryDeferredNiriFocusWarp()
         axEventHandler.recheckVisibilityAfterFocusLoss()
         if let source = columnModeToast.source,
@@ -22,6 +24,7 @@ extension WMController {
             windowSwitcherControllerStorage?.refreshWindows()
         }
         let changeSet = focusNotificationDispatcher.notifyFocusChangesIfNeeded()
+        noteFocusForDisplaySettings()
         let selectionChanged = changeSet.workspaceChanged || changeSet.monitorChanged
         if selectionChanged {
             mouseEventHandler.cancelModifierMouseResize(settles: false)

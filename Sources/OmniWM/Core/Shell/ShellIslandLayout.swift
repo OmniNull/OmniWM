@@ -9,13 +9,13 @@ struct ShellIslandLayout: Equatable, Sendable {
         case remove(id: String)
         case move(id: String, index: Int)
         case enable(id: String, value: Bool)
-        case set(id: String, key: String, value: ShellComponentValue)
-        case rootSetting(key: String, value: ShellComponentValue)
+        case set(id: String, key: String, value: ShellComponentValue?)
+        case rootSetting(key: String, value: ShellComponentValue?)
     }
 
     enum Change: Equatable, Sendable {
         case components([ShellComponentInstance])
-        case rootSetting(key: String, value: ShellComponentValue)
+        case rootSetting(key: String, value: ShellComponentValue?)
     }
 
     struct Edit: Equatable, Sendable {
@@ -77,7 +77,7 @@ struct ShellIslandLayout: Equatable, Sendable {
             affected = id
         case let .rootSetting(key, value):
             try Self.validateKeys([key])
-            guard let option = rootOptions[key], option.accepts(value) else {
+            guard let option = rootOptions[key], value.map(option.accepts) != false else {
                 throw ShellComponentCatalog.Failure("Invalid root setting \(key) for \(root)")
             }
             return Edit(layout: self, change: .rootSetting(key: key, value: value), instanceID: nil)
@@ -105,7 +105,7 @@ struct ShellIslandLayout: Equatable, Sendable {
         case let .components(instances):
             (ShellProfiles.key("island", of: profile) + ["components"], .list(instances.map(node)))
         case let .rootSetting(key, value):
-            (ShellProfiles.key("widgets", of: profile) + [root, key], value.node)
+            (ShellProfiles.key("widgets", of: profile) + [root, key], value?.node)
         }
     }
 

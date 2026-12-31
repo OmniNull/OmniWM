@@ -57,8 +57,8 @@ final class WMController {
     @ObservationIgnored var scriptLifecycleObservers = ConfigScriptLifecycleObservers()
     @ObservationIgnored var scriptModeObserver: ConfigScriptEventObservers?
     @ObservationIgnored var scriptLayoutObserver: ConfigScriptEventObservers?
-    @ObservationIgnored
-    var userActions = UserActionCounter()
+    @ObservationIgnored var userActions = UserActionCounter()
+    @ObservationIgnored var displayArranging = DisplayArrangingState()
     let secureInputMonitor = SecureInputMonitor()
     let secureInputIndicator = SecureInputIndicatorController()
     let lockScreenObserver = LockScreenObserver()
@@ -75,10 +75,10 @@ final class WMController {
                 hotkeys.cancelArmedKeyboardMode()
                 layoutRefreshController.suspendForLockScreen()
                 resetWorkspaceBarReveal()
-                mouseEventHandler.handleInputSuppressionBegan()
             } else {
                 layoutRefreshController.awaitPostUnlockTopologySample()
             }
+            mouseEventHandler.lockScreenActivityChanged()
         }
     }
 
@@ -202,8 +202,7 @@ final class WMController {
 
     @ObservationIgnored
     private(set) lazy var sponsorsWindowController: SponsorsWindowController = .init(
-        motionPolicy: motionPolicy,
-        ownedWindowRegistry: ownedWindowRegistry
+        motionPolicy: motionPolicy, presenter: HostedWindowPresenter(ownedWindowRegistry: ownedWindowRegistry)
     )
 
     @ObservationIgnored
@@ -302,10 +301,7 @@ final class WMController {
         )
         self.workspaceBarIconResolver = workspaceBarIconResolver
             ?? WorkspaceBarIconResolver(settingsFileURL: settings.settingsFileURL)
-        motionPolicy = MotionPolicy(
-            animationsEnabled: settings.animationsEnabled,
-            animationSpeed: settings.animationSpeed
-        )
+        motionPolicy = MotionPolicy(settings: settings)
         self.hiddenBarController = hiddenBarController ?? HiddenBarController(settings: settings)
         appVolumeMixer = AppVolumeMixer(settings: settings)
         self.clipboardHistoryDirectory = clipboardHistoryDirectory
@@ -370,6 +366,7 @@ extension WMController {
     func updateDisplaySpacesMode(_ mode: DisplaySpacesMode) {
         guard displaySpacesMode != mode else { return }
         displaySpacesMode = mode
+        serviceLifecycleManager.reconcileDisplayArrangement()
         if mode == .disabled, !displaySpacesAlertShown {
             displaySpacesAlertShown = true
             presentSeparateSpacesAlert()
@@ -380,9 +377,7 @@ extension WMController {
         isEnabled = desiredEnabled && accessibilityPermissionGranted
             && !serviceLifecycleManager.isStoppingForUser && !serviceLifecycleManager.quitRequested
 
-        let shouldEnableHotkeys = desiredHotkeysEnabled
-            && isEnabled
-            && hasStartedServices
+        let shouldEnableHotkeys = desiredHotkeysEnabled && isEnabled && hasStartedServices
         hotkeysEnabled = shouldEnableHotkeys
         if shouldEnableHotkeys {
             hotkeys.start()
@@ -390,6 +385,7 @@ extension WMController {
             hotkeys.stop()
         }
         refreshHotkeyPresentation()
+        serviceLifecycleManager.reconcileDisplayArrangement()
     }
 
     func borderSettingsChanged() {
@@ -472,7 +468,7 @@ extension WMController {
     func syncMouseWarpPolicy(for monitors: [Monitor]? = nil) -> Bool {
         let effectiveMonitors = monitors ?? workspaceManager.monitors
         let shouldEnable = shouldUseMouseWarp(for: effectiveMonitors)
-        if shouldEnable, hasStartedServices, settings.pointer.enabled {
+        if shouldEnable, hasStartedServices, warpsPointer {
             pointerEdgeBarrier.start()
         } else {
             pointerEdgeBarrier.stop()

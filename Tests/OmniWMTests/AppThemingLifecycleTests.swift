@@ -116,6 +116,39 @@ final class AppThemingLifecycleTests: XCTestCase {
     }
 
     @MainActor
+    func testCommandPaletteAndAppThemesTakeOnlyTheAccentFromTheBar() throws {
+        let controller = makeController()
+        let manager = controller.workspaceBarManager
+        controller.settings.workspaceBar.enabled = false
+        controller.settings.island.enabled = false
+        manager.setup(controller: controller, settings: controller.settings)
+        manager.commandPaletteResources = ShellResources(motion: MotionPolicy(animationsEnabled: false))
+        controller.settings.workspaceBar.textColor = SettingsColor(red: 1, green: 1, blue: 1, alpha: 1)
+        controller.settings.workspaceBar.accentColor = SettingsColor(red: 1, green: 0, blue: 0, alpha: 1)
+        try sandbox.write("""
+        return { profiles = { default = { workspaceBar = {
+            textColor = { red = 1, green = 1, blue = 1, alpha = 1 },
+            accentColor = { red = 1, green = 0, blue = 0, alpha = 1 },
+        } } } }
+        """, to: "shell/shell.luau")
+        let profile = try XCTUnwrap(ShellConfig.load(shellDirectory: sandbox.path("shell")))
+        XCTAssertNotNil(profile.barOverride?.textColor)
+        let accent = NSColor(deviceRed: 1, green: 0, blue: 0, alpha: 1)
+        for config in [ShellConfig(), profile] {
+            manager.commandPaletteConfigCache = config
+            manager.refreshCommandPaletteAppearance()
+            for theme in [try XCTUnwrap(manager.commandPaletteTheme), manager.appTheme()] {
+                for (colors, original) in [
+                    (theme.light, ShellTheme.native.light), (theme.dark, ShellTheme.native.dark)
+                ] {
+                    XCTAssertEqual(colors[ShellRole.accent.rawValue], accent)
+                    XCTAssertEqual(colors[ShellRole.foreground.rawValue], original[ShellRole.foreground.rawValue])
+                }
+            }
+        }
+    }
+
+    @MainActor
     func testBarColorChangesRefreshTheCachedPaletteWithTheShellOff() throws {
         let controller = makeController()
         controller.settings.workspaceBar.enabled = false
@@ -132,9 +165,9 @@ final class AppThemingLifecycleTests: XCTestCase {
         controller.workspaceBarManager.refreshShellBarColors(controller.settings)
         let after = try XCTUnwrap(service.palette)
         XCTAssertNotEqual(after, before)
-        for scheme in [after.light, after.dark] {
+        for (scheme, original) in [(after.light, before.light), (after.dark, before.dark)] {
             XCTAssertEqual(scheme.roles[.accent], .black)
-            XCTAssertEqual(scheme.roles[.foreground], .white)
+            XCTAssertEqual(scheme.roles[.foreground], original.roles[.foreground])
         }
         XCTAssertNil(controller.workspaceBarManager.shellHost)
     }
@@ -163,9 +196,10 @@ final class AppThemingLifecycleTests: XCTestCase {
             host.setBarColors(accent: accent, foreground: foreground)
             XCTAssertEqual(delivered.count, 1)
             let palette = AppThemePalette(theme: try XCTUnwrap(delivered.first))
-            for scheme in [palette.light, palette.dark] {
+            let original = AppThemePalette(theme: host.config.theme)
+            for (scheme, original) in [(palette.light, original.light), (palette.dark, original.dark)] {
                 XCTAssertEqual(scheme.roles[.accent], .black)
-                XCTAssertEqual(scheme.roles[.foreground], .white)
+                XCTAssertEqual(scheme.roles[.foreground], original.roles[.foreground])
             }
         }
         host.started = false

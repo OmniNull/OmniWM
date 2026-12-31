@@ -67,7 +67,11 @@ final class CommunityCatalog {
     let flexRecipes: FlexRecipeStore?
     let updateSourceID: String?
     private(set) var index: CatalogIndex?
-    private(set) var sorted: [CommunityListing] = []
+    private(set) var sorted: [CommunityListing] = [] {
+        didSet { shades = CommunityLook.shades(for: sorted) }
+    }
+
+    private(set) var shades: [CommunityListing.ID: Int] = [:]
     var styleOffers: [CommunityStyleOffer] = []
     var styleWarnings: [String] = []
     var deferredSources: [CommunityDeferredSource] = []
@@ -82,7 +86,8 @@ final class CommunityCatalog {
     private(set) var busy: Set<String> = []
     var notice: String?
     @ObservationIgnored var openApp: ((String) async -> Bool)?
-    var confirmingInstall: CommunityListing?
+    private(set) var review: Review?
+    private(set) var reviewTask: Task<Review, Never>?
     var confirmingReplace: CommunityListing?
     var prepared: PreparedPackage?
     var confirmingRecipe: RecipeConfirmation?
@@ -96,8 +101,6 @@ final class CommunityCatalog {
     var sort = Sort.stars {
         didSet { resort() }
     }
-
-    var selection: String?
 
     init(
         configuration: ShellConfigurationCoordinator, source: CommunityCatalogSource? = .current,
@@ -153,22 +156,6 @@ final class CommunityCatalog {
         return entries.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
-    var removedResults: [RemovedEntry] {
-        guard !onlyUpdates, category == nil else { return [] }
-        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        var entries: [RemovedEntry] = []
-        for entry in removedInstalled where kind == nil || entry.kind == kind {
-            var matches = true
-            for word in words where !entry.name.localizedStandardContains(word)
-                && !entry.reason.localizedStandardContains(word)
-            {
-                matches = false
-            }
-            if matches { entries.append(entry) }
-        }
-        return entries
-    }
-
     var packages: [CatalogPackage] {
         index?.packages ?? []
     }
@@ -222,7 +209,6 @@ final class CommunityCatalog {
             if index != nil || loadedStyles.values.contains(where: { $0.batch != nil }) {
                 service.publish(updates: updateCount, sourceID: updateSourceID)
             }
-            if selection == nil { selection = results.first?.id }
         } catch is CancellationError {
             return
         } catch {
@@ -251,38 +237,45 @@ final class CommunityCatalog {
 
     func isActive(_ package: CommunityListing) -> Bool {
         switch package.kind {
-        case .style: configuration.config.profile == package.name
-        case .palette: configuration.config.themeName == package.name
+        case .style: configuration.config.profile == package.name && hasCopy(of: package)
+        case .palette: configuration.config.themeName == package.name && hasCopy(of: package)
         case .flex: flexRecipes?.rows.first { $0.name == package.name }?.enabled == true
         case .widget,
              .app: false
         }
     }
-
-    func showRemoved() {
-        query = ""
-        kind = nil
-        category = nil
-        onlyUpdates = false
-        onlyInstalled = true
-    }
 }
 
 extension CommunityCatalog {
-    func requestInstall(_ listing: CommunityListing) async {
-        guard canInstall(listing), let prepared = await prepare(listing), canInstall(listing) else { return }
-        if listing.isOfficial, prepared.programs.isEmpty {
-            await install(prepared)
-        } else if confirmationSlotIsFree {
-            self.prepared = prepared
-            confirmingInstall = listing
+    @discardableResult
+    func requestReview(_ listings: [CommunityListing]) async -> Review? {
+        guard !listings.isEmpty, confirmationSlotIsFree, !Task.isCancelled else { return nil }
+        var seen: Set<CommunityListing.ID> = []
+        let unique = listings.filter { seen.insert($0.id).inserted }
+        let task = Task { await prepareReview(unique) }
+        reviewTask = task
+        let result = await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
         }
+        guard reviewTask == task else { return nil }
+        reviewTask = nil
+        guard !task.isCancelled, !Task.isCancelled else { return nil }
+        review = result
+        return result
     }
 
-    func install(_ listing: CommunityListing) async {
-        guard confirmingInstall == listing, let prepared = takePrepared(listing) else { return }
-        confirmingInstall = nil
-        await install(prepared)
+    func cancelReview() {
+        reviewTask?.cancel()
+        reviewTask = nil
+        review = nil
+    }
+
+    func takeReview(_ id: UUID) -> Review? {
+        guard let review, review.id == id else { return nil }
+        self.review = nil
+        return review
     }
 
     func requestReplace(_ listing: CommunityListing) async {
@@ -314,26 +307,9 @@ extension CommunityCatalog {
     }
 
     func cancelConfirmation() {
-        confirmingInstall = nil
         confirmingReplace = nil
         replacingReceipt = nil
         prepared = nil
-    }
-
-    func canRemove(_ listing: CommunityListing) -> Bool {
-        if case .style = listing { return exists(listing) }
-        guard let receipt = receipt(for: listing) else { return false }
-        return listing.owns(receipt)
-    }
-
-    func remove(_ listing: CommunityListing) async {
-        guard canRemove(listing) else { return }
-        let receipt = receipt(for: listing)
-        await perform(listing.id) { [self] in try await removeInstalled(listing.kind, listing.name, receipt) }
-    }
-
-    func remove(_ entry: RemovedEntry) async {
-        await perform(entry.id) { [self] in try await removeInstalled(entry.kind, entry.name, entry.receipt) }
     }
 
     func use(_ listing: CommunityListing) async {
@@ -357,14 +333,9 @@ extension CommunityCatalog {
     }
 
     func perform(_ id: String, _ operation: () async throws -> URL?) async {
-        guard busy.insert(id).inserted else { return }
-        defer { busy.remove(id) }
+        guard !busy.contains(id) else { return }
         do {
-            let backup = try await operation()
-            notice = backup.map { "The previous copy is kept at \($0.path)." }
-            installed = try await scanInstalled()
-            updateStyleOffers()
-            service.publish(updates: updateCount, sourceID: updateSourceID)
+            try await apply(id, operation)
         } catch is CancellationError {
             return
         } catch {
@@ -374,7 +345,17 @@ extension CommunityCatalog {
 }
 
 extension CommunityCatalog {
-    private func removeInstalled(
+    func apply(_ id: String, _ operation: () async throws -> URL?) async throws {
+        guard busy.insert(id).inserted else { throw ShellStyleInstaller.Failure("Already in progress.") }
+        defer { busy.remove(id) }
+        let backup = try await operation()
+        notice = backup.map { "The previous copy is kept at \($0.path)." }
+        installed = try await scanInstalled()
+        updateStyleOffers()
+        service.publish(updates: updateCount, sourceID: updateSourceID)
+    }
+
+    func removeInstalled(
         _ kind: CatalogKind, _ name: String, _ receipt: ShellStyleInstaller.Receipt?
     ) async throws -> URL {
         if kind == .style { return try await configuration.removeStyle(name, expected: receipt) }
@@ -406,7 +387,7 @@ extension CommunityCatalog {
         }
     }
 
-    private func canInstall(_ listing: CommunityListing) -> Bool {
+    func canInstall(_ listing: CommunityListing) -> Bool {
         if case .installed = listing { return false }
         return status(of: listing) == .available && !isRemoved(listing)
     }
@@ -416,45 +397,12 @@ extension CommunityCatalog {
         return !isRemoved(listing) && incompatibility(of: listing) == nil
     }
 
-    private func install(_ prepared: PreparedPackage) async {
-        guard canInstall(prepared.listing) else { return }
-        await perform(prepared.listing.id) { [self] in
-            switch prepared.listing {
-            case .style:
-                return try await configuration.installStyle(prepared.payload, replacing: false, expected: nil)
-            case let .catalog(package):
-                return try await placeCatalogPackage(package, payload: prepared.payload, expected: nil)
-            case .installed,
-                 .recipe:
-                return nil
-            }
+    func download(_ listing: CommunityListing) async throws -> PreparedPackage {
+        guard busy.insert(listing.id).inserted else {
+            throw ShellStyleInstaller.Failure("Already downloading \(listing.title).")
         }
-    }
-
-    private func prepare(_ listing: CommunityListing) async -> PreparedPackage? {
-        guard busy.insert(listing.id).inserted else { return nil }
         defer { busy.remove(listing.id) }
-        do {
-            switch listing {
-            case let .style(offer):
-                let fetched = try await Self.fetchStyle(offer)
-                return PreparedPackage(listing: listing, payload: fetched.payload, programs: fetched.programs)
-            case let .catalog(package):
-                guard let source else { return nil }
-                return try await PreparedPackage(
-                    listing: listing, payload: source.payload(for: package),
-                    programs: package.capabilities.programs.map(\.path)
-                )
-            case .installed,
-                 .recipe:
-                return nil
-            }
-        } catch is CancellationError {
-            return nil
-        } catch {
-            notice = Self.message(for: error)
-            return nil
-        }
+        return try await Self.fetch(listing, source: source)
     }
 
     private func accepts(_ package: CommunityListing, words: [String]) -> Bool {

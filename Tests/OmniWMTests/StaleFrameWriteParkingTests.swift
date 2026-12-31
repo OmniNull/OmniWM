@@ -31,7 +31,7 @@ final class StaleFrameWriteParkingTests: XCTestCase {
                 _ = generations.nextGeneration(for: self.windowId)
                 manager.markParkPending(.init(pid: self.pid, window: request.expectedWindow, frame: self.parkFrame))
                 manager.markParkPending(.init(pid: self.pid, window: request.expectedWindow, frame: latestParkFrame))
-                manager.recordSkyLightMove(windowId: self.windowId, origin: latestParkFrame.origin)
+                manager.recordParkIntent(windowId: self.windowId, origin: latestParkFrame.origin)
                 physicalFrame = frame
                 return self.success(frame, components: components)
             }
@@ -41,16 +41,9 @@ final class StaleFrameWriteParkingTests: XCTestCase {
         XCTAssertEqual(result.writeResult.failureReason, .cancelled)
         XCTAssertTrue(result.didAttemptWrite)
         XCTAssertNil(result.confirmedFrame)
-        var correctedFrames: [CGRect] = []
-        manager.handleFrameApplyResults([result], applyParkPosition: { target in
-            correctedFrames.append(target.frame)
-            physicalFrame = target.frame
-            return .submitted
-        })
 
-        XCTAssertEqual(correctedFrames, [latestParkFrame])
-        XCTAssertEqual(physicalFrame, latestParkFrame)
-        XCTAssertEqual(manager.skyLightLivePosition(for: windowId), latestParkFrame.origin)
+        XCTAssertEqual(parksSubmitted(by: manager, handling: result), [TraceFormat.rect(latestParkFrame)])
+        XCTAssertEqual(manager.parkIntentOrigin(for: windowId), latestParkFrame.origin)
         XCTAssertTrue(manager.pendingParkWindowIds.contains(windowId))
         XCTAssertNil(manager.frameLedger.lastAppliedFrame(for: windowId))
         XCTAssertFalse(accepted)
@@ -64,15 +57,11 @@ final class StaleFrameWriteParkingTests: XCTestCase {
         XCTAssertNil(result.writeResult.failureReason)
         XCTAssertTrue(result.didAttemptWrite)
         park(manager, window: request.expectedWindow)
-        var correctedFrames: [CGRect] = []
 
-        manager.handleFrameApplyResults([result], applyParkPosition: {
-            correctedFrames.append($0.frame)
-            return .submitted
-        })
-
-        XCTAssertEqual(correctedFrames, [parkFrame])
+        XCTAssertEqual(parksSubmitted(by: manager, handling: result), [TraceFormat.rect(parkFrame)])
         XCTAssertNil(manager.frameLedger.lastAppliedFrame(for: windowId))
+        XCTAssertEqual(manager.pendingParkWindowIds, [windowId])
+        XCTAssertEqual(manager.pendingParks(includingIntended: false), [])
     }
 
     func testDiscardedWriteWaitsForTheCurrentDeferredPark() throws {
@@ -87,16 +76,42 @@ final class StaleFrameWriteParkingTests: XCTestCase {
         park(manager, window: request.expectedWindow)
         manager.applyParkFramesParallel(
             [.init(pid: pid, window: request.expectedWindow, frame: parkFrame)],
-            afterFrameWritesOf: [reveal.windowId], movingViaSkyLight: [windowId]
+            afterFrameWritesOf: [reveal.windowId]
         )
         let queued = try XCTUnwrap(manager.pendingParkFrameRequest(for: windowId))
-        manager.handleFrameApplyResults([discarded], applyParkPosition: { _ in
-            XCTFail("The earlier write must not park the window ahead of the incoming frame")
-            return .submitted
-        })
+        XCTAssertEqual(
+            parksSubmitted(by: manager, handling: discarded), [],
+            "The earlier write must not park the window ahead of the incoming frame"
+        )
         XCTAssertEqual(manager.pendingParkFrameRequest(for: windowId)?.requestId, queued.requestId)
-        manager.handleFrameApplyResults([WindowAdmissionTestSupport.successfulFrameResult(request: reveal)])
+        XCTAssertEqual(
+            parksSubmitted(by: manager, handling: WindowAdmissionTestSupport.successfulFrameResult(request: reveal)),
+            [TraceFormat.rect(parkFrame)]
+        )
         XCTAssertNil(manager.pendingParkFrameRequest(for: windowId))
+    }
+
+    func testDiscardedWriteDuringATitleBarDragLeavesTheWindowToTheEndOfTheDrag() throws {
+        let manager = AXManager()
+        let generations = LockedWindowGenerationMap()
+        let request = try makeRequest(manager: manager, generations: generations)
+        let result = successfulWrite(request, generations: generations)
+        park(manager, window: request.expectedWindow)
+        let parked = try XCTUnwrap(manager.prepareParkFrameApplications([
+            .init(pid: pid, window: request.expectedWindow, frame: parkFrame)
+        ]).first)
+        XCTAssertTrue(manager.processParkFrameApplyResults([
+            WindowAdmissionTestSupport.successfulFrameResult(request: parked)
+        ]).isEmpty)
+        let token = WindowToken(pid: pid, windowId: windowId)
+        manager.beginNativeTitleBarDrag(for: token)
+
+        XCTAssertEqual(parksSubmitted(by: manager, handling: result), [])
+
+        XCTAssertNil(manager.parkIntentOrigin(for: windowId))
+        XCTAssertEqual(manager.verifiedParkFrame(for: windowId), parkFrame)
+        XCTAssertTrue(manager.pendingParkWindowIds.isEmpty)
+        XCTAssertTrue(manager.endNativeTitleBarDrag(for: token), "The end of the drag has to correct the window")
     }
 
     func testCancellationBeforeWriteDoesNotReassertPark() throws {
@@ -114,10 +129,10 @@ final class StaleFrameWriteParkingTests: XCTestCase {
         )
 
         XCTAssertFalse(result.didAttemptWrite)
-        manager.handleFrameApplyResults([result], applyParkPosition: { _ in
-            XCTFail("A request cancelled before writing cannot disturb parking")
-            return .submitted
-        })
+        XCTAssertEqual(
+            parksSubmitted(by: manager, handling: result), [],
+            "A request cancelled before writing cannot disturb parking"
+        )
     }
 
     func testRevealedWindowIsNotReparkedByDiscardedCompletion() throws {
@@ -129,10 +144,7 @@ final class StaleFrameWriteParkingTests: XCTestCase {
         manager.unsuppressFrameWrites([(pid, windowId)])
         manager.isWindowParked = { _ in false }
 
-        manager.handleFrameApplyResults([result], applyParkPosition: { _ in
-            XCTFail("A revealed window must stay visible")
-            return .submitted
-        })
+        XCTAssertEqual(parksSubmitted(by: manager, handling: result), [], "A revealed window must stay visible")
         XCTAssertNil(manager.parkTargetFrame(for: windowId))
         XCTAssertFalse(manager.pendingParkWindowIds.contains(windowId))
     }
@@ -154,30 +166,11 @@ final class StaleFrameWriteParkingTests: XCTestCase {
                 ))
             }
 
-            manager.handleFrameApplyResults([result], applyParkPosition: { _ in
-                XCTFail("Removed or replacement window must not inherit old writes")
-                return .submitted
-            })
+            XCTAssertEqual(
+                parksSubmitted(by: manager, handling: result), [],
+                "Removed or replacement window must not inherit old writes"
+            )
         }
-    }
-
-    func testUnavailableCorrectionKeepsParkPendingAndInvalidatesCachedPosition() throws {
-        let manager = AXManager()
-        let generations = LockedWindowGenerationMap()
-        let request = try makeRequest(manager: manager, generations: generations)
-        let result = successfulWrite(request, generations: generations)
-        park(manager, window: request.expectedWindow)
-        manager.recordSkyLightMove(windowId: windowId, origin: parkFrame.origin)
-        var submissions = 0
-
-        manager.handleFrameApplyResults([result], applyParkPosition: { _ in
-            submissions += 1
-            return .unavailable
-        })
-
-        XCTAssertEqual(submissions, 1)
-        XCTAssertNil(manager.skyLightLivePosition(for: windowId))
-        XCTAssertTrue(manager.pendingParkWindowIdsAwaitingSkyLightMove.contains(windowId))
     }
 
     func testAcceptedRevealWriteIsNotInterceptedWhileHiddenStateAwaitsCompletion() throws {
@@ -190,10 +183,10 @@ final class StaleFrameWriteParkingTests: XCTestCase {
         manager.onFrameApplySucceeded = { _ in accepted = true }
         let result = successfulWrite(request, generations: generations)
 
-        manager.handleFrameApplyResults([result], applyParkPosition: { _ in
-            XCTFail("An accepted reveal must complete its existing success path")
-            return .submitted
-        })
+        XCTAssertEqual(
+            parksSubmitted(by: manager, handling: result), [],
+            "An accepted reveal must complete its existing success path"
+        )
 
         XCTAssertTrue(accepted)
         XCTAssertEqual(manager.frameLedger.lastAppliedFrame(for: windowId), visibleFrame)
@@ -212,6 +205,20 @@ final class StaleFrameWriteParkingTests: XCTestCase {
             frame: visibleFrame, currentFrameHint: nil, components: .position,
             generation: generations.nextGeneration(for: windowId), verify: false
         )
+    }
+
+    private func parksSubmitted(by manager: AXManager, handling result: AXFrameApplyResult) -> [String] {
+        FrameApplyTrace.shared.beginCapture()
+        defer { FrameApplyTrace.shared.endCapture() }
+        manager.handleFrameApplyResults([result])
+        return FrameApplyTrace.shared.dump().split(separator: "\n").filter {
+            $0.contains(" win=\(windowId) ")
+                && $0.contains(" event=outcome=ax-park-terminal/contextUnavailable remaining=0 ")
+        }.compactMap { line in
+            guard let start = line.range(of: " target=")?.upperBound,
+                  let end = line.range(of: " hint=")?.lowerBound else { return nil }
+            return String(line[start ..< end])
+        }
     }
 
     private func park(_ manager: AXManager, window: AXWindowRef) {

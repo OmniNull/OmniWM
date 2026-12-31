@@ -20,20 +20,20 @@ final class ShellDrawerPanels {
     private var loadToken = UUID()
     private var results: [String: ShellSettingsPreview.Panel] = [:]
 
+    func hasFailure(for request: ShellSettingsPreview.PanelRequest?) -> Bool {
+        guard current?.request == request else { return false }
+        return problem != nil || results.values.contains {
+            if case .failed = $0 { return true }
+            return false
+        }
+    }
+
     func retry() {
         attempt += 1
     }
 
     func values(for request: ShellSettingsPreview.PanelRequest?) -> [String: ShellSettingsPreview.Panel] {
         current?.request == request ? results : [:]
-    }
-
-    func hasFailure(for request: ShellSettingsPreview.PanelRequest?) -> Bool {
-        guard current?.request == request else { return false }
-        return problem != nil || values(for: request).values.contains {
-            if case .failed = $0 { return true }
-            return false
-        }
     }
 
     func load(_ input: Load) async {
@@ -58,24 +58,5 @@ final class ShellDrawerPanels {
             problem = error.localizedDescription
         }
         if loadToken == token { loading = false }
-    }
-}
-
-struct ShellDrawerPanelStatus: View {
-    let panels: ShellDrawerPanels
-    let request: ShellSettingsPreview.PanelRequest?
-    var disabled = false
-
-    var body: some View {
-        if panels.loading {
-            ProgressView("Checking widget panels…").controlSize(.small)
-        }
-        if let problem = panels.problem {
-            Text(problem).font(.caption).foregroundStyle(.red)
-        }
-        if panels.hasFailure(for: request) {
-            Button("Retry") { panels.retry() }
-                .disabled(disabled || panels.loading)
-        }
     }
 }

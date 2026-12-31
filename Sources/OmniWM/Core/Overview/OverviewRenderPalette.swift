@@ -30,33 +30,46 @@ struct OverviewRenderPalette {
     let normalBorder: CGColor
     let hoveredBorder: CGColor
     let selectedBorder: CGColor
+    let selectedFill: CGColor
+    let selectedLabel: CGColor
+    let selectedInk: CGColor
     let focusBorder: BorderConfig?
+    let style: OverviewRenderStyle
 
     init(
         backdropColor: SettingsColor,
         normalBorderColor: SettingsColor,
         hoveredBorderColor: SettingsColor,
         selectedBorderColor: SettingsColor,
-        focusBorder: BorderConfig? = nil
+        focusBorder: BorderConfig? = nil,
+        style: OverviewRenderStyle = .dark
     ) {
-        backdrop = Self.cgColor(backdropColor, fallback: Self.backdropDefault)
-        normalBorder = Self.cgColor(normalBorderColor, fallback: Self.normalBorderDefault)
-        hoveredBorder = Self.cgColor(hoveredBorderColor, fallback: Self.hoveredBorderDefault)
-        selectedBorder = Self.cgColor(selectedBorderColor, fallback: Self.selectedBorderDefault)
-        self.focusBorder = focusBorder
+        self.init(
+            backdrop: Self.cgColor(backdropColor, fallback: Self.backdropDefault),
+            normalBorder: Self.cgColor(normalBorderColor, fallback: Self.normalBorderDefault),
+            hoveredBorder: Self.cgColor(hoveredBorderColor, fallback: Self.hoveredBorderDefault),
+            selectedBorder: Self.cgColor(selectedBorderColor, fallback: Self.selectedBorderDefault),
+            focusBorder: focusBorder, style: style
+        )
     }
 
     private init(
-        backdrop: CGColor,
-        normalBorder: CGColor,
-        hoveredBorder: CGColor,
-        selectedBorder: CGColor
+        backdrop: CGColor, normalBorder: CGColor, hoveredBorder: CGColor, selectedBorder: CGColor,
+        focusBorder: BorderConfig? = nil, style: OverviewRenderStyle = .dark
     ) {
         self.backdrop = backdrop
         self.normalBorder = normalBorder
         self.hoveredBorder = hoveredBorder
         self.selectedBorder = selectedBorder
-        focusBorder = nil
+        selectedFill = Self.fill(of: selectedBorder)
+        selectedLabel = selectedBorder.alpha == 1 ? selectedBorder : selectedBorder.copy(alpha: 1) ?? selectedBorder
+        selectedInk = OverviewRenderStyle.ink(on: selectedBorder)
+        self.focusBorder = focusBorder
+        self.style = style
+    }
+
+    private static func fill(of border: CGColor) -> CGColor {
+        border.copy(alpha: border.alpha * 0.24) ?? border
     }
 
     private static func cgColor(_ color: SettingsColor, fallback: Components) -> CGColor {

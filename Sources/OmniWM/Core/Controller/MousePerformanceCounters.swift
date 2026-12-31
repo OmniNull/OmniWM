@@ -5,6 +5,7 @@ import AppKit
 import Foundation
 
 struct MousePerformanceCounters {
+    let coastingBaseline: UInt64
     var cgEvents: UInt64 = 0
     var mouseMovedEvents: UInt64 = 0
     var mouseDraggedEvents: UInt64 = 0
@@ -14,14 +15,17 @@ struct MousePerformanceCounters {
     var mouseWarpSamples: UInt64 = 0
     var retiredMultitouch: MultitouchFrameMailbox.PerformanceSnapshot?
 
-    func snapshot(multitouch: MultitouchFrameMailbox.PerformanceSnapshot?) -> MouseEventHandler.PerformanceSnapshot {
-        MouseEventHandler.PerformanceSnapshot(
-            cgEvents: cgEvents,
+    func snapshot(
+        multitouch: MultitouchFrameMailbox.PerformanceSnapshot?, swallowedCoasting: UInt64
+    ) -> MouseEventHandler.PerformanceSnapshot {
+        let coasting = swallowedCoasting &- coastingBaseline
+        return MouseEventHandler.PerformanceSnapshot(
+            cgEvents: cgEvents &+ coasting,
             mouseMovedEvents: mouseMovedEvents,
             mouseDraggedEvents: mouseDraggedEvents,
-            scrollEvents: scrollEvents,
+            scrollEvents: scrollEvents &+ coasting,
             buttonEvents: buttonEvents,
-            droppedTrackpadScrollEvents: droppedTrackpadScrollEvents,
+            droppedTrackpadScrollEvents: droppedTrackpadScrollEvents &+ coasting,
             mouseWarpSamples: mouseWarpSamples,
             multitouch: mergedMultitouch(with: multitouch)
         )

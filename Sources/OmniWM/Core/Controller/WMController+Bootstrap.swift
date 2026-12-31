@@ -58,6 +58,9 @@ extension WMController {
         settings.onSlideWorkspaceSwitchesChanged = { [weak self] in
             self?.layoutRefreshController.workspaceSwipe.syncAvailability()
         }
+        settings.onPicturesWhileSlidingChanged = { [weak self] _ in
+            self?.syncPicturesWhileSliding()
+        }
         settings.workspaces.onFocusBorderFadeDisabled = { [weak self] in
             self?.surfaceReconciler.cancelWorkspaceBorderFade()
         }
@@ -67,6 +70,7 @@ extension WMController {
             layoutRefreshController.workspaceSwipe.syncAvailability()
             workspaceBarManager.refreshShellShaders()
             shellAppWindowManager.refreshMotion()
+            commandPaletteController.presentation.refreshMotion()
         }
     }
 
@@ -138,8 +142,10 @@ extension WMController {
             self?.windowMarkRegistry.retire(entry.token)
             self?.windowActionHandlerStorage?.handleOverviewWindowRemoved(entry)
             self?.layoutRefreshController.workspaceSwipe.windowRemoved(entry.token)
+            self?.layoutRefreshController.slidePictures?.windowRemoved(entry.token)
             self?.niriEdgePictures.remove(entry.token)
             PreviewCaptureCoordinator.shared.windowRemoved(entry.token)
+            self?.windowSwitcherControllerStorage?.refreshWindows()
         }
         workspaceManager.onDeferredWorkspaceMonitorMove = { [weak self] outcome in
             self?.layoutRefreshController.commitWorkspaceMonitorTransition(outcome)
@@ -264,6 +270,7 @@ extension WMController {
         )
         keyboardModeIndicator.commandLabels = resolved?.commandLabels ?? [:]
         mouseEventHandler.syncTapFilterSnapshot()
+        layoutRefreshController.slidePictures?.setShortcuts(enabledBindings)
         if scriptResolution == nil {
             configScript?.publishDiagnostics(overrides: resolved?.overrides)
         }

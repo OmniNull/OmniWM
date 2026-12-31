@@ -29,6 +29,10 @@ final class StatusMenuSettings {
         didSet { onChange?() }
     }
 
+    var tiles = StatusMenuSettings.defaults.tiles ?? [] {
+        didSet { onChange?() }
+    }
+
     func isControlVisible(_ id: String) -> Bool {
         showControls && !hiddenControls.contains(id)
     }
@@ -61,7 +65,8 @@ final class StatusMenuSettings {
             showControlHelp: showControlHelp,
             showMenuItems: showMenuItems,
             hiddenControls: hiddenControls.sorted(),
-            hiddenMenuItems: hiddenMenuItems.sorted()
+            hiddenMenuItems: hiddenMenuItems.sorted(),
+            tiles: tiles
         )
     }
 
@@ -72,6 +77,12 @@ final class StatusMenuSettings {
         showMenuItems = values.showMenuItems ?? defaults.showMenuItems ?? true
         hiddenControls = Self.normalizedIDs(values.hiddenControls)
         hiddenMenuItems = Self.normalizedIDs(values.hiddenMenuItems)
+        tiles = Self.uniqueIDs(values.tiles ?? defaults.tiles)
+    }
+
+    private static func uniqueIDs(_ ids: [String]?) -> [String] {
+        var seen: Set<String> = []
+        return (ids ?? []).compactMap(normalizedID).filter { seen.insert($0).inserted }
     }
 
     private static func normalizedIDs(_ ids: [String]?) -> Set<String> {

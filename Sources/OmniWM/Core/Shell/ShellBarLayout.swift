@@ -8,6 +8,11 @@ extension Notification.Name {
     static let shellWidgetsDidChange = Notification.Name("com.barut.OmniWM.shellWidgetsDidChange")
 }
 
+struct ShellBarSlot: Sendable {
+    let name: String
+    let options: [String: ShellComponentValue]
+}
+
 struct ShellBarLayout: Equatable, Sendable {
     enum Source: Equatable, Sendable {
         case builtIn
@@ -262,9 +267,15 @@ struct ShellBarLayout: Equatable, Sendable {
         add(name, to: lane, at: forward ? 0 : names(in: lane).count)
     }
 
-    func save(shellDirectory: URL) throws {
+    func save(shellDirectory: URL, slot: ShellBarSlot? = nil) throws {
+        let options = slot.map { slot in
+            slot.options.keys.sorted().map {
+                (ShellProfiles.key("widgets", of: profile) + [slot.name, $0], slot.options[$0]?.node)
+            }
+        } ?? []
         _ = try ShellProfiles.setNodes(
-            ShellLane.allCases.map { (ShellProfiles.key($0.rawValue, of: profile), Self.list(names(in: $0))) },
+            ShellLane.allCases.map { (ShellProfiles.key($0.rawValue, of: profile), Self.list(names(in: $0))) }
+                + options,
             in: shellDirectory
         )
     }

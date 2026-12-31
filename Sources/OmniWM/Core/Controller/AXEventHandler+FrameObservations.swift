@@ -53,7 +53,9 @@ extension AXEventHandler {
             noteOwnedBorderFrameChanged(windowId: windowId, controller: controller)
             guard controller.mouseEventHandler.tracksNativeTitleBarDrag(windowId: Int(windowId)) else { return }
         }
-        controller.layoutRefreshController.workspaceSwipe.windowFrameChanged(windowId)
+        let refreshController = controller.layoutRefreshController
+        refreshController.workspaceSwipe.windowFrameChanged(windowId)
+        refreshController.slidePictures?.windowFrameChanged(windowId)
         let tracked = controller.workspaceManager.withEntry(forWindowId: Int(windowId)) {
             (mode: $0.mode, hiddenState: $0.hiddenState, workspaceId: $0.workspaceId)
         }

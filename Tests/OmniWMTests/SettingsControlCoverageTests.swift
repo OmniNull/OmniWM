@@ -14,6 +14,7 @@ final class SettingsControlCoverageTests: XCTestCase {
         "Keep Awake and Move Mouse to Focused Window have status-menu controls.": [
             .generalPreventSleepEnabled, .focusMoveMouseToFocusedWindow
         ],
+        "The menu’s tiles are chosen in the menu itself, with Edit Tiles.": [.statusMenuTiles],
         "The hotkey master switch and scratchpad labels are file preferences.": [
             .generalHotkeysEnabled,
             .scratchpadsLabels
@@ -67,7 +68,7 @@ final class SettingsControlCoverageTests: XCTestCase {
             uniqueKeysWithValues: SettingsFieldID.allCases
                 .map { (String(describing: $0), $0.rawValue) }
         )
-        let references = #"\.settingsField\s*\([^)]*\)|\bfield:\s*\.init\([^)]*\)|\bfield:\s*\.\w+|SettingsFieldID\.\w+"#
+        let references = #"\.settingsField\s*\([^)]*\)|\b(?:field|mark):\s*\.init\([^)]*\)|\bfield:\s*\.\w+|SettingsFieldID\.\w+"#
         let markUses = try NSRegularExpression(pattern: references)
         let identifiers = try NSRegularExpression(pattern: #"\.(\w+)"#)
         var used: Set<String> = []
@@ -109,24 +110,18 @@ final class SettingsControlCoverageTests: XCTestCase {
                 .map { (String(describing: $0), $0.rawValue) }
         )
         let files = try uiFiles()
-        let sharedFit = try capture(
-            #"SingleWindowFitControls\(\s*label:[^\n]*,\s*field:\s*\.(\w+)"#,
-            in: files.map(\.1).joined(separator: "\n")
-        )
         let calls =
             try NSRegularExpression(
-                pattern: #"(?:(?:\.settingsField|\bfield:\s*\.init)\s*)\(([^,)]*),[^)]*?\bleaf:\s*([^)]*)\)"#
+                pattern: #"(?:(?:\.settingsField|\b(?:field|mark):\s*\.init)\s*)\(([^,)]*),[^)]*?\bleaf:\s*([^)]*)\)"#
             )
         var used: [String: Set<String>] = [:]
         for (url, text) in files {
             let source = text as NSString
             for call in calls.matches(in: text, range: NSRange(location: 0, length: source.length)) {
                 let argument = source.substring(with: call.range(at: 1))
-                let names = url.lastPathComponent == "SingleWindowFitControls.swift" && argument == "field"
-                    ? sharedFit : try capture(#"\.(\w+)"#, in: argument)
+                let names = try capture(#"\.(\w+)"#, in: argument)
                 let leaf = source.substring(with: call.range(at: 2))
-                let leaves = url.lastPathComponent == "SavedBarOverridesSection.swift" && leaf == "key"
-                    ? try savedBarKeys(in: text) : try capture(#""(\w+)""#, in: leaf)
+                let leaves = try capture(#""(\w+)""#, in: leaf)
                 let parents = names.compactMap { ids[$0] }.filter { lists[$0] != nil }
                 XCTAssertFalse(parents.isEmpty, "\(url.lastPathComponent): no decoded list for \(argument)")
                 for path in parents { used[path, default: []].formUnion(leaves) }
@@ -140,21 +135,15 @@ final class SettingsControlCoverageTests: XCTestCase {
         }
     }
 
-    private func savedBarKeys(in text: String) throws -> [String] {
-        var keys = try capture(#"\bsetting\("(\w+)""#, in: text)
-        if text.contains("ForEach(MonitorBarSettings.flagKeys,") { keys += MonitorBarSettings.flagKeys.map(\.key) }
-        if text.contains("ForEach(MonitorBarSettings.numberKeys,") { keys += MonitorBarSettings.numberKeys.map(\.key) }
-        return keys
-    }
-
     private func rowException(path: String, member: String) -> String? {
         guard let id = SettingsFieldID(rawValue: path) else { return nil }
         if outsideSettings.values
             .contains(where: { $0.contains(id) }) { return "The collection is edited outside Settings." }
         if member == "id" { return "The native row identifier is assigned on creation." }
         switch id {
-        case .monitorBarOverrides,
-             .monitorBorderOverrides,
+        case .monitorBarOverrides:
+            return "The Bar page writes the style. Match all displays and Forget this display take out the whole row."
+        case .monitorBorderOverrides,
              .monitorDwindleOverrides,
              .monitorGapOverrides,
              .monitorNiriOverrides,

@@ -117,18 +117,16 @@ final class OverviewStructuralCommandTests: XCTestCase {
         let facts = OverviewWindowFacts(wmController: fixture.controller, environment: environment)
         let snapshot = OverviewSnapshot(wmController: fixture.controller, facts: facts)
         snapshot.build()
-        let projection = OverviewViewportProjection(wmController: fixture.controller, snapshot: snapshot, scale: 1)
+        let projection = OverviewViewportProjection(wmController: fixture.controller, snapshot: snapshot)
         projection.rebuildProjectedLayouts()
         let layout = try XCTUnwrap(projection.layoutsByMonitor[fixture.monitor.id])
         let card = try XCTUnwrap(layout.window(for: fullscreen))
         XCTAssertTrue(card.isNativeFullscreen)
         XCTAssertEqual(card.workspaceId, fixture.workspaceIds[0])
-        let layer = OverviewWindowLayer()
-        layer.updateContent(card, contentsScale: 2)
-        let captions = (layer.root.sublayers ?? []).flatMap { $0.sublayers ?? [] }
-            .compactMap { ($0 as? CATextLayer)?.string as? String }
-        XCTAssertTrue(captions.contains("Full Screen"))
-        XCTAssertTrue(captions.contains("Fullscreen Document"))
+        let renderer = OverviewMapFixture.renderer(layout)
+        XCTAssertTrue(
+            OverviewMapFixture.texts(in: renderer.root).contains("Fullscreen Document · Full Screen")
+        )
     }
 
     func testOverviewActivationUsesNativeFullscreenOwner() async throws {
@@ -780,51 +778,6 @@ final class OverviewStructuralCommandTests: XCTestCase {
         XCTAssertEqual(fixture.focusRecorder.callCount, 0)
     }
 
-    func testDwindleOverviewRejectsMoveAndMoveContainerInEveryDirection() throws {
-        let fixture = try makeFixture(layouts: [.dwindle])
-        let workspaceId = fixture.workspaceIds[0]
-        let first = try addManagedWindow(pid: 461_025, windowId: 31, to: workspaceId, fixture: fixture)
-        let second = try addManagedWindow(pid: 461_025, windowId: 32, to: workspaceId, fixture: fixture)
-        let engine = try XCTUnwrap(fixture.controller.dwindleEngine)
-        _ = fixture.controller.workspaceManager.withEngineMutationScope(in: workspaceId) {
-            engine.calculateLayout(for: workspaceId, screen: fixture.monitor.visibleFrame)
-        }
-        let firstNode = try XCTUnwrap(engine.findNode(for: first.id, in: workspaceId))
-        let secondNode = try XCTUnwrap(engine.findNode(for: second.id, in: workspaceId))
-        let parent = try XCTUnwrap(firstNode.parent)
-        XCTAssertEqual(secondNode.parent?.id, parent.id)
-        let originalChildIds = parent.children.map(\.id)
-        let originalFirstTile = try XCTUnwrap(engine.tileSnapshot(for: first.id, in: workspaceId))
-        let originalSecondTile = try XCTUnwrap(engine.tileSnapshot(for: second.id, in: workspaceId))
-        let overview = OverviewController(
-            wmController: fixture.controller,
-            motionPolicy: fixture.controller.motionPolicy
-        )
-        let assertUnchanged = {
-            XCTAssertEqual(parent.children.map(\.id), originalChildIds)
-            XCTAssertEqual(engine.tileSnapshot(for: first.id, in: workspaceId), originalFirstTile)
-            XCTAssertEqual(engine.tileSnapshot(for: second.id, in: workspaceId), originalSecondTile)
-            XCTAssertEqual(engine.tileCount(in: workspaceId), 2)
-        }
-
-        for direction in [Direction.left, .right, .up, .down] {
-            XCTAssertEqual(
-                overview.performStructuralHotkey(.move(direction), selectedHandle: second),
-                .unchanged,
-                direction.rawValue
-            )
-            assertUnchanged()
-            XCTAssertEqual(
-                overview.performStructuralHotkey(.moveColumn(direction), selectedHandle: second),
-                .unchanged,
-                direction.rawValue
-            )
-            assertUnchanged()
-        }
-
-        XCTAssertEqual(fixture.focusRecorder.callCount, 0)
-    }
-
     func testFloatingColumnMoveNoOpDoesNotCreateAdjacentWorkspace() throws {
         let fixture = try makeFixture(layouts: [.niri])
         let workspaceId = fixture.workspaceIds[0]
@@ -1430,7 +1383,7 @@ final class OverviewStructuralCommandTests: XCTestCase {
         XCTAssertFalse(controller.niriLayoutHandler.preservedOverviewViewports.contains(workspaceId))
     }
 
-    func testConsumeAndExpelPreserveOverviewViewportInBothOrientations() async throws {
+    func testChangingARowKeepsEveryWorkspaceInItsPlaceInBothOrientations() async throws {
         for orientation in [Monitor.Orientation.horizontal, .vertical] {
             let fixture = try makeFixture(layouts: [.niri, .niri, .niri])
             let controller = fixture.controller
@@ -1466,82 +1419,37 @@ final class OverviewStructuralCommandTests: XCTestCase {
                     .compactMap { $0 as? OverviewView }.first
             )
             overview.input.selectTab(selected, on: fixture.monitor.id)
-            overview.input.adjustScrollOffset(by: -80, on: fixture.monitor.id)
-            let ribbon = try XCTUnwrap(view.layout.workspaceSections.first { $0.workspaceId == workspaceId })
-            overview.input.panStrip(
-                at: CGPoint(x: ribbon.ribbonFrame.midX, y: ribbon.ribbonFrame.midY - view.layout.scrollOffset),
-                by: 30,
-                on: fixture.monitor.id
-            )
-            let axis = OverviewRibbonAxis(orientation)
             for command in [
-                HotkeyCommand.windowMovement(.consumeIntoColumn),
-                .windowMovement(.expelFromColumn),
+                HotkeyCommand.windowMovement(.consumeIntoColumn), .windowMovement(.expelFromColumn),
                 .column(.moveToLast)
             ] {
                 let before = view.layout
-                let beforeFrame = try XCTUnwrap(before.window(for: stationary)?.overviewFrame)
                 XCTAssertTrue(overview.executeStructuralHotkey(command, selectedHandle: selected)?.didMutate == true)
                 while let task = refresh.layoutState.activeRefreshTask { await task.value }
-                let afterFrame = try XCTUnwrap(view.layout.window(for: stationary)?.overviewFrame)
 
+                XCTAssertEqual(view.layout.zoom, before.zoom, "\(orientation), \(command)")
+                XCTAssertEqual(view.layout.scrollOffset, before.scrollOffset, "\(orientation), \(command)")
+                XCTAssertEqual(view.layout.lineStarts, before.lineStarts, "\(orientation), \(command)")
                 XCTAssertEqual(
-                    view.layout.scrollOffset,
-                    before.scrollOffset,
-                    "\(orientation), \(command)"
+                    view.layout.workspaceSections.map(\.workspaceId), before.workspaceSections.map(\.workspaceId)
                 )
-                XCTAssertEqual(
-                    axis.minimum(afterFrame),
-                    axis.minimum(beforeFrame),
-                    accuracy: CGFloat.rounding(
-                        operations: 10,
-                        at: fixture.monitor.frame.width * CGFloat(handles.count)
-                    ),
-                    "\(orientation), \(command)"
-                )
-                XCTAssertEqual(
-                    view.layout.workspaceSections.map(\.ribbonFrame),
-                    before.workspaceSections.map(\.ribbonFrame)
-                )
+                XCTAssertEqual(view.layout.window(for: stationary)?.workspaceId, workspaceId)
                 XCTAssertEqual(overview.selectedWindowHandle, selected)
-                let snapshot = try XCTUnwrap(controller.niriLayoutHandler.overviewSnapshot(for: workspaceId)?.strip)
-                let viewportOrigin = snapshot.viewportPosition - (view.layout.stripPanByWorkspace[workspaceId] ?? 0)
-                overview.refreshCachedOverviewProjection(affectedWorkspaceIds: [workspaceId], revealingSelection: false)
-                XCTAssertEqual(
-                    snapshot.viewportPosition - (view.layout.stripPanByWorkspace[workspaceId] ?? 0),
-                    viewportOrigin
-                )
             }
-            XCTAssertNotEqual(view.layout.stripPanRevealing(selected), 0)
-            overview.input.selectTab(selected, on: fixture.monitor.id)
-            XCTAssertEqual(
-                view.layout.stripPanRevealing(selected),
-                0,
-                accuracy: CGFloat.rounding(operations: 4, at: fixture.monitor.frame.width * CGFloat(handles.count))
-            )
-            let sourceScrollOffset = view.layout.scrollOffset
 
             XCTAssertTrue(
-                overview.executeStructuralHotkey(.workspace(.moveTo(2)), selectedHandle: selected)?
-                    .didMutate == true
+                overview.executeStructuralHotkey(.workspace(.moveTo(2)), selectedHandle: selected)?.didMutate == true
             )
             XCTAssertTrue(
-                overview.executeStructuralHotkey(.column(.moveToFirst), selectedHandle: selected)?
-                    .didMutate == true
+                overview.executeStructuralHotkey(.column(.moveToFirst), selectedHandle: selected)?.didMutate == true
             )
             while let task = refresh.layoutState.activeRefreshTask { await task.value }
 
-            let movedFrame = try XCTUnwrap(view.layout.window(for: selected)?.overviewFrame)
-            XCTAssertEqual(view.layout.window(for: selected)?.workspaceId, destination)
-            XCTAssertNotEqual(view.layout.scrollOffset, sourceScrollOffset)
+            let moved = try XCTUnwrap(view.layout.window(for: selected))
+            XCTAssertEqual(moved.workspaceId, destination)
             XCTAssertEqual(
                 view.layout.scrollOffset,
-                OverviewLayoutCalculator.scrollOffsetRevealing(
-                    targetFrame: movedFrame,
-                    currentOffset: view.layout.scrollOffset,
-                    layout: view.layout,
-                    screenFrame: OverviewLayoutCalculator.viewportFrame(for: fixture.monitor.frame)
-                )
+                OverviewLayoutCalculator.scrollOffsetRevealing(moved.overviewFrame, layout: view.layout)
             )
         }
     }
@@ -1700,9 +1608,7 @@ final class OverviewStructuralCommandTests: XCTestCase {
         }
         let layout = OverviewLayoutCalculator(
             screenFrame: OverviewLayoutCalculator.viewportFrame(for: fixture.monitor.frame),
-            scale: OverviewLayoutCalculator.clampedScale(
-                CGFloat(fixture.controller.settings.overview.zoom)
-            )
+            zoom: CGFloat(fixture.controller.settings.overview.zoom)
         ).calculateLayout(
             workspaces: workspaces,
             windows: windowData,

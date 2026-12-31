@@ -10,54 +10,49 @@ extension OverviewLayoutGeometry {
         let columnDropZones: [OverviewColumnDropZone]
     }
 
+    static let columnEdgeShare: CGFloat = 0.24
+
     func buildNiriWorkspaceProjection(
         workspace: OverviewWorkspaceLayoutItem,
         snapshot: NiriOverviewWorkspaceSnapshot,
         windows: [(WindowHandle, OverviewWindowLayoutData)],
-        searchQuery: String,
-        currentY: inout CGFloat
-    ) -> NiriWorkspaceProjection? {
-        guard !snapshot.columns.isEmpty else { return nil }
-        let labelFrame = makeWorkspaceLabelFrame(currentY: &currentY)
-        let visibleFrame = visibleFrame(top: currentY, scale: stripScale)
+        placement: OverviewBlockPlacement,
+        searchQuery: String
+    ) -> NiriWorkspaceProjection {
         let windowsByToken = Dictionary(windows.map { ($0.1.token, $0) }, uniquingKeysWith: { first, _ in first })
         var items: [OverviewWindowItem] = []
+        items.reserveCapacity(windows.count)
         var columns: [OverviewNiriColumn] = []
-        var tiledTokens: Set<WindowToken> = []
+        columns.reserveCapacity(snapshot.columns.count)
         for column in snapshot.columns {
             let members = makeNiriColumnItems(
                 column,
                 windowsByToken: windowsByToken,
-                visibleFrame: visibleFrame,
+                placement: placement,
                 searchQuery: searchQuery
             )
             items.append(contentsOf: members)
-            tiledTokens.formUnion(column.tiles.map(\.token))
-            let frame = column.stripFrame.map { project($0, into: visibleFrame, scale: stripScale) }
-                ?? members.reduce(CGRect.null) { $0.union($1.overviewFrame) }
-            if !members.isEmpty {
-                columns.append(OverviewNiriColumn(
-                    workspaceId: workspace.id,
-                    columnIndex: column.index,
-                    frame: frame,
-                    windowHandles: members.map(\.handle),
-                    isTabbed: column.isTabbed
+            guard !members.isEmpty else { continue }
+            columns.append(OverviewNiriColumn(
+                workspaceId: workspace.id,
+                columnIndex: column.index,
+                frame: column.stripFrame.map { card($0, into: placement) }
+                    ?? members.reduce(CGRect.null) { $0.union($1.overviewFrame) },
+                windowHandles: members.map(\.handle),
+                isTabbed: column.isTabbed
+            ))
+        }
+        if items.count < windows.count {
+            let tiled = Set(snapshot.columns.lazy.flatMap(\.tiles).map(\.token))
+            for (handle, data) in windows where !tiled.contains(data.token) {
+                items.append(makeWindowItem(
+                    handle: handle, windowData: data,
+                    preview: project(normalizedSourceFrame(data.floatingPreviewFrame ?? data.frame), into: placement),
+                    scale: placement.scale, searchQuery: searchQuery
                 ))
             }
         }
-        items.append(contentsOf: makeFloatingItems(
-            windows.filter { !tiledTokens.contains($0.1.token) },
-            visibleFrame: visibleFrame,
-            searchQuery: searchQuery
-        ))
-        var section = makeWorkspaceSection(
-            workspace: workspace,
-            windows: items,
-            labelFrame: labelFrame,
-            visibleFrame: visibleFrame,
-            currentY: &currentY
-        )
-        section.orientation = snapshot.strip?.orientation ?? .horizontal
+        let section = makeSection(workspace, windows: items, placement: placement)
         return NiriWorkspaceProjection(
             section: section,
             columns: columns,
@@ -65,38 +60,17 @@ extension OverviewLayoutGeometry {
         )
     }
 
-    private func makeFloatingItems(
-        _ windows: [(WindowHandle, OverviewWindowLayoutData)],
-        visibleFrame: CGRect,
-        searchQuery: String
-    ) -> [OverviewWindowItem] {
-        windows.map { handle, data in
-            makeWindowItem(
-                handle: handle,
-                workspaceId: data.workspaceId,
-                windowData: data,
-                overviewFrame: project(
-                    normalizedSourceFrame(data.floatingPreviewFrame ?? data.frame),
-                    into: visibleFrame,
-                    scale: stripScale
-                ),
-                searchQuery: searchQuery
-            )
-        }
-    }
-
     private func makeNiriColumnItems(
         _ column: NiriOverviewColumnSnapshot,
         windowsByToken: [WindowToken: (WindowHandle, OverviewWindowLayoutData)],
-        visibleFrame: CGRect,
+        placement: OverviewBlockPlacement,
         searchQuery: String
     ) -> [OverviewWindowItem] {
-        let members = column.tiles.compactMap { tile -> OverviewWindowItem? in
+        var members = column.tiles.compactMap { tile -> OverviewWindowItem? in
             guard let (handle, data) = windowsByToken[tile.token] else { return nil }
             var item = makeWindowItem(
-                handle: handle, workspaceId: data.workspaceId, windowData: data,
-                overviewFrame: project(tile.stripFrame ?? data.frame, into: visibleFrame, scale: stripScale),
-                searchQuery: searchQuery
+                handle: handle, windowData: data, preview: card(tile.stripFrame ?? data.frame, into: placement),
+                scale: placement.scale, searchQuery: searchQuery
             )
             item.isTiled = true
             item.isViewportAnchored = tile.isViewportAnchored
@@ -104,11 +78,10 @@ extension OverviewLayoutGeometry {
         }
         let displayed = members.first { !searchQuery.isEmpty && $0.matchesSearch }?.handle
             ?? column.activeToken.flatMap { windowsByToken[$0]?.0 } ?? members.first?.handle
-        return members.map {
-            var item = $0
-            item.isDisplayed = !column.isTabbed || item.handle == displayed
-            return item
+        for index in members.indices {
+            members[index].isDisplayed = !column.isTabbed || members[index].handle == displayed
         }
+        return members
     }
 
     private func buildNiriColumnDropZones(
@@ -116,23 +89,36 @@ extension OverviewLayoutGeometry {
         columns: [OverviewNiriColumn]
     ) -> [OverviewColumnDropZone] {
         guard let first = columns.first, let last = columns.last else { return [] }
-        let axis = OverviewRibbonAxis(section.orientation)
-        let edgeWidth = max(12 * metricsScale, min(30 * metricsScale, scaledWindowSpacing))
-        var positions = [(first.columnIndex, axis.minimum(first.frame) - edgeWidth, edgeWidth)]
-        for (left, right) in zip(columns, columns.dropFirst()) {
-            positions.append((
-                right.columnIndex,
-                axis.maximum(left.frame),
-                max(0, axis.minimum(right.frame) - axis.maximum(left.frame))
-            ))
+        func reach(_ column: OverviewNiriColumn) -> CGFloat {
+            axis.span(column.frame) * Self.columnEdgeShare
         }
-        positions.append((last.columnIndex + 1, axis.maximum(last.frame), edgeWidth))
-        return positions.map { index, start, span in
+        func zone(_ index: Int, from start: CGFloat, to end: CGFloat, line: CGFloat) -> OverviewColumnDropZone {
             OverviewColumnDropZone(
                 workspaceId: section.workspaceId,
                 insertIndex: index,
-                frame: axis.frame(start: start, span: span, across: section.ribbonFrame)
+                frame: axis.frame(start: start, span: max(0, end - start), across: section.contentFrame),
+                line: line
             )
         }
+        let start = axis.minimum(section.contentFrame), end = axis.maximum(section.contentFrame)
+        var zones: [OverviewColumnDropZone] = []
+        zones.reserveCapacity(columns.count + 1)
+        zones.append(zone(
+            first.columnIndex, from: min(start, axis.minimum(first.frame)),
+            to: axis.minimum(first.frame) + reach(first), line: (start + axis.minimum(first.frame)) / 2
+        ))
+        for (left, right) in zip(columns, columns.dropFirst()) {
+            zones.append(zone(
+                right.columnIndex, from: axis.maximum(left.frame) - reach(left),
+                to: axis.minimum(right.frame) + reach(right),
+                line: (axis.maximum(left.frame) + axis.minimum(right.frame)) / 2
+            ))
+        }
+        let edge = axis.maximum(last.frame)
+        zones.append(zone(
+            last.columnIndex + 1, from: edge - reach(last), to: max(end, edge),
+            line: min(edge + metrics.padding / 2, (edge + max(end, edge)) / 2)
+        ))
+        return zones
     }
 }

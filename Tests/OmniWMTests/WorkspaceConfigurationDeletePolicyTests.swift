@@ -15,7 +15,6 @@ final class WorkspaceConfigurationDeletePolicyTests: XCTestCase {
             AppRule(bundleId: "org.example.unassigned")
         ]
 
-        XCTAssertEqual(WorkspaceConfigurationDeletePolicy.assignedRuleCount(config, in: rules), 2)
         XCTAssertEqual(
             rules.map { WorkspaceConfigurationDeletePolicy.assignsRule($0, to: config) },
             [true, true, false, false]

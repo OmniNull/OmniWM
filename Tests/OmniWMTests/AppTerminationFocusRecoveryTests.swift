@@ -13,6 +13,8 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         var factPIDs: [pid_t] = []
     }
 
+    private static let appWithoutWindows: pid_t = 787_000
+
     private struct Fixture {
         let controller: WMController
         let workspaceId: WorkspaceDescriptor.ID
@@ -257,6 +259,130 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
 
         XCTAssertEqual(controller.workspaceManager.selectedManagedToken, fixture.finderToken)
         XCTAssertNil(controller.intentLedger.openAppTerminationFocusRecovery())
+    }
+
+    func testATiledQuitFocusesTheWindowUsedBeforeItWhicheverEventComesFirst() throws {
+        for (suffix, activationComesFirst) in [(30, true), (31, false)] {
+            let fixture = try makeFixture(suffix: suffix, departingMode: .tiling)
+            defer { stop(fixture) }
+            let controller = fixture.controller
+            let events = controller.axEventHandler
+
+            if activationComesFirst {
+                try quit(fixture, bringingForward: Self.appWithoutWindows)
+            } else {
+                events.handleAppTerminated(pid: fixture.departingToken.pid)
+                XCTAssertFalse(events.handleAppActivation(pid: Self.appWithoutWindows))
+            }
+
+            XCTAssertNil(controller.workspaceManager.entry(for: fixture.departingToken))
+            XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+            XCTAssertFalse(fixture.recorder.factPIDs.contains(Self.appWithoutWindows))
+            XCTAssertTrue(events.handleAppActivation(pid: fixture.fallbackToken.pid, source: .focusedWindowChanged))
+            controller.eventIntake.drainNow()
+            XCTAssertEqual(controller.workspaceManager.nativeManagedFocusToken, fixture.fallbackToken)
+        }
+    }
+
+    func testAnAppThatQuitsAfterTheUserLeftItDoesNotTakeTheFocusAway() throws {
+        let fixture = try makeFixture(suffix: 32, departingMode: .tiling)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let events = controller.axEventHandler
+        events.applicationIsTerminatedProvider = { _ in false }
+
+        XCTAssertTrue(events.handleAppActivation(pid: Self.appWithoutWindows))
+        controller.eventIntake.drainNow()
+        events.applicationIsTerminatedProvider = { $0 == fixture.departingToken.pid }
+        events.handleAppTerminated(pid: fixture.departingToken.pid)
+
+        XCTAssertNil(controller.workspaceManager.entry(for: fixture.departingToken))
+        XCTAssertNil(controller.intentLedger.openAppTerminationFocusRecovery())
+        XCTAssertNil(controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(
+            controller.workspaceManager.nativeFocusOwner, .external(pid: Self.appWithoutWindows, windowId: nil)
+        )
+    }
+
+    func testAQuitFocusesTheWindowUsedLastEvenWhenItIsParked() throws {
+        let fixture = try makeFixture(suffix: 33, departingMode: .tiling)
+        defer { stop(fixture) }
+        let manager = fixture.controller.workspaceManager
+        for token in [fixture.finderToken, fixture.fallbackToken] {
+            manager.setHiddenState(
+                HiddenState(proportionalPosition: .zero, referenceMonitorId: nil, reason: .layoutTransient(.left)),
+                for: token
+            )
+        }
+
+        try quit(fixture, bringingForward: Self.appWithoutWindows)
+
+        XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+    }
+
+    func testAQuitStaysOnTheWorkspaceWhenMacOSPicksTheSameAppOnAnotherOne() throws {
+        enum Other: CaseIterable { case picked, clicked, dialog }
+        for (index, reason) in Other.allCases.enumerated() {
+            let fixture = try makeFixture(suffix: 40 + index, departingMode: .tiling)
+            defer { stop(fixture) }
+            let controller = fixture.controller
+            let manager = controller.workspaceManager
+            let other = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+            let elsewhere = WindowToken(pid: fixture.fallbackToken.pid, windowId: fixture.departingToken.windowId + 1)
+            let elsewhereRef = addWindow(elsewhere, mode: .tiling, workspaceId: other, controller: controller)
+            let monitorId = try XCTUnwrap(manager.monitorId(for: fixture.workspaceId))
+            func report(_ ref: AXWindowRef, isDialog: Bool = false) {
+                controller.factResolver.factProvider = { _ in
+                    FocusedWindowFact(axRef: ref, isFullscreen: false, isSystemModalSurface: isDialog)
+                }
+                XCTAssertTrue(controller.eventIntake.enqueue(
+                    .axWindow(.focusedWindowChanged(pid: elsewhere.pid, callbackGeneration: nil))
+                ))
+                controller.eventIntake.drainNow()
+                controller.eventIntake.drainNow()
+            }
+
+            try quit(fixture, bringingForward: elsewhere.pid)
+            XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+            if reason == .clicked { controller.axEventHandler.noteMouseFocusIntent(token: elsewhere) }
+            report(elsewhereRef, isDialog: reason == .dialog)
+
+            if reason == .picked {
+                XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, fixture.fallbackToken)
+                XCTAssertEqual(manager.activeWorkspace(on: monitorId)?.id, fixture.workspaceId)
+                report(fixture.fallbackRef)
+                XCTAssertEqual(manager.nativeManagedFocusToken, fixture.fallbackToken)
+            } else {
+                XCTAssertEqual(manager.nativeManagedFocusToken, elsewhere)
+            }
+        }
+    }
+
+    func testAQuitSkipsFullScreenAndHiddenScratchpadWindows() throws {
+        for (suffix, departingMode) in [(35, TrackedWindowMode.tiling), (36, .floating)] {
+            let fixture = try makeFixture(suffix: suffix, departingMode: departingMode)
+            defer { stop(fixture) }
+            let manager = fixture.controller.workspaceManager
+            let floating = WindowToken(
+                pid: fixture.departingToken.pid + 1, windowId: fixture.departingToken.windowId + 1
+            )
+            addWindow(floating, mode: .floating, workspaceId: fixture.workspaceId, controller: fixture.controller)
+            func next() -> WindowToken? {
+                manager.lastUsedToken(in: fixture.workspaceId, outside: fixture.departingToken.pid)
+            }
+            XCTAssertEqual(next(), fixture.fallbackToken)
+            XCTAssertTrue(manager.markNativeFullscreenSuspended(fixture.fallbackToken, ownsNativeFocus: false))
+            XCTAssertEqual(next(), fixture.finderToken)
+            XCTAssertNotNil(manager.removeWindow(pid: fixture.finderToken.pid, windowId: fixture.finderToken.windowId))
+
+            try quit(fixture, bringingForward: Self.appWithoutWindows)
+
+            XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.token, floating)
+            manager.setHiddenState(
+                HiddenState(proportionalPosition: .zero, referenceMonitorId: nil, reason: .scratchpad), for: floating
+            )
+            XCTAssertNil(next())
+        }
     }
 
     func testTerminationRecoversWhenDepartingEntryWasAlreadyRemoved() throws {
@@ -573,6 +699,16 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         )
     }
 
+    private func quit(_ fixture: Fixture, bringingForward pid: pid_t) throws {
+        let controller = fixture.controller
+        let events = controller.axEventHandler
+        XCTAssertFalse(events.handleAppActivation(pid: pid))
+        let verifying = try XCTUnwrap(controller.intentLedger.openAppTerminationFocusRecovery()?.intent)
+        controller.deadlineWheel.cancel(intentId: verifying.id)
+        events.handleIntentExpired(verifying.id)
+        controller.eventIntake.drainNow()
+    }
+
     private func makeFixture(suffix: Int, departingMode: TrackedWindowMode = .floating) throws -> Fixture {
         let recorder = OperationRecorder()
         let controller = WindowAdmissionTestSupport.controller(
@@ -680,6 +816,7 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
             }
             return nil
         }
+        controller.axEventHandler.applicationIsTerminatedProvider = { $0 == departingToken.pid }
         controller.hasStartedServices = true
         controller.eventIntake.open(sink: controller.eventInterpreter)
         recorder.operations.removeAll()

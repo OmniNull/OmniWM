@@ -32,161 +32,17 @@ private final class OverviewPostCloseHandoffScheduler {
 final class OverviewBehaviorTests: XCTestCase {
     private let screenFrame = CGRect(x: 0, y: 0, width: 1000, height: 800)
 
-    func testRevealPreservesAlreadyVisibleOffset() {
-        let layout = makeGeometryLayout()
-
-        let offset = OverviewLayoutCalculator.scrollOffsetRevealing(
-            targetFrame: CGRect(x: 100, y: 200, width: 300, height: 200),
-            currentOffset: -50,
-            layout: layout,
-            screenFrame: screenFrame
-        )
-
-        XCTAssertEqual(offset, -50)
-    }
-
-    func testRevealChoosesNearestEdgeAboveAndBelow() {
-        let layout = makeGeometryLayout()
-
-        let below = OverviewLayoutCalculator.scrollOffsetRevealing(
-            targetFrame: CGRect(x: 100, y: -200, width: 300, height: 100),
-            currentOffset: 0,
-            layout: layout,
-            screenFrame: screenFrame
-        )
-        let above = OverviewLayoutCalculator.scrollOffsetRevealing(
-            targetFrame: CGRect(x: 100, y: 150, width: 300, height: 100),
-            currentOffset: -600,
-            layout: layout,
-            screenFrame: screenFrame
-        )
-
-        XCTAssertEqual(below, -216)
-        XCTAssertEqual(above, -434)
-    }
-
-    func testRevealBoundsPaddingForNearlyViewportSizedCard() {
-        let layout = makeGeometryLayout()
-        let target = CGRect(x: 0, y: -100, width: 900, height: 694)
-
-        let offset = OverviewLayoutCalculator.scrollOffsetRevealing(
-            targetFrame: target,
-            currentOffset: 0,
-            layout: layout,
-            screenFrame: screenFrame
-        )
-
-        XCTAssertEqual(offset, -103)
-        assertVisible(target, in: layout, offset: offset)
-    }
-
-    func testRevealAlignsOversizedCardToContentTop() {
-        let layout = makeGeometryLayout()
-        let target = CGRect(x: 0, y: -500, width: 900, height: 800)
-
-        let offset = OverviewLayoutCalculator.scrollOffsetRevealing(
-            targetFrame: target,
-            currentOffset: 0,
-            layout: layout,
-            screenFrame: screenFrame
-        )
-
-        XCTAssertEqual(offset, -400)
-        let viewport = OverviewLayoutCalculator.visibleContentFrame(
-            layout: layout,
-            screenFrame: screenFrame,
-            scrollOffset: offset
-        )
-        XCTAssertEqual(target.maxY, viewport.maxY)
-    }
-
-    func testRevealClampsAtBothScrollBounds() {
-        let layout = makeGeometryLayout()
-
-        let bottom = OverviewLayoutCalculator.scrollOffsetRevealing(
-            targetFrame: CGRect(x: 0, y: -2200, width: 200, height: 100),
-            currentOffset: 0,
-            layout: layout,
-            screenFrame: screenFrame
-        )
-        let top = OverviewLayoutCalculator.scrollOffsetRevealing(
-            targetFrame: CGRect(x: 0, y: 1200, width: 200, height: 100),
-            currentOffset: -600,
-            layout: layout,
-            screenFrame: screenFrame
-        )
-
-        XCTAssertEqual(bottom, -1300)
-        XCTAssertEqual(top, 0)
-    }
-
-    func testRevealPreservesFractionalCoordinates() {
-        let layout = makeGeometryLayout()
-
-        let offset = OverviewLayoutCalculator.scrollOffsetRevealing(
-            targetFrame: CGRect(x: 0, y: -10.25, width: 200, height: 99.5),
-            currentOffset: 0,
-            layout: layout,
-            screenFrame: screenFrame
-        )
-
-        XCTAssertEqual(offset, -26.25)
-    }
-
-    func testRevealAtEverySupportedZoomStepRemainsBoundedAndVisible() {
-        for percentage in stride(from: 50, through: 150, by: 5) {
-            let scale = CGFloat(percentage) / 100
-            let layout = makeGeometryLayout(scale: scale)
-            let target = CGRect(x: 0, y: -250, width: 300, height: 80)
-
-            let offset = OverviewLayoutCalculator.scrollOffsetRevealing(
-                targetFrame: target,
-                currentOffset: 0,
-                layout: layout,
-                screenFrame: screenFrame
-            )
-
-            XCTAssertTrue(
-                OverviewLayoutCalculator.scrollOffsetBounds(layout: layout, screenFrame: screenFrame)
-                    .contains(offset),
-                "zoom \(percentage)%"
-            )
-            assertVisible(target, in: layout, offset: offset, message: "zoom \(percentage)%")
-        }
-    }
-
-    func testNavigationRevealsThirdWorkspaceAndKeepsSingleWindowRowSelection() throws {
+    func testNavigationStaysAtItsEnds() throws {
         let fixture = makeProjectionFixture()
-        var layout = projectedLayout(fixture: fixture, scale: 1, query: "")
+        let layout = projectedLayout(fixture: fixture, query: "")
         let first = try XCTUnwrap(layout.allWindows.first?.handle)
+        let last = try XCTUnwrap(layout.allWindows.last?.handle)
 
-        let second = try XCTUnwrap(
-            OverviewNavigation.findNextWindow(in: layout, from: first, direction: .down)
-        )
-        let third = try XCTUnwrap(
-            OverviewNavigation.findNextWindow(in: layout, from: second, direction: .down)
-        )
-        let thirdWindow = try XCTUnwrap(layout.window(for: third))
-        layout.scrollOffset = OverviewLayoutCalculator.scrollOffsetRevealing(
-            targetFrame: thirdWindow.overviewFrame,
-            currentOffset: layout.scrollOffset,
-            layout: layout,
-            screenFrame: screenFrame
-        )
-
-        assertVisible(thirdWindow.overviewFrame, in: layout, offset: layout.scrollOffset)
-        XCTAssertTrue(layout.scrollOffset < 0)
+        XCTAssertEqual(OverviewNavigation.findNextWindow(in: layout, from: last, direction: .right), last)
+        XCTAssertEqual(OverviewNavigation.findNextWindow(in: layout, from: first, direction: .left), first)
         XCTAssertEqual(
-            OverviewNavigation.findNextWindow(in: layout, from: third, direction: .right),
-            third
-        )
-        XCTAssertEqual(
-            OverviewNavigation.findNextWindow(in: layout, from: first, direction: .left),
-            first
-        )
-        XCTAssertEqual(
-            OverviewNavigation.cycledSelection(in: layout, from: .window(third), forward: true, searching: false),
-            .window(third)
+            OverviewNavigation.cycledSelection(in: layout, from: .window(last), forward: true, searching: false),
+            .window(last)
         )
         XCTAssertEqual(
             OverviewNavigation.cycledSelection(in: layout, from: .window(first), forward: false, searching: false),
@@ -196,7 +52,7 @@ final class OverviewBehaviorTests: XCTestCase {
 
     func testHorizontalNavigationStopsAtCurrentWorkspaceRowEnds() throws {
         let fixture = makeProjectionFixture(windowCountsPerWorkspace: [3, 3, 3])
-        let layout = projectedLayout(fixture: fixture, scale: 1, query: "")
+        let layout = projectedLayout(fixture: fixture, query: "")
 
         for (rowIndex, row) in fixture.rowHandles.enumerated() {
             let leftEdge = try XCTUnwrap(row.first)
@@ -227,7 +83,7 @@ final class OverviewBehaviorTests: XCTestCase {
 
     func testHorizontalNavigationKeepsLoneWindowRowSelectionInPlace() throws {
         let fixture = makeProjectionFixture(windowCountsPerWorkspace: [3, 1, 2])
-        let layout = projectedLayout(fixture: fixture, scale: 1, query: "")
+        let layout = projectedLayout(fixture: fixture, query: "")
         let loneWindow = try XCTUnwrap(fixture.rowHandles[1].first)
 
         XCTAssertEqual(
@@ -284,7 +140,6 @@ final class OverviewBehaviorTests: XCTestCase {
         }
         let layout = projectedLayout(
             fixture: ProjectionFixture(workspaces: workspaces, windows: windows),
-            scale: 1,
             query: ""
         )
 
@@ -304,7 +159,7 @@ final class OverviewBehaviorTests: XCTestCase {
 
     func testHorizontalNavigationKeepsLoneRowMatchSelectionWhileSearching() throws {
         let fixture = makeProjectionFixture(windowCountsPerWorkspace: [3, 3, 3])
-        let layout = projectedLayout(fixture: fixture, scale: 1, query: "2")
+        let layout = projectedLayout(fixture: fixture, query: "2")
 
         for (rowIndex, row) in fixture.rowHandles.enumerated() {
             let loneMatch = row[1]
@@ -338,92 +193,6 @@ final class OverviewBehaviorTests: XCTestCase {
             ),
             .window(matchingHandles[0])
         )
-    }
-
-    func testZoomPreservesSelectedMidpointsIndependentlyUntilClamped() throws {
-        let fixture = makeProjectionFixture()
-        var firstMonitor = projectedLayout(fixture: fixture, scale: 1, query: "")
-        var secondMonitor = firstMonitor
-        let selected = try XCTUnwrap(firstMonitor.allWindows.last?.handle)
-        firstMonitor.scrollOffset = -500
-        secondMonitor.scrollOffset = -700
-        let firstMidpoint = try XCTUnwrap(firstMonitor.window(for: selected)).overviewFrame.midY
-            - firstMonitor.scrollOffset
-        let secondMidpoint = try XCTUnwrap(secondMonitor.window(for: selected)).overviewFrame.midY
-            - secondMonitor.scrollOffset
-
-        var zoomedFirst = projectedLayout(fixture: fixture, scale: 1.5, query: "")
-        var zoomedSecond = zoomedFirst
-        let zoomedWindow = try XCTUnwrap(zoomedFirst.window(for: selected))
-        let firstDesiredOffset = zoomedWindow.overviewFrame.midY - firstMidpoint
-        let secondDesiredOffset = zoomedWindow.overviewFrame.midY - secondMidpoint
-        zoomedFirst.scrollOffset = OverviewLayoutCalculator.clampedScrollOffset(
-            firstDesiredOffset,
-            layout: zoomedFirst,
-            screenFrame: screenFrame
-        )
-        zoomedSecond.scrollOffset = OverviewLayoutCalculator.clampedScrollOffset(
-            secondDesiredOffset,
-            layout: zoomedSecond,
-            screenFrame: screenFrame
-        )
-
-        XCTAssertNotEqual(zoomedFirst.scrollOffset, zoomedSecond.scrollOffset)
-        XCTAssertEqual(
-            zoomedWindow.overviewFrame.midY - zoomedFirst.scrollOffset,
-            firstMidpoint
-        )
-        let bounds = OverviewLayoutCalculator.scrollOffsetBounds(
-            layout: zoomedSecond,
-            screenFrame: screenFrame
-        )
-        XCTAssertLessThan(secondDesiredOffset, bounds.lowerBound)
-        XCTAssertEqual(zoomedSecond.scrollOffset, bounds.lowerBound)
-    }
-
-    func testSelectionSearchZoomRemovalSequenceMaintainsViewportInvariants() throws {
-        var fixture = makeProjectionFixture()
-        var layout = projectedLayout(fixture: fixture, scale: 1, query: "")
-        let first = try XCTUnwrap(layout.allWindows.first?.handle)
-        var selectedHandle = first
-        assertViewportInvariant(layout, selectedHandle: selectedHandle)
-
-        let second = try XCTUnwrap(
-            OverviewNavigation.findNextWindow(in: layout, from: first, direction: .down)
-        )
-        let third = try XCTUnwrap(
-            OverviewNavigation.findNextWindow(in: layout, from: second, direction: .down)
-        )
-        selectedHandle = third
-        revealSelection(selectedHandle, in: &layout)
-        assertViewportInvariant(layout, selectedHandle: selectedHandle)
-
-        let previousOffset = layout.scrollOffset
-        layout = projectedLayout(fixture: fixture, scale: 1, query: "third")
-        layout.scrollOffset = OverviewLayoutCalculator.clampedScrollOffset(
-            previousOffset,
-            layout: layout,
-            screenFrame: screenFrame
-        )
-        revealSelection(selectedHandle, in: &layout)
-        assertViewportInvariant(layout, selectedHandle: selectedHandle)
-
-        let midpoint = try XCTUnwrap(layout.window(for: third)).overviewFrame.midY - layout.scrollOffset
-        layout = projectedLayout(fixture: fixture, scale: 1.5, query: "third")
-        let zoomedWindow = try XCTUnwrap(layout.window(for: third))
-        layout.scrollOffset = OverviewLayoutCalculator.clampedScrollOffset(
-            zoomedWindow.overviewFrame.midY - midpoint,
-            layout: layout,
-            screenFrame: screenFrame
-        )
-        revealSelection(selectedHandle, in: &layout)
-        assertViewportInvariant(layout, selectedHandle: selectedHandle)
-
-        fixture.windows.removeValue(forKey: third)
-        layout = projectedLayout(fixture: fixture, scale: 1.5, query: "")
-        selectedHandle = try XCTUnwrap(layout.allWindows.first?.handle)
-        revealSelection(selectedHandle, in: &layout)
-        assertViewportInvariant(layout, selectedHandle: selectedHandle)
     }
 
     func testActivationAndDismissalDoNotRepeatWhileNavigationAndCyclingDo() throws {
@@ -614,7 +383,7 @@ final class OverviewBehaviorTests: XCTestCase {
         }
     }
 
-    func testInteractiveZoomIsRememberedOnlyOnCloseAndSurvivesReopenAndServiceStop() throws {
+    func testZoomingInOverviewIsNeverSavedAndItOpensAgainAsSettingsSay() throws {
         let fixture = try makeRuntimeOverviewFixture(windowCount: 1)
         var environment = fixture.environment
         environment.frontmostApplicationPID = { nil }
@@ -625,40 +394,26 @@ final class OverviewBehaviorTests: XCTestCase {
         )
         let settings = fixture.controller.settings
         let monitorId = try XCTUnwrap(fixture.controller.workspaceManager.monitors.first?.id)
-        let zoom = OverviewScrollInput.Event(
-            deltaX: 0, deltaY: 1, modifiers: [.option, .shift], isPrecise: true, location: .zero
-        )
         var saves = 0
-        settings.overview.onChange = { saves += 1 }
-        overview.prepareOpenState()
-        overview.onAnimationComplete(state: .open)
-        overview.input.handleScroll(zoom, on: monitorId)
-        XCTAssertEqual(settings.overview.zoom, 1)
-        XCTAssertEqual(saves, 0)
-        overview.dismiss(animated: false)
-        XCTAssertEqual(settings.overview.zoom, 1.05)
-        XCTAssertEqual(saves, 1)
-        overview.prepareOpenState()
-        overview.onAnimationComplete(state: .open)
-        overview.input.handleScroll(zoom, on: monitorId)
-        overview.invalidateDeferredActionsForServiceStop()
-        XCTAssertEqual(settings.overview.zoom, 1.1)
-        XCTAssertEqual(saves, 2)
-        overview.invalidateDeferredActionsForServiceStop()
-        XCTAssertEqual(saves, 2)
-        settings.flushNow()
-        let persisted = try SettingsLuauDocument(Data(contentsOf: settings.settingsFileURL)).export
-        XCTAssertEqual(persisted.overview.zoom, 1.1)
-        settings.applyExport(persisted)
-        saves = 0
-        overview.prepareOpenState()
-        overview.onAnimationComplete(state: .open)
-        overview.dismiss(animated: false)
-        XCTAssertEqual(settings.overview.zoom, 1.1)
+        for opening in [settings.overview.zoom, 1.5] {
+            settings.overview.zoom = opening
+            settings.overview.onChange = { saves += 1 }
+            for _ in 0 ..< 2 {
+                overview.prepareOpenState()
+                overview.onAnimationComplete(state: .open)
+                XCTAssertEqual(overview.projection.layoutsByMonitor[monitorId]?.zoom, CGFloat(opening))
+                overview.input.handleScroll(zoomEvent, on: monitorId)
+                XCTAssertGreaterThan(
+                    try XCTUnwrap(overview.projection.layoutsByMonitor[monitorId]?.zoom), CGFloat(opening)
+                )
+                overview.dismiss(animated: false)
+            }
+            settings.overview.onChange = nil
+        }
         XCTAssertEqual(saves, 0)
     }
 
-    func testReversingCloseDoesNotSaveOrResetInteractiveZoom() throws {
+    func testReversingACloseKeepsTheZoom() throws {
         let fixture = try makeRuntimeOverviewFixture(windowCount: 1)
         fixture.controller.motionPolicy.animationsEnabled = true
         let clock = OverviewAnimationTestClock()
@@ -675,20 +430,21 @@ final class OverviewBehaviorTests: XCTestCase {
         clock.time = 10
         overview.onAnimationComplete(state: .open)
         let monitorId = try XCTUnwrap(fixture.controller.workspaceManager.monitors.first?.id)
-        let zoom = OverviewScrollInput.Event(
-            deltaX: 0, deltaY: 1, modifiers: [.option, .shift], isPrecise: false, location: .zero
-        )
-        overview.input.handleScroll(zoom, on: monitorId)
+        overview.input.handleScroll(zoomEvent, on: monitorId)
+        let zoom = try XCTUnwrap(overview.projection.layoutsByMonitor[monitorId]?.zoom)
         overview.dismiss(animated: true)
-        XCTAssertEqual(fixture.controller.settings.overview.zoom, 1)
         guard case .closing = overview.state else { return XCTFail("Expected an in-flight close") }
         clock.time = 10.03
         overview.toggle()
         overview.onAnimationComplete(state: .open)
-        overview.input.handleScroll(zoom, on: monitorId)
+
+        XCTAssertEqual(overview.projection.layoutsByMonitor[monitorId]?.zoom, zoom)
         overview.dismiss(animated: false)
-        XCTAssertEqual(fixture.controller.settings.overview.zoom, 1.1)
     }
+
+    private let zoomEvent = OverviewScrollInput.Event(
+        deltaX: 0, deltaY: 1, modifiers: [.option, .shift], isPrecise: false, location: .zero
+    )
 
     func testDefaultCloseSelectionFollowsTheKeyboardLayoutAndFallsBackToItsPhysicalKey() throws {
         let binding = try defaultShortcut(.closeSelection)
@@ -1439,7 +1195,7 @@ final class OverviewBehaviorTests: XCTestCase {
     }
 
     func testDismissalCancelsDragBeforeAnimatedCloseCompletes() throws {
-        let fixture = try makeRuntimeOverviewFixture(windowCount: 1)
+        let fixture = try makeRuntimeOverviewFixture(windowCount: 1, secondWorkspaceWindowCount: 1)
         fixture.controller.motionPolicy.animationsEnabled = true
         let handoffScheduler = OverviewPostCloseHandoffScheduler()
         var environment = fixture.environment
@@ -1801,6 +1557,7 @@ final class OverviewBehaviorTests: XCTestCase {
         let monitorId = try XCTUnwrap(manager.monitors.first?.id)
         let empty = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
         manager.assignWorkspaceToMonitor(empty, monitorId: monitorId)
+        fixture.controller.settings.overview.zoom = 3
         let harness = InteractiveOverviewHarness(fixture: fixture)
         let overview = harness.overview
         defer { overview.completeCloseTransition(targetWindow: nil) }
@@ -1821,7 +1578,7 @@ final class OverviewBehaviorTests: XCTestCase {
         let selected = overview.selectedWindowHandle
         let active = manager.activeWorkspace(on: monitorId)?.id
         var event = OverviewScrollInput.Event(
-            deltaX: 15, deltaY: -60, modifiers: [], isPrecise: true, location: .zero, phase: .began
+            deltaX: 60, deltaY: 60, modifiers: [], isPrecise: true, location: .zero, phase: .began
         )
         for phase: NSEvent.Phase in [.began, .ended] {
             event.phase = phase
@@ -1855,9 +1612,10 @@ final class OverviewBehaviorTests: XCTestCase {
         let monitorId = try XCTUnwrap(manager.monitors.first?.id)
         let empty = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
         manager.assignWorkspaceToMonitor(empty, monitorId: monitorId)
+        harness.fixture.controller.settings.overview.zoom = 3
         defer { overview.completeCloseTransition(targetWindow: nil) }
         let event = OverviewScrollInput.Event(
-            deltaX: 0, deltaY: -60, modifiers: [], isPrecise: true, location: .zero, phase: .changed
+            deltaX: 60, deltaY: 60, modifiers: [], isPrecise: true, location: .zero, phase: .changed
         )
         for _ in 0 ..< 2 {
             overview.toggle()
@@ -1940,7 +1698,9 @@ final class OverviewBehaviorTests: XCTestCase {
         XCTAssertTrue(view.layerRenderer.isReflowing)
 
         XCTAssertTrue(overview.beginInteractiveTransition())
-        XCTAssertEqual(view.layout.window(for: handle)?.overviewFrame, displayed)
+        let taken = try XCTUnwrap(view.layout.window(for: handle)).overviewFrame
+        XCTAssertEqual(taken.midX, displayed.midX, accuracy: .rounding(operations: 8, at: screenFrame.width))
+        XCTAssertEqual(taken.size, displayed.size)
         overview.updateInteractiveTransition(cumulativeUnits: 0, timestamp: 10)
         overview.updateInteractiveTransition(cumulativeUnits: -60, timestamp: 10.1)
         harness.clock.time = 10.6
@@ -1950,7 +1710,8 @@ final class OverviewBehaviorTests: XCTestCase {
         XCTAssertEqual(view.layout.window(for: handle)?.overviewFrame, target)
         try harness.completeLastTransition()
         view.updateLayer()
-        XCTAssertEqual(view.layerRenderer.windowLayers[handle]?.root.frame, target)
+        XCTAssertEqual(view.layerRenderer.windowLayers[handle]?.root.position, target.center)
+        XCTAssertEqual(view.layerRenderer.windowLayers[handle]?.root.bounds.size, target.size)
     }
 
     func testRegisteredReturnDuringOpeningUsesExistingSelectionDismissal() throws {
@@ -2566,7 +2327,7 @@ final class OverviewBehaviorTests: XCTestCase {
             facts: OverviewWindowFacts(wmController: fixture.controller, environment: fixture.environment)
         )
         snapshot.build()
-        let projection = OverviewViewportProjection(wmController: fixture.controller, snapshot: snapshot, scale: 1)
+        let projection = OverviewViewportProjection(wmController: fixture.controller, snapshot: snapshot)
         projection.rebuildProjectedLayouts()
         let target = try XCTUnwrap(snapshot.windows.first { $0.value.workspaceId == destination }?.key)
         XCTAssertEqual(projection.layoutsByMonitor[firstMonitor.id]?.anchorWorkspaceId, fixture.workspaceId)
@@ -2621,7 +2382,7 @@ final class OverviewBehaviorTests: XCTestCase {
             facts: OverviewWindowFacts(wmController: fixture.controller, environment: fixture.environment)
         )
         snapshot.build()
-        let projection = OverviewViewportProjection(wmController: fixture.controller, snapshot: snapshot, scale: 1)
+        let projection = OverviewViewportProjection(wmController: fixture.controller, snapshot: snapshot)
         projection.rebuildProjectedLayouts()
 
         let firstLayout = try XCTUnwrap(projection.layoutsByMonitor[firstMonitor.id])
@@ -2951,14 +2712,6 @@ final class OverviewBehaviorTests: XCTestCase {
         overview.dismiss(animated: false)
     }
 
-    private func makeGeometryLayout(scale: CGFloat = 1) -> OverviewLayout {
-        var layout = OverviewLayout()
-        layout.scale = scale
-        layout.searchBarFrame = CGRect(x: 250, y: 720, width: 500, height: 44)
-        layout.totalContentHeight = 2000
-        return layout
-    }
-
     private struct ProjectionFixture {
         var workspaces: [OverviewWorkspaceLayoutItem]
         var windows: [WindowHandle: OverviewWindowLayoutData]
@@ -3173,72 +2926,9 @@ final class OverviewBehaviorTests: XCTestCase {
         return ProjectionFixture(workspaces: workspaces, windows: windows, rowHandles: rowHandles)
     }
 
-    private func projectedLayout(
-        fixture: ProjectionFixture,
-        scale: CGFloat,
-        query: String
-    ) -> OverviewLayout {
-        OverviewLayoutCalculator(
-            screenFrame: screenFrame,
-            scale: scale
-        ).calculateLayout(
-            workspaces: fixture.workspaces,
-            windows: fixture.windows,
-            searchQuery: query
+    private func projectedLayout(fixture: ProjectionFixture, query: String) -> OverviewLayout {
+        OverviewLayoutCalculator(screenFrame: screenFrame).calculateLayout(
+            workspaces: fixture.workspaces, windows: fixture.windows, searchQuery: query
         )
-    }
-
-    private func revealSelection(_ selectedHandle: WindowHandle, in layout: inout OverviewLayout) {
-        guard let selected = layout.window(for: selectedHandle) else { return }
-        layout.scrollOffset = OverviewLayoutCalculator.scrollOffsetRevealing(
-            targetFrame: selected.overviewFrame,
-            currentOffset: layout.scrollOffset,
-            layout: layout,
-            screenFrame: screenFrame
-        )
-    }
-
-    private func assertViewportInvariant(
-        _ layout: OverviewLayout,
-        selectedHandle: WindowHandle?,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) {
-        let bounds = OverviewLayoutCalculator.scrollOffsetBounds(layout: layout, screenFrame: screenFrame)
-        XCTAssertTrue(bounds.contains(layout.scrollOffset), file: file, line: line)
-        if let selectedHandle,
-           let selected = layout.window(for: selectedHandle),
-           selected.matchesSearch
-        {
-            assertVisible(selected.overviewFrame, in: layout, offset: layout.scrollOffset, file: file, line: line)
-        }
-    }
-
-    private func assertVisible(
-        _ target: CGRect,
-        in layout: OverviewLayout,
-        offset: CGFloat,
-        message: String = "",
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) {
-        let viewport = OverviewLayoutCalculator.visibleContentFrame(
-            layout: layout,
-            screenFrame: screenFrame,
-            scrollOffset: offset
-        )
-        guard target.height <= viewport.height else { return }
-        let padding = min(
-            OverviewLayoutMetrics.windowSpacing * OverviewLayoutCalculator.clampedScale(layout.scale),
-            max(0, (viewport.height - target.height) / 2)
-        )
-        let paddedViewport = viewport.insetBy(dx: 0, dy: padding)
-        let rounding = CGFloat.rounding(
-            operations: 8,
-            at: abs(offset) + max(abs(target.minY), abs(target.maxY))
-                + max(abs(paddedViewport.minY), abs(paddedViewport.maxY))
-        )
-        XCTAssertGreaterThanOrEqual(target.minY, paddedViewport.minY - rounding, message, file: file, line: line)
-        XCTAssertLessThanOrEqual(target.maxY, paddedViewport.maxY + rounding, message, file: file, line: line)
     }
 }

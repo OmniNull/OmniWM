@@ -105,6 +105,7 @@ import QuartzCore
 
     private(set) lazy var niriHandler = NiriLayoutHandler(controller: controller)
     lazy var workspaceSwipe = WorkspaceSwipePresentation(refreshController: self)
+    var slidePictures: NiriSlidePresentation?
     private(set) lazy var dwindleHandler = DwindleLayoutHandler(controller: controller)
     private(set) lazy var diffExecutor = LayoutDiffExecutor(refreshController: self)
 

@@ -42,12 +42,8 @@ final class ShellIslandPanel: ShellFocusPanel {
     private var lastEnvelope: (requested: CGRect, observed: CGRect)?
     var paintedRegions: (@MainActor () -> [CGRect])?
 
-    override var usesAlphaForMousePassThrough: Bool {
-        true
-    }
-
-    override func paintsContent(at point: CGPoint) -> Bool {
-        paintedRegions.map { $0().contains { $0.contains(point) } } ?? true
+    override var clickableRegions: [CGRect] {
+        paintedRegions?() ?? super.clickableRegions
     }
 
     init(content: NSView) {
@@ -214,6 +210,7 @@ final class ShellIsland {
 
     private func updateRegions() {
         regions = surface.islandRegions().map(geometry.screenRect)
+        panel.clickableRegionsDidChange()
         let hadOutsidePress = hasOutsidePress
         let presentation = surface.presentation
         outsidePresses = surface.outsidePressTargets.compactMap { handle in

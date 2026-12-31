@@ -28,6 +28,7 @@ struct ShellStyleListing: Equatable, Sendable, Identifiable {
     let manifest: ShellStyleManifest
     let revision: String?
     let previews: [URL]
+    let pictures: URL
     var programs: [String]?
 
     init(
@@ -40,7 +41,12 @@ struct ShellStyleListing: Equatable, Sendable, Identifiable {
         self.manifest = manifest
         self.revision = revision
         self.programs = programs
+        pictures = folder.appending(path: ShellStyleRepository.previewsFolder)
         previews = manifest.previews.map { folder.appending(path: "\(ShellStyleRepository.previewsFolder)/\($0)") }
+    }
+
+    func blockPicture(dark: Bool) -> URL {
+        pictures.appending(path: dark ? "block-dark.heic" : "block-light.heic")
     }
 
     var id: String {

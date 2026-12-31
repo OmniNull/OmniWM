@@ -98,6 +98,39 @@ final class SettingsFormulaTests: XCTestCase {
         XCTAssertEqual(try fixture.source, source.replacingOccurrences(of: "4 * 2", with: String(Int(final))))
     }
 
+    func testSeveralValuesChangedTogetherAskOnceAndStayTogether() throws {
+        let source = "return { gaps = { outer = { left = 4 * 3, right = 12, top = 12, bottom = 12 } } }\n"
+        for replaces in [false, true] {
+            let fixture = try Fixture(source)
+            defer { fixture.close() }
+            let gaps = fixture.settings.gaps
+            let sides = { [gaps.outerGapLeft, gaps.outerGapRight, gaps.outerGapTop, gaps.outerGapBottom] }
+            let original = sides()
+            let changed = original.map { $0 + 4 }
+            fixture.settings.edit {
+                gaps.outerGapLeft = changed[0]
+                gaps.outerGapRight = changed[1]
+                gaps.outerGapTop = changed[2]
+                gaps.outerGapBottom = changed[3]
+            }
+            XCTAssertEqual(sides(), original)
+            fixture.storage.confirmation.answer(try fixture.question.id, replace: replaces)
+            XCTAssertNil(fixture.storage.confirmation.question)
+            XCTAssertEqual(sides(), replaces ? changed : original)
+            if !replaces { XCTAssertEqual(try fixture.source, source) }
+        }
+    }
+
+    func testAnEditWithoutAChangeSavesNothing() throws {
+        let source = "return { gaps = { size = 7 } } -- untouched\n"
+        let fixture = try Fixture(source)
+        defer { fixture.close() }
+        fixture.settings.edit {}
+        XCTAssertEqual(try fixture.source, source)
+        fixture.settings.edit { fixture.settings.gaps.size = 9 }
+        XCTAssertEqual(try fixture.source, source.replacingOccurrences(of: "7", with: "9"))
+    }
+
     func testConfirmedNormalSaveUsesTheDeferredWriterAndSharedLocalStaysIntact() async throws {
         let source = "local step = 4\nlocal config: any = { gaps = { size = step * 2, outer = { left = step } } }\nreturn config"
         let fixture = try Fixture(source, deferred: true)
@@ -217,6 +250,43 @@ final class SettingsFormulaTests: XCTestCase {
         XCTAssertEqual(controller.motionPolicy.userAnimationsEnabled, original)
         fixture.storage.confirmation.answer(question.id, replace: true)
         XCTAssertEqual(controller.motionPolicy.userAnimationsEnabled, !original)
+    }
+
+    func testMotionSettingsApplyOnlyAfterFormulaConfirmation() throws {
+        let source = """
+        local feel = "gentle"
+        return { general = { animationFeel = feel }, niri = { picturesWhileSliding = not true } }
+        """
+        let fixture = try Fixture(source)
+        defer { fixture.close() }
+        let settings = fixture.settings
+        let controller = WMController(settings: settings)
+        settings.onConfirmedSettingsEdit = { [weak controller, weak settings] in
+            guard let settings else { return }
+            controller?.setAnimationFeel(settings.animationFeel, persist: false)
+        }
+        var changes: [Bool] = []
+        settings.onPicturesWhileSlidingChanged = { changes.append($0) }
+        XCTAssertEqual(controller.motionPolicy.snapshot().animationFeel, .gentle)
+        controller.setAnimationFeel(.crisp)
+        let feel = try fixture.question
+        XCTAssertEqual(controller.motionPolicy.snapshot().animationFeel, .gentle)
+        fixture.storage.confirmation.answer(feel.id, replace: true)
+        XCTAssertEqual(controller.motionPolicy.snapshot().animationFeel, .crisp)
+
+        settings.niri.picturesWhileSliding = true
+        let pictures = try fixture.question
+        XCTAssertFalse(settings.niri.picturesWhileSliding)
+        XCTAssertTrue(changes.isEmpty)
+        fixture.storage.confirmation.answer(pictures.id, replace: true)
+        XCTAssertEqual(changes, [true])
+        settings.niri.picturesWhileSliding = true
+        XCTAssertEqual(changes, [true])
+        let saved = try SettingsLuauFixture.decode(Data(fixture.source.utf8))
+        XCTAssertEqual(saved.animationFeel, .crisp)
+        XCTAssertEqual(saved.niri.picturesWhileSliding, true)
+        settings.applyExport(.defaults())
+        XCTAssertEqual(changes, [true, false])
     }
 
     func testGestureAvailabilityNeverObservesAnUnapprovedToggle() throws {

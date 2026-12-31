@@ -3,13 +3,37 @@
 
 import AppKit
 
-struct WindowSwitcherItem {
+struct WindowSwitcherItem: Equatable {
     let handle: WindowHandle
+    private(set) var token: WindowToken
     var title: String
     let appName: String
     let icon: NSImage?
-    var workspaceName: String
+    var workspace: WindowSwitcherWorkspace
     var isMinimized: Bool
+
+    init(
+        handle: WindowHandle, title: String, appName: String, icon: NSImage?, workspace: WindowSwitcherWorkspace,
+        isMinimized: Bool
+    ) {
+        self.handle = handle
+        token = handle.id
+        self.title = title
+        self.appName = appName
+        self.icon = icon
+        self.workspace = workspace
+        self.isMinimized = isMinimized
+    }
+
+    mutating func refreshToken() {
+        token = handle.id
+    }
+
+    static func == (first: Self, second: Self) -> Bool {
+        first.handle === second.handle && first.token == second.token && first.icon === second.icon
+            && first.title == second.title && first.appName == second.appName
+            && first.workspace == second.workspace && first.isMinimized == second.isMinimized
+    }
 }
 
 @MainActor
@@ -18,13 +42,19 @@ final class WindowSwitcherController {
     private let panel: WindowSwitcherPanel
     private let capture: OverviewThumbnailCapture
     private var previews = WindowSwitcherPreviews()
-    private var previewHandles: [WindowHandle] = []
     private var isReconcilingPreviews = false
+    private var isCapturing = false
     private var items: [WindowSwitcherItem] = []
+    private var listed: [WindowSwitcherItem] = []
     private var selection = WindowSwitcherSelection()
+    private let marker: WindowSwitcherMarker
+    private let hasCaptureAccess: () -> Bool
+    private let closeWindow: @MainActor (WMController, WindowHandle) -> Bool
     private var workspaceId: WorkspaceDescriptor.ID?
     private var visibleWorkspaceIds: Set<WorkspaceDescriptor.ID> = []
+    private var look = WindowSwitcherLook.picture
     private var scope = WindowSwitcherScope.allWorkspaces
+    private var current: WindowHandle?
     private var screenFrame = CGRect.zero
     private var scale: CGFloat = 2
     private let dismissalMonitor = PanelDismissalMonitor()
@@ -36,27 +66,38 @@ final class WindowSwitcherController {
     init(
         controller: WMController,
         previewCapture: OverviewThumbnailCapture? = nil,
+        marker: WindowSwitcherMarker = WindowSwitcherMarker(
+            ring: WindowSwitcherRing(), spotlight: WindowSwitcherSpotlight()
+        ),
+        hasCaptureAccess: @escaping () -> Bool = { ScreenCapturePermissionMonitor.shared.isGranted },
+        closeWindow: @escaping @MainActor (WMController, WindowHandle) -> Bool = {
+            $0.windowActionHandler.closeWindow(handle: $1)
+        },
         modifierFlags: @escaping () -> CGEventFlags = { CGEventSource.flagsState(.combinedSessionState) },
         armExternalSession: @escaping @MainActor (HotkeyCenter, CGEventFlags) -> UInt64? = {
             $0.beginExternalWindowSwitcherSession(holding: $1)
         }
     ) {
         self.controller = controller
+        self.marker = marker
+        self.hasCaptureAccess = hasCaptureAccess
+        self.closeWindow = closeWindow
         self.modifierFlags = modifierFlags
         self.armExternalSession = armExternalSession
         panel = WindowSwitcherPanel(ownedWindowRegistry: controller.ownedWindowRegistry)
         capture = previewCapture ?? OverviewThumbnailCapture(consumer: .windowSwitcher)
         capture.onPreview = { [weak self] handle, frame in
-            guard let self, isVisible else { return }
-            panel.updatePreview(previews.preview(for: handle, candidate: frame), for: handle)
+            guard let self, isVisible, frame == nil || self.hasCaptureAccess() else { return }
+            show(frame, for: handle)
         }
-        capture.onReadinessChange = { [weak self] in
-            self?.presentWhenReady()
-        }
+        capture.onReadinessChange = { [weak self] in self?.showReadiness() }
         panel.onSelect = { [weak self] token in
-            self?.selection.select(token)
-            self?.commit(focusOrigin: .pointerSelection)
+            guard let self, isVisible else { return }
+            reconcileItems()
+            guard selection.select(token) else { return render() }
+            commit(focusOrigin: .pointerSelection)
         }
+        marker.spotlight.onPictureClick = { [weak self] in self?.commit(focusOrigin: .pointerSelection) }
         panel.onCycleScope = { [weak self] in self?.handle(.cycleScope) }
         panel.onClose = { [weak self] token in self?.close(token) }
         panel.onVisibleItemsChanged = { [weak self] displayed in self?.captureVisibleItems(displayed) }
@@ -97,21 +138,26 @@ final class WindowSwitcherController {
     func shutdown() {
         dismiss()
         capture.releaseCache(reason: .shutdown)
+        marker.spotlight.shutdown()
         panel.close()
     }
 
     func dismiss() {
         controller?.hotkeys.cancelWindowSwitcherSession(generation: generation)
         capture.clear()
+        isCapturing = false
         if controller?.settings.windowSwitcher.enabled != true || controller?.isLockScreenActive == true {
             capture.releaseCache()
         }
         items.removeAll()
+        listed.removeAll()
+        current = nil
         previews.removeAll()
-        previewHandles.removeAll()
         selection = WindowSwitcherSelection()
         guard isVisible else { return }
         isVisible = false
+        controller?.surfaceReconciler.onPlacesChanged = nil
+        marker.close()
         panel.hide()
         controller?.focusPolicyEngine.endLease(owner: .windowSwitcher)
         dismissalMonitor.stop()
@@ -138,15 +184,18 @@ extension WindowSwitcherController {
     ) -> WindowToken? {
         workspaceId = controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id
         visibleWorkspaceIds = controller.workspaceManager.visibleWorkspaceIds()
+        look = controller.settings.windowSwitcher.look
         scope = initialScope ?? controller.settings.windowSwitcher.scope
         screenFrame = monitor.visibleFrame
         scale = NSScreen.screens.first { $0.displayId == monitor.displayId }?.backingScaleFactor ?? 2
         let current = controller.focusedOrFrontmostWindowTokenForAutomation(
             preferFrontmostWhenExternalOrOwnedFocusActive: true
         ).map { listedToken($0, manager: controller.workspaceManager) }
+        self.current = current.flatMap { controller.workspaceManager.handle(for: $0) }
         items = buildItems(controller: controller)
+        listed = scopedItems()
         selection.begin(
-            tokens: scopedItems().map { $0.handle.id }, current: current, reverse: reverse,
+            tokens: listed.map { $0.handle.id }, current: current, reverse: reverse,
             recent: listedRecency(manager: controller.workspaceManager)
         )
         return current
@@ -155,12 +204,18 @@ extension WindowSwitcherController {
     private func show(controller: WMController) {
         isVisible = true
         controller.focusPolicyEngine.beginLease(owner: .windowSwitcher, reason: "window_switcher", duration: nil)
+        marker.ring.takeAccentColor()
+        render()
+        panel.present()
         dismissalMonitor.start(
-            panels: [panel],
+            panels: [panel] + marker.spotlight.panels,
             isExemptWindow: { _ in false },
+            containsPanelPoint: { [weak self] in
+                $0 is WindowSwitcherPanel || self?.marker.spotlight.showsPicture(at: $1) == true
+            },
             onDismiss: { [weak self] in self?.dismiss() }
         )
-        render()
+        controller.surfaceReconciler.onPlacesChanged = { [weak self] in self?.placesChanged(isAnimationTick: $0) }
     }
 
     private func buildItems(controller: WMController) -> [WindowSwitcherItem] {
@@ -168,7 +223,7 @@ extension WindowSwitcherController {
             guard !entry.observedState.isNativeWithdrawn || entry.observedState.isMinimized,
                   entry.target.hostedMetadata?.role.isSheet != true,
                   let handle = controller.workspaceManager.handle(for: entry.token),
-                  let workspace = controller.workspaceManager.descriptor(for: entry.workspaceId)
+                  controller.workspaceManager.descriptor(for: entry.workspaceId) != nil
             else { return nil }
             let presentation = controller.appInfoCache.presentation(
                 for: entry, title: AXWindowService.titlePreferFast(windowId: UInt32(entry.windowId))
@@ -179,7 +234,7 @@ extension WindowSwitcherController {
                 title: title.isEmpty ? (presentation.name ?? "Window") : title,
                 appName: presentation.name ?? "Unknown",
                 icon: presentation.icon,
-                workspaceName: controller.settings.workspaces.displayName(for: workspace.name),
+                workspace: WindowSwitcherWorkspace(),
                 isMinimized: entry.observedState.isMinimized
             )
         }
@@ -189,20 +244,25 @@ extension WindowSwitcherController {
         guard let controller else { return [] }
         let manager = controller.workspaceManager
         let byToken = Dictionary(uniqueKeysWithValues: items.map { ($0.handle.id, $0) })
-        let scoped = manager.workspaces.filter { workspace in
+        let scoped = manager.workspaces.enumerated().filter { _, workspace in
             switch scope {
             case .allWorkspaces: true
             case .visibleWorkspaces: visibleWorkspaceIds.contains(workspace.id)
             case .activeWorkspace: workspace.id == workspaceId
             }
         }
-        .flatMap { workspace in
-            orderedEntries(in: workspace.id, manager: manager).compactMap { entry -> WindowSwitcherItem? in
+        .flatMap { position, workspace in
+            let shownWorkspace = WindowSwitcherWorkspace(
+                rawName: workspace.name, name: controller.settings.workspaces.displayName(for: workspace.name),
+                index: position
+            )
+            return orderedEntries(in: workspace.id, manager: manager).compactMap { entry -> WindowSwitcherItem? in
                 guard !entry.observedState.isNativeWithdrawn || entry.observedState.isMinimized,
                       var item = byToken[entry.token],
                       manager.handle(for: entry.token) === item.handle
                 else { return nil }
-                item.workspaceName = controller.settings.workspaces.displayName(for: workspace.name)
+                item.refreshToken()
+                item.workspace = shownWorkspace
                 item.isMinimized = entry.observedState.isMinimized
                 if let metadata = entry.target.hostedMetadata {
                     item.title = metadata.title
@@ -249,7 +309,8 @@ extension WindowSwitcherController {
     }
 
     private func reconcileItems() {
-        selection.reconcile(tokens: scopedItems().map { $0.handle.id })
+        listed = scopedItems()
+        selection.reconcile(tokens: listed.map { $0.handle.id })
     }
 
     @discardableResult
@@ -265,58 +326,103 @@ extension WindowSwitcherController {
 
     private func render() {
         guard let controller else { return }
-        let visibleItems = scopedItems()
-        let hasCaptureAccess = ScreenCapturePermissionMonitor.shared.isGranted
         panel.prepare(
             content: WindowSwitcherPanel.Content(
-                items: visibleItems,
+                look: look,
+                items: listed,
                 selected: selection.selected,
                 scope: scope,
-                hasCaptureAccess: hasCaptureAccess,
+                current: current,
+                hasCaptureAccess: hasCaptureAccess(),
                 showsFooter: controller.settings.windowSwitcher.showFooter
             ),
             screenFrame: screenFrame
         )
+        markSelection(controller)
+    }
+
+    private func markSelection(_ controller: WMController) {
+        marker.mark(panel.tile(for: selection.selected), look: look, panel: panel, controller: controller)
+        captureElsewhere(controller)
+    }
+
+    private func placesChanged(isAnimationTick: Bool) {
+        guard isVisible, let controller else { return }
+        guard isAnimationTick else { return markSelection(controller) }
+        let tile = panel.tile(for: selection.selected)
+        guard marker.follow(tile, look: look, panel: panel, controller: controller) else { return }
+        captureElsewhere(controller, includesNext: false)
     }
 
     private func captureVisibleItems(_ displayed: [WindowSwitcherItem]) {
-        guard isVisible, let controller else { return }
-        previewHandles = displayed.filter { !$0.isMinimized }.map(\.handle)
+        guard let controller, let picture = panel.layout?.shape.picture, picture.width > 0 else { return }
+        let manager = controller.workspaceManager
+        capture(displayed, keeping: Set(manager.allEntries().compactMap { manager.handle(for: $0.token) })) { _ in
+            picture
+        }
+    }
+
+    private func captureElsewhere(_ controller: WMController, includesNext: Bool = true) {
+        guard look == .place, let index = listed.firstIndex(where: { $0.handle.id == selection.selected })
+        else { return }
+        let chosen = listed[index], next = listed[(index + 1) % listed.count]
+        let previous = listed[(index + listed.count - 1) % listed.count]
+        let wanted = (marker.spotlight.target?.place == nil ? [chosen] : [])
+            + (includesNext && listed.count > 1 && !marker.isOnScreen(next, controller: controller) ? [next] : [])
+        guard !wanted.isEmpty || isCapturing else { return }
+        capture(wanted, keeping: Set([previous, chosen, next].map(\.handle))) { [marker] in
+            marker.pictureSize(of: $0, controller: controller)
+        }
+    }
+
+    private func capture(
+        _ wanted: [WindowSwitcherItem], keeping kept: Set<WindowHandle>, size: (WindowSwitcherItem) -> CGSize?
+    ) {
+        guard isVisible else { return }
+        guard hasCaptureAccess() else {
+            isCapturing = false
+            capture.clear()
+            capture.releaseCache()
+            return showReadiness()
+        }
+        let requests = wanted.filter { !$0.isMinimized }.compactMap { item in
+            size(item).map {
+                OverviewPreviewRequest(
+                    handle: item.handle, pixelWidth: Int($0.width * scale), pixelHeight: Int($0.height * scale)
+                )
+            }
+        }
+        guard !requests.isEmpty || isCapturing else { return }
         isReconcilingPreviews = true
         defer {
             isReconcilingPreviews = false
-            presentWhenReady()
+            showReadiness()
         }
-        guard ScreenCapturePermissionMonitor.shared.isGranted else {
-            previews.removeAll()
-            capture.clear()
-            capture.releaseCache()
-            return
-        }
-        for item in displayed {
-            panel.updatePreview(
-                previews.preview(for: item.handle, candidate: capture.preview(for: item.handle)),
-                for: item.handle
-            )
-        }
+        isCapturing = !requests.isEmpty
+        previews.expect(requests)
+        for request in requests { show(capture.preview(for: request.handle), for: request.handle) }
         capture.reconcile(
-            represented: Set(controller.workspaceManager.allEntries().compactMap {
-                controller.workspaceManager.handle(for: $0.token)
-            }),
-            visible: displayed.filter { !$0.isMinimized }.map {
-                OverviewPreviewRequest(handle: $0.handle, pixelWidth: Int(220 * scale), pixelHeight: Int(180 * scale))
-            },
-            prioritizing: displayed.first { $0.handle.id == selection.selected }?.handle,
-            firstFrameOnly: true
+            represented: kept, visible: requests,
+            prioritizing: requests.first { $0.handle.id == selection.selected }?.handle, firstFrameOnly: true
         )
     }
 
-    private func presentWhenReady() {
+    private func show(_ candidate: OverviewPreviewFrame?, for handle: WindowHandle) {
+        if look != .place {
+            panel.updatePreview(previews.preview(for: handle, candidate: candidate), for: handle)
+        } else if let candidate {
+            marker.spotlight.fill(candidate, for: handle)
+        }
+    }
+
+    private func showReadiness() {
         guard isVisible, !isReconcilingPreviews else { return }
-        let pending = capture.hasPendingFirstFrames
-        panel.setCapturePending(pending)
-        guard previews.isReady(for: previewHandles) || !pending else { return }
-        panel.present()
+        if !hasCaptureAccess() {
+            previews.removeAll()
+            panel.forgetPictures()
+            marker.spotlight.forgetPicture()
+        }
+        panel.setCapturePending(capture.hasPendingFirstFrames)
     }
 
     func refreshWindows() {
@@ -326,12 +432,12 @@ extension WindowSwitcherController {
     }
 
     private func close(_ token: WindowToken) {
-        guard isVisible, let controller,
-              let target = scopedItems().first(where: { $0.handle.id == token })
-        else { return }
-        selection.select(token)
+        guard isVisible, let controller else { return }
+        reconcileItems()
+        let target = selection.select(token) ? selectedHandle() : nil
         render()
-        if !controller.windowActionHandler.closeWindow(handle: target.handle) { NSSound.beep() }
+        guard let target else { return }
+        if !closeWindow(controller, target) { NSSound.beep() }
     }
 
     private func commit(focusOrigin: ManagedFocusOrigin) {
@@ -343,7 +449,7 @@ extension WindowSwitcherController {
     }
 
     private func selectedHandle() -> WindowHandle? {
-        scopedItems().first { $0.handle.id == selection.selected }?.handle
+        listed.first { $0.handle.id == selection.selected }?.handle
     }
 
     @discardableResult

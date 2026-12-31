@@ -13,7 +13,7 @@ OmniWM offers two layout engines, and each workspace picks its own. Switch the a
 
 On monitors using horizontal orientation, windows form vertical columns that scroll left and right; in vertical orientation, they form horizontal rows that scroll up and down. Each container can hold multiple windows or be "tabbed" — multiple windows with one visible at a time.
 
-**Visible Containers** starts at **Off**, so columns and rows keep their own widths or heights. Set it to a number to expand a strip with fewer containers proportionally into the unused space. Their chosen spans return when the configured count is reached. A lone window follows **Single Window Fit**.
+**Visible columns** starts at **Off**, so columns and rows keep their own widths or heights. Set it to a number to expand a strip with fewer containers proportionally into the unused space. Their chosen spans return when the configured count is reached. A lone window follows [**When one window is left**](#a-window-on-its-own).
 
 Mouse and command resizing use the usual Niri behavior and keep your chosen size, even if that leaves empty space. Automatic filling resumes when the number of containers changes.
 
@@ -25,13 +25,24 @@ Niri columns can extend into outer gaps. The gaps define the layout area; they d
 
 A binary space partition layout that recursively divides screen space. New windows split existing tiles, with adjustable ratios and preselection for the next split. A tile can group multiple windows as tabs.
 
+## A window on its own
+
+**When one window is left** in **Settings > Windows** decides how big a window is while it has the workspace to itself. Niri and Dwindle each have this setting, and any display can have its own.
+
+- **Fills the screen**, the default, fills the work area.
+- **Width %** takes a share of the width, 75% to start with. The window sits in the middle, at full height. **Unreleased** (available when building from `main`).
+- **Custom (W:H)** is a fixed size in points, never larger than the work area.
+- **Container Primary Span**, only in Niri, keeps the size of a normal column or row.
+
+Open a second window and both take their normal sizes. An app's minimum size can make the window larger than you set. In Niri you can also resize the lone window by hand, and it keeps that size for as long as it stays alone.
+
 ## Tabbed windows
 
 Both layouts show a tab rail at the leading edge of grouped windows. Click a tab to reveal and focus that window without changing the group order. Hovering a tab also shows its window title, app, and position in the group.
 
-Enable **Settings → Appearance → App & Motion → Show app icons in tab rails** to replace compact markers with icons; crowded icon rails scroll vertically. The rail sits beside the windows by default. Set **Tab Rails** to **Over Windows** to draw it over their leading edge, or to **Hidden** to draw no rail; both give the rail's width to the windows. See the [appearance reference](/config/settings-reference/#appearance).
+Enable **Settings → Movement → App icons in the tabs** to replace compact markers with icons; crowded icon rails scroll vertically. The rail sits beside the windows by default. Set **Tabs of stacked windows** to **Over them** to draw it over their leading edge, or to **Hidden** to draw no rail; both give the rail's width to the windows. See the [appearance reference](/config/settings-reference/#appearance).
 
-Set **Tab Rail Position** to **Top** to show grouped windows as tabs across the top of the group instead, each with its app icon and window title. Click a tab to switch to it. The tabs share the bar's width; when they get too narrow for titles, they show only app icons. Titles need the optional Screen Recording permission; without it, a tab shows the app name unless OmniWM already read the title for an app rule. The bar takes 32 points above the windows, including a small gap. It never covers them, so **Over Windows** looks the same as **Beside Windows** here. The bar hides while the active tab is fullscreen, or maximized in Niri. The hover card appears only for a tab whose title doesn't fit or is cut off at the screen edge. App icons in tab rails apply only to the left rail.
+Set **Place of the tabs** to **On top** to show grouped windows as tabs across the top of the group instead, each with its app icon and window title. Click a tab to switch to it. The tabs share the bar's width; when they get too narrow for titles, they show only app icons. Titles need the optional Screen Recording permission; without it, a tab shows the app name unless OmniWM already read the title for an app rule. The bar takes 32 points above the windows, including a small gap. It never covers them, so **Over them** looks the same as **Beside** here. The bar hides while the active tab is fullscreen, or maximized in Niri. The hover card appears only for a tab whose title doesn't fit or is cut off at the screen edge. App icons in tab rails apply only to the left rail.
 
 ## Floating windows
 
@@ -51,7 +62,7 @@ A floating window stays above a Niri tile when keyboard focus scrolls the tile u
 - **`Toggle Native Fullscreen`** (unassigned by default) uses macOS's built-in fullscreen, which moves the window into its own native fullscreen Space outside the tiled layout.
 
 :::tip
-The [Workspace Bar](/features/workspace-bar/) can optionally hide itself on a monitor while that monitor shows a macOS native fullscreen window (`Hide in Native Fullscreen`), and comes back on exit.
+The [Workspace Bar](/features/workspace-bar/) can optionally hide itself on a monitor while that monitor shows a macOS native fullscreen window (**Hide it in full screen**), and comes back on exit.
 :::
 
 The full list of layout-related shortcuts — sizing, balancing, Dwindle splits and preselection, Niri spans and columns — lives in [Keyboard Shortcuts](/guides/keyboard-shortcuts/).

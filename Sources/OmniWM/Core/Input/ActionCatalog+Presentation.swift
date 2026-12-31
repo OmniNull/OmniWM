@@ -39,6 +39,7 @@ extension ActionCatalog {
             openSettingsActionSpec,
             openCommunityActionSpec,
             openWelcomeActionSpec,
+            toggleDisplayArrangingActionSpec,
             setWindowMarkActionSpec,
             removeWindowMarkActionSpec,
             renameWorkspaceActionSpec,
@@ -117,6 +118,17 @@ extension ActionCatalog {
 
     static var openWelcomeTitle: String {
         "Welcome to OmniWM"
+    }
+
+    static var toggleDisplayArrangingTitle: String {
+        "Toggle Automatic Display Arranging"
+    }
+
+    private static var toggleDisplayArrangingActionSpec: ActionSpec {
+        action(
+            id: "toggleDisplayArranging", command: .toggleDisplayArranging, category: .focus, binding: .unassigned,
+            keywords: ["display", "monitor", "arrange", "staircase", "corner"]
+        )
     }
 
     private static var openCommunityActionSpec: ActionSpec {

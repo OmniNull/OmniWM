@@ -136,7 +136,6 @@ final class ShellLayerScene: @unchecked Sendable {
     var snappedContent: [Int32: (layer: CALayer, frame: CGRect)] = [:]
     var pulseKeys: [Int32: UInt64] = [:]
     var imageFrames: [Int32: ShellImageFrames] = [:]
-    var playbackSettings: [Int32: ShellPlayback] = [:]
     var playbacks: [Int32: ShellPlaybackState] = [:]
     var scrollOrigins: [Int32: CGPoint] = [:]
     var backdrops: [Int32: (backdrop: CALayer, tint: CALayer)] = [:]
@@ -202,8 +201,11 @@ final class ShellLayerScene: @unchecked Sendable {
         case .text,
              .shapedText:
             applyText(command, animated: animated)
-        case let .image(slot, image, preset, frames):
-            applyImage(slot, image, frames: frames, preset: preset, animated: animated)
+        case let .image(slot, image, preset, frames, playback):
+            replaceContents(slot, image, preset: preset, animated: animated)
+            masks[slot]?.layer.contents = image
+            imageFrames[slot] = frames
+            updatePlayback(slot, playback, contentsReplaced: true)
         case let .picture(slot, picture, preset):
             applyPicture(slot, picture, preset: preset, animated: animated)
         case let .value(slot, fraction, color, track, preset):
@@ -237,15 +239,6 @@ final class ShellLayerScene: @unchecked Sendable {
             break
         }
         return true
-    }
-
-    private func applyImage(
-        _ slot: Int32, _ image: CGImage?, frames: ShellImageFrames?, preset: ShellAnimation?, animated: Bool
-    ) {
-        replaceContents(slot, image, preset: preset, animated: animated)
-        masks[slot]?.layer.contents = image
-        imageFrames[slot] = frames
-        updatePlayback(slot, contentsReplaced: true)
     }
 
     func adoptAnimation(_ preset: ShellAnimation?, _ slot: Int32, _ animated: Bool) -> ShellAnimation? {
@@ -386,7 +379,6 @@ extension ShellLayerScene {
         loops.removeValue(forKey: slot)
         imageFrames.removeValue(forKey: slot)
         pictures.slots.removeValue(forKey: slot)
-        playbackSettings.removeValue(forKey: slot)
         playbacks.removeValue(forKey: slot)
         scrollOrigins.removeValue(forKey: slot)
         backdrops.removeValue(forKey: slot)

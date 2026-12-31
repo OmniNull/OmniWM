@@ -9,7 +9,7 @@ import XCTest
 @MainActor
 final class OverviewDragSessionRegressionTests: XCTestCase {
     private final class TickRecorder {
-        var values: [(Monitor.ID, CGFloat)] = []
+        var values: [(Monitor.ID, CGVector)] = []
     }
 
     func testAutoScrollStartsFromSinglePointerUpdateAndRestartsAcrossDisplays() throws {
@@ -22,10 +22,14 @@ final class OverviewDragSessionRegressionTests: XCTestCase {
 
         for screen in screens {
             let monitorId = Monitor.ID(displayId: try XCTUnwrap(screen.displayId))
-            autoScroll.update(monitorId: monitorId, pointer: CGPoint(x: 100, y: 10), velocity: -720)
+            autoScroll.update(
+                monitorId: monitorId,
+                pointer: CGPoint(x: 100, y: 10),
+                velocity: CGVector(dx: 360, dy: -720)
+            )
             autoScroll.advance(by: 1.0 / 60)
             XCTAssertEqual(ticks.values.last?.0, monitorId)
-            XCTAssertEqual(try XCTUnwrap(ticks.values.last?.1), -12)
+            XCTAssertEqual(try XCTUnwrap(ticks.values.last?.1), CGVector(dx: 6, dy: -12))
         }
         XCTAssertEqual(ticks.values.count, screens.count)
 
@@ -33,10 +37,10 @@ final class OverviewDragSessionRegressionTests: XCTestCase {
         autoScroll.advance(by: 1.0 / 60)
         XCTAssertEqual(ticks.values.count, screens.count)
         let monitorId = Monitor.ID(displayId: try XCTUnwrap(screens.first?.displayId))
-        autoScroll.update(monitorId: monitorId, pointer: CGPoint(x: 100, y: 790), velocity: 360)
+        autoScroll.update(monitorId: monitorId, pointer: CGPoint(x: 100, y: 790), velocity: CGVector(dx: 0, dy: 360))
         autoScroll.advance(by: 1.0 / 60)
-        XCTAssertEqual(try XCTUnwrap(ticks.values.last?.1), 6)
-        autoScroll.update(monitorId: monitorId, pointer: CGPoint(x: 100, y: 400), velocity: 0)
+        XCTAssertEqual(try XCTUnwrap(ticks.values.last?.1), CGVector(dx: 0, dy: 6))
+        autoScroll.update(monitorId: monitorId, pointer: CGPoint(x: 100, y: 400), velocity: .zero)
         autoScroll.advance(by: 1.0 / 60)
         XCTAssertEqual(ticks.values.count, screens.count + 1)
         XCTAssertNil(autoScroll.monitorId)
@@ -47,7 +51,7 @@ final class OverviewDragSessionRegressionTests: XCTestCase {
         defer { fixture.drag.cancelDrag() }
         let firstLayout = try XCTUnwrap(fixture.projection.layoutsByMonitor[fixture.monitors[0].id])
         let section = try XCTUnwrap(firstLayout.workspaceSections.first { $0.workspaceId == fixture.workspaceIds[1] })
-        let target = CGPoint(x: section.ribbonFrame.midX, y: section.ribbonFrame.midY - firstLayout.scrollOffset)
+        let target = section.sectionFrame.center
         fixture.drag.beginDrag(on: fixture.monitors[0].id, handle: fixture.handle, startPoint: .zero)
         fixture.drag.updateDrag(on: fixture.monitors[0].id, at: target)
         XCTAssertEqual(
@@ -69,8 +73,8 @@ final class OverviewDragSessionRegressionTests: XCTestCase {
         let targetLayout = try XCTUnwrap(fixture.projection.layoutsByMonitor[targetMonitorId])
         let section = try XCTUnwrap(targetLayout.workspaceSections.first { $0.workspaceId == fixture.workspaceIds[2] })
         let release = CGPoint(
-            x: fixture.monitors[1].frame.minX + section.ribbonFrame.midX,
-            y: fixture.monitors[1].frame.minY + section.ribbonFrame.midY - targetLayout.scrollOffset
+            x: fixture.monitors[1].frame.minX + section.sectionFrame.midX,
+            y: fixture.monitors[1].frame.minY + section.sectionFrame.midY
         )
         fixture.drag.beginDrag(on: sourceMonitorId, handle: fixture.handle, startPoint: .zero)
         fixture.drag.updateDrag(on: sourceMonitorId, at: CGPoint(x: 10, y: fixture.monitors[0].frame.maxY - 1))
@@ -88,10 +92,7 @@ final class OverviewDragSessionRegressionTests: XCTestCase {
         let layout = try XCTUnwrap(fixture.projection.layoutsByMonitor[monitor.id])
         let section = try XCTUnwrap(layout.workspaceSections.first { $0.workspaceId == fixture.workspaceIds[1] })
         fixture.drag.beginDrag(on: monitor.id, handle: fixture.handle, startPoint: .zero)
-        fixture.drag.updateDrag(
-            on: monitor.id,
-            at: CGPoint(x: section.ribbonFrame.midX, y: section.ribbonFrame.midY - layout.scrollOffset)
-        )
+        fixture.drag.updateDrag(on: monitor.id, at: section.sectionFrame.center)
         fixture.drag.endDrag(on: monitor.id, at: CGPoint(x: 10, y: monitor.frame.maxY - 1))
 
         XCTAssertEqual(fixture.controller.workspaceManager.workspace(for: fixture.handle.id), fixture.workspaceIds[0])
@@ -161,10 +162,7 @@ final class OverviewDragSessionRegressionTests: XCTestCase {
             let monitor = fixture.monitors[index]
             let layout = try XCTUnwrap(fixture.projection.layoutsByMonitor[monitor.id])
             let section = try XCTUnwrap(layout.workspaceSections.first { $0.workspaceId == workspaceId })
-            let point = CGPoint(
-                x: section.visibleFrame.midX + 30,
-                y: section.visibleFrame.midY - layout.scrollOffset
-            )
+            let point = CGPoint(x: section.visibleFrame.midX + 30, y: section.visibleFrame.midY)
             let resolution = layout.resolveDrop(
                 at: point, draggedHandle: fixture.handle,
                 sourceWorkspaceId: try XCTUnwrap(manager.workspace(for: fixture.handle.id)),
@@ -269,12 +267,73 @@ final class OverviewDragSessionRegressionTests: XCTestCase {
     private func newWorkspacePoint(on monitorId: Monitor.ID, fixture: Fixture) throws -> CGPoint {
         let layout = try XCTUnwrap(fixture.projection.layoutsByMonitor[monitorId])
         let target = try XCTUnwrap(layout.newWorkspaceTarget)
-        fixture.projection.adjustScrollOffset(
-            by: target.frame.midY - layout.scrollOffset - fixture.projection.viewportFrame(for: monitorId).midY,
-            on: monitorId
+        return CGPoint(
+            x: target.frame.midX - layout.scrollOffset.x, y: target.frame.midY - layout.scrollOffset.y
         )
-        let visibleLayout = try XCTUnwrap(fixture.projection.layoutsByMonitor[monitorId])
-        return CGPoint(x: target.frame.midX, y: target.frame.midY - visibleLayout.scrollOffset)
+    }
+
+    func testOverviewPlacementOnOffsetDisplaySplitsTheSelectedTileAndUndoesAcrossDisplays() async throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let destination = fixture.workspaceIds[2]
+        let destinationDisplay = fixture.monitors[1]
+        let pid = fixture.handle.pid
+        let windowId = fixture.handle.id.windowId + 1
+        let anchor = manager.addWindow(
+            AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId),
+            pid: pid, windowId: windowId, to: destination
+        )
+        let engine = try XCTUnwrap(controller.dwindleEngine)
+        manager.withEngineMutationScope(in: destination) {
+            _ = engine.addWindow(token: anchor, to: destination, activeWindowFrame: nil)
+            _ = engine.calculateLayout(for: destination, screen: destinationDisplay.frame)
+        }
+        let overview = fixture.overview
+        overview.prepareOpenState()
+        let handle = try XCTUnwrap(manager.handle(for: anchor))
+        let target = OverviewDragTarget.dwindleInsert(workspaceId: destination, targetHandle: handle, direction: .left)
+        XCTAssertEqual(overview.placeWindow(fixture.handle, at: target)?.destinationWorkspaceId, destination)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        let leaf = try XCTUnwrap(engine.findNode(for: fixture.handle.id, in: destination))
+        XCTAssertTrue(leaf.parent?.firstChild() === leaf)
+        XCTAssertTrue(leaf.sibling() === engine.findNode(for: anchor, in: destination))
+        XCTAssertEqual(overview.activeInteractionMonitorId, destinationDisplay.id)
+        XCTAssertEqual(overview.selectedWindowHandle, fixture.handle)
+        XCTAssertEqual(overview.stepPlacementHistory(redo: false)?.destinationWorkspaceId, fixture.workspaceIds[0])
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(overview.activeInteractionMonitorId, fixture.monitors[0].id)
+        XCTAssertEqual(overview.selectedWindowHandle, fixture.handle)
+        XCTAssertEqual(manager.workspace(for: fixture.handle.id), fixture.workspaceIds[0])
+    }
+
+    func testOverviewPlacementHistoryKeepsFloatingGeometryOutOfTheTileTree() async throws {
+        let original = CGRect(x: 100, y: 200, width: 500, height: 300)
+        let fixture = try makeFixture(floatingFrame: original)
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let handle = fixture.handle
+        let overview = fixture.overview
+        let id = fixture.workspaceIds[0]
+        let layout = try XCTUnwrap(fixture.projection.layoutsByMonitor[fixture.monitors[0].id])
+        XCTAssertTrue(overview.placements(in: layout, for: handle).places.isEmpty)
+        let moved = original.offsetBy(dx: original.width / 2, dy: original.height / 2)
+        let target = OverviewDragTarget.floatingPlacement(
+            destination: .workspace(id),
+            frame: moved,
+            previewFrame: .zero
+        )
+        XCTAssertNotNil(overview.placeWindow(handle, at: target))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(manager.floatingState(for: handle.id)?.lastFrame, moved)
+        XCTAssertNotNil(overview.stepPlacementHistory(redo: false))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(manager.floatingState(for: handle.id)?.lastFrame, original)
+        XCTAssertNotNil(overview.stepPlacementHistory(redo: true))
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(manager.floatingState(for: handle.id)?.lastFrame, moved)
+        XCTAssertEqual(manager.windowMode(for: handle.id), .floating)
+        XCTAssertNil(controller.dwindleEngine?.findNode(for: handle.id, in: id))
     }
 
     private struct Fixture {
@@ -287,7 +346,7 @@ final class OverviewDragSessionRegressionTests: XCTestCase {
         let handle: WindowHandle
     }
 
-    private func makeController() -> (WMController, [Monitor]) {
+    func makeController(onFocus: @escaping () -> Void = {}) -> (WMController, [Monitor]) {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("OmniWMOverviewDragRegression-\(UUID().uuidString)", isDirectory: true)
         let settings = SettingsStore(
@@ -314,7 +373,8 @@ final class OverviewDragSessionRegressionTests: XCTestCase {
         let controller = WMController(
             settings: settings,
             windowFocusOperations: WindowFocusOperations(
-                activateApp: { _ in }, focusSpecificWindow: { _, _, _ in }, raiseWindow: { _ in }
+                activateApp: { _ in onFocus() }, focusSpecificWindow: { _, _, _ in onFocus() },
+                raiseWindow: { _ in onFocus() }
             )
         )
         controller.niriEngine = NiriLayoutEngine()
@@ -360,7 +420,7 @@ final class OverviewDragSessionRegressionTests: XCTestCase {
         let facts = OverviewWindowFacts(wmController: controller, environment: environment)
         let snapshot = OverviewSnapshot(wmController: controller, facts: facts)
         snapshot.build()
-        let projection = OverviewViewportProjection(wmController: controller, snapshot: snapshot, scale: 0.5)
+        let projection = OverviewViewportProjection(wmController: controller, snapshot: snapshot)
         projection.activeInteractionMonitorId = monitors[0].id
         projection.rebuildProjectedLayouts()
         let actions = OverviewStructuralActions(wmController: controller, windowFacts: facts)

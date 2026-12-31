@@ -87,6 +87,7 @@ extension ShellNotificationAccessibility {
         let app: AXUIElement
         let menu: AXUIElement
         let notificationPID: pid_t
+        let menuPID: pid_t
         let menuBarAccess: MenuBarAccess
         var holdsMenuBarAccess = false
         var clearedBundles = Set<String>()
@@ -105,6 +106,7 @@ extension ShellNotificationAccessibility {
         ) {
             self.request = request
             self.notificationPID = notificationPID
+            self.menuPID = menuPID
             self.menuBarAccess = menuBarAccess
             app = AXUIElementCreateApplication(notificationPID)
             menu = AXUIElementCreateApplication(menuPID)
@@ -318,7 +320,9 @@ extension ShellNotificationAccessibility {
             try waitUntil(checkCancellation: checkCancellation) { try read() }
         }
 
-        func waitUntil<Value>(checkCancellation: Bool = true, _ read: () throws -> Value?) throws -> Value {
+        func waitUntil<Value>(
+            checkCancellation: Bool = true, retryInterval: TimeInterval = 0.05, _ read: () throws -> Value?
+        ) throws -> Value {
             while true {
                 try check(checkCancellation)
                 do {
@@ -326,7 +330,7 @@ extension ShellNotificationAccessibility {
                 } catch is CannotCompleteAXRequest {
                     // Notification Center may briefly stop answering AX while its window animates.
                 }
-                let interval = min(0.05, max(0, deadline - ProcessInfo.processInfo.systemUptime))
+                let interval = min(retryInterval, max(0, deadline - ProcessInfo.processInfo.systemUptime))
                 let result = CFRunLoopRunInMode(.defaultMode, interval, true)
                 if result == .finished { throw ActionFailure(outcome: .unavailable) }
             }

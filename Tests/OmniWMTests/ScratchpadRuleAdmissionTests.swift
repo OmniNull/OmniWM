@@ -147,6 +147,48 @@ final class ScratchpadRuleAdmissionTests: XCTestCase {
         }
     }
 
+    func testRescanKeepsAConfirmedParkUntilTheAppReportsTheWindowVisible() throws {
+        let fixture = try makeFixture(rules: [Self.rule(scratchpad: 1)])
+        let manager = fixture.controller.workspaceManager
+        let axManager = fixture.controller.axManager
+        let token = WindowToken(pid: 975_261, windowId: 975_361)
+        rescan(token, in: fixture)
+        let parkFrame = try XCTUnwrap(axManager.parkTargetFrame(for: token.windowId))
+        let beforeConfirmation = FullRescanStartState(controller: fixture.controller).parkConfirmationCount
+        let target = AXFrameApplicationTarget(
+            pid: token.pid, window: WindowAdmissionTestSupport.axRef(for: token), frame: parkFrame
+        )
+        let request = try axManager.pendingParkFrameRequest(for: token.windowId)
+            ?? XCTUnwrap(axManager.prepareParkFrameApplications([target]).first)
+        XCTAssertTrue(axManager.processParkFrameApplyResults([
+            WindowAdmissionTestSupport.successfulFrameResult(request: request)
+        ]).isEmpty)
+        let afterConfirmation = FullRescanStartState(controller: fixture.controller).parkConfirmationCount
+
+        rescan(token, in: fixture, runsRetirement: true, parkConfirmationCount: beforeConfirmation)
+        XCTAssertEqual(manager.hiddenState(for: token)?.isScratchpad, true)
+        rescan(
+            token, in: fixture, runsRetirement: true, appFrame: parkFrame, parkConfirmationCount: afterConfirmation
+        )
+        XCTAssertEqual(manager.hiddenState(for: token)?.isScratchpad, true)
+
+        rescan(token, in: fixture, runsRetirement: true, parkConfirmationCount: afterConfirmation)
+        XCTAssertNil(manager.hiddenState(for: token))
+    }
+
+    func testRescanShowsAHiddenWindowThatHasNoPark() throws {
+        let fixture = try makeFixture(rules: [Self.rule(scratchpad: 1)])
+        let manager = fixture.controller.workspaceManager
+        let token = WindowToken(pid: 975_262, windowId: 975_362)
+        rescan(token, in: fixture)
+        XCTAssertEqual(manager.hiddenState(for: token)?.isScratchpad, true)
+        fixture.controller.axManager.cancelParkFrameJobs([(pid: token.pid, windowId: token.windowId)])
+
+        rescan(token, in: fixture, runsRetirement: true)
+
+        XCTAssertNil(manager.hiddenState(for: token))
+    }
+
     func testStartupParkingOfTheFocusedWindowFocusesADisplayableNonMemberOrNothing() throws {
         for hasNonMember in [true, false] {
             let fixture = try makeFixture(rules: [Self.rule(scratchpad: 1)])
@@ -1384,7 +1426,9 @@ final class ScratchpadRuleAdmissionTests: XCTestCase {
         fullscreen: Bool = false,
         minimized: Bool = false,
         runsRetirement: Bool = false,
-        orderedIn: Bool? = nil
+        orderedIn: Bool? = nil,
+        appFrame: CGRect? = nil,
+        parkConfirmationCount: UInt64 = 0
     ) {
         let facts = self.facts(for: token, title: title)
         fixture.book.facts[token] = facts
@@ -1399,7 +1443,7 @@ final class ScratchpadRuleAdmissionTests: XCTestCase {
                 subrole: facts.ax.subrole,
                 admissionGeometry: WindowAdmissionGeometryEvidence(
                     isSizeSettable: true,
-                    frame: ScreenCoordinateSpace.toAppKit(rect: Self.windowServerFrame)
+                    frame: appFrame ?? ScreenCoordinateSpace.toAppKit(rect: Self.windowServerFrame)
                 ),
                 fullscreenAttribute: fullscreen,
                 minimizedAttribute: minimized,
@@ -1425,7 +1469,8 @@ final class ScratchpadRuleAdmissionTests: XCTestCase {
             ),
             scope: .all,
             focusedWorkspaceId: fixture.workspaceId,
-            screenFrames: []
+            screenFrames: [],
+            parkConfirmationCount: parkConfirmationCount
         )
         var progress = FullRescanProgress(affectedWorkspaceIds: [])
         fixture.controller.layoutRefreshController.reconcileFullRescanCandidate(
@@ -1461,7 +1506,7 @@ final class ScratchpadRuleAdmissionTests: XCTestCase {
 
     private func parkIntents(of token: WindowToken) -> Int {
         FrameApplyTrace.shared.dump().split(separator: "\n").filter { line in
-            line.contains("win=\(token.windowId) ") && line.contains("event=outcome=sls-park-intent/")
+            line.contains("win=\(token.windowId) ") && line.contains("event=outcome=park-intent/")
         }.count
     }
 

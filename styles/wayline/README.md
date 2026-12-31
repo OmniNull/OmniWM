@@ -12,7 +12,7 @@ A 40 pt bar with coloured icon blocks, compact numbered workspaces and matching 
 
 ## Controls and commands
 
-Use the bar buttons for media, audio, calendar and system controls. Change placement, thickness and widget options in **Settings > Styles & Widgets**.
+Use the bar buttons for media, audio, calendar and system controls. Right-click the bar to change its widgets; place and thickness are under **Settings > Bar**.
 
 ## Credits and licences
 

@@ -12,7 +12,6 @@ extension OverviewController {
     func activateWorkspace(_ workspaceId: WorkspaceDescriptor.ID) {
         guard case .open = state, let wmController else { return }
         guard !hasActiveDragSession else { return }
-        commitOverviewPans()
         let workspaceManager = wmController.workspaceManager
         let previousWorkspaceId = workspaceManager.monitorForWorkspace(workspaceId)
             .flatMap { workspaceManager.activeWorkspace(on: $0.id)?.id }

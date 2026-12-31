@@ -33,6 +33,8 @@ final class CatalogGitHubClient {
     static let publishingReserve = 100
     static let api = URL(string: "https://api.github.com")!
     static let raw = URL(string: "https://raw.githubusercontent.com")!
+    static let web = URL(string: "https://github.com")!
+    static let avatars = URL(string: "https://avatars.githubusercontent.com")!
 
     private enum Bucket {
         case search
@@ -50,6 +52,8 @@ final class CatalogGitHubClient {
 
     private static let metadataLimit = 16 << 20
     private static let errorBodyLimit = 16 << 10
+    private static let pageLimit = 4 << 20
+    private static let faceLimit = 4 << 20
     private static let secondaryBackoff: TimeInterval = 60
     private static let primaryBackoff: TimeInterval = 3600
 
@@ -88,16 +92,46 @@ final class CatalogGitHubClient {
         }
     }
 
-    func read(_ url: URL, limit: Int) async throws -> Data {
+    func hasSponsorsPage(_ login: String) async throws -> Bool {
+        let page = Self.web.appending(path: "sponsors").appending(path: login)
+        let bucket = Bucket(page)
+        try checkBudget(bucket)
+        var request = Self.request(page)
+        request.httpMethod = "HEAD"
+        let (_, answer) = try await session.data(for: request)
+        guard let response = answer as? HTTPURLResponse, response.url?.host == page.host
+        else { throw CatalogGitHubError.unavailable("Unexpected GitHub response for \(page.path)") }
+        try updateBudget(from: response, bucket: bucket, message: nil)
+        switch (response.statusCode, response.url?.path) {
+        case (200, page.path): return true
+        case (200, "/\(login)"),
+             (404, _): return false
+        default: throw CatalogGitHubError.response(path: page.path, status: response.statusCode)
+        }
+    }
+
+    func sponsorsPage(_ path: some StringProtocol) async throws -> String {
+        guard let url = URL(string: String(path), relativeTo: Self.web)?.absoluteURL
+        else { throw CatalogGitHubError.unavailable("Invalid address on the Sponsors page") }
+        return try await String(decoding: read(url, limit: Self.pageLimit), as: UTF8.self)
+    }
+
+    func face(of id: Int64, pixels: Int) async throws -> Data {
+        let url = Self.avatars.appending(path: "u/\(id)").appending(queryItems: [.init(name: "s", value: "\(pixels)")])
+        return try await read(url, limit: Self.faceLimit)
+    }
+
+    func read(
+        _ url: URL, limit: Int, accept: String = "application/vnd.github+json"
+    ) async throws -> Data {
         guard url.scheme == "https", url.port == nil, url.user == nil, url.password == nil,
-              url.host == Self.api.host || url.host == Self.raw.host
+              [Self.api, Self.raw, Self.web, Self.avatars].contains(where: { $0.host == url.host })
         else { throw CatalogGitHubError.unavailable("Invalid GitHub download URL") }
         let bucket = Bucket(url)
         try checkBudget(bucket)
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-        request.setValue("omniwm-catalog", forHTTPHeaderField: "User-Agent")
+        var request = Self.request(url)
         if bucket != .raw {
-            request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            request.setValue(accept, forHTTPHeaderField: "Accept")
             if let token, !token.isEmpty { request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
         }
         do {
@@ -113,6 +147,12 @@ final class CatalogGitHubClient {
         } catch {
             throw CatalogGitHubError.unavailable("GitHub could not send \(url.path): \(error.localizedDescription)")
         }
+    }
+
+    private static func request(_ url: URL) -> URLRequest {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("omniwm-catalog", forHTTPHeaderField: "User-Agent")
+        return request
     }
 
     private func receive(_ file: URL, response: URLResponse, bucket: Bucket, url: URL, limit: Int) throws -> Data {

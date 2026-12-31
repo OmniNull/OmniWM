@@ -8,30 +8,35 @@ import XCTest
 
 @MainActor
 final class OverviewFocusBorderTests: XCTestCase {
-    func testSelectedFocusBorderUsesScaledExternalWidthAndHonorsDisabledState() throws {
+    func testChosenWindowKeepsAReadableFocusBorderAndHonorsDisabledState() throws {
         let item = makeItem()
         let layers = OverviewWindowLayer()
-        layers.updateContent(item, contentsScale: 2)
+        layers.updateContent(item, state: state(item, config: nil), contentsScale: 2)
         var config = BorderConfig(enabled: true, width: 8)
         layers.updateGeometry(item, frame: item.overviewFrame, state: state(item, config: config))
-        XCTAssertEqual(layers.border.borderWidth, 4)
-        XCTAssertEqual(layers.border.frame, CGRect(x: -4, y: -4, width: 208, height: 108))
-        XCTAssertEqual(layers.border.cornerRadius, 12)
+        let width = OverviewWindowLayer.selectedBorderWidth
+        let metrics = OverviewMetrics()
+        let ring = layers.root.bounds.insetBy(dx: -metrics.unit, dy: -metrics.unit)
+        XCTAssertEqual(layers.border.borderWidth, width)
+        XCTAssertEqual(layers.border.frame, ring.insetBy(dx: -width, dy: -width))
+        XCTAssertEqual(layers.border.cornerRadius, metrics.windowCornerRadius + metrics.unit + width)
+        XCTAssertTrue(layers.border.frame.contains(layers.caption.root.frame))
+        XCTAssertLessThan(metrics.unit + width, metrics.spacing)
 
         config.enabled = false
         layers.updateGeometry(item, frame: item.overviewFrame, state: state(item, config: config))
         XCTAssertEqual(layers.border.borderWidth, 0)
-        XCTAssertEqual(layers.border.frame, layers.root.bounds)
+        XCTAssertEqual(layers.border.frame, ring)
 
         layers.updateGeometry(item, frame: item.overviewFrame, state: state(item, config: nil))
-        XCTAssertEqual(layers.border.borderWidth, OverviewRenderStyle.Metrics.selectedBorderWidth)
-        XCTAssertEqual(layers.border.frame, layers.root.bounds)
+        XCTAssertEqual(layers.border.borderWidth, width)
+        XCTAssertEqual(layers.border.frame, ring.insetBy(dx: -width, dy: -width))
     }
 
     func testGradientGlowInheritsStopsAndRemainsVisibleWithoutSolidBorder() throws {
         let item = makeItem()
         let layers = OverviewWindowLayer()
-        layers.updateContent(item, contentsScale: 2)
+        layers.updateContent(item, state: state(item, config: nil), contentsScale: 2)
         let gradient = BorderGradient(
             enabled: true,
             start: SettingsColor(red: 1, green: 0, blue: 0, alpha: 1),
@@ -60,9 +65,8 @@ final class OverviewFocusBorderTests: XCTestCase {
         XCTAssertEqual(glow.startPoint, CGPoint(x: 1, y: 1))
         XCTAssertEqual(glow.endPoint, CGPoint(x: 0, y: 0))
         XCTAssertEqual(layers.border.borderColor?.alpha, 0)
-        XCTAssertEqual(effects.frame, CGRect(x: -13, y: -13, width: 226, height: 126))
+        XCTAssertTrue(effects.frame.contains(layers.border.frame))
         let bands = try XCTUnwrap(glow.mask?.sublayers?.compactMap { $0 as? CAShapeLayer })
-        XCTAssertEqual(bands.count, 18)
         XCTAssertTrue(bands.contains { !$0.isHidden && ($0.strokeColor?.alpha ?? 0) > 0 })
 
         let explicit = SettingsColor(red: 0, green: 1, blue: 0, alpha: 1)

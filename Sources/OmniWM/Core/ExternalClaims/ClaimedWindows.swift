@@ -168,8 +168,6 @@ extension ExternalClaims {
            park.pid == token.pid
         {
             binding.target = park.frame.origin
-        } else if let origin = manager.skyLightLivePosition(for: token.windowId) {
-            binding.target = origin
         }
         binding.state = .draining
         windows.bindings[token] = binding

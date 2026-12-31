@@ -396,6 +396,10 @@ final class PointerEdgeBarrier: Sendable {
 }
 
 extension PointerEdgeBarrier {
+    var topology: PointerEdgeTopology {
+        state.withLock { $0.topology }
+    }
+
     var liveDragHold: LiveDragHold? {
         state.withLock { $0.liveDragHold }
     }

@@ -199,14 +199,14 @@ struct DiagnosticsIssue: Identifiable, Equatable {
             failure.remediation
         case let .hotkeyRegistration(_, reason):
             switch reason {
-            case .duplicateBinding: "Assign a unique chord to one of the commands in Hotkeys."
-            case .systemReserved: "Reassign this command to a free chord in Hotkeys."
-            case .eventTapUnavailable: "Open Diagnostics to retry input capture."
+            case .duplicateBinding: "Give one of the commands another shortcut in Settings › Shortcuts."
+            case .systemReserved: "Choose a free shortcut for this command in Settings › Shortcuts."
+            case .eventTapUnavailable: "Try input capture again in Settings › Troubleshooting."
             }
         case .hotkeyCoFireAdvisory:
-            "Reassign this command in Hotkeys, or clear the conflicting shortcut in System Settings → Keyboard."
+            "Choose another shortcut in Settings › Shortcuts, or clear the one macOS uses in System Settings → Keyboard."
         case .hotkeySidedHyper:
-            "In Hotkeys, set this shortcut's modifier side to “Either”, or re-record it without a side restriction. "
+            "In Settings › Shortcuts, set this shortcut's modifier side to “Either”, or re-record it without a side restriction. "
                 + "A single Hyper key emits generic modifier flags, so a left- or right-restricted binding cannot match it."
         case .fixedDock:
             "Enable Dock auto-hide in System Settings → Desktop & Dock, or move the Dock off the parking edge."
@@ -370,16 +370,16 @@ extension DiagnosticsIssue {
         case let .hotkeyRegistration(_, reason):
             switch reason {
             case .duplicateBinding:
-                "Assign a unique chord to one of the commands in Hotkeys."
+                "Give one of the commands another shortcut in Settings › Shortcuts."
             case .systemReserved:
-                "Reassign this command to a free chord in Hotkeys."
+                "Choose a free shortcut for this command in Settings › Shortcuts."
             case .eventTapUnavailable:
-                "Open Diagnostics to retry input capture."
+                "Try input capture again in Settings › Troubleshooting."
             }
         case .hotkeyCoFireAdvisory:
-            "Reassign this command in Hotkeys, or clear the conflicting shortcut in System Settings → Keyboard."
+            "Choose another shortcut in Settings › Shortcuts, or clear the one macOS uses in System Settings → Keyboard."
         case .hotkeySidedHyper:
-            "In Hotkeys, set this shortcut's modifier side to “Either”, or re-record it without a side restriction. A single Hyper key emits generic modifier flags, so a left- or right-restricted binding cannot match it."
+            "In Settings › Shortcuts, set this shortcut's modifier side to “Either”, or re-record it without a side restriction. A single Hyper key emits generic modifier flags, so a left- or right-restricted binding cannot match it."
         case .fixedDock:
             "Enable Dock auto-hide in System Settings → Desktop & Dock, or move the Dock off the parking edge."
         case .horizontalDisplayArrangement:

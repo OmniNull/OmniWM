@@ -23,11 +23,16 @@ struct ParkBoundsObservationEpoch: Equatable {
 final class AXParkFrameLedger {
     private struct ParkFrameTargetState {
         let target: AXFrameApplicationTarget
-        var isVerified: Bool
+        var confirmation: UInt64?
         var observation: ParkBoundsObservation?
+
+        var isVerified: Bool {
+            confirmation != nil
+        }
     }
 
     private(set) var pendingParkWindowIds: Set<Int> = []
+    private(set) var confirmationCount: UInt64 = 0
     private var pendingParkFrameRequestsByWindowId: [Int: AXPendingParkFrameRequest] = [:]
     private var parkFrameTargetStatesByWindowId: [Int: ParkFrameTargetState] = [:]
     private var parkPIDByWindowId: [Int: pid_t] = [:]
@@ -72,10 +77,7 @@ final class AXParkFrameLedger {
             }
             ?? targetState?.target
         if let retainedTarget {
-            parkFrameTargetStatesByWindowId[windowId] = ParkFrameTargetState(
-                target: retainedTarget,
-                isVerified: false
-            )
+            parkFrameTargetStatesByWindowId[windowId] = ParkFrameTargetState(target: retainedTarget)
         } else {
             parkFrameTargetStatesByWindowId.removeValue(forKey: windowId)
         }
@@ -111,6 +113,10 @@ final class AXParkFrameLedger {
             return nil
         }
         return state.target.frame
+    }
+
+    func parkConfirmation(for windowId: Int) -> UInt64? {
+        parkFrameTargetStatesByWindowId[windowId]?.confirmation
     }
 
     @inline(__always)
@@ -354,13 +360,12 @@ extension AXParkFrameLedger {
             pendingParkFrameRequestsByWindowId.removeValue(forKey: windowId)
             let failureReason = parkFrameFailureReason(for: result)
             guard let failureReason else {
+                confirmationCount &+= 1
                 parkFrameTargetStatesByWindowId[windowId] = ParkFrameTargetState(
                     target: AXFrameApplicationTarget(
-                        pid: result.pid,
-                        window: result.expectedWindow,
-                        frame: result.targetFrame
+                        pid: result.pid, window: result.expectedWindow, frame: result.targetFrame
                     ),
-                    isVerified: true
+                    confirmation: confirmationCount
                 )
                 parkPIDByWindowId[windowId] = result.pid
                 pendingParkWindowIds.remove(windowId)
@@ -405,10 +410,7 @@ extension AXParkFrameLedger {
         traceRequestId: UInt64,
         currentFrame: (Int) -> CGRect?
     ) -> AXFrameApplicationRequest {
-        parkFrameTargetStatesByWindowId[target.windowId] = ParkFrameTargetState(
-            target: target,
-            isVerified: false
-        )
+        parkFrameTargetStatesByWindowId[target.windowId] = ParkFrameTargetState(target: target)
         let request = AXFrameApplicationRequest(
             requestId: makeNextParkFrameRequestId(),
             pid: target.pid,

@@ -3,6 +3,12 @@
 
 import Foundation
 
+enum LayoutHistoryFocus {
+    case restore
+    case keep
+    case overview
+}
+
 struct MixedLayoutHistoryResult {
     let changed: Bool
     let focused: WindowToken?
@@ -31,7 +37,7 @@ extension WMController {
         _ direction: DwindleLayoutHistoryDirection,
         in workspaceId: WorkspaceDescriptor.ID,
         preparedMoves: [LayoutHistoryWindowMove]? = nil,
-        keepingFocus: Bool = false
+        focus: LayoutHistoryFocus = .restore
     ) -> MixedLayoutHistoryResult? {
         guard let moves = preparedMoves ?? niriMixedHistoryMoves(direction, in: workspaceId) else { return nil }
         var niriIds: [WorkspaceDescriptor.ID] = []
@@ -61,8 +67,13 @@ extension WMController {
             result = MixedLayoutHistoryResult(changed: step != nil, focused: focused ?? step?.focused, followed: false)
             return moves.map { CrossWorkspaceDropAssignment(token: $0.token, workspaceId: $0.target) }
         }
-        guard let result, result.changed else { return result }
-        let followed = finishMixedHistory(moves, in: workspaceId, broughtBack: broughtBack, keepingFocus: keepingFocus)
+        guard let result, result.changed, focus != .overview else { return result }
+        let followed = finishMixedHistory(
+            moves,
+            in: workspaceId,
+            broughtBack: broughtBack,
+            keepingFocus: focus == .keep
+        )
         return MixedLayoutHistoryResult(changed: true, focused: result.focused, followed: followed)
     }
 

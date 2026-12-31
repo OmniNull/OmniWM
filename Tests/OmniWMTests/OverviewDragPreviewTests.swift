@@ -17,16 +17,15 @@ final class OverviewDragPreviewTests: XCTestCase {
         )
         defer { ghost.destroy() }
 
-        XCTAssertEqual(ghost.frame.size, CGSize(width: 400, height: 332))
         XCTAssertEqual(ghost.alphaValue, 1)
-        XCTAssertEqual(ghost.thumbnail.opacity, 0.5)
+        XCTAssertEqual(ghost.pictureFrame.width / ghost.pictureFrame.height, 800 / 600)
+        XCTAssertEqual(ghost.pictureFrame.maxY, ghost.frame.height)
         XCTAssertGreaterThan(ghost.level.rawValue, NSWindow.Level.screenSaver.rawValue)
         XCTAssertFalse(ghost.canBecomeKey)
         XCTAssertFalse(ghost.canBecomeMain)
         XCTAssertTrue(ghost.ignoresMouseEvents)
         XCTAssertTrue(registry.contains(window: ghost))
         XCTAssertFalse(registry.isCaptureEligible(windowNumber: ghost.windowNumber))
-        XCTAssertNotNil(ghost.contentView?.layer?.backgroundColor)
         XCTAssertNil(ghost.thumbnail.contents)
 
         let screens = NSScreen.screens.reduce(CGRect.zero) { $0.union($1.frame) }
@@ -35,12 +34,15 @@ final class OverviewDragPreviewTests: XCTestCase {
             CGPoint(x: screens.minX - 1_000, y: screens.minY - 1_000)
         ]
         for cursor in cursors {
+            let size = ghost.frame.size
             ghost.moveTo(cursorLocation: cursor)
-            XCTAssertEqual(ghost.frame, CGRect(x: cursor.x + 10, y: cursor.y - 342, width: 400, height: 332))
+            XCTAssertEqual(ghost.frame.size, size)
+            XCTAssertGreaterThan(ghost.frame.minX, cursor.x)
+            XCTAssertLessThan(ghost.frame.maxY, cursor.y)
         }
     }
 
-    func testGhostUsesLiveSurfaceCropAndRefitsEachPreviewWithoutChangingPanelSize() throws {
+    func testGhostShowsTheLivePictureFromItsTopWithoutChangingSize() throws {
         let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
         let ghost = OverviewDragGhost(
             originalFrame: CGRect(x: 0, y: 0, width: 800, height: 600),
@@ -52,12 +54,16 @@ final class OverviewDragPreviewTests: XCTestCase {
             height: 100,
             contentRect: CGRect(x: 25, y: 10, width: 100, height: 50)
         )
+        let size = ghost.frame.size
         ghost.updatePreview(cropped)
 
         XCTAssertTrue(ghost.preview === cropped)
         XCTAssertTrue((ghost.thumbnail.contents as? IOSurface) === cropped.surface)
         XCTAssertEqual(ghost.thumbnail.contentsRect, CGRect(x: 0.125, y: 0.1, width: 0.5, height: 0.5))
-        XCTAssertEqual(ghost.thumbnail.frame, CGRect(x: 0, y: 82, width: 400, height: 200))
+        let picture = ghost.pictureFrame.size
+        XCTAssertEqual(ghost.thumbnail.frame.width, picture.width)
+        XCTAssertEqual(ghost.thumbnail.frame.height, picture.width / 2)
+        XCTAssertEqual(ghost.thumbnail.frame.maxY, picture.height)
 
         let portrait = try makeOverviewPreviewFrame(width: 100, height: 200)
         ghost.updatePreview(portrait)
@@ -65,32 +71,34 @@ final class OverviewDragPreviewTests: XCTestCase {
 
         XCTAssertTrue(ghost.preview === portrait)
         XCTAssertTrue((ghost.thumbnail.contents as? IOSurface) === portrait.surface)
-        XCTAssertEqual(ghost.thumbnail.frame, CGRect(x: 125, y: 32, width: 150, height: 300))
-        XCTAssertEqual(ghost.frame.size, CGSize(width: 400, height: 332))
+        XCTAssertEqual(ghost.thumbnail.frame.size, CGSize(width: picture.width, height: picture.width * 2))
+        XCTAssertEqual(ghost.thumbnail.frame.maxY, picture.height)
+        XCTAssertEqual(ghost.frame.size, size)
         XCTAssertNil(ghost.thumbnail.animationKeys())
 
         ghost.updatePreview(nil)
         XCTAssertNil(ghost.preview)
         XCTAssertNil(ghost.thumbnail.contents)
-        XCTAssertEqual(ghost.thumbnail.frame, CGRect(x: 0, y: 32, width: 400, height: 300))
+        XCTAssertEqual(ghost.thumbnail.frame, CGRect(origin: .zero, size: picture))
     }
 
-    func testFeedbackStaysReadableAndGhostStaysOnPointerDisplay() throws {
+    func testTheWordsUnderTheGhostSayWhereItGoesAndStayOnThePointersDisplay() throws {
         let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
         let ghost = OverviewDragGhost(
             originalFrame: CGRect(x: 0, y: 0, width: 300, height: 200), ownedWindowRegistry: registry
         )
         defer { ghost.destroy() }
-        let label = try XCTUnwrap(ghost.contentView?.layer?.sublayers?.compactMap { $0 as? CATextLayer }.first)
-        ghost.updateFeedback("New column", isValid: true)
-        XCTAssertEqual(label.string as? String, "New column")
-        XCTAssertEqual(label.foregroundColor, OverviewRenderStyle.Colors.textWhite)
-        ghost.updateFeedback("Can’t drop here", isValid: false)
-        XCTAssertEqual(label.string as? String, "Can’t drop here")
-        XCTAssertEqual(label.foregroundColor, NSColor.systemRed.cgColor)
-        for screen in NSScreen.screens {
-            ghost.moveTo(cursorLocation: CGPoint(x: screen.frame.maxX - 1, y: screen.frame.minY + 1))
-            XCTAssertTrue(screen.frame.contains(ghost.frame))
+        let root = try XCTUnwrap(ghost.contentView?.layer)
+        XCTAssertTrue(OverviewMapFixture.texts(in: root).isEmpty)
+        for (words, isValid) in [("To 2 Design, right of Ideas", true), ("Return places it", false), ("", false)] {
+            ghost.updateFeedback(words, isValid: isValid)
+            XCTAssertEqual(ghost.feedbackText, words)
+            XCTAssertEqual(OverviewMapFixture.texts(in: root), words.isEmpty ? [] : [words])
+            for screen in NSScreen.screens {
+                ghost.moveTo(cursorLocation: CGPoint(x: screen.frame.maxX - 1, y: screen.frame.minY + 1))
+                XCTAssertGreaterThanOrEqual(ghost.frame.minY, screen.frame.minY)
+                XCTAssertGreaterThanOrEqual(ghost.frame.minX, screen.frame.minX)
+            }
         }
     }
 

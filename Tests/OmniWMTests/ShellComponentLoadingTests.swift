@@ -318,23 +318,16 @@ final class ShellComponentLoadingTests: XCTestCase {
         await changes.wait("the saved option, \(shown())") { echoes(OptionBox.savedSize) }
         let editor = settingsEditor(configuration, in: root)
         await editor.reload()
-        await editor.beginOptionsDraft("vpn")
-        for size in OptionBox.savedSize + 1 ... OptionBox.changedSize {
-            editor.stageOption("vpn", key: "size", value: .number(Double(size)))
-        }
-        let firstSave = await editor.saveDraft(.options("vpn"))
-        XCTAssertTrue(firstSave)
+        let option = try XCTUnwrap(editor.schema(for: "vpn")?.options["size"])
+        XCTAssertTrue(editor.isComponent("vpn"))
+        var drag = SettingsSliderDraft()
+        drag.begin(at: Double(OptionBox.savedSize))
+        for size in OptionBox.savedSize + 1 ... OptionBox.changedSize { XCTAssertTrue(drag.update(Double(size))) }
+        editor.option("size", option, of: "vpn")
+            .write(drag.finish(at: Double(OptionBox.savedSize)).map(ShellComponentValue.number))
         await changes.wait("the first saved option after a restart, \(shown())") { echoes(OptionBox.changedSize) }
         XCTAssertEqual(providerStarts(in: shell).count, 2)
-        let bytes = try Data(contentsOf: shell.appendingPathComponent("shell.luau"))
-        await editor.beginOptionsDraft("vpn")
-        editor.stageOption("vpn", key: "size", value: .number(Double(OptionBox.savedSize)))
-        editor.cancelDraft(.options("vpn"))
-        XCTAssertEqual(try Data(contentsOf: shell.appendingPathComponent("shell.luau")), bytes)
-        await editor.beginOptionsDraft("vpn")
-        editor.stageOption("vpn", key: "size", value: .number(Double(OptionBox.defaultSize)))
-        let secondSave = await editor.saveDraft(.options("vpn"))
-        XCTAssertTrue(secondSave)
+        editor.option("size", option, of: "vpn").write(.number(Double(OptionBox.defaultSize)))
         await changes.wait("the second saved option after a restart, \(shown())") { echoes(OptionBox.defaultSize) }
         let starts = providerStarts(in: shell)
         XCTAssertEqual(starts.count, 3)

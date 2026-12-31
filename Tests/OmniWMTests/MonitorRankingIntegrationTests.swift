@@ -47,6 +47,19 @@ final class MonitorRankingIntegrationTests: XCTestCase {
         XCTAssertNil(try SettingsLuauFixture.fields(settings.toExport())["monitors"])
     }
 
+    func testArrangingDisplaysRoundTripsAndStaysOutOfTheFileByDefault() throws {
+        let settings = makeSettings()
+        XCTAssertFalse(settings.monitors.arrangesAutomatically)
+        XCTAssertNil(try SettingsLuauFixture.fields(settings.toExport())["monitors"])
+
+        settings.monitors.arrangesAutomatically = true
+        let export = try SettingsLuauFixture.decode(SettingsLuauDocument.initialSource(settings.toExport()))
+        settings.monitors.arrangesAutomatically = false
+        settings.applyExport(export)
+
+        XCTAssertTrue(settings.monitors.arrangesAutomatically)
+    }
+
     func testWorkspaceHomesFollowRankingAcrossReorderDisconnectAndReconnect() throws {
         let settings = makeSettings()
         let monitors = makeMonitors()
@@ -155,9 +168,6 @@ final class MonitorRankingIntegrationTests: XCTestCase {
         let monitors = makeMonitors()
         var draft = MonitorSetupDraft(
             monitors: monitors,
-            routingMode: .macOS,
-            arrangements: [],
-            mouseWarpEnabled: false,
             workspaceConfigurations: [
                 WorkspaceConfiguration(name: "1", monitorAssignment: .main, layoutType: .niri),
                 WorkspaceConfiguration(name: "2", monitorAssignment: .tertiary, layoutType: .niri)

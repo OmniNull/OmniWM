@@ -200,6 +200,7 @@ extension ShellWidgetSurface {
 struct ShellTooltipEvent {
     let text: String
     let location: CGPoint
+    let level: NSWindow.Level
 }
 
 enum ShellDragEvent {

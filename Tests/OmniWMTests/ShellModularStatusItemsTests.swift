@@ -42,18 +42,12 @@ final class ShellModularStatusItemsTests: XCTestCase {
         _ = ShellDefaults.sync(into: shellDir)
 
         let coordinator = ShellConfigurationCoordinator(shellDirectory: shellDir)
-        let slot = try await coordinator.addConfiguredSlot(
-            base: "status-item",
-            hint: "com.vorssaint.utils",
-            options: [
-                "bundleID": .string("com.vorssaint.utils"),
-                "ordinal": .number(1),
-                "display": .string("themed")
-            ],
-            to: .trailing
-        )
-
+        let slot = ShellSlotID.make(base: "status-item", hint: "com.vorssaint.utils", existing: [])
         XCTAssertEqual(slot, "status-item@com.vorssaint.utils")
+        try await coordinator.editBar(slot: ShellBarSlot(name: slot, options: [
+            "bundleID": .string("com.vorssaint.utils"), "ordinal": .number(1), "display": .string("themed")
+        ])) { $0.add(slot, to: .trailing) }
+
         let loaded = ShellConfig.resolve(shellDirectory: shellDir)
         XCTAssertTrue(loaded.trailing.contains(slot))
         XCTAssertNotNil(loaded.resolvedWidget(slot))
@@ -115,9 +109,6 @@ final class ShellModularStatusItemsTests: XCTestCase {
         XCTAssertEqual(ShellRequest(words: action + ["menu"]), styled)
         XCTAssertNil(ShellRequest(words: action + ["auto"]))
         XCTAssertNil(ShellRequest(words: action + ["unknown"]))
-        XCTAssertEqual(ShellWidgetSettingsModel.title("menu", for: "clickMode"), "OmniWM")
-        XCTAssertEqual(ShellWidgetSettingsModel.title("native", for: "clickMode"), "Native")
-        XCTAssertEqual(ShellWidgetSettingsModel.title("menu"), "Menu")
     }
 
     func testATargetResolvesOnlyTheExactItem() {
@@ -207,7 +198,10 @@ final class ShellModularStatusItemsTests: XCTestCase {
             ("empty", ["display": .string("mirror")])
         ]
         for (hint, values) in options {
-            _ = try await coordinator.addConfiguredSlot(base: "status-item", hint: hint, options: values, to: .trailing)
+            let slot = ShellSlotID.make(base: "status-item", hint: hint, existing: [])
+            try await coordinator.editBar(slot: ShellBarSlot(name: slot, options: values)) {
+                $0.add(slot, to: .trailing)
+            }
         }
         let slots = StatusItemBridgeController.slots(in: ShellConfig.resolve(shellDirectory: shell))
         let targets = slots.values.reduce(into: StatusItemBridgeController.Targets()) { $0.merge($1) }

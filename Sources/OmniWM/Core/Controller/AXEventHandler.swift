@@ -29,6 +29,7 @@ final class AXEventHandler {
     private var nextActivationObservationGeneration: UInt64 = 1
     private var latestActivationObservationGeneration: UInt64 = 0
     var latestNativeActivationPID: pid_t?
+    var previousFocusHolder = NativeFocusHolder()
     var activatingTabAnchor: InitialTabAnchor?
     var terminalFrameFailureStateByWindowId: [Int: TerminalFrameFailureState] = [:]
     var admissionQuarantineByWindowId: [Int: AdmissionQuarantine] = [:]
@@ -65,14 +66,12 @@ final class AXEventHandler {
     var frontmostApplicationPIDProvider: () -> pid_t? = { NSWorkspace.shared.frontmostApplication?.processIdentifier }
     var applicationIsHiddenProvider: @MainActor (pid_t) -> Bool = AXEventHandler.nativeApplicationIsHidden
     var applicationIsTerminatedProvider: (pid_t) -> Bool = { pid in
-        if AppAXContextRegistry.contexts[pid]?.nsApp.isTerminated == true {
-            return true
-        }
-        guard let application = NSRunningApplication(processIdentifier: pid) else {
-            return true
-        }
-        return application.isTerminated
+        var process = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &process, size) != size && errno == ESRCH
     }
+
+    var windowIsOnScreenProvider: (Int) -> Bool = { SkyLight.shared.isWindowOnScreen($0) }
 
     init(
         controller: WMController,

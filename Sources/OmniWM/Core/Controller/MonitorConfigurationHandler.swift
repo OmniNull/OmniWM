@@ -29,6 +29,9 @@ struct MonitorConfigurationHandler {
         observer.setEventHandler { event in
             EventIntake.post(.display(event))
         }
+        observer.onSampleWithoutChange = { [weak controller] in
+            controller?.serviceLifecycleManager.reconcileDisplayArrangement()
+        }
         displayObserver = observer
         observer.sampleNow()
     }
@@ -47,6 +50,7 @@ struct MonitorConfigurationHandler {
             handleMonitorDisconnect(monitorId: monitor.id)
         }
         commit(monitors, performPostUpdateActions: true)
+        controller.serviceLifecycleManager.reconcileDisplayArrangement()
         return true
     }
 
@@ -59,6 +63,7 @@ struct MonitorConfigurationHandler {
             handleMonitorDisconnect(monitorId: monitorId)
         }
         applyMonitorConfigurationChanged(currentMonitors: currentMonitors)
+        controller?.serviceLifecycleManager.reconcileDisplayArrangement()
     }
 
     private func handleMonitorDisconnect(monitorId: Monitor.ID) {

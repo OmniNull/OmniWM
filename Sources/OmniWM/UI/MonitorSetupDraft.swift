@@ -2,141 +2,53 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import OmniWMAutomation
-import OmniWMIPC
 
+@MainActor
 struct MonitorSetupDraft {
-    struct Cell: Hashable {
-        var column: Int
-        var row: Int
-
-        func moved(_ direction: Direction) -> Cell {
-            switch direction {
-            case .left:
-                Cell(column: column - 1, row: row)
-            case .right:
-                Cell(column: column + 1, row: row)
-            case .up:
-                Cell(column: column, row: row - 1)
-            case .down:
-                Cell(column: column, row: row + 1)
-            }
-        }
-    }
-
-    enum Readiness: Equatable {
-        case ready
-        case disconnected
-        case monitorConfigurationChanged
-    }
-
-    let arrangementID: MonitorArrangement.ID?
-    private(set) var monitorIDs: Set<Monitor.ID>
-    private(set) var cells: [Monitor.ID: Cell]
-    var mouseWarpEnabled: Bool
+    var arrangesAutomatically: Bool
     private(set) var workspaceConfigurations: [WorkspaceConfiguration]
+    private let monitorIDs: Set<Monitor.ID>
     private let monitorIdentities: Set<OutputId>
     private let monitorRanking: [OutputId]
-    private var draftCreatedWorkspaceIDs: Set<WorkspaceConfiguration.ID>
+    private var draftCreatedWorkspaceIDs: Set<WorkspaceConfiguration.ID> = []
+
+    init(monitors: [Monitor], settings: SettingsStore) {
+        self.init(
+            monitors: monitors,
+            arrangesAutomatically: settings.monitorSetupStatus != .completed
+                || settings.monitors.arrangesAutomatically,
+            workspaceConfigurations: settings.workspaces.configurations,
+            monitorRanking: settings.monitors.ranking
+        )
+    }
 
     init(
         monitors: [Monitor],
-        routingMode: MonitorRoutingMode,
-        arrangements: [MonitorArrangement],
-        mouseWarpEnabled: Bool,
+        arrangesAutomatically: Bool = true,
         workspaceConfigurations: [WorkspaceConfiguration],
         monitorRanking: [OutputId] = []
     ) {
         monitorIDs = Set(monitors.map(\.id))
         monitorIdentities = Set(monitors.map(OutputId.init(from:)))
         self.monitorRanking = monitorRanking
-        self.mouseWarpEnabled = mouseWarpEnabled
+        self.arrangesAutomatically = arrangesAutomatically
         self.workspaceConfigurations = workspaceConfigurations.sorted {
             WorkspaceIDPolicy.sortsBefore($0.name, $1.name)
         }
-        draftCreatedWorkspaceIDs = []
+    }
 
-        let initialLayout: [MonitorRoutingSettings]
-        if routingMode == .custom,
-           let index = MonitorRouting.arrangementIndex(for: monitors, in: arrangements),
-           let customLayout = MonitorRouting.completeLayout(arrangements[index].monitors, for: monitors)
-        {
-            initialLayout = customLayout
-            arrangementID = arrangements[index].id
-        } else {
-            initialLayout = MonitorRouting.seedLayout(from: monitors)
-            arrangementID = nil
-        }
-
-        var initialCells: [Monitor.ID: Cell] = [:]
-        initialCells.reserveCapacity(monitors.count)
-        var occupiedCells = Set<Cell>()
-        occupiedCells.reserveCapacity(monitors.count)
-
-        for (monitor, settings) in zip(monitors, initialLayout) {
-            var cell = Cell(column: settings.gridColumn, row: settings.gridRow)
-            while occupiedCells.contains(cell) {
-                cell.column += 1
+    static func touchOnlyAtCorners(_ monitors: [Monitor]) -> Bool {
+        let frames = monitors.map(\.deskFrame)
+        return frames.count > 1 && frames.enumerated().allSatisfy { index, frame in
+            frames[(index + 1)...].allSatisfy { other in
+                (frame.minY >= other.maxY || other.minY >= frame.maxY)
+                    && (frame.minX >= other.maxX || other.minX >= frame.maxX)
             }
-            occupiedCells.insert(cell)
-            initialCells[monitor.id] = cell
         }
-
-        cells = initialCells
-        normalizeAndCompact()
     }
 
-    var isCardinallyConnected: Bool {
-        guard !cells.isEmpty else { return false }
-        guard Set(cells.values).count == cells.count else { return false }
-
-        var remaining = Set(cells.keys)
-        guard let first = remaining.popFirst() else { return false }
-        var frontier = [first]
-
-        while let current = frontier.popLast() {
-            guard let currentCell = cells[current] else { continue }
-            let neighbors = remaining.filter { candidate in
-                guard let candidateCell = cells[candidate] else { return false }
-                return candidateCell.column == currentCell.column || candidateCell.row == currentCell.row
-            }
-            remaining.subtract(neighbors)
-            frontier.append(contentsOf: neighbors)
-        }
-
-        return remaining.isEmpty
-    }
-
-    func cell(for monitorID: Monitor.ID) -> Cell? {
-        cells[monitorID]
-    }
-
-    mutating func place(_ monitorID: Monitor.ID, at destination: Cell) {
-        MonitorRoutingGridEditor.place(monitorID, at: destination, cells: &cells)
-    }
-
-    mutating func move(_ monitorID: Monitor.ID, direction: Direction) {
-        guard let source = cells[monitorID] else { return }
-        place(monitorID, at: source.moved(direction))
-    }
-
-    func readiness(for monitors: [Monitor]) -> Readiness {
-        guard Set(monitors.map(\.id)) == monitorIDs,
-              Set(monitors.map(OutputId.init(from:))) == monitorIdentities
-        else {
-            return .monitorConfigurationChanged
-        }
-        return isCardinallyConnected ? .ready : .disconnected
-    }
-
-    func routingSettings(monitors: [Monitor]) -> [MonitorRoutingSettings]? {
-        guard readiness(for: monitors) == .ready else { return nil }
-        let routingCells = cells.mapValues { cell in
-            (column: cell.column, row: cell.row)
-        }
-        return MonitorSettingsTabModel.routingSettingsAfterEdit(
-            monitors: monitors,
-            cells: routingCells
-        )
+    func isMade(for monitors: [Monitor]) -> Bool {
+        Set(monitors.map(\.id)) == monitorIDs && Set(monitors.map(OutputId.init(from:))) == monitorIdentities
     }
 
     func uncoveredMonitors(in monitors: [Monitor]) -> [Monitor] {
@@ -188,40 +100,5 @@ struct MonitorSetupDraft {
             return
         }
         workspaceConfigurations[index].monitorAssignment = assignment
-    }
-
-    private mutating func normalizeAndCompact() {
-        MonitorRoutingGridEditor.normalizeAndCompact(&cells)
-    }
-}
-
-enum MonitorRoutingGridEditor {
-    static func place(
-        _ monitorID: Monitor.ID,
-        at destination: MonitorSetupDraft.Cell,
-        cells: inout [Monitor.ID: MonitorSetupDraft.Cell]
-    ) {
-        guard let source = cells[monitorID] else { return }
-        if let occupant = cells.first(where: {
-            $0.key != monitorID && $0.value == destination
-        })?.key {
-            cells[occupant] = source
-        }
-        cells[monitorID] = destination
-        normalizeAndCompact(&cells)
-    }
-
-    static func normalizeAndCompact(_ cells: inout [Monitor.ID: MonitorSetupDraft.Cell]) {
-        let columns = Array(Set(cells.values.map(\.column))).sorted()
-        let rows = Array(Set(cells.values.map(\.row))).sorted()
-        let normalizedColumns = Dictionary(uniqueKeysWithValues: columns.enumerated().map { ($1, $0) })
-        let normalizedRows = Dictionary(uniqueKeysWithValues: rows.enumerated().map { ($1, $0) })
-
-        cells = cells.mapValues { cell in
-            MonitorSetupDraft.Cell(
-                column: normalizedColumns[cell.column] ?? 0,
-                row: normalizedRows[cell.row] ?? 0
-            )
-        }
     }
 }

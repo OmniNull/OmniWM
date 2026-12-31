@@ -186,10 +186,6 @@ struct AppRuleDraft: Identifiable, Equatable {
         return draft
     }
 
-    var hasNarrowingMatchers: Bool {
-        titleMatcherMode != .none || axRoleEnabled || axSubroleEnabled
-    }
-
     var hasAnyRule: Bool {
         makeRule().hasAnyRule
     }
@@ -201,11 +197,6 @@ struct AppRuleDraft: Identifiable, Equatable {
     var titleRegexError: String? {
         guard titleMatcherMode == .regex else { return nil }
         return AppRuleDraftValidation.titleRegexError(for: titleRegex)
-    }
-
-    var identifierHint: String? {
-        guard hasAnyRule, !makeRule().hasIdentifyingMatcher else { return nil }
-        return "Add a bundle ID, app name, or title — AX role/subrole alone match too broadly."
     }
 
     var minSizeError: String? {
@@ -228,21 +219,11 @@ struct AppRuleDraft: Identifiable, Equatable {
         AppRuleDraftValidation.scratchpadError(for: makeRule())
     }
 
-    var effectHint: String? {
-        let rule = makeRule()
-        guard rule.hasIdentifyingMatcher, !rule.hasEffect else { return nil }
-        return "This rule matches windows but has no effect — set a layout, workspace, initial container primary span, or minimum size."
-    }
-
     var isValid: Bool {
         let rule = makeRule()
         return bundleIdError == nil && titleRegexError == nil && initialContainerPrimarySpanError == nil &&
             scratchpadError == nil && minSizeError == nil
             && rule.hasIdentifyingMatcher && rule.hasEffect
-    }
-
-    func represents(_ rule: AppRule) -> Bool {
-        AppRuleDraft(rule: makeRule(id: rule.id)) == AppRuleDraft(rule: rule)
     }
 
     mutating func selectApplication(bundleId: String?, appName: String) {
@@ -308,7 +289,7 @@ struct AppRuleDraft: Identifiable, Equatable {
 enum AppRuleDraftValidation {
     static func initialContainerPrimarySpanError(for value: Double?) -> String? {
         guard IPCRuleValidator.initialContainerPrimarySpanError(for: value) != nil else { return nil }
-        return "Initial container primary span must be a finite proportion from 0.05 through 1.0 (5% through 100%)"
+        return "Choose a new column size from 5% to 100%."
     }
 
     static func scratchpadError(for rule: AppRule) -> String? {

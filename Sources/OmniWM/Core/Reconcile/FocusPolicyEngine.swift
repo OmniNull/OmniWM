@@ -12,6 +12,7 @@ enum FocusPolicyLeaseOwner: String, Equatable {
     case commandPalette = "command_palette"
     case windowSwitcher = "window_switcher"
     case workspaceBarRename = "workspace_bar_rename"
+    case workspaceBarEdit = "workspace_bar_edit"
     case shellIsland = "shell_island"
     case windowCloseFocusRecovery = "window_close_focus_recovery"
     case nativeAppSwitch = "native_app_switch"
@@ -51,6 +52,7 @@ final class FocusPolicyEngine {
         .commandPalette,
         .windowSwitcher,
         .workspaceBarRename,
+        .workspaceBarEdit,
         .shellIsland,
         .windowCloseFocusRecovery,
         .nativeAppSwitch
@@ -182,6 +184,8 @@ final class FocusPolicyEngine {
     }
 
     private func suppressingFocusFollowsMouseLease() -> FocusPolicyLease? {
+        guard let activeLeaseStorage else { return nil }
+        if activeLeaseStorage.suppressesFocusFollowsMouse { return activeLeaseStorage }
         for owner in Self.effectiveLeasePriority {
             if let lease = leasesByOwner[owner], lease.suppressesFocusFollowsMouse {
                 return lease

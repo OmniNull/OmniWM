@@ -13,12 +13,12 @@ enum OverviewSelection: Equatable {
         return handle
     }
 
-    func frame(in layout: OverviewLayout) -> CGRect? {
+    func frame(in layout: borrowing OverviewLayout) -> CGRect? {
         switch self {
         case let .window(handle):
             layout.window(for: handle)?.overviewFrame
         case let .workspace(id):
-            layout.workspaceSections.first { $0.workspaceId == id && $0.isEmpty }?.visibleFrame
+            layout.workspaceSections.first { $0.workspaceId == id && $0.isEmpty }?.sectionFrame
         case let .newWorkspace(id):
             layout.newWorkspaceTarget.flatMap { $0.monitorId == id ? $0.frame : nil }
         }
@@ -89,28 +89,6 @@ extension OverviewNavigation {
             guard let handle = current.windowHandle else { return current }
             return findNextWindow(in: layout, from: handle, direction: direction).map(OverviewSelection.window)
         }
-        let movingUp = direction == .up
-        let windowCandidate = current.windowHandle.flatMap {
-            findNextWindow(in: layout, from: $0, direction: direction).map(OverviewSelection.window)
-        }
-        var best = windowCandidate
-        var bestDistance = best?.frame(in: layout).map { abs($0.midY - frame.midY) } ?? .infinity
-        var bestHorizontal = best?.frame(in: layout).map { abs($0.midX - frame.midX) } ?? .infinity
-        for candidate in candidates where candidate != current {
-            if let handle = candidate.windowHandle {
-                if current.windowHandle != nil || layout.window(for: handle)?.isDisplayed != true { continue }
-            }
-            guard let candidateFrame = candidate.frame(in: layout) else { continue }
-            let delta = candidateFrame.midY - frame.midY
-            guard movingUp ? delta > 0 : delta < 0 else { continue }
-            let distance = abs(delta)
-            let horizontal = abs(candidateFrame.midX - frame.midX)
-            if distance < bestDistance || (distance == bestDistance && horizontal < bestHorizontal) {
-                best = candidate
-                bestDistance = distance
-                bestHorizontal = horizontal
-            }
-        }
-        return best ?? current
+        return nearestSelection(in: layout, from: frame, movingUp: direction == .up, among: candidates) ?? current
     }
 }

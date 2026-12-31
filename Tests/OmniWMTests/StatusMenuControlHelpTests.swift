@@ -32,7 +32,7 @@ final class StatusMenuControlHelpTests: XCTestCase {
         for control in StatusMenuControl.allCases {
             XCTAssertFalse(control.icon.isEmpty, "\(control.id) has no icon")
             XCTAssertFalse(control.label.isEmpty, "\(control.id) has no label")
-            XCTAssertFalse(control.accessibilityName.isEmpty, "\(control.id) has no accessibility name")
+            XCTAssertFalse(control.name.isEmpty, "\(control.id) has no name")
             XCTAssertFalse(control.explanation.isEmpty, "\(control.id) has no explanation")
             XCTAssertNotEqual(control.explanation, control.label, "\(control.id) repeats its label as help")
         }
@@ -148,140 +148,6 @@ final class StatusMenuControlHelpTests: XCTestCase {
 
         XCTAssertTrue(explanation.contains("raises"))
         XCTAssertTrue(explanation.contains("Settings"))
-    }
-
-    func testStaleHoverExitCannotClearANewerHover() {
-        var selection = StatusMenuHelpSelection()
-        selection.hoverEntered(.focusFollowsMouse)
-        selection.hoverEntered(.mouseWarpEnabled)
-        XCTAssertTrue(selection.presentHovered(.mouseWarpEnabled))
-
-        XCTAssertFalse(selection.hoverExited(.focusFollowsMouse))
-        XCTAssertEqual(selection.hoveredControl, .mouseWarpEnabled)
-        XCTAssertEqual(selection.presentedControl, .mouseWarpEnabled)
-    }
-
-    func testHoverTakesPrecedenceAndFocusBecomesFallbackAfterSettle() {
-        var selection = StatusMenuHelpSelection()
-        selection.focusChanged(.bordersEnabled, isFocused: true)
-        selection.hoverEntered(.workspaceBarEnabled)
-        XCTAssertTrue(selection.presentHovered(.workspaceBarEnabled))
-
-        selection.focusChanged(.preventSleepEnabled, isFocused: true)
-
-        XCTAssertEqual(selection.focusedControl, .preventSleepEnabled)
-        XCTAssertEqual(selection.presentedControl, .workspaceBarEnabled)
-        XCTAssertTrue(selection.hoverExited(.workspaceBarEnabled))
-        XCTAssertEqual(selection.presentedControl, .workspaceBarEnabled)
-
-        selection.settleAfterHoverExit()
-
-        XCTAssertEqual(selection.presentedControl, .preventSleepEnabled)
-    }
-
-    func testFocusAlonePresentsImmediately() {
-        var selection = StatusMenuHelpSelection()
-
-        selection.focusChanged(.moveCrossesMonitorAtEdge, isFocused: true)
-
-        XCTAssertEqual(selection.focusedControl, .moveCrossesMonitorAtEdge)
-        XCTAssertEqual(selection.presentedControl, .moveCrossesMonitorAtEdge)
-    }
-
-    func testPresentationSchedulesExactHoverDwellBeforePresenting() async throws {
-        let sleeper = ManualSleeper()
-        let presentation = StatusMenuHelpPresentation { try await sleeper.sleep(for: $0) }
-
-        presentation.hoverChanged(.focusFollowsMouse, isHovered: true)
-        let dwell = try XCTUnwrap(presentation.transitionTask)
-
-        XCTAssertEqual(presentation.selection.hoveredControl, .focusFollowsMouse)
-        XCTAssertNil(presentation.selection.presentedControl)
-
-        await sleeper.waitForPendingSleeps(1)
-
-        XCTAssertEqual(sleeper.requestedDurations, [.milliseconds(300)])
-        XCTAssertEqual(sleeper.pendingCount, 1)
-        XCTAssertNil(presentation.selection.presentedControl)
-
-        sleeper.resumeNext()
-        await dwell.value
-
-        XCTAssertEqual(presentation.selection.presentedControl, .focusFollowsMouse)
-    }
-
-    func testPresentationCancelsFirstDwellDuringRapidHover() async throws {
-        let sleeper = ManualSleeper()
-        let presentation = StatusMenuHelpPresentation { try await sleeper.sleep(for: $0) }
-
-        presentation.hoverChanged(.focusFollowsMouse, isHovered: true)
-        let firstDwell = try XCTUnwrap(presentation.transitionTask)
-        await sleeper.waitForPendingSleeps(1)
-        presentation.hoverChanged(.mouseWarpEnabled, isHovered: true)
-        let secondDwell = try XCTUnwrap(presentation.transitionTask)
-        await firstDwell.value
-        await sleeper.waitForPendingSleeps(1)
-
-        XCTAssertEqual(sleeper.requestedDurations, [.milliseconds(300), .milliseconds(300)])
-        XCTAssertEqual(sleeper.pendingCount, 1)
-        XCTAssertEqual(presentation.selection.hoveredControl, .mouseWarpEnabled)
-        XCTAssertNil(presentation.selection.presentedControl)
-
-        sleeper.resumeNext()
-        await secondDwell.value
-
-        XCTAssertEqual(presentation.selection.presentedControl, .mouseWarpEnabled)
-    }
-
-    func testPresentationKeepsHoveredHelpThroughExactExitGrace() async throws {
-        let sleeper = ManualSleeper()
-        let presentation = StatusMenuHelpPresentation { try await sleeper.sleep(for: $0) }
-        presentation.focusChanged(.bordersEnabled, isFocused: true)
-        presentation.hoverChanged(.workspaceBarEnabled, isHovered: true)
-        let dwell = try XCTUnwrap(presentation.transitionTask)
-        await sleeper.waitForPendingSleeps(1)
-        sleeper.resumeNext()
-        await dwell.value
-
-        presentation.hoverChanged(.workspaceBarEnabled, isHovered: false)
-        let exitGrace = try XCTUnwrap(presentation.transitionTask)
-
-        XCTAssertNil(presentation.selection.hoveredControl)
-        XCTAssertEqual(presentation.selection.presentedControl, .workspaceBarEnabled)
-
-        await sleeper.waitForPendingSleeps(1)
-
-        XCTAssertEqual(sleeper.requestedDurations, [.milliseconds(300), .milliseconds(150)])
-        XCTAssertEqual(sleeper.pendingCount, 1)
-        XCTAssertEqual(presentation.selection.presentedControl, .workspaceBarEnabled)
-
-        sleeper.resumeNext()
-        await exitGrace.value
-
-        XCTAssertEqual(presentation.selection.presentedControl, .bordersEnabled)
-    }
-
-    func testPresentationResetCancelsPendingTransition() async throws {
-        for control in [StatusMenuControl.mouseWarpEnabled, .moveCrossesMonitorAtEdge] {
-            let sleeper = ManualSleeper()
-            let presentation = StatusMenuHelpPresentation { try await sleeper.sleep(for: $0) }
-            presentation.focusChanged(.bordersEnabled, isFocused: true)
-            presentation.hoverChanged(control, isHovered: true)
-            XCTAssertEqual(presentation.selection.hoveredControl, control)
-            XCTAssertEqual(presentation.selection.focusedControl, .bordersEnabled)
-            XCTAssertEqual(presentation.selection.presentedControl, .bordersEnabled)
-            let dwell = try XCTUnwrap(presentation.transitionTask)
-            await sleeper.waitForPendingSleeps(1)
-
-            presentation.reset()
-            await dwell.value
-
-            XCTAssertEqual(sleeper.requestedDurations, [.milliseconds(300)])
-            XCTAssertEqual(sleeper.pendingCount, 0)
-            XCTAssertNil(presentation.selection.hoveredControl)
-            XCTAssertNil(presentation.selection.focusedControl)
-            XCTAssertNil(presentation.selection.presentedControl)
-        }
     }
 
     func testMenuPresentationGenerationAdvancesOnOpenAndClose() {

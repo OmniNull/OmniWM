@@ -42,8 +42,12 @@ extension OverviewPreviewFrame {
         )
     }
 
+    var pixelWidth: CGFloat {
+        CGFloat(surface.width) * contentsRect.width
+    }
+
     func covers(_ request: OverviewPreviewRequest) -> Bool {
-        CGFloat(surface.width) * contentsRect.width + 1 >= CGFloat(request.pixelWidth)
+        pixelWidth + 1 >= CGFloat(request.pixelWidth)
             && CGFloat(surface.height) * contentsRect.height + 1 >= CGFloat(request.pixelHeight)
     }
 }

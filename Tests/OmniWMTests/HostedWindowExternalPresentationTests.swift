@@ -15,7 +15,6 @@ final class HostedWindowExternalPresentationTests: XCTestCase {
         let process = NSRunningApplication.current
         XCTAssertEqual(external.pid, process.processIdentifier)
         XCTAssertEqual(fixture.injectProcessIcon(for: external.pid), [external.pid])
-        let iconData = try XCTUnwrap(fixture.processIcon.tiffRepresentation)
         let nativeTitle = AXWindowService.titlePreferFast(windowId: UInt32(external.windowId)) ?? ""
         let item = try XCTUnwrap(CommandPaletteSearch.buildWindowItems(from: fixture.controller).first)
         XCTAssertEqual(item.id, external.token)
@@ -37,8 +36,7 @@ final class HostedWindowExternalPresentationTests: XCTestCase {
         XCTAssertEqual(queriedTokens, [external.token])
         XCTAssertEqual(tile.title, process.localizedName ?? "Window")
         XCTAssertEqual(tile.appName, process.localizedName)
-        XCTAssertEqual(tile.appIcon?.tiffRepresentation, iconData)
-        XCTAssertTrue(tile.appIcon === fixture.processIcon)
+        fixture.assertPicture(tile.appIcon, shows: fixture.processIcon)
         let markName = "external"
         XCTAssertEqual(fixture.controller.windowMarkRegistry.set(markName, for: external.token), .inserted)
         let response = IPCWindowMarkRequestExecutor(controller: fixture.controller).response(for: .list, id: markName)

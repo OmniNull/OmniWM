@@ -5,10 +5,11 @@ import SwiftUI
 
 struct SettingsFormulaSheet: ViewModifier {
     let settings: SettingsStore
+    var confirmation: SettingsFormulaConfirmation?
     @State private var openError: String?
 
     func body(content: Content) -> some View {
-        let confirmation = settings.formulaConfirmation
+        let confirmation = confirmation ?? settings.formulaConfirmation
         let presented = confirmation.question?.id
         content.sheet(item: Binding(
             get: { confirmation.question },

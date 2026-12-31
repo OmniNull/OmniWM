@@ -2183,6 +2183,120 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertNil(harness.host.tooltip.text)
     }
 
+    func testATooltipOpensAboveThePanelThatAskedForIt() async throws {
+        executionTimeAllowance = failureBound
+        let harness = try harness("""
+        function render(ctx) return ui.box{ w = 20, h = 10, help = "Bar" } end
+        function popout(ctx) return ui.box{ w = 20, h = 10, help = "Panel" } end
+        """)
+        defer { harness.close() }
+        var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+        try await layoutChanges.change()
+        let bar = try harness.barSurface()
+        XCTAssertNil(bar.view.window)
+        XCTAssertTrue(harness.host.togglePopout(
+            of: "test",
+            on: Harness.monitor,
+            anchor: ShellAnchor(frame: CGRect(x: 100, y: 100, width: 10, height: 10), level: .popUpMenu)
+        ))
+        let popout = try XCTUnwrap(harness.host.popout)
+        await waitForApply(to: [popout.surface]) { popout.panel.isVisible }
+        XCTAssertGreaterThan(popout.panel.level.rawValue, NSWindow.Level.popUpMenu.rawValue)
+
+        let (tooltips, tooltipChanged) = boundedChanges()
+        for surface in [popout.surface, bar] {
+            let showTooltip = surface.onTooltip
+            surface.onTooltip = {
+                showTooltip?($0)
+                tooltipChanged.yield()
+            }
+        }
+        let tooltip = harness.host.tooltip
+        popout.surface.hover(at: CGPoint(x: 5, y: 5))
+        await tooltips.wait { tooltip.text == "Panel" }
+        XCTAssertEqual(tooltip.panel.level, popout.panel.level)
+        let frontToBack = try XCTUnwrap(NSWindow.windowNumbers(options: [])).map(\.intValue)
+        let tooltipIndex = try XCTUnwrap(frontToBack.firstIndex(of: tooltip.panel.windowNumber))
+        let panelIndex = try XCTUnwrap(frontToBack.firstIndex(of: popout.panel.windowNumber))
+        XCTAssertLessThan(tooltipIndex, panelIndex)
+
+        popout.surface.hover(at: nil)
+        bar.hover(at: CGPoint(x: 5, y: 5))
+        await tooltips.wait { tooltip.text == "Bar" }
+        XCTAssertEqual(tooltip.panel.level, .popUpMenu)
+    }
+
+    func testClosingAPopoutOrDrawerHidesItsTooltip() async throws {
+        executionTimeAllowance = failureBound
+        let screen = try XCTUnwrap(NSScreen.screens.first { $0.displayId == CGMainDisplayID() })
+        let main = Monitor.ID(displayId: try XCTUnwrap(screen.displayId))
+        let harness = try harness("""
+        function render(ctx) return ui.box{ w = 20, h = 10 } end
+        function popout(ctx) return ui.box{ w = 60, h = 20, help = "Panel" } end
+        """, bars: [ShellBarKey(monitor: main): ShellBarData()], animations: true, files: [
+            "shell.luau": """
+            return {
+                profiles = {
+                    default = {
+                        trailing = { "test" },
+                        drawer = { ["test-help"] = { edge = "right", widgets = { "test" } } },
+                    },
+                },
+            }
+            """
+        ])
+        defer { harness.close() }
+        let host = harness.host
+        func showTooltip(in surface: ShellWidgetSurface, of panel: NSPanel) async throws {
+            await waitForApply(to: [surface]) { panel.isVisible }
+            surface.hover(at: CGPoint(x: 5, y: 5))
+            try XCTUnwrap(surface.tooltipTimer).perform()
+            XCTAssertEqual(host.tooltip.text, "Panel")
+        }
+        await harness.layoutChanges.wait { !host.slots(for: main).isEmpty }
+        XCTAssertTrue(host.togglePopout(of: "test", on: main))
+        let popout = try XCTUnwrap(host.popout)
+        try await showTooltip(in: popout.surface, of: popout.panel)
+        host.closePopout()
+        XCTAssertNil(host.tooltip.text)
+
+        XCTAssertTrue(host.toggleDrawer("test-help", on: main))
+        let drawer = try XCTUnwrap(host.drawer)
+        try await showTooltip(in: XCTUnwrap(drawer.sections.first?.surface), of: drawer.panel)
+        host.closeDrawer()
+        XCTAssertNil(host.tooltip.text)
+    }
+
+    func testOpeningAMenuHidesTheTooltip() throws {
+        let widget = try ShellRenderedWidget(name: "help", source: """
+        function render(ctx)
+            return ui.box{ w = 20, h = 10, help = "Workspace", target = "workspace 1", menu = true }
+        end
+        """)
+        widget.render(ShellBarData())
+        let surface = widget.surface
+        let point = CGPoint(x: 5, y: 5)
+        var visible: String?
+        var menus = 0
+        surface.onTooltip = { visible = $0?.text }
+        surface.onMenu = { _ in
+            menus += 1
+            XCTAssertNil(visible)
+        }
+        surface.hover(at: point)
+        try XCTUnwrap(surface.tooltipTimer).perform()
+        XCTAssertEqual(visible, "Workspace")
+        XCTAssertTrue(surface.openMenu(at: point))
+        XCTAssertEqual(menus, 1)
+        XCTAssertNil(visible)
+
+        surface.hover(at: point)
+        let timer = try XCTUnwrap(surface.tooltipTimer)
+        XCTAssertTrue(surface.openMenu(at: point))
+        XCTAssertEqual(menus, 2)
+        XCTAssertTrue(timer.isCancelled)
+    }
+
     func testAShownTooltipFollowsItsHelpAcrossRenders() async throws {
         executionTimeAllowance = failureBound
         let harness = try harness("""
@@ -3402,12 +3516,53 @@ final class ShellWidgetClickTests: XCTestCase {
         XCTAssertEqual(harness.slot?.size.width, 122)
     }
 
-    func testProfileColorsReachNativeAndNamedPalettesAndReset() throws {
-        let green = SettingsColor(red: 0, green: 1, blue: 0, alpha: 1)
-        let device = NSColor(deviceRed: green.red, green: green.green, blue: green.blue, alpha: green.alpha).cgColor
+    private func shaderColor(_ color: SettingsColor) throws -> SIMD4<Float> {
+        let device = NSColor(deviceRed: color.red, green: color.green, blue: color.blue, alpha: color.alpha).cgColor
         let sRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
         let components = try XCTUnwrap(device.converted(to: sRGB, intent: .defaultIntent, options: nil)?.components)
-        let expected = SIMD4(Float(components[0]), Float(components[1]), Float(components[2]), Float(components[3]))
+        return SIMD4(Float(components[0]), Float(components[1]), Float(components[2]), Float(components[3]))
+    }
+
+    func testProfileTextColorStaysOnTheBarAndResets() async throws {
+        executionTimeAllowance = failureBound
+        let green = SettingsColor(red: 0, green: 1, blue: 0, alpha: 1)
+        let expected = try shaderColor(green)
+        let text = ShellRole.foreground.rawValue
+        let textColorKey = ["profiles", "default", "workspaceBar", "textColor"]
+        for theme in ["native", "look"] {
+            let harness = try harness("function render(ctx) return ui.box{ w = 10, h = 10 } end", files: [
+                "shell.luau": "return { profiles = { default = { trailing = { \"test\" }, theme = \"\(theme)\" } } }\n",
+                "themes/look.luau": "return { light = { accent = \"#0000FF\" }, dark = { accent = \"#0000FF\" } }\n"
+            ])
+            defer { harness.close() }
+            var layoutChanges = harness.layoutChanges.makeAsyncIterator()
+            try await layoutChanges.change()
+            let directory = harness.root.appendingPathComponent("shell", isDirectory: true)
+            let island = ShellBarKey(monitor: Harness.bar.monitor, placement: .island)
+            let resources = harness.resources
+            let surface = try harness.barSurface()
+            let original = resources.palette.shaderColors[text]
+            let originalDark = resources.darkPalette.shaderColors[text]
+            XCTAssertTrue(surface.palette === resources.palette)
+
+            XCTAssertTrue(try ShellProfiles.setValue(green, at: textColorKey, in: directory))
+            harness.host.reloadConfig()
+            XCTAssertEqual(surface.palette.shaderColors[text], expected)
+            XCTAssertEqual(resources.darkPalette.shaderColors[text], expected)
+            XCTAssertEqual(resources.palette.shaderColors[text], original)
+            XCTAssertTrue(harness.host.palette(for: island) === resources.palette)
+
+            XCTAssertTrue(try ShellProfiles.setNodes([(textColorKey, nil)], in: directory))
+            harness.host.reloadConfig()
+            XCTAssertTrue(surface.palette === resources.palette)
+            XCTAssertEqual(resources.palette.shaderColors[text], original)
+            XCTAssertEqual(resources.darkPalette.shaderColors[text], originalDark)
+        }
+    }
+
+    func testProfileColorsReachNativeAndNamedPalettesAndReset() throws {
+        let green = SettingsColor(red: 0, green: 1, blue: 0, alpha: 1)
+        let expected = try shaderColor(green)
         for theme in ["native", "look"] {
             let harness = try harness("function render(ctx) return ui.box{ w = 10, h = 10 } end", files: [
                 "shell.luau": "return { profiles = { default = { trailing = { \"test\" }, theme = \"\(theme)\" } } }\n",
@@ -5467,6 +5622,42 @@ final class ShellWidgetClickTests: XCTestCase {
             ShellWidgetSurface.savesPowerOverride = saves
             NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
             await submissions.wait { runs() != saves }
+        }
+    }
+
+    func testTheHiddenBarMenuStopsItsLoopsWithTheBar() async throws {
+        guard let screen = NSScreen.screens.first else { throw MissingTestPrerequisite("menu panels need a screen") }
+        ShellWidgetSurface.savesPowerOverride = false
+        defer { ShellWidgetSurface.savesPowerOverride = nil }
+        let harness = try harness("function render(ctx) return ui.row{} end", animations: true)
+        defer { harness.close() }
+        let host = harness.host
+        let anchor = ShellAnchor(frame: screen.visibleFrame, level: .statusBar)
+        let parent = ShellPopout(
+            widget: "icons", key: ShellBarKey(monitor: .fallback), anchor: anchor, screen: screen,
+            resources: host.resources, directories: [], onDismiss: {}
+        )
+        defer { parent.close(animated: false) }
+        let menu = ShellHiddenBarMenu(
+            page: HiddenBarMenuPage(title: nil, rows: [], backID: nil), anchor: anchor, parent: parent,
+            key: parent.key, screen: screen, resources: host.resources, source: ShellWidgetSource(
+                chunk: "=loop",
+                main: """
+                function render(ctx) return ui.row{} end
+                function popout(ctx) return ui.box{ w = 4, h = 4, loop = { rotate = { 0, 360, 20 } } } end
+                """,
+                modules: []
+            ), directories: [], onSelect: { _ in }, onFailure: { XCTFail("Menu failed to render") }
+        )
+        defer { menu.close() }
+        host.hiddenBarMenu = menu
+        let surface = menu.popout.surface
+        let runs = { ShellLayerScene.engineQueue.sync { !surface.scene.loops.isEmpty } }
+        await waitForApply(to: [surface]) { runs() }
+        for saves in [true, false] {
+            ShellWidgetSurface.savesPowerOverride = saves
+            host.refreshShaders()
+            XCTAssertNotEqual(runs(), saves)
         }
     }
 

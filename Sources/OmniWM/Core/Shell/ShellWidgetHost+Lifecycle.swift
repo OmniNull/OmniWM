@@ -27,7 +27,7 @@ extension ShellWidgetHost {
         onConfigChange?(config)
         refreshPalettes()
         resources.shaders.onChange = { [weak self] in
-            self?.shadersChanged(includingAssets: false)
+            self?.shadersChanged(motionChanged: false)
         }
         resources.images.onAssetChange = { [weak self] url in
             self?.refreshAssets(at: url)
@@ -82,15 +82,7 @@ extension ShellWidgetHost {
     }
 
     private func observeSystem() {
-        powerStateObserver = NotificationCenter.default.addObserver(
-            forName: .NSProcessInfoPowerStateDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.shadersChanged()
-            }
-        }
+        powerState = PowerStateListener { [weak self] in self?.shadersChanged() }
         systemColorsObserver = NotificationCenter.default.addObserver(
             forName: NSColor.systemColorsDidChangeNotification,
             object: nil,
@@ -117,10 +109,7 @@ extension ShellWidgetHost {
             NotificationCenter.default.removeObserver(systemColorsObserver)
             self.systemColorsObserver = nil
         }
-        if let powerStateObserver {
-            NotificationCenter.default.removeObserver(powerStateObserver)
-            self.powerStateObserver = nil
-        }
+        powerState = nil
         displaysAsleep = false
         outbox = nil
         closePopout()
@@ -170,27 +159,25 @@ extension ShellWidgetHost {
         if config.themeName == "native" {
             appearanceDidChange()
         } else {
-            onPaletteChange?(Self.paletteTheme(config: config, accent: accent, foreground: foreground))
+            onPaletteChange?(Self.paletteTheme(config: config, accent: accent))
         }
     }
 
-    static func paletteTheme(config: ShellConfig, accent: SettingsColor?, foreground: SettingsColor?) -> ShellTheme {
-        var theme = config.theme
+    static func paletteTheme(config: ShellConfig, accent: SettingsColor?) -> ShellTheme {
         let profile = config.barOverride
-        let accent = profile?.accentColor ?? (profile?.usesThemeColors == true ? nil : accent)
-        let foreground = profile?.textColor ?? (profile?.usesThemeColors == true ? nil : foreground)
-        for (role, color) in [(ShellRole.accent, accent), (.foreground, foreground)] {
-            guard let color else { continue }
-            let resolved = NSColor(deviceRed: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
-            theme.light[role.rawValue] = resolved
-            theme.dark[role.rawValue] = resolved
-        }
+        var theme = config.theme
+        theme.set(.accent, to: profile?.accentColor ?? (profile?.usesThemeColors == true ? nil : accent))
         return theme
     }
 
     private func refreshPalettes() {
-        let theme = Self.paletteTheme(config: config, accent: barColors.accent, foreground: barColors.foreground)
-        resources.refreshPalettes(theme: theme)
+        let profile = config.barOverride
+        let theme = Self.paletteTheme(config: config, accent: barColors.accent)
+        resources.refreshPalettes(
+            theme: theme,
+            barText: profile?.textColor ?? (profile?.usesThemeColors == true ? nil : barColors.foreground)
+        )
+        syncBarPalettes(redraws: false)
         onPaletteChange?(theme)
     }
 
@@ -254,7 +241,7 @@ extension ShellWidgetHost {
         resources.images.refresh()
         retryMissingFiles()
         showFailures()
-        shadersChanged(includingAssets: false)
+        shadersChanged(motionChanged: false)
         refreshSlots()
         refreshConfigurationCatalog()
         publishToggleNames()
@@ -300,17 +287,18 @@ extension ShellWidgetHost {
         observation.sync(paths: paths, recursivePaths: paths)
     }
 
-    private func shadersChanged(includingAssets: Bool = true) {
+    private func shadersChanged(motionChanged: Bool = true) {
         refreshBarShaders()
         watchFiles()
         for state in widgets.values {
             for instance in state.instances.values {
-                instance.surface?.refreshShaders(includingAssets: includingAssets)
+                instance.surface?.refreshShaders(motionChanged: motionChanged)
             }
         }
-        popout?.surface.refreshShaders(includingAssets: includingAssets)
+        popout?.surface.refreshShaders(motionChanged: motionChanged)
+        hiddenBarMenu?.popout.surface.refreshShaders(motionChanged: motionChanged)
         for section in drawer?.sections ?? [] {
-            section.surface.refreshShaders(includingAssets: includingAssets)
+            section.surface.refreshShaders(motionChanged: motionChanged)
         }
         let previous = placedSlots
         refreshSlots()

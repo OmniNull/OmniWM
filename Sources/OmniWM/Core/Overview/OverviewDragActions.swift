@@ -16,14 +16,53 @@ extension OverviewStructuralActions {
 
     struct DragSession {
         let handle: WindowHandle
-        let windowId: Int
         let workspaceId: WorkspaceDescriptor.ID
-        let monitorId: Monitor.ID
-        let startPoint: CGPoint
     }
 }
 
 extension OverviewStructuralActions {
+    func performOverviewPlacement(session: DragSession, target: OverviewDragTarget) -> DragMutationOutcome {
+        if case .floatingPlacement = target {
+            guard windowFacts.visibleManagedEntry(for: session.handle)?.mode == .floating else { return .unchanged }
+        } else if !movableTile(session.handle, in: session.workspaceId) {
+            return .unchanged
+        }
+        if case let .niriWindowInsert(id, anchor, position) = target {
+            guard position != .swap, let controller = wmController, movableTile(anchor, in: id),
+                  let fit = OverviewNiriFit(
+                      controller: controller, handle: session.handle, source: session.workspaceId, destination: id
+                  ), fit.accepts(anchor),
+                  fit.unchangedPosition(of: session.handle, beside: anchor) != position else { return .unchanged }
+        }
+        if case let .niriColumnInsert(id, index) = target {
+            guard let engine = wmController?.niriEngine, index >= 0, index <= engine.columns(in: id).count
+            else { return .unchanged }
+        }
+        let start: ChangeStart?
+        switch target {
+        case let .niriColumnInsert(id, _),
+             let .niriWindowInsert(id, _, _),
+             let .workspaceMove(id),
+             let .dwindleInsert(id, _, _):
+            start = changeStart(for: session.handle, coveringTransfers: false, destination: id)
+        case .newWorkspace:
+            return performDragAction(session: session, target: target)
+        case .floatingPlacement:
+            start = changeStart(for: session.handle, coveringTransfers: false)
+        }
+        let outcome = performDragAction(session: session, target: target)
+        switch outcome {
+        case let .changed(mutation),
+             let .awaitingAdmission(mutation, _):
+            record(mutation, since: start)
+        case let .placedFloating(mutation, frame):
+            record(mutation, since: start, placedFrame: frame)
+        case .unchanged:
+            break
+        }
+        return outcome
+    }
+
     func performDragAction(session: DragSession, target: OverviewDragTarget) -> DragMutationOutcome {
         guard let wmController,
               let entry = windowFacts.visibleManagedEntry(for: session.handle),
@@ -44,17 +83,23 @@ extension OverviewStructuralActions {
             guard let workspace = wmController.workspaceNavigationHandler.createOverviewWorkspace(on: monitorId) else {
                 return .unchanged
             }
-            let outcome = performDragAction(session: session, target: .workspaceMove(workspaceId: workspace.id))
+            let outcome = performOverviewPlacement(session: session, target: .workspaceMove(workspaceId: workspace.id))
             if case .unchanged = outcome { wmController.workspaceManager.removeWorkspaces([workspace.id]) }
             return outcome
 
         case let .workspaceMove(targetWsId):
-            guard targetWsId != session.workspaceId else { return .unchanged }
+            guard targetWsId != session.workspaceId,
+                  let placement = workspacePlacement(for: session, in: targetWsId) else { return .unchanged }
             guard case let .changed(mutation) = wmController.workspaceNavigationHandler.moveWindow(
                 handle: session.handle,
-                toWorkspaceId: targetWsId
+                toWorkspaceId: targetWsId,
+                placement: columnAfterSelection(in: targetWsId),
+                dwindlePlacement: placement
             ) else { return .unchanged }
             return .changed(mutation)
+
+        case let .dwindleInsert(workspaceId, anchor, direction):
+            return insertDwindle(session: session, destination: workspaceId, beside: anchor, direction: direction)
 
         case let .niriWindowInsert(targetWsId, targetHandle, position):
             return insertWindow(
@@ -68,6 +113,16 @@ extension OverviewStructuralActions {
         case let .niriColumnInsert(targetWsId, insertIndex):
             return insertColumn(session: session, target: target, targetWsId: targetWsId, insertIndex: insertIndex)
         }
+    }
+
+    private func columnAfterSelection(in destination: WorkspaceDescriptor.ID) -> NiriColumnPlacement? {
+        guard let controller = wmController, controller.isNiriStrip(destination),
+              let engine = controller.niriEngine else { return nil }
+        let columns = engine.projectedColumns(in: destination)
+        guard !columns.isEmpty else { return .append }
+        let state = controller.workspaceManager.niriViewportState(for: destination)
+        let index = engine.projectedActiveColumnIndex(state: state, columns: columns, in: destination)
+        return .position(index + 1)
     }
 
     private func placeFloatingWindow(
@@ -116,8 +171,7 @@ extension OverviewStructuralActions {
     ) -> DragMutationOutcome {
         guard let wmController else { return .unchanged }
         guard windowFacts.isNiriLayout(workspaceId: targetWsId),
-              let targetEntry = windowFacts.visibleManagedEntry(for: targetHandle),
-              windowFacts.isStructurallyMutable(targetEntry)
+              targetHandle !== session.handle, windowFacts.visibleManagedEntry(for: targetHandle) != nil
         else {
             return .unchanged
         }
@@ -223,7 +277,8 @@ extension OverviewStructuralActions {
                 sizingPolicy: .workspaceDefault,
                 source: .mouse
             )
-        case .floatingPlacement,
+        case .dwindleInsert,
+             .floatingPlacement,
              .workspaceMove,
              .newWorkspace:
             return false

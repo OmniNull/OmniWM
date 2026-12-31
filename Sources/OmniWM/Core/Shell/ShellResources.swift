@@ -8,6 +8,7 @@ import OmniWMShellCore
 final class ShellResources {
     let palette = ShellPalette()
     let darkPalette = ShellPalette(appearance: ShellPalette.darkAppearance)
+    private(set) var barPalette: ShellPalette?
     let shaders = ShellShaderLibrary()
     let images = ShellImageLibrary()
     let motion: MotionPolicy
@@ -26,10 +27,20 @@ final class ShellResources {
     private var bitmaps: [String: CGImage] = [:]
     private(set) var iconRevision = ShellInvocation.next()
 
-    func refreshPalettes(theme: ShellTheme) {
+    func refreshPalettes(theme: ShellTheme, barText: SettingsColor? = nil) {
         iconRevision = ShellInvocation.next()
-        palette.refresh(theme: theme, appearance: NSApplication.shared.effectiveAppearance)
-        darkPalette.refresh(theme: theme, appearance: ShellPalette.darkAppearance)
+        let appearance = NSApplication.shared.effectiveAppearance
+        palette.refresh(theme: theme, appearance: appearance)
+        var barTheme = theme
+        barTheme.set(.foreground, to: barText)
+        darkPalette.refresh(theme: barTheme, appearance: ShellPalette.darkAppearance)
+        if barText == nil {
+            barPalette = nil
+        } else if let barPalette {
+            barPalette.refresh(theme: barTheme, appearance: appearance)
+        } else {
+            barPalette = ShellPalette(theme: barTheme, appearance: appearance)
+        }
     }
 
     init(

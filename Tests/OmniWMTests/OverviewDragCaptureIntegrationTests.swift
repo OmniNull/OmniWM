@@ -170,10 +170,15 @@ final class OverviewDragCaptureIntegrationTests: XCTestCase {
         let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
         controller.workspaceManager.assignWorkspaceToMonitor(workspaceId, monitorId: monitor.id)
         XCTAssertTrue(controller.workspaceManager.setActiveWorkspace(workspaceId, on: monitor.id))
-        _ = controller.workspaceManager.addWindow(
+        let token = controller.workspaceManager.addWindow(
             AXWindowRef(element: AXUIElementCreateApplication(91_131), windowId: 91_231),
             pid: 91_131, windowId: 91_231, to: workspaceId
         )
+        let engine = NiriLayoutEngine()
+        controller.niriEngine = engine
+        controller.workspaceManager.withEngineMutationScope(in: workspaceId) {
+            _ = engine.addWindow(token: token, to: workspaceId, afterSelection: nil)
+        }
         let captureStarts = CaptureStarts()
         var environment = OverviewEnvironment()
         environment.windowTitle = { _ in "Shared preview" }

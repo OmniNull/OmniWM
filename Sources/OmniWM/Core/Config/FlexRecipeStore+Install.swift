@@ -84,10 +84,32 @@ extension FlexRecipeStore {
 
     func remove(_ name: String, expected: ShellStyleInstaller.Receipt) throws -> URL {
         let current = try installed(name, expected: expected)
-        try removeRow(name)
-        let backup = backUp(current)
+        let backup = try moveToBackups(current)
+        do { try removeRow(name) } catch {
+            try ShellStyleInstaller.rename(backup, to: current.folder, flags: RENAME_EXCL)
+            throw error
+        }
         rmdir(current.folder.deletingLastPathComponent().path)
         return backup
+    }
+
+    func putBack(_ recipe: FlexRecipe, from backup: URL, approved: Bool) throws {
+        try reload()
+        guard try ShellStyleInstaller.receipt(in: backup) == recipe.receipt else {
+            throw Failure("The kept copy of \(recipe.name) changed, so it wasn’t put back")
+        }
+        try requireFreeName(recipe.name)
+        let parent = try reserveFolder(for: recipe.name)
+        do {
+            try ShellStyleInstaller.rename(backup, to: recipe.folder, flags: RENAME_EXCL)
+            do { try add(recipe, enabled: recipe.enabled && !approved, approving: approved) } catch {
+                try ShellStyleInstaller.rename(recipe.folder, to: backup, flags: RENAME_EXCL)
+                throw error
+            }
+        } catch {
+            rmdir(parent.path)
+            throw error
+        }
     }
 
     func removeMissing(_ name: String) throws {
@@ -127,19 +149,21 @@ extension FlexRecipeStore {
     }
 
     private func backUp(_ recipe: FlexRecipe) -> URL {
-        let backups = root.appendingPathComponent(ShellStyleInstaller.backupsFolder, isDirectory: true)
-        let target = ShellStyleInstaller.backupURL(
-            for: "\(recipe.name)-\(recipe.version)", in: backups, day: ShellDefaults.today
-        )
-        do {
-            try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
-            try ShellStyleInstaller.rename(recipe.folder, to: target, flags: RENAME_EXCL)
-            return target
-        } catch {
+        do { return try moveToBackups(recipe) } catch {
             Log.shell
                 .error("Kept \(recipe.name) \(recipe.version) at \(recipe.folder.path): \(error.localizedDescription)")
             return recipe.folder
         }
+    }
+
+    private func moveToBackups(_ recipe: FlexRecipe) throws -> URL {
+        let backups = root.appendingPathComponent(ShellStyleInstaller.backupsFolder, isDirectory: true)
+        let target = ShellStyleInstaller.backupURL(
+            for: "\(recipe.name)-\(recipe.version)", in: backups, day: ShellDefaults.today
+        )
+        try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+        try ShellStyleInstaller.rename(recipe.folder, to: target, flags: RENAME_EXCL)
+        return target
     }
 
     nonisolated static func validate(_ payload: ShellStylePayload) throws {

@@ -18,7 +18,7 @@ final class GestureSettings {
     nonisolated static let mouseWheelSensitivityRange = 0.1 ... 10.0
     nonisolated static let workspaceSwipeSensitivityRange = 0.5 ... 5.0
 
-    private nonisolated static let scrollSensitivityRange = 0.1 ... 100.0
+    nonisolated static let scrollSensitivityRange = 0.1 ... 100.0
 
     private nonisolated static func normalizedWindowSensitivity(_ value: Double, defaultValue: Double) -> Double {
         guard value.isFinite else { return defaultValue }

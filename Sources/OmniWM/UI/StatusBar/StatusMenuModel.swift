@@ -90,17 +90,6 @@ final class StatusMenuModel {
         settings.statusMenu.isMenuItemVisible(item)
     }
 
-    var hasVisiblePrimaryRows: Bool {
-        if canShowHiddenIcons, isMenuItemVisible(.hiddenIcons) { return true }
-        if checkForUpdatesAction != nil, isMenuItemVisible(.checkForUpdates) { return true }
-        return [StatusMenuItem.settings, .appRules, .openShellFolder, .community]
-            .contains { isMenuItemVisible($0) }
-    }
-
-    var hasVisiblePageRows: Bool {
-        [StatusMenuItem.advanced, .diagnostics, .helpLinks].contains { isMenuItemVisible($0) }
-    }
-
     func refreshCLIStatus() {
         cliStatus = cliManager?.exposureStatus()
     }
@@ -184,9 +173,10 @@ final class StatusMenuModel {
             ToggleTileSpec(
                 control: .mouseWarpEnabled,
                 isOn: Binding(
-                    get: { settings.pointer.enabled },
+                    get: { settings.warpsPointer },
                     set: { settings.pointer.enabled = $0 }
-                )
+                ),
+                isHeldOn: settings.monitors.arrangesAutomatically
             )
         ]
         if controller?.isHiddenBarHidingAvailable == true {
@@ -240,6 +230,14 @@ final class StatusMenuModel {
         )
     }
 
+    var canEditBar: Bool {
+        controller?.workspaceBarManager.canEditBar == true
+    }
+
+    func editBar() {
+        controller?.workspaceBarManager.editBar()
+    }
+
     func showHiddenIcons() {
         guard canShowHiddenIcons else { return }
         controller?.toggleHiddenBarPanel()
@@ -265,14 +263,6 @@ final class StatusMenuModel {
 
     func openSponsors() {
         controller?.openSponsorsWindow()
-    }
-
-    var communityTitle: String {
-        switch communityService.updateCount {
-        case 0: StatusMenuItem.community.title
-        case 1: "Community · 1 update"
-        case let count: "Community · \(count) updates"
-        }
     }
 
     func openCommunity() {

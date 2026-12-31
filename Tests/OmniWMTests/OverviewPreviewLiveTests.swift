@@ -193,7 +193,7 @@ import XCTest
             }
             let stream = SkyLightWindowStream(
                 token: WindowToken(pid: getpid(), windowId: panel.windowNumber),
-                pixelSize: CGSize(width: Self.pixels, height: Self.pixels), framesPerSecond: 5,
+                pixelSize: CGSize(width: Self.pixels, height: Self.pixels), pace: .preview,
                 functions: functions,
                 connection: try XCTUnwrap(sky.captureConnection()),
                 onFrame: { surface, size in
@@ -247,7 +247,7 @@ import XCTest
             defer { panel.close() }
             let stream = try XCTUnwrap(SkyLight.shared.windowStream(
                 for: WindowToken(pid: getpid() + 1, windowId: panel.windowNumber),
-                pixelSize: CGSize(width: Self.pixels, height: Self.pixels), framesPerSecond: 5,
+                pixelSize: CGSize(width: Self.pixels, height: Self.pixels), pace: .preview,
                 onFrame: { _, _ in }, onStop: {}
             ))
             do {
@@ -325,11 +325,10 @@ import XCTest
 
             let item = WindowSwitcherItem(
                 handle: handle, title: "Resize", appName: "Test", icon: nil,
-                workspaceName: "1", isMinimized: false
+                workspace: WindowSwitcherWorkspace(tag: "1", name: "1"), isMinimized: false
             )
-            let tile = WindowSwitcherTile(
-                item: item, size: CGSize(width: 220, height: 207), selected: false,
-                content: .init(items: [item], selected: nil, scope: .activeWorkspace, hasCaptureAccess: true)
+            let tile = WindowSwitcherTile.make(
+                .picture, item: item, name: WindowSwitcherName(text: item.title), hasPicture: true
             )
             let tilePanel = NSPanel(
                 contentRect: CGRect(origin: CGPoint(x: 800, y: 100), size: tile.bounds.size),

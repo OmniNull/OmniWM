@@ -92,10 +92,12 @@ struct CatalogDiscoveryOutput {
         try CatalogStateFiles.write(publication, to: folder.appending(path: CatalogStateFiles.publish))
         let lines = (index.skipped + additionalSkips)
             .map { "- \(Self.markdown($0.source)): \(Self.markdown($0.reason))" }
+        let sponsors = Set(index.packages.compactMap(\.sponsor)).union(index.styleSponsors.values)
         var summary = [
             "# Community catalog",
             "",
-            "\(index.packages.count) listed, \(publication.releases.count) release plans."
+            "\(index.packages.count) listed, \(publication.releases.count) release plans. " +
+                "Makers with a Sponsors page: \(sponsors.count)."
         ]
         if let note { summary += ["", Self.markdown(note)] }
         if !lines.isEmpty { summary += ["", "## Skipped", ""] + lines }

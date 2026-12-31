@@ -2,7 +2,6 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import Observation
 import OmniWMIPC
 
 struct MonitorSetupPresentationPolicy {
@@ -15,28 +14,6 @@ struct MonitorSetupPresentationPolicy {
             && monitors.count >= 2
             && monitors.allSatisfy { $0.frame.width > 1 && $0.frame.height > 1 }
             && launchOverlayFinished
-    }
-}
-
-@MainActor @Observable
-public final class AppBootstrapState {
-    var settings: SettingsStore?
-    var controller: WMController?
-    var updateCoordinator: (any AppUpdateCoordinating)?
-
-    public init() {}
-
-    public var isReady: Bool {
-        settings != nil && controller != nil
-    }
-
-    public func showSettings() {
-        guard let settings, let controller else { return }
-        controller.settingsWindowController.show(
-            settings: settings,
-            controller: controller,
-            updateCoordinator: updateCoordinator
-        )
     }
 }
 
@@ -55,7 +32,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var updateCoordinator: (any AppUpdateCoordinating)?
     private var runtimeStateStore: RuntimeStateStore?
     private var launchOverlayController: LaunchOverlayController?
-    private var settingsConfigNoticeController: SettingsConfigNoticeController?
+    private(set) var settingsConfigNoticeController: SettingsConfigNoticeController?
     private(set) var monitorSetupScreenObserver: NSObjectProtocol?
     private(set) var monitorSetupEvaluationTask: Task<Void, Never>?
     private var launchOverlayFinished = false
@@ -407,11 +384,13 @@ extension AppDelegate {
     private func refreshConfigNotice() {
         guard launchOverlayFinished else { return }
         settingsConfigNoticeController?.refresh()
+        AppDelegate.sharedBootstrap?.controller?.serviceLifecycleManager.reconcileDisplayArrangement()
     }
 
     func launchOverlayDidFinish(runtimeState: RuntimeStateStore, controller: WMController) {
         launchOverlayFinished = true
         settingsConfigNoticeController?.refresh()
+        startOfferingDisplayArrangement(controller: controller)
         presentWelcomeIfNeeded(runtimeState: runtimeState, controller: controller)
     }
 
@@ -470,7 +449,7 @@ extension AppDelegate {
                         application.reply(toApplicationShouldTerminate: false)
                         return
                     }
-                    CommunityWindowController.shared.cancelRecipeConfirmation()
+                    await CommunityWindowController.shared.finish()
                     await controller.stopConfigScriptForQuit()
                     controller.serviceLifecycleManager.stopRestoringWindows(forQuit: true, completion: completion)
                 }

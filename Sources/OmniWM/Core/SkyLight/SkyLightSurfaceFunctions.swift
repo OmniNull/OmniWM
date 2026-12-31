@@ -30,6 +30,10 @@ struct SkyLightSurfaceFunctions {
     typealias FlushWindowContentRegionFunc = @convention(c) (Int32, UInt32, CFTypeRef?) -> CGError
     typealias NewRegionWithRectFunc = @convention(c) (UnsafePointer<CGRect>, UnsafeMutablePointer<CFTypeRef?>)
         -> CGError
+    typealias NewRegionWithRectListFunc = @convention(c) (
+        UnsafePointer<CGRect>, Int32, UnsafeMutablePointer<CFTypeRef?>
+    ) -> CGError
+    typealias SetWindowEventShapeFunc = @convention(c) (Int32, UInt32, CFTypeRef?) -> CGError
     typealias TransactionSetWindowLevelFunc = @convention(c) (CFTypeRef, UInt32, Int32) -> Void
     typealias TransactionSetWindowShapeFunc = @convention(c) (CFTypeRef, UInt32, Float, Float, CFTypeRef) -> Void
     typealias SetWindowLayerContextFunc = @convention(c) (Int32, UInt32, AnyObject) -> CGError
@@ -51,6 +55,10 @@ struct SkyLightSurfaceFunctions {
         Int32, UnsafePointer<UInt32>, UnsafePointer<Float>, Int
     ) -> CGError
 
+    typealias GetWindowSharingStateFunc = @Sendable @convention(c) (
+        Int32, UInt32, UnsafeMutablePointer<UInt32>
+    ) -> CGError
+
     static let fullBackingCaptureOptions: UInt32 = (1 << 11) | (1 << 15)
 
     let newWindow: NewWindowFunc
@@ -64,6 +72,8 @@ struct SkyLightSurfaceFunctions {
     let copyWindowProperty: CopyWindowPropertyFunc?
     let flushWindowContentRegion: FlushWindowContentRegionFunc
     let newRegionWithRect: NewRegionWithRectFunc
+    let newRegionWithRectList: NewRegionWithRectListFunc?
+    let setWindowEventShape: SetWindowEventShapeFunc?
     let transactionSetWindowLevel: TransactionSetWindowLevelFunc
     let transactionSetWindowShape: TransactionSetWindowShapeFunc?
     let setWindowLayerContext: SetWindowLayerContextFunc?
@@ -73,6 +83,7 @@ struct SkyLightSurfaceFunctions {
     let startWindowStream: ControlWindowStreamFunc?
     let stopWindowStream: ControlWindowStreamFunc?
     let getStreamUpdateRects: GetStreamUpdateRectsFunc?
+    let getWindowSharingState: GetWindowSharingStateFunc?
     let setWindowListBrightness: SetWindowListBrightnessFunc?
 
     init(resolver: inout SkyLightSymbolResolver) {
@@ -93,6 +104,8 @@ struct SkyLightSurfaceFunctions {
             as: FlushWindowContentRegionFunc.self
         )
         newRegionWithRect = resolver.resolve("CGSNewRegionWithRect", as: NewRegionWithRectFunc.self)
+        newRegionWithRectList = resolver.resolveOptional("CGSNewRegionWithRectList", as: NewRegionWithRectListFunc.self)
+        setWindowEventShape = resolver.resolveOptional("SLSSetWindowEventShape", as: SetWindowEventShapeFunc.self)
         transactionSetWindowLevel = resolver.resolve(
             "SLSTransactionSetWindowLevel",
             as: TransactionSetWindowLevelFunc.self
@@ -110,14 +123,15 @@ struct SkyLightSurfaceFunctions {
             "SLSHWCaptureWindowListInRect", as: CaptureWindowListInRectFunc.self
         )
         createWindowStream = resolver.resolveOptional(
-            "SLSHWCaptureStreamCreateWithWindow",
-            as: CreateWindowStreamFunc.self
+            "SLSHWCaptureStreamCreateWithWindow", as: CreateWindowStreamFunc.self
         )
         startWindowStream = resolver.resolveOptional("SLDisplayStreamStart", as: ControlWindowStreamFunc.self)
         stopWindowStream = resolver.resolveOptional("SLDisplayStreamStop", as: ControlWindowStreamFunc.self)
         getStreamUpdateRects = resolver.resolveOptional(
-            "SLDisplayStreamUpdateGetRects",
-            as: GetStreamUpdateRectsFunc.self
+            "SLDisplayStreamUpdateGetRects", as: GetStreamUpdateRectsFunc.self
+        )
+        getWindowSharingState = resolver.resolveOptional(
+            "SLSGetWindowSharingState", as: GetWindowSharingStateFunc.self
         )
         setWindowListBrightness = resolver.resolveOptional(
             "SLSSetWindowListBrightness",

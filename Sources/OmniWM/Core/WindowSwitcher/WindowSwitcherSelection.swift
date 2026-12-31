@@ -43,9 +43,10 @@ struct WindowSwitcherSelection {
         self.selected = tokens[(index + (reverse ? -1 : 1) + tokens.count) % tokens.count]
     }
 
-    mutating func select(_ token: WindowToken) {
-        guard tokens.contains(token) else { return }
+    mutating func select(_ token: WindowToken) -> Bool {
+        guard tokens.contains(token) else { return false }
         selected = token
+        return true
     }
 
     mutating func moveRow(columns: Int, reverse: Bool) {

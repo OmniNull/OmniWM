@@ -72,7 +72,7 @@ final class OverviewSelectionUXTests: XCTestCase {
         XCTAssertNil(fixture.projection.selection)
         let layout = try XCTUnwrap(fixture.projection.layoutsByMonitor[fixture.monitors[0].id])
         XCTAssertEqual(layout.searchResultCount, 0)
-        XCTAssertEqual(layout.searchFeedback(query: fixture.input.searchQuery), "No matching windows")
+        XCTAssertEqual(layout.searchFeedback(query: fixture.input.searchQuery), "No windows")
         XCTAssertEqual(layout.workspaceSections.filter(\.isEmpty).count, 2)
         XCTAssertNotNil(layout.newWorkspaceTarget)
 
@@ -93,8 +93,8 @@ final class OverviewSelectionUXTests: XCTestCase {
         let remote = try XCTUnwrap(fixture.projection.layoutsByMonitor[fixture.monitors[1].id])
         XCTAssertEqual(local.searchResultCount, 3)
         XCTAssertEqual(remote.searchResultCount, 2)
-        XCTAssertEqual(local.searchFeedback(query: "Document"), "3 results")
-        XCTAssertEqual(remote.searchFeedback(query: "Document"), "2 results")
+        XCTAssertEqual(local.searchFeedback(query: "Document"), "3 of 3")
+        XCTAssertEqual(remote.searchFeedback(query: "Document"), "2 of 2")
         XCTAssertEqual(Set(local.allWindows.map(\.handle)), Set(fixture.localHandles))
         XCTAssertEqual(Set(remote.allWindows.map(\.handle)), Set(fixture.remoteHandles))
 
@@ -185,23 +185,27 @@ final class OverviewSelectionUXTests: XCTestCase {
         else { return XCTFail("Expected the configured toggle to close Overview") }
     }
 
-    func testArrowsAndTabTraverseEmptyRibbonsAndCreationTarget() throws {
+    func testTabTraversesEmptyWorkspacesAndCreationTarget() throws {
         let fixture = try makeFixture(localWindowCount: 1)
         let monitorId = fixture.monitors[0].id
         let handle = try XCTUnwrap(fixture.localHandles.first)
-        fixture.projection.selection = .window(handle)
-        fixture.input.navigateSelection(.down, on: monitorId)
-        XCTAssertEqual(fixture.projection.selection, .workspace(fixture.workspaceIds[1]))
-        fixture.input.navigateSelection(.left, on: monitorId)
-        XCTAssertEqual(fixture.projection.selection, .workspace(fixture.workspaceIds[1]))
-        fixture.input.navigateSelection(.down, on: monitorId)
-        XCTAssertEqual(fixture.projection.selection, .workspace(fixture.workspaceIds[2]))
-        fixture.input.navigateSelection(.down, on: monitorId)
-        XCTAssertEqual(fixture.projection.selection, .newWorkspace(monitorId))
+        let stops: [OverviewSelection] = [
+            .window(handle), .workspace(fixture.workspaceIds[1]), .workspace(fixture.workspaceIds[2]),
+            .newWorkspace(monitorId)
+        ]
+        fixture.projection.selection = stops[0]
+        for stop in stops.dropFirst() {
+            fixture.input.cycleSelection(forward: true, on: monitorId)
+            XCTAssertEqual(fixture.projection.selection, stop)
+            fixture.input.navigateSelection(.left, on: monitorId)
+            XCTAssertEqual(fixture.projection.selection, stop)
+        }
         fixture.input.cycleSelection(forward: true, on: monitorId)
-        XCTAssertEqual(fixture.projection.selection, .newWorkspace(monitorId))
-        fixture.input.cycleSelection(forward: false, on: monitorId)
-        XCTAssertEqual(fixture.projection.selection, .workspace(fixture.workspaceIds[2]))
+        for stop in stops.reversed() {
+            XCTAssertEqual(fixture.projection.selection, stop)
+            fixture.input.cycleSelection(forward: false, on: monitorId)
+        }
+        XCTAssertEqual(fixture.projection.selection, stops[0])
     }
 
     func testHideEmptyWorkspacesFiltersOverviewSectionsAndSelection() throws {
@@ -338,27 +342,23 @@ final class OverviewSelectionUXTests: XCTestCase {
         XCTAssertEqual(view.layout.workspaceSections.map(\.workspaceId), Array(fixture.workspaceIds.prefix(3)))
     }
 
-    func testTypingAndClearingPreserveRibbonsStackOffsetAndStripPan() throws {
+    func testTypingMovesNoWindowAndClearingBringsTheSameViewBack() throws {
         let fixture = try makeFixture(localWindowCount: 5, remoteWindowCount: 2)
         let monitorId = fixture.monitors[0].id
-        XCTAssertTrue(fixture.projection.panStrip(fixture.workspaceIds[0], by: -200, on: monitorId))
-        fixture.projection.adjustScrollOffset(by: -175, on: monitorId)
+        look(closer: 4, by: CGVector(dx: 200, dy: 0), on: monitorId, in: fixture)
         let before = try XCTUnwrap(fixture.projection.layoutsByMonitor[monitorId])
-        XCTAssertNotEqual(before.scrollOffset, 0)
-        XCTAssertNotEqual(before.stripPanByWorkspace[fixture.workspaceIds[0]], 0)
         let last = try XCTUnwrap(fixture.localHandles.last)
         for query in ["Document \(last.id.windowId)", "No matching title", ""] {
             fixture.input.updateSearchQuery(query)
             let after = try XCTUnwrap(fixture.projection.layoutsByMonitor[monitorId])
-            XCTAssertEqual(after.scrollOffset, before.scrollOffset)
-            XCTAssertEqual(after.stripPanByWorkspace, before.stripPanByWorkspace)
+            XCTAssertEqual(after.zoom, before.zoom)
             XCTAssertEqual(after.workspaceSections.map(\.workspaceId), before.workspaceSections.map(\.workspaceId))
-            XCTAssertEqual(after.workspaceSections.map(\.visibleFrame), before.workspaceSections.map(\.visibleFrame))
-            XCTAssertEqual(after.workspaceSections.map(\.ribbonFrame), before.workspaceSections.map(\.ribbonFrame))
+            XCTAssertEqual(after.workspaceSections.map(\.sectionFrame), before.workspaceSections.map(\.sectionFrame))
             XCTAssertEqual(after.searchBarFrame, before.searchBarFrame)
             XCTAssertEqual(after.newWorkspaceTarget?.frame, before.newWorkspaceTarget?.frame)
             XCTAssertEqual(after.allWindows.map(\.overviewFrame), before.allWindows.map(\.overviewFrame))
         }
+        XCTAssertEqual(fixture.projection.layoutsByMonitor[monitorId]?.scrollOffset, before.scrollOffset)
     }
 
     func testScrollSpeedAndDirectionApplyToBothAxesAndPreservePreciseInput() throws {
@@ -366,91 +366,53 @@ final class OverviewSelectionUXTests: XCTestCase {
             for inverted in [false, true] {
                 for speed in [0.05, 1.0, 2.0] {
                     let fixture = try makeFixture(localWindowCount: 8)
-                    let projection = fixture.projection
                     let monitorId = fixture.monitors[0].id
-                    let workspaceId = fixture.workspaceIds[0]
-                    fixture.controller.settings.overview.invertScrollDirection = inverted
-                    fixture.controller.settings.overview.mouseScrollSpeed = speed
-                    projection.adjustScrollOffset(by: -175, on: monitorId)
-                    let section = try XCTUnwrap(projection.layoutsByMonitor[monitorId]?.workspaceSections.first)
-                    let content = section.windows.reduce(CGRect.null) { $0.union($1.overviewFrame) }
-                    XCTAssertTrue(projection.panStrip(
-                        workspaceId,
-                        by: section.ribbonFrame.midX - content.midX,
-                        on: monitorId
-                    ))
-                    let before = try XCTUnwrap(projection.layoutsByMonitor[monitorId])
-                    let remote = try XCTUnwrap(projection.layoutsByMonitor[fixture.monitors[1].id])
-                    let expected = (precise ? 3.5 : 40 * speed) * (inverted ? -1.0 : 1.0)
+                    let settings = fixture.controller.settings.overview
+                    settings.invertScrollDirection = inverted
+                    settings.mouseScrollSpeed = speed
+                    look(closer: 6, by: .zero, on: monitorId, in: fixture)
+                    let content = try XCTUnwrap(fixture.projection.layoutsByMonitor[monitorId]).contentFrame
+                    fixture.projection.center(on: content.center, on: monitorId)
+                    let before = try XCTUnwrap(fixture.projection.layoutsByMonitor[monitorId]).scrollOffset
+                    let remote = fixture.projection.layoutsByMonitor[fixture.monitors[1].id]?.scrollOffset
+                    let step = (precise ? 1 : 40 * speed) * (inverted ? -1 : 1)
+
                     fixture.input.handleScroll(.init(
-                        deltaX: 0, deltaY: 1, modifiers: [], isPrecise: precise, location: .zero
+                        deltaX: 1, deltaY: 1, modifiers: [], isPrecise: precise, location: .zero
                     ), on: monitorId)
-                    let vertical = try XCTUnwrap(projection.layoutsByMonitor[monitorId])
-                    XCTAssertEqual(vertical.scrollOffset - before.scrollOffset, expected)
-                    XCTAssertTrue(
-                        vertical.stripPanRange(for: workspaceId).contains(expected),
-                        "range \(vertical.stripPanRange(for: workspaceId)), expected \(expected), before \(before.stripPanRange(for: workspaceId))"
-                    )
-                    let ribbon = try XCTUnwrap(vertical.workspaceSections.first?.ribbonFrame)
-                    let location = CGPoint(x: ribbon.midX, y: ribbon.midY - vertical.scrollOffset)
-                    fixture.input.handleScroll(.init(
-                        deltaX: 1, deltaY: 0, modifiers: [], isPrecise: precise, location: location
-                    ), on: monitorId)
-                    let horizontal = try XCTUnwrap(projection.layoutsByMonitor[monitorId])
-                    XCTAssertEqual(
-                        try XCTUnwrap(horizontal.allWindows.first).overviewFrame.minX
-                            - XCTUnwrap(before.allWindows.first).overviewFrame.minX, expected
-                    )
-                    XCTAssertEqual(horizontal.scrollOffset, vertical.scrollOffset)
-                    XCTAssertEqual(
-                        projection.layoutsByMonitor[fixture.monitors[1].id]?.scrollOffset,
-                        remote.scrollOffset
-                    )
-                    XCTAssertEqual(
-                        projection.layoutsByMonitor[fixture.monitors[1].id]?.stripPanByWorkspace,
-                        remote.stripPanByWorkspace
-                    )
+
+                    let after = try XCTUnwrap(fixture.projection.layoutsByMonitor[monitorId]).scrollOffset
+                    let slack = CGFloat.rounding(operations: 4, at: 1_000)
+                    XCTAssertEqual(after.x - before.x, -step, accuracy: slack)
+                    XCTAssertEqual(after.y - before.y, step, accuracy: slack)
+                    XCTAssertEqual(fixture.projection.layoutsByMonitor[fixture.monitors[1].id]?.scrollOffset, remote)
                 }
             }
         }
     }
 
-    func testScrollBoundsZoomAndDirectDragScrollIgnoreWheelPreferences() throws {
-        let fixture = try makeFixture(localWindowCount: 5)
-        let projection = fixture.projection
-        let monitorId = fixture.monitors[0].id
-        fixture.controller.settings.overview.invertScrollDirection = true
-        fixture.controller.settings.overview.mouseScrollSpeed = 2
-        projection.adjustScrollOffset(by: -100, on: monitorId)
-        XCTAssertEqual(projection.layoutsByMonitor[monitorId]?.scrollOffset, -100)
-        for delta: CGFloat in [-10000, 10000] {
-            fixture.input.handleScroll(.init(
-                deltaX: 0, deltaY: delta, modifiers: [], isPrecise: false, location: .zero
-            ), on: monitorId)
-            let layout = try XCTUnwrap(projection.layoutsByMonitor[monitorId])
-            let bounds = OverviewLayoutCalculator.scrollOffsetBounds(
-                layout: layout,
-                screenFrame: fixture.monitors[0].frame
-            )
-            XCTAssertEqual(layout.scrollOffset, delta < 0 ? bounds.upperBound : bounds.lowerBound)
-            let ribbon = try XCTUnwrap(layout.workspaceSections.first?.ribbonFrame)
-            let location = CGPoint(x: ribbon.midX, y: ribbon.midY - layout.scrollOffset)
-            fixture.input.handleScroll(.init(
-                deltaX: delta, deltaY: 0, modifiers: [], isPrecise: false, location: location
-            ), on: monitorId)
-            let before = projection.layoutsByMonitor[monitorId]?.stripPanByWorkspace
-            fixture.input.handleScroll(.init(
-                deltaX: delta, deltaY: 0, modifiers: [], isPrecise: false, location: location
-            ), on: monitorId)
-            XCTAssertEqual(projection.layoutsByMonitor[monitorId]?.stripPanByWorkspace, before)
+    func testZoomingAndDraggingTheViewIgnoreWheelPreferences() throws {
+        var zooms: Set<CGFloat> = [], offsets: Set<CGFloat> = []
+        for (inverted, speed) in [(false, 1.0), (true, 2.0)] {
+            let fixture = try makeFixture(localWindowCount: 5)
+            let monitorId = fixture.monitors[0].id
+            fixture.controller.settings.overview.invertScrollDirection = inverted
+            fixture.controller.settings.overview.mouseScrollSpeed = speed
+            for modifiers: NSEvent.ModifierFlags in [.command, [.option, .shift]] {
+                fixture.projection.setZoom(1, on: monitorId)
+                fixture.input.handleScroll(.init(
+                    deltaX: 0, deltaY: 1, modifiers: modifiers, isPrecise: false, location: .zero
+                ), on: monitorId)
+                zooms.insert(try XCTUnwrap(fixture.projection.layoutsByMonitor[monitorId]).zoom)
+            }
+            look(closer: 4, by: .zero, on: monitorId, in: fixture)
+            let before = try XCTUnwrap(fixture.projection.layoutsByMonitor[monitorId]).scrollOffset
+            fixture.input.adjustScrollOffset(by: CGVector(dx: 25, dy: 0), on: monitorId)
+            offsets.insert(try XCTUnwrap(fixture.projection.layoutsByMonitor[monitorId]).scrollOffset.x - before.x)
         }
-        for precise in [false, true] {
-            projection.scale = 1
-            fixture.input.handleScroll(.init(
-                deltaX: 0, deltaY: 1, modifiers: [.option, .shift], isPrecise: precise, location: .zero
-            ), on: monitorId)
-            XCTAssertEqual(projection.scale, 1.05)
-        }
+        XCTAssertEqual(zooms.count, 1)
+        XCTAssertGreaterThan(try XCTUnwrap(zooms.first), 1)
+        XCTAssertEqual(offsets, [25])
     }
 
     func testEndpointInputLeavesSelectionAndViewportUnchanged() throws {
@@ -458,33 +420,16 @@ final class OverviewSelectionUXTests: XCTestCase {
             let fixture = try makeFixture(localWindowCount: 5, orientation: orientation)
             let projection = fixture.projection
             let monitorId = fixture.monitors[0].id
+            look(closer: 3, by: CGVector(dx: 100, dy: -100), on: monitorId, in: fixture)
+            let before = try XCTUnwrap(projection.layoutsByMonitor[monitorId]).scrollOffset
             let first = try XCTUnwrap(fixture.localHandles.first)
             projection.selection = .window(first)
-            projection.adjustScrollOffset(by: -175, on: monitorId)
-            XCTAssertTrue(projection.panStrip(fixture.workspaceIds[0], by: -200, on: monitorId))
-            let before = try XCTUnwrap(projection.layoutsByMonitor[monitorId])
             fixture.input.cycleSelection(forward: false, on: monitorId)
             XCTAssertEqual(fixture.input.handleHotkeyCommand(.focus(.left)), .handled)
             XCTAssertEqual(projection.selection, .window(first))
-            XCTAssertEqual(projection.layoutsByMonitor[monitorId]?.scrollOffset, before.scrollOffset)
-            XCTAssertEqual(projection.layoutsByMonitor[monitorId]?.stripPanByWorkspace, before.stripPanByWorkspace)
             projection.selection = .newWorkspace(monitorId)
             fixture.input.cycleSelection(forward: true, on: monitorId)
-            fixture.input.navigateSelection(.down, on: monitorId)
             XCTAssertEqual(projection.selection, .newWorkspace(monitorId))
-            XCTAssertEqual(projection.layoutsByMonitor[monitorId]?.scrollOffset, before.scrollOffset)
-            XCTAssertEqual(projection.layoutsByMonitor[monitorId]?.stripPanByWorkspace, before.stripPanByWorkspace)
-            fixture.input.updateSearchQuery("Document")
-            let last = try XCTUnwrap(fixture.localHandles.last)
-            projection.selection = .window(last)
-            fixture.input.cycleSelection(forward: true, on: monitorId)
-            XCTAssertEqual(
-                fixture.input.handleHotkeyCommand(.focus(.right)),
-                .handled
-            )
-            XCTAssertEqual(projection.selection, .window(last))
-            XCTAssertEqual(projection.layoutsByMonitor[monitorId]?.scrollOffset, before.scrollOffset)
-            XCTAssertEqual(projection.layoutsByMonitor[monitorId]?.stripPanByWorkspace, before.stripPanByWorkspace)
             let windows = try XCTUnwrap(projection.layoutsByMonitor[monitorId]).allWindows
             for direction in [Direction.up, .down] {
                 let endpoint = try XCTUnwrap(windows.max {
@@ -493,11 +438,13 @@ final class OverviewSelectionUXTests: XCTestCase {
                         : $0.overviewFrame.midY > $1.overviewFrame.midY
                 })
                 projection.selection = .window(endpoint.handle)
-                XCTAssertEqual(fixture.input.handleHotkeyCommand(.focus(direction)), .handled)
-                XCTAssertEqual(projection.selection, .window(endpoint.handle))
-                XCTAssertEqual(projection.layoutsByMonitor[monitorId]?.scrollOffset, before.scrollOffset)
-                XCTAssertEqual(projection.layoutsByMonitor[monitorId]?.stripPanByWorkspace, before.stripPanByWorkspace)
+                let beyond = OverviewNavigation.nextSelection(
+                    in: try XCTUnwrap(projection.layoutsByMonitor[monitorId]), from: projection.selection,
+                    direction: direction, searching: true
+                )
+                XCTAssertEqual(beyond, projection.selection)
             }
+            XCTAssertEqual(projection.layoutsByMonitor[monitorId]?.scrollOffset, before)
         }
     }
 
@@ -505,129 +452,94 @@ final class OverviewSelectionUXTests: XCTestCase {
         let fixture = try makeFixture(localWindowCount: 8, remoteWindowCount: 8)
         let views = try makeViews(in: fixture)
         defer { fixture.windowSession.closeWindows() }
-        let local = views[0].layerRenderer
+        let content = views[0].layerRenderer.content
         let monitorId = fixture.monitors[0].id
-        let before = try XCTUnwrap(fixture.projection.layoutsByMonitor[monitorId]?.scrollOffset)
-        let wheel = OverviewScrollInput.Event(
-            deltaX: 0, deltaY: -1, modifiers: [], isPrecise: false, location: .zero
-        )
-        fixture.input.handleScroll(wheel, on: monitorId)
-        fixture.input.handleScroll(wheel, on: monitorId)
-        XCTAssertEqual(fixture.projection.layoutsByMonitor[monitorId]?.scrollOffset, before - 80)
-        let motion = try XCTUnwrap(local.content.animation(forKey: "overview.position") as? CABasicAnimation)
-        fixture.input.handleScroll(
-            .init(deltaX: 0, deltaY: 0, modifiers: [], isPrecise: true, location: .zero),
-            on: fixture.monitors[1].id
-        )
-        XCTAssertEqual(local.content.animation(forKey: "overview.position")?.beginTime, motion.beginTime)
+        let remoteId = fixture.monitors[1].id
+        func motion() -> CAAnimation? {
+            content.animation(forKey: "overview.position")
+        }
+        func wheel(_ delta: CGFloat, precise: Bool = false, on monitor: Monitor.ID? = nil) {
+            fixture.input.handleScroll(.init(
+                deltaX: -delta, deltaY: 0, modifiers: [], isPrecise: precise, location: .zero
+            ), on: monitor ?? monitorId)
+        }
+        look(closer: 4, by: CGVector(dx: -10_000, dy: 0), on: monitorId, in: fixture)
+        fixture.windowSession.updateWindowDisplays(state: .open, update: .immediate)
+        let before = try XCTUnwrap(fixture.projection.layoutsByMonitor[monitorId]).scrollOffset.x
+        wheel(1)
+        wheel(1)
+        XCTAssertEqual(fixture.projection.layoutsByMonitor[monitorId]?.scrollOffset.x, before + 80)
+        let started = try XCTUnwrap(motion()).beginTime
+        wheel(0, precise: true, on: remoteId)
+        XCTAssertEqual(motion()?.beginTime, started)
 
-        let endpoint = OverviewScrollInput.Event(
-            deltaX: 0, deltaY: -10000, modifiers: [], isPrecise: false, location: .zero
-        )
-        fixture.input.handleScroll(endpoint, on: monitorId)
-        let endpointMotion = try XCTUnwrap(local.content.animation(forKey: "overview.position"))
-        fixture.input.handleScroll(endpoint, on: monitorId)
-        fixture.input.handleScroll(
-            .init(deltaX: 0, deltaY: 0, modifiers: [], isPrecise: false, location: .zero),
-            on: monitorId
-        )
-        XCTAssertEqual(local.content.animation(forKey: "overview.position")?.beginTime, endpointMotion.beginTime)
-        fixture.input.handleScroll(
-            .init(deltaX: 0, deltaY: 1, modifiers: [], isPrecise: true, location: .zero),
-            on: monitorId
-        )
-        XCTAssertNil(local.content.animation(forKey: "overview.position"))
-        fixture.input.handleScroll(.init(
-            deltaX: 0, deltaY: 1, modifiers: [], isPrecise: false, location: .zero
-        ), on: monitorId)
-        XCTAssertNotNil(local.content.animation(forKey: "overview.position"))
-        fixture.input.handleScroll(.init(
-            deltaX: 0, deltaY: 1, modifiers: [.option, .shift], isPrecise: false, location: .zero
-        ), on: fixture.monitors[1].id)
-        XCTAssertFalse(local.isReflowing)
-        XCTAssertNil(local.content.animation(forKey: "overview.position"))
+        wheel(10_000)
+        let endpoint = try XCTUnwrap(motion()).beginTime
+        wheel(10_000)
+        wheel(0)
+        XCTAssertEqual(motion()?.beginTime, endpoint)
+        wheel(-1, precise: true)
+        XCTAssertNil(motion())
+        wheel(-1)
+        XCTAssertNotNil(motion())
+        fixture.projection.setZoom(2, on: remoteId)
+        XCTAssertNotNil(motion())
     }
 
-    func testPillPagingAnimatesBothOrientationsAndZoomCancelsEasing() throws {
+    func testGoingToAWorkspaceMovesSmoothlyAndScrollingTakesOverAtOnce() throws {
         for orientation in [Monitor.Orientation.horizontal, .vertical] {
             let fixture = try makeFixture(localWindowCount: 8, orientation: orientation)
-            let views = try makeViews(in: fixture)
+            let renderer = try makeViews(in: fixture)[0].layerRenderer
             defer { fixture.windowSession.closeWindows() }
             let monitorId = fixture.monitors[0].id
-            let layout = try XCTUnwrap(fixture.projection.layoutsByMonitor[monitorId])
-            let section = try XCTUnwrap(layout.workspaceSections.first)
-            let pill = try XCTUnwrap(layout.overflowPills(for: section).first)
-            fixture.input.pageStrip(pill, on: monitorId)
-            let renderer = views[0].layerRenderer
+            fixture.input.visit(fixture.workspaceIds[0], on: monitorId)
             XCTAssertTrue(renderer.isReflowing)
             XCTAssertTrue(
-                renderer.windowLayers.values
-                    .contains { $0.root.animation(forKey: "overview.position") != nil }
+                renderer.windowLayers.values.contains { $0.root.animation(forKey: "overview.position") != nil }
             )
             fixture.input.handleScroll(.init(
-                deltaX: 0, deltaY: 1, modifiers: [.option, .shift], isPrecise: false, location: .zero
+                deltaX: 0, deltaY: 1, modifiers: [.option, .shift], isPrecise: true, location: .zero
             ), on: monitorId)
             XCTAssertFalse(renderer.isReflowing)
         }
     }
 
-    func testKeyboardRevealUsesPillSpringWithoutRestartingUnchangedViewports() throws {
-        for orientation in [Monitor.Orientation.horizontal, .vertical] {
-            for route in 0 ... 2 {
-                let fixture = try makeFixture(localWindowCount: 8, remoteWindowCount: 8, orientation: orientation)
-                fixture.input.updateSearchQuery("Document")
-                let monitorId = fixture.monitors[0].id
-                fixture.projection.selection = .window(fixture.localHandles[0])
-                fixture.projection.revealSelectedWindow(on: monitorId)
-                let views = try makeViews(in: fixture)
-                defer { fixture.windowSession.closeWindows() }
-                let remoteId = fixture.monitors[1].id
-                let remoteLayout = try XCTUnwrap(fixture.projection.layoutsByMonitor[remoteId])
-                let section = try XCTUnwrap(remoteLayout.workspaceSections.first)
-                fixture.input.pageStrip(try XCTUnwrap(remoteLayout.overflowPills(for: section).first), on: remoteId)
-                let remoteCard = try XCTUnwrap(views[1].layerRenderer.windowLayers.values.first {
-                    $0.root.animation(forKey: "overview.position") != nil
-                })
-                let remoteStart = try XCTUnwrap(remoteCard.root.animation(forKey: "overview.position")).beginTime
-                fixture.projection.activeInteractionMonitorId = monitorId
+    func testKeyboardRevealMovesOnlyItsOwnDisplayAndOnlyWhenNeeded() throws {
+        for route in 0 ... 2 {
+            let fixture = try makeFixture(localWindowCount: 8, remoteWindowCount: 8)
+            fixture.input.updateSearchQuery("Document")
+            let monitorId = fixture.monitors[0].id
+            let remoteId = fixture.monitors[1].id
+            fixture.projection.selection = .window(fixture.localHandles[0])
+            look(closer: 4, by: CGVector(dx: -10_000, dy: 0), on: monitorId, in: fixture)
+            let views = try makeViews(in: fixture)
+            defer { fixture.windowSession.closeWindows() }
+            fixture.input.visit(fixture.workspaceIds[3], on: remoteId)
+            let remoteContent = views[1].layerRenderer.content
+            let remoteStart = remoteContent.animation(forKey: "overview.position")?.beginTime
+            fixture.projection.activeInteractionMonitorId = monitorId
 
-                for handle in fixture.localHandles.dropFirst() {
-                    switch route {
-                    case 0:
-                        XCTAssertTrue(fixture.input.handleKeyDown(try keyEvent(defaultShortcut(.nextSelection))))
-                    case 1:
-                        XCTAssertTrue(fixture.input.handleKeyDown(try keyEvent(
-                            orientation == .horizontal ? kVK_RightArrow : kVK_UpArrow
-                        )))
-                    default:
-                        XCTAssertEqual(fixture.input.handleHotkeyCommand(.focus(
-                            orientation == .horizontal ? .right : .up
-                        )), .handled)
-                    }
-                    XCTAssertEqual(
-                        fixture.projection.selectedWindowHandle?.windowId, handle.windowId,
-                        "\(orientation), route \(route)"
-                    )
+            for handle in fixture.localHandles.dropFirst() {
+                switch route {
+                case 0: XCTAssertTrue(fixture.input.handleKeyDown(try keyEvent(defaultShortcut(.nextSelection))))
+                case 1: XCTAssertTrue(fixture.input.handleKeyDown(try keyEvent(kVK_RightArrow)))
+                default: XCTAssertEqual(fixture.input.handleHotkeyCommand(.focus(.right)), .handled)
                 }
-
-                let card = try XCTUnwrap(views[0].layerRenderer.windowLayers.values.first {
-                    $0.root.animation(forKey: "overview.position") != nil
-                })
-                let spring = try XCTUnwrap(card.root.animation(forKey: "overview.position") as? CASpringAnimation)
-                let frequency = CGFloat(2 * Double.pi / OverviewNativeTransition.response)
-                XCTAssertEqual(spring.stiffness, frequency * frequency)
-                XCTAssertEqual(spring.damping, 2 * sqrt(spring.stiffness * spring.mass))
-                fixture.input.cycleSelection(forward: true, on: monitorId)
-                XCTAssertEqual(card.root.animation(forKey: "overview.position")?.beginTime, spring.beginTime)
-                fixture.input.cycleSelection(forward: false, on: monitorId)
-                XCTAssertEqual(fixture.projection.selection, .window(fixture.localHandles[6]))
-                XCTAssertEqual(card.root.animation(forKey: "overview.position")?.beginTime, spring.beginTime)
-                XCTAssertEqual(remoteCard.root.animation(forKey: "overview.position")?.beginTime, remoteStart)
+                XCTAssertEqual(fixture.projection.selectedWindowHandle, handle, "route \(route)")
             }
+
+            let content = views[0].layerRenderer.content
+            let spring = try XCTUnwrap(content.animation(forKey: "overview.position") as? CASpringAnimation)
+            let frequency = CGFloat(2 * Double.pi / OverviewNativeTransition.response)
+            XCTAssertEqual(spring.stiffness, frequency * frequency)
+            XCTAssertEqual(spring.damping, 2 * sqrt(spring.stiffness * spring.mass))
+            fixture.input.cycleSelection(forward: true, on: monitorId)
+            XCTAssertEqual(content.animation(forKey: "overview.position")?.beginTime, spring.beginTime)
+            XCTAssertEqual(remoteContent.animation(forKey: "overview.position")?.beginTime, remoteStart)
         }
     }
 
-    func testKeyboardWorkspaceRevealAnimatesOnlyWhenMotionIsEnabled() throws {
+    func testKeyboardRevealAnimatesOnlyWhenMotionIsEnabled() throws {
         for animationsEnabled in [true, false] {
             let fixture = try makeFixture(localWindowCount: 1)
             let views = try makeViews(in: fixture)
@@ -635,7 +547,7 @@ final class OverviewSelectionUXTests: XCTestCase {
             fixture.controller.motionPolicy.animationsEnabled = animationsEnabled
             let monitorId = fixture.monitors[0].id
             fixture.projection.selection = .window(fixture.localHandles[0])
-            fixture.projection.revealSelectedWindow(on: monitorId)
+            look(closer: 4, by: CGVector(dx: -10_000, dy: 10_000), on: monitorId, in: fixture)
             fixture.windowSession.updateWindowDisplays(state: .open, update: .immediate)
             let initialOffset = fixture.projection.layoutsByMonitor[monitorId]?.scrollOffset
 
@@ -644,10 +556,14 @@ final class OverviewSelectionUXTests: XCTestCase {
             XCTAssertEqual(fixture.projection.selection, .newWorkspace(monitorId))
             XCTAssertNotEqual(fixture.projection.layoutsByMonitor[monitorId]?.scrollOffset, initialOffset)
             XCTAssertEqual(
-                views[0].layerRenderer.content.animation(forKey: "overview.position") != nil,
-                animationsEnabled
+                views[0].layerRenderer.content.animation(forKey: "overview.position") != nil, animationsEnabled
             )
         }
+    }
+
+    private func look(closer zoom: CGFloat, by delta: CGVector, on monitorId: Monitor.ID, in fixture: Fixture) {
+        fixture.projection.setZoom(zoom, on: monitorId)
+        fixture.projection.adjustScrollOffset(by: delta, on: monitorId)
     }
 
     private func makeViews(in fixture: Fixture) throws -> [OverviewView] {
@@ -749,7 +665,7 @@ final class OverviewSelectionUXTests: XCTestCase {
             wmController: controller, facts: OverviewWindowFacts(wmController: controller, environment: environment)
         )
         snapshot.build()
-        let projection = OverviewViewportProjection(wmController: controller, snapshot: snapshot, scale: 1)
+        let projection = OverviewViewportProjection(wmController: controller, snapshot: snapshot)
         projection.activeInteractionMonitorId = monitors[0].id
         projection.rebuildProjectedLayouts()
         let windowSession = OverviewWindowSession(

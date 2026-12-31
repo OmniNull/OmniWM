@@ -94,17 +94,13 @@ OmniWM.app/Contents/MacOS/omniwmctl
 
 ### Installing to PATH
 
-Use the OmniWM status bar menu: **Install CLI to PATH**. OmniWM chooses the first writable directory already on `PATH` inside your home directory. If none is available, it falls back to `~/.local/bin`, then `~/bin`.
+Click OmniWM’s menu bar icon and choose **Install CLI to PATH…** under **More**. OmniWM chooses the first writable directory already on `PATH` inside your home directory. If none is available, it falls back to `~/.local/bin`, then `~/bin`.
 
-The menu also shows current CLI status:
-- **Homebrew-managed** — CLI is already available from a Homebrew path, and OmniWM leaves it alone
-- **App-managed** — symlink created by OmniWM, removable via menu
-- **Not installed** — no OmniWM-managed CLI link is present yet
-- **Conflict** — another file exists at the target path
+If OmniWM created the link, the menu offers **Remove CLI from PATH…**. If Homebrew already provides the CLI or another file occupies the path, OmniWM reports that in the menu and leaves it alone.
 
 ### Enabling IPC
 
-IPC is disabled by default. Turn on **Enable IPC** in the status bar menu or in **Settings > Advanced**. The setting persists across sessions.
+IPC is disabled by default. Turn on **Enable IPC** under **More** in the OmniWM menu, or **Let scripts control OmniWM** in **Settings > General**. The setting persists across sessions.
 
 Turning **Enable IPC** on starts the server immediately and creates the Unix socket plus the authorization secret file. Turning it off stops the server and removes both files.
 

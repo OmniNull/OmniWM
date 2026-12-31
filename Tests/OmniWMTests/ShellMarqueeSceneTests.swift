@@ -97,9 +97,7 @@ final class ShellMarqueeSceneTests: XCTestCase {
         let handles = try handles(widget)
         try ShellLayerScene.engineQueue.sync {
             let layer = try XCTUnwrap(widget.surface.scene.layers[handles.label.slot])
-            let range = try XCTUnwrap(layer.animation(forKey: ShellMarquee.animationKey)).preferredFrameRateRange
-            XCTAssertEqual(range.minimum, ShellMarquee.frameRates.minimum)
-            XCTAssertEqual(range.maximum, ShellMarquee.frameRates.maximum)
+            try assertRepeatsForever(layer.animation(forKey: ShellMarquee.animationKey))
         }
     }
 

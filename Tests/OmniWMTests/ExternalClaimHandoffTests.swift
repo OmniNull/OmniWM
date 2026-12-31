@@ -103,7 +103,34 @@ final class ExternalClaimHandoffTests: XCTestCase {
         XCTAssertTrue(engine.containsWindow(sibling.token, in: fixture.source))
     }
 
-    func testUnsettledMoveSuppressesSuccessUntilIndependentFrameObservation() async throws {
+    func testHideIntendedDuringAScrollDoesNotDelayTheHandoff() async throws {
+        let fixture = try NiriInitialPlacementFixture()
+        defer { fixture.stop() }
+        let window = fixture.window()
+        await fixture.admit(window)
+        let axManager = fixture.controller.axManager
+        axManager.confirmFrameWrite(
+            for: window.token.windowId, frame: ScreenCoordinateSpace.toAppKit(rect: window.info.frame)
+        )
+        fixture.controller.layoutRefreshController.applyLayoutTransientHides(
+            [(try XCTUnwrap(fixture.manager.entry(for: window.token)), .left)],
+            monitor: fixture.primary, isAnimationTick: true, preserveWorkspaceInactive: false
+        )
+        XCTAssertNotNil(axManager.parkIntentOrigin(for: window.token.windowId))
+        XCTAssertNil(axManager.pendingParkFrameRequest(for: window.token.windowId))
+        let runtime = ExternalClaims(controller: fixture.controller, platform: platform(for: window))
+        let claim = try snapshot(for: window, producers: [UUID()])
+
+        await apply(claim, to: runtime)
+
+        XCTAssertEqual(runtime.windows.bindings[window.token]?.state, .settled)
+        var outcomes = ClaimOutcomes()
+        runtime.finishDecisions(claim, outcomes: &outcomes)
+        XCTAssertEqual(outcomes.decisions(for: claim).map(\.producerID), claim.producers.map(\.producerID))
+        await runtime.stop()
+    }
+
+    func testSubmittedParkSuppressesSuccessUntilIndependentFrameObservation() async throws {
         let fixture = try NiriInitialPlacementFixture()
         defer { fixture.stop() }
         let window = fixture.window()
@@ -120,7 +147,9 @@ final class ExternalClaimHandoffTests: XCTestCase {
         platform.settledInventory = { _ in [window.windowId: observed] }
         let runtime = ExternalClaims(controller: fixture.controller, platform: platform)
         let snapshot = try snapshot(for: window, producers: [UUID()])
-        fixture.controller.axManager.recordSkyLightMove(windowId: window.token.windowId, origin: target.origin)
+        XCTAssertEqual(fixture.controller.axManager.prepareParkFrameApplications([
+            .init(pid: window.token.pid, window: window.axRef, frame: target)
+        ]).count, 1)
         await apply(snapshot, to: runtime)
         XCTAssertEqual(runtime.windows.bindings[window.token]?.state, .waitingForFrame)
         var before = ClaimOutcomes()

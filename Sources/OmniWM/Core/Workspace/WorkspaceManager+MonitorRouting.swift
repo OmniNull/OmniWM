@@ -41,9 +41,20 @@ extension WorkspaceManager {
         adjacentMonitor(from: monitorId, direction: direction, wrapAround: wrapAround, grid: monitorRoutingGrid())
     }
 
+    func reachesEveryDisplay(_ monitors: [Monitor]) -> Bool {
+        let grid = monitorRoutingGrid(for: monitors)
+        return MonitorRouting.reachesEveryDisplay(monitors) {
+            Self.adjacentMonitor(from: $0, direction: $1, wrapAround: false, grid: grid, among: monitors)
+        }
+    }
+
     func monitorRoutingGrid() -> MonitorRouting.Grid? {
+        monitorRoutingGrid(for: monitors)
+    }
+
+    private func monitorRoutingGrid(for monitors: @autoclosure () -> [Monitor]) -> MonitorRouting.Grid? {
         guard settings.monitors.routingMode == .custom else { return nil }
-        let monitors = monitors
+        let monitors = monitors()
         return MonitorRouting.Grid(
             layout: MonitorRouting.layout(for: monitors, in: settings.monitors.arrangements),
             monitors: monitors
@@ -57,14 +68,28 @@ extension WorkspaceManager {
         grid: MonitorRouting.Grid?
     ) -> Monitor? {
         guard let current = monitor(byId: monitorId) else { return nil }
-        switch grid?.adjacent(from: monitorId, direction: direction, wrapAround: wrapAround) {
+        return Self.adjacentMonitor(
+            from: current, direction: direction, wrapAround: wrapAround, grid: grid, among: monitors
+        )
+    }
+
+    private static func adjacentMonitor(
+        from current: Monitor,
+        direction: Direction,
+        wrapAround: Bool,
+        grid: MonitorRouting.Grid?,
+        among monitors: @autoclosure () -> [Monitor]
+    ) -> Monitor? {
+        switch grid?.adjacent(from: current.id, direction: direction, wrapAround: wrapAround) {
         case let .monitor(target):
             return target
         case .edge:
             return nil
         case .fallBackToMacOS,
              nil:
-            return macOSAdjacentMonitor(from: current, direction: direction, wrapAround: wrapAround)
+            return macOSAdjacentMonitor(
+                from: current, direction: direction, wrapAround: wrapAround, among: monitors()
+            )
         }
     }
 
@@ -143,7 +168,9 @@ extension WorkspaceManager {
         return states
     }
 
-    private func macOSAdjacentMonitor(from current: Monitor, direction: Direction, wrapAround: Bool) -> Monitor? {
+    private static func macOSAdjacentMonitor(
+        from current: Monitor, direction: Direction, wrapAround: Bool, among monitors: [Monitor]
+    ) -> Monitor? {
         let others = monitors.filter { $0.id != current.id }
         guard !others.isEmpty else { return nil }
 
@@ -165,26 +192,30 @@ extension WorkspaceManager {
         return wrappedMonitor(in: others, from: current, direction: direction)
     }
 
-    private func monitorDelta(from source: Monitor, to target: Monitor) -> (dx: CGFloat, dy: CGFloat) {
+    private static func monitorDelta(from source: Monitor, to target: Monitor) -> (dx: CGFloat, dy: CGFloat) {
         (
-            target.frame.center.x - source.frame.center.x,
-            target.frame.center.y - source.frame.center.y
+            target.deskFrame.center.x - source.deskFrame.center.x,
+            target.deskFrame.center.y - source.deskFrame.center.y
         )
     }
 
-    private func bestMonitor(in candidates: [Monitor], from current: Monitor, direction: Direction) -> Monitor? {
+    private static func bestMonitor(in candidates: [Monitor], from current: Monitor, direction: Direction) -> Monitor? {
         candidates.min {
             isBetterMonitorCandidate($0, than: $1, from: current, direction: direction, mode: .directional)
         }
     }
 
-    private func wrappedMonitor(in candidates: [Monitor], from current: Monitor, direction: Direction) -> Monitor? {
+    private static func wrappedMonitor(
+        in candidates: [Monitor],
+        from current: Monitor,
+        direction: Direction
+    ) -> Monitor? {
         candidates.min {
             isBetterMonitorCandidate($0, than: $1, from: current, direction: direction, mode: .wrapped)
         }
     }
 
-    private func isBetterMonitorCandidate(
+    private static func isBetterMonitorCandidate(
         _ lhs: Monitor,
         than rhs: Monitor,
         from current: Monitor,
@@ -209,7 +240,7 @@ extension WorkspaceManager {
         return MonitorRestoreOrder(monitor: lhs) < MonitorRestoreOrder(monitor: rhs)
     }
 
-    private func monitorSelectionRank(
+    private static func monitorSelectionRank(
         for candidate: Monitor,
         from current: Monitor,
         direction: Direction,
@@ -238,18 +269,34 @@ extension WorkspaceManager {
         case .wrapped:
             switch direction {
             case .right:
-                return MonitorSelectionRank(primary: candidate.frame.center.x, secondary: abs(delta.dy), distance: nil)
+                return MonitorSelectionRank(
+                    primary: candidate.deskFrame.center.x,
+                    secondary: abs(delta.dy),
+                    distance: nil
+                )
             case .left:
-                return MonitorSelectionRank(primary: -candidate.frame.center.x, secondary: abs(delta.dy), distance: nil)
+                return MonitorSelectionRank(
+                    primary: -candidate.deskFrame.center.x,
+                    secondary: abs(delta.dy),
+                    distance: nil
+                )
             case .up:
-                return MonitorSelectionRank(primary: candidate.frame.center.y, secondary: abs(delta.dx), distance: nil)
+                return MonitorSelectionRank(
+                    primary: candidate.deskFrame.center.y,
+                    secondary: abs(delta.dx),
+                    distance: nil
+                )
             case .down:
-                return MonitorSelectionRank(primary: -candidate.frame.center.y, secondary: abs(delta.dx), distance: nil)
+                return MonitorSelectionRank(
+                    primary: -candidate.deskFrame.center.y,
+                    secondary: abs(delta.dx),
+                    distance: nil
+                )
             }
         }
     }
 
-    private func monitorDistanceSquared(from source: Monitor, to target: Monitor) -> CGFloat {
+    private static func monitorDistanceSquared(from source: Monitor, to target: Monitor) -> CGFloat {
         let delta = monitorDelta(from: source, to: target)
         return delta.dx * delta.dx + delta.dy * delta.dy
     }

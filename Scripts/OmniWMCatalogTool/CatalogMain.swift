@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import Foundation
+import OmniWMCatalog
 
 struct CatalogToolFailure: LocalizedError {
     let message: String
@@ -24,6 +25,7 @@ enum CatalogMain {
         [--generated-at <ISO-8601>] [--programs-min-omniwm <x.y.z>]
       omniwm-catalog recover --previous <folder> --removed <removed.luau> --out <folder>
         [--verified <verified.json>] [--generated-at <ISO-8601>]
+      omniwm-catalog sponsors --account <login> --previous <folder> --out <folder>
     """
 
     static func main() async {
@@ -65,6 +67,12 @@ enum CatalogMain {
                 previous: options.directory("--previous"), removed: options.file("--removed"), output: options.output,
                 verified: options.values["--verified"].map { URL(fileURLWithPath: $0) }
             )
+        case "sponsors":
+            let options = try Options(arguments.dropFirst(), allowing: ["--account", "--previous"])
+            let account = try options.require("--account")
+            guard SponsorList.isLogin(account) else { throw CatalogToolFailure("--account must be a GitHub login") }
+            let update = SponsorListUpdate(account: account, github: CatalogGitHubClient(token: token))
+            try await print(update.run(previous: options.directory("--previous"), output: options.output))
         default:
             let options = try Options(arguments[...], allowing: ["--sources", "--programs-min-omniwm"])
             let builder = CatalogBuilder(

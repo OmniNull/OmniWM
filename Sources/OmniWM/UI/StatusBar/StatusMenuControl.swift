@@ -43,108 +43,77 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
         case .workspaceBarEnabled:
             "menubar.rectangle"
         case .preventSleepEnabled:
-            "moon.zzz"
+            "cup.and.saucer.fill"
         case .focusFollowsMouse:
-            "pointer.arrow.motionlines"
+            "cursorarrow.motionlines"
         case .focusCrossesMonitorAtEdge:
             "display.2"
         case .moveMouseToFocusedWindow:
-            "arrow.up.left.and.down.right.magnifyingglass"
+            "scope"
         case .focusFollowsWindowToMonitor:
-            "arrow.right.square"
+            "figure.walk"
         case .moveCrossesMonitorAtEdge:
-            "interface.window.on.rectangle"
+            "macwindow.on.rectangle"
         case .mouseWarpEnabled:
             "arrow.left.arrow.right"
         case .hiddenBarEnabled:
             "eye.slash"
         case .inactiveDimmingEnabled:
-            "sun.min"
+            "circle.lefthalf.filled"
         }
     }
 
     var label: String {
         switch self {
-        case .bordersEnabled:
-            "Borders"
-        case .workspaceBarEnabled:
-            "Workspace Bar"
-        case .preventSleepEnabled:
-            "Keep Awake"
-        case .focusFollowsMouse:
-            "Focus Mouse"
-        case .focusCrossesMonitorAtEdge:
-            "Focus Edge"
-        case .moveMouseToFocusedWindow:
-            "Mouse to Focused"
-        case .focusFollowsWindowToMonitor:
-            "Follow Monitor"
-        case .moveCrossesMonitorAtEdge:
-            "Move Edge"
-        case .mouseWarpEnabled:
-            "Mouse Warp"
-        case .hiddenBarEnabled:
-            "Hide Menu Icons"
-        case .inactiveDimmingEnabled:
-            "Dim Inactive"
+        case .bordersEnabled: "Borders"
+        case .workspaceBarEnabled: "Bar"
+        case .preventSleepEnabled: "Keep Awake"
+        case .focusFollowsMouse: "Focus Follows Mouse"
+        case .focusCrossesMonitorAtEdge: "Focus Crosses Displays"
+        case .moveMouseToFocusedWindow: "Mouse Follows Focus"
+        case .focusFollowsWindowToMonitor: "Follow Sent Windows"
+        case .moveCrossesMonitorAtEdge: "Windows Cross Displays"
+        case .mouseWarpEnabled: "Mouse Crosses Displays"
+        case .hiddenBarEnabled: "Hide Menu Icons"
+        case .inactiveDimmingEnabled: "Dim Others"
         }
     }
 
-    var accessibilityName: String {
+    var name: String {
         switch self {
-        case .bordersEnabled:
-            "Window Borders"
-        case .workspaceBarEnabled:
-            "Workspace Bar"
-        case .preventSleepEnabled:
-            "Keep Awake"
-        case .focusFollowsMouse:
-            "Focus Follows Mouse"
-        case .focusCrossesMonitorAtEdge:
-            "Focus Across Monitor at Edge"
-        case .moveMouseToFocusedWindow:
-            "Mouse to Focused"
-        case .focusFollowsWindowToMonitor:
-            "Follow Window to Monitor"
-        case .moveCrossesMonitorAtEdge:
-            "Move Window Across Monitor at Edge"
-        case .mouseWarpEnabled:
-            "Mouse Warp"
-        case .hiddenBarEnabled:
-            "Hide Menu Bar Icons"
-        case .inactiveDimmingEnabled:
-            "Dim Inactive Windows"
+        case .bordersEnabled: "Window Borders"
+        case .workspaceBarEnabled: "Workspace Bar"
+        case .preventSleepEnabled: "Keep Display Awake"
+        case .hiddenBarEnabled: "Hide Menu Bar Icons"
+        case .inactiveDimmingEnabled: "Dim Other Windows"
+        default: label
         }
     }
 
     var explanation: String {
-        explanationResource
-    }
-
-    private var explanationResource: String {
         switch self {
         case .bordersEnabled:
-            "Shows a colored outline around the currently focused managed window. Customize its appearance in Settings."
+            "Draws a colored outline around the window you’re in. Its color and width are in Settings."
         case .workspaceBarEnabled:
-            "Shows workspaces and their windows in a clickable bar on each display. Per-display overrides can change an individual bar."
+            "Shows your workspaces and their windows in a bar you can click. A single display can be set differently in Settings."
         case .preventSleepEnabled:
-            "Prevents idle display sleep while your user session is active. Manual sleep and closing the laptop lid still work."
+            "Keeps your display from going to sleep on its own. Sleep in the Apple menu and closing the lid still work."
         case .focusFollowsMouse:
-            "Focuses a managed window when the pointer enters it—no click needed. Choose whether OmniWM explicitly raises it in Settings, or hold Focus Lock to cross windows without changing focus."
+            "The window under the pointer gets the focus, no click needed. In Settings you choose whether OmniWM also raises it. Hold Focus Lock to cross windows without changing the focus."
         case .focusCrossesMonitorAtEdge:
-            "At the last window in any direction, Focus continues left, right, up, or down onto the adjacent display in OmniWM’s Routing Arrangement."
+            "At the last window left, right, up or down, moving the focus further takes you to the display next to it."
         case .moveMouseToFocusedWindow:
-            "Moves the pointer into a window after OmniWM navigation changes focus. It stays put if already inside or the pointer caused the focus."
+            "When you move the focus with the keyboard, the pointer goes along into that window. If it’s already there, it stays put."
         case .focusFollowsWindowToMonitor:
-            "After moving a window or column to another workspace, switches there and keeps it focused. When off, you stay in the source workspace."
+            "When you send a window to another workspace, you go with it. When this is off, you stay where you are."
         case .moveCrossesMonitorAtEdge:
-            "At a workspace edge, Move Window sends the focused window left, right, up, or down to the adjacent routed display and follows it."
+            "At the edge of a workspace, moving a window left, right, up or down sends it on to the next display, and you follow it."
         case .mouseWarpEnabled:
-            "Moves the pointer across matching display edges using OmniWM’s Routing Arrangement. Available only with multiple displays."
+            "The pointer crosses from display to display the way they stand on your desk or in your Custom Map. It stays on while OmniWM arranges your displays."
         case .hiddenBarEnabled:
-            "Hides the menu-bar items selected in Settings. Right-click or Option-click OmniWM’s icon to reveal the hidden-icons bar."
+            "Hides the menu bar icons you picked in Settings. Right-click or Option-click OmniWM’s icon to see them."
         case .inactiveDimmingEnabled:
-            "Dims every managed window except the focused one. Choose the direction, strength and excluded displays in Settings."
+            "Dims every window except the one you’re in. How much, and on which displays, is in Settings."
         }
     }
 
@@ -179,6 +148,7 @@ enum StatusMenuControl: String, CaseIterable, Identifiable {
 struct ToggleTileSpec: Identifiable {
     let control: StatusMenuControl
     let isOn: Binding<Bool>
+    var isHeldOn = false
 
     var id: String {
         control.id

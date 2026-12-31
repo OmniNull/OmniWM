@@ -12,7 +12,6 @@ extension ShellDesktopEditorTests {
         let local = try await fixture()
         let source = ShellStyleRepository(folder: ShellStyleFixture.directory)
         let catalog = styleCatalog(local.configuration, official: source)
-        local.editor.attach(SettingsNavigationModel())
         await catalog.load()
         XCTAssertNil(catalog.problem)
         let style = try offeredStyle(in: catalog, named: local.editor.selectedStyle)
@@ -27,8 +26,9 @@ extension ShellDesktopEditorTests {
 
         await catalog.use(style)
         XCTAssertTrue(catalog.isActive(style))
-        await catalog.remove(style)
+        await catalog.takeOrNote(style)
         XCTAssertEqual(local.configuration.config.profile, ShellDefaults.profile)
+        await local.editor.follow()
         XCTAssertEqual(local.editor.selectedStyle, ShellDefaults.profile)
         XCTAssertEqual(local.editor.snapshot?.config.profile, ShellDefaults.profile)
         XCTAssertEqual(catalog.status(of: style), .available)
@@ -77,11 +77,12 @@ extension ShellDesktopEditorTests {
         XCTAssertTrue(listing.isOfficial)
         XCTAssertEqual(listing.programs, [])
 
-        await catalog.requestInstall(listing)
+        await catalog.requestReview([listing])
 
-        XCTAssertNil(catalog.confirmingInstall)
-        XCTAssertNil(catalog.prepared)
-        XCTAssertTrue(try XCTUnwrap(catalog.notice).contains("official styles never include programs"))
+        let review = try XCTUnwrap(catalog.review)
+        XCTAssertTrue(review.items.isEmpty)
+        XCTAssertEqual(review.failures.map(\.listing), [listing])
+        XCTAssertTrue(try XCTUnwrap(review.failures.first).message.contains("official styles never include programs"))
         XCTAssertEqual(catalog.status(of: listing), .available)
     }
 
@@ -121,26 +122,6 @@ extension ShellDesktopEditorTests {
         XCTAssertEqual(try Data(contentsOf: installed), edited)
     }
 
-    func testCommunityKeepsAStyleWhoseEditsAreUnsaved() async throws {
-        let local = try await fixture()
-        let catalog = styleCatalog(
-            local.configuration,
-            official: ShellStyleRepository(folder: ShellStyleFixture.directory)
-        )
-        local.editor.attach(SettingsNavigationModel())
-        await catalog.load()
-        let style = try offeredStyle(in: catalog, named: local.editor.selectedStyle)
-        _ = await dirtyText(local.editor)
-        let activeProfile = local.configuration.config.profile
-
-        await catalog.remove(style)
-
-        XCTAssertNotNil(catalog.notice)
-        XCTAssertEqual(local.editor.selectedStyle, style.name)
-        XCTAssertEqual(local.editor.pendingTransition, .style(activeProfile))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: local.shell.appending(path: style.name).path))
-    }
-
     func testCommunityGitHubBrowseWritesNothingUntilInstallAndUsesTheExistingInstaller() async throws {
         let local = try await fixture()
         let remote = try githubFixture()
@@ -159,10 +140,12 @@ extension ShellDesktopEditorTests {
         XCTAssertEqual(try Data(contentsOf: settings), savedSettings)
 
         let installed = local.shell.appending(path: listing.name)
-        await catalog.requestInstall(listing)
-        XCTAssertEqual(catalog.confirmingInstall, listing)
+        await catalog.requestReview([listing])
+        let review = try XCTUnwrap(catalog.review)
+        XCTAssertEqual(review.items.filter(\.needsApproval).map(\.listing), [listing])
         XCTAssertFalse(FileManager.default.fileExists(atPath: installed.path))
-        await catalog.install(listing)
+        let outcomes = await catalog.install(review, approved: [listing.id])
+        XCTAssertEqual(outcomes, [listing.id: .installed])
         XCTAssertNil(catalog.notice)
         XCTAssertEqual(catalog.status(of: listing), .installed)
         XCTAssertEqual(try Data(contentsOf: settings), savedSettings)

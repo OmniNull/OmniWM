@@ -122,17 +122,14 @@ extension WMController {
         actions: OverviewStructuralActions
     ) -> Bool {
         guard let handle = barDragHandle(source, in: source.workspaceId),
-              let monitorId = workspaceManager.monitorId(for: source.workspaceId)
+              workspaceManager.monitorId(for: source.workspaceId) != nil
         else {
             return false
         }
         let movesSelection = workspaceManager.selectedManagedToken == handle.id
         let session = OverviewStructuralActions.DragSession(
             handle: handle,
-            windowId: handle.id.windowId,
-            workspaceId: source.workspaceId,
-            monitorId: monitorId,
-            startPoint: .zero
+            workspaceId: source.workspaceId
         )
         switch actions.performDragAction(session: session, target: target) {
         case let .changed(mutation):

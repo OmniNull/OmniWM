@@ -24,11 +24,10 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     var runtimes: [UUID: ShellAppRuntime] = [:]
     var liveResizeStarts: [WindowToken: LiveResizeStart] = [:]
     var applyingFrames: Set<WindowToken> = []
-    var closeGuards: [WindowToken: () -> Bool] = [:]
     var pendingSettingsWindow: PendingSettingsWindow?
     private(set) var isShuttingDown = false
     private var preparedForOpening = false
-    private var powerStateObserver: NSObjectProtocol?
+    private var powerState: PowerStateListener?
     var makeWindow: @MainActor (ShellAppDefinition) -> NSWindow = ShellAppWindowManager.makeWindow
     var activateApplication: () -> Void = { NSApp.activate() }
     var focusWithoutRaising: (WindowToken) -> Void = { token in
@@ -45,11 +44,7 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     func prepareForOpening() {
         guard !preparedForOpening else { return }
         preparedForOpening = true
-        powerStateObserver = NotificationCenter.default.addObserver(
-            forName: .NSProcessInfoPowerStateDidChange, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refreshMotion() }
-        }
+        powerState = PowerStateListener { [weak self] in self?.refreshMotion() }
         ShellAppSnapshot.removeAll(apps: controller.shellAppCatalog.directory)
         controller.workspaceBarManager.shellConfiguration.onAppPackageChange = { [weak self] id, held in
             self?.packageChange(id, held: held)
@@ -212,7 +207,7 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     func shutdown() {
         guard !isShuttingDown else { return }
         isShuttingDown = true
-        powerStateObserver.map(NotificationCenter.default.removeObserver)
+        powerState = nil
         controller.shellAppCatalog.stopObserving()
         controller.layoutRefreshController.workspaceSwipe.cancelAll(reason: "quit")
         if let request = controller.intentLedger.activeManagedRequest, windows[request.token] != nil {
@@ -226,7 +221,6 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
               let token = windows.first(where: { $0.value === window })?.key
         else { return }
         windows.removeValue(forKey: token)
-        closeGuards.removeValue(forKey: token)
         if let parent = window.sheetParent { parent.endSheet(window, returnCode: .cancel) }
         window.parent?.removeChildWindow(window)
         if let metadata = controller.workspaceManager.entry(for: token)?.target.hostedMetadata {

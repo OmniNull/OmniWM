@@ -109,8 +109,10 @@ final class WindowSwitcherSelectionTests: XCTestCase {
         XCTAssertEqual(selection.selected, third)
         selection.reconcile(tokens: [first, second])
         XCTAssertEqual(selection.selected, second)
-        selection.select(third)
+        XCTAssertFalse(selection.select(third))
         XCTAssertEqual(selection.selected, second)
+        XCTAssertTrue(selection.select(first))
+        XCTAssertEqual(selection.selected, first)
     }
 
     func testSingleWindowRemainsSelected() {

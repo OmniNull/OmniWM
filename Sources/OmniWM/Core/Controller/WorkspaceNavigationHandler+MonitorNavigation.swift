@@ -46,7 +46,7 @@ extension WorkspaceNavigationHandler {
         else { return false }
 
         let sourceFrame = controller.workspaceManager.selectedManagedToken
-            .flatMap { controller.preferredKeyboardFocusFrame(for: $0) }
+            .flatMap { frameOnDesk(of: $0, beside: target, controller: controller) }
         let dwindleEngine = controller.workspaceManager.activeLayoutKind(for: targetWorkspace.id) == .dwindle
             ? controller.dwindleEngine
             : nil
@@ -70,6 +70,13 @@ extension WorkspaceNavigationHandler {
         ) else { return false }
         _ = controller.workspaceManager.rememberFocus(chosen, in: targetWorkspace.id)
         return switchToMonitor(target.id, fromMonitor: currentMonitorId)
+    }
+
+    func frameOnDesk(of token: WindowToken, beside target: Monitor, controller: WMController) -> CGRect? {
+        let manager = controller.workspaceManager
+        guard let frame = controller.preferredKeyboardFocusFrame(for: token) else { return nil }
+        let source = manager.workspace(for: token).flatMap(manager.monitor(for:))
+        return source?.onDesk(frame, beside: target) ?? frame
     }
 
     static func spatialNeighborToken<Candidates: Sequence>(

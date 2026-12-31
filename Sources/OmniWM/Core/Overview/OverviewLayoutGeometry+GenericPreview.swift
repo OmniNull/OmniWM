@@ -8,18 +8,13 @@ extension OverviewLayoutGeometry {
     func buildGenericWorkspaceSection(
         workspace: OverviewWorkspaceLayoutItem,
         windows: [(WindowHandle, OverviewWindowLayoutData)],
-        dwindleGroups: [OverviewDwindleGroup] = [],
-        searchQuery: String,
-        currentY: inout CGFloat
-    ) -> OverviewWorkspaceSection? {
-        guard !windows.isEmpty else { return nil }
-
+        dwindleGroups: [OverviewDwindleGroup],
+        placement: OverviewBlockPlacement,
+        searchQuery: String
+    ) -> OverviewWorkspaceSection {
         let orderedWindows = windows.sorted { lhs, rhs in
             compareWindowsForPreview(lhs.1, rhs.1)
         }
-
-        let labelFrame = makeWorkspaceLabelFrame(currentY: &currentY)
-        let visibleFrame = visibleFrame(top: currentY, scale: stripScale)
 
         var windowItems: [OverviewWindowItem] = []
         windowItems.reserveCapacity(orderedWindows.count)
@@ -36,7 +31,7 @@ extension OverviewLayoutGeometry {
                 let members = group.windowHandles.compactMap { member -> OverviewWindowItem? in
                     guard let data = windowsByHandle[member] else { return nil }
                     return makeGenericWindowItem(
-                        handle: member, data: data, visibleFrame: visibleFrame, searchQuery: searchQuery
+                        member, data: data, placement: placement, searchQuery: searchQuery
                     )
                 }
                 let displayed = members.first { !searchQuery.isEmpty && $0.matchesSearch }?.handle
@@ -47,37 +42,28 @@ extension OverviewLayoutGeometry {
                 }
             } else {
                 windowItems.append(makeGenericWindowItem(
-                    handle: handle, data: windowData, visibleFrame: visibleFrame, searchQuery: searchQuery
+                    handle, data: windowData, placement: placement, searchQuery: searchQuery
                 ))
             }
         }
 
-        return makeWorkspaceSection(
-            workspace: workspace,
-            windows: windowItems,
-            labelFrame: labelFrame,
-            visibleFrame: visibleFrame,
-            currentY: &currentY
-        )
+        return makeSection(workspace, windows: windowItems, placement: placement)
     }
 
     private func makeGenericWindowItem(
-        handle: WindowHandle,
+        _ handle: WindowHandle,
         data: OverviewWindowLayoutData,
-        visibleFrame: CGRect,
+        placement: OverviewBlockPlacement,
         searchQuery: String
     ) -> OverviewWindowItem {
-        makeWindowItem(
-            handle: handle,
-            workspaceId: data.workspaceId,
-            windowData: data,
-            overviewFrame: project(
-                normalizedSourceFrame(data.floatingPreviewFrame ?? data.frame),
-                into: visibleFrame,
-                scale: stripScale
-            ),
-            searchQuery: searchQuery
+        let frame = normalizedSourceFrame(data.floatingPreviewFrame ?? data.frame)
+        var item = makeWindowItem(
+            handle: handle, windowData: data,
+            preview: data.isFloating ? project(frame, into: placement) : card(frame, into: placement),
+            scale: placement.scale, searchQuery: searchQuery
         )
+        item.isTiled = !data.isFloating
+        return item
     }
 
     private func compareWindowsForPreview(
@@ -93,15 +79,5 @@ extension OverviewLayoutGeometry {
             return lhsFrame.minX < rhsFrame.minX
         }
         return lhs.title < rhs.title
-    }
-
-    func normalizedSourceFrame(_ frame: CGRect) -> CGRect {
-        let standardized = frame.standardized
-        return CGRect(
-            x: standardized.minX,
-            y: standardized.minY,
-            width: max(standardized.width, 1),
-            height: max(standardized.height, 1)
-        )
     }
 }

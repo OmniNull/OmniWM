@@ -5,386 +5,321 @@ import AppKit
 import QuartzCore
 
 extension OverviewLayerRenderer {
-    func rebuildWorkspaceChrome(_ layout: OverviewLayout) -> [OverviewLayerMotion] {
-        guard workspaceChromeNeedsUpdate(layout) else { return [] }
-        chromeLayout = layout
-        workspaceChrome.sublayers = nil
-        overflowPills.sublayers = nil
-        var tabHandles: Set<WindowHandle> = []
-        var newMaskMotion: [OverviewLayerMotion] = []
-        chromeSections.removeAll(keepingCapacity: true)
-        let workspaceIds = Set(layout.workspaceSections.map(\.workspaceId))
-        for id in columnLayers.keys where !workspaceIds.contains(id) { columnLayers.removeValue(forKey: id) }
-        for id in ribbonLayers.keys where !workspaceIds.contains(id) { ribbonLayers.removeValue(forKey: id) }
+    func updatePlacement(_ layout: OverviewLayout, state: OverviewRenderState) {
+        controls.update(layout, state: state, contentsScale: contentsScale)
+        updateDropTarget(layout, state: state)
+        updatePlaceLabel(layout, state: state)
+    }
+
+    func setDropTarget(_ target: OverviewDragTarget?, in layout: inout OverviewLayout, state: OverviewRenderState) {
+        let workspace = layout.targetWorkspaceId
+        let newWorkspace = layout.isTargetingNewWorkspace
+        layout.dragTarget = target
+        OverviewRenderer.withoutAnimation {
+            let next = layout.targetWorkspaceId
+            if workspace != next {
+                if let workspace { blockLayers[workspace]?.setTarget(false, palette: state.palette) }
+                if let next { blockLayers[next]?.setTarget(true, palette: state.palette) }
+            }
+            if newWorkspace != layout.isTargetingNewWorkspace {
+                self.newWorkspace.update(layout, state: state, contentsScale: contentsScale)
+            }
+            updatePlacement(layout, state: state)
+        }
+    }
+
+    func updateBlocks(_ layout: OverviewLayout, state: OverviewRenderState) {
+        let target = layout.targetWorkspaceId
+        let searching = !state.searchQuery.isEmpty && state.takenHandle == nil
+        let look = OverviewBlockLayer.Look(
+            style: state.palette.style, metrics: layout.metrics, contentsScale: contentsScale
+        )
         for section in layout.workspaceSections {
-            let sectionLayer = CALayer()
-            workspaceChrome.addSublayer(sectionLayer)
-            chromeSections[section.workspaceId] = sectionLayer
-            addRibbon(for: section, frame: layout.backgroundFrame(for: section), to: sectionLayer)
-            let color = section.isActive ? Colors.workspaceLabelActive : Colors.workspaceLabelInactive
-            let label = OverviewRenderer.textLayer(size: 16, color: color)
-            label.string = section.name
-            label.frame = section.labelFrame
-            label.contentsScale = contentsScale
-            sectionLayer.addSublayer(label)
-            addColumnChrome(section, layout: layout, to: sectionLayer)
+            let block: OverviewBlockLayer
+            if let existing = blockLayers[section.workspaceId] {
+                block = existing
+            } else {
+                block = OverviewBlockLayer()
+                blockLayers[section.workspaceId] = block
+                blocks.addSublayer(block.root)
+                headers.addSublayer(block.header)
+            }
+            block.update(
+                section, look: look, isQuiet: searching && !section.windows.contains(where: \.matchesSearch),
+                showsCount: !layout.showsEverything
+            )
+            block.setTarget(section.workspaceId == target, palette: state.palette)
+        }
+        if blockLayers.count > layout.workspaceSections.count {
+            for id in blockLayers.keys where !layout.workspaceSections.contains(where: { $0.workspaceId == id }) {
+                guard let removed = blockLayers.removeValue(forKey: id) else { continue }
+                removed.root.removeFromSuperlayer()
+                removed.header.removeFromSuperlayer()
+            }
+        }
+        newWorkspace.update(layout, state: state, contentsScale: contentsScale)
+    }
+
+    struct TopBandAppearance: Equatable {
+        let frame: CGRect
+        let fade: CGFloat
+        let dark: Bool
+    }
+
+    func placeTopBand(_ layout: OverviewLayout, style: OverviewRenderStyle) {
+        let hidden = layout.scrollOffset.y >= 0
+        if topBand.isHidden != hidden { topBand.isHidden = hidden }
+        guard !hidden else { return }
+        let fade = layout.metrics.padding
+        let bottom = layout.areaFrame.maxY - fade
+        let frame = CGRect(
+            x: layout.viewportFrame.minX, y: bottom,
+            width: layout.viewportFrame.width, height: layout.viewportFrame.maxY - bottom
+        )
+        let next = TopBandAppearance(frame: frame, fade: fade, dark: style.isDark)
+        guard next != topBandAppearance else { return }
+        topBandAppearance = next
+        topBand.frame = frame
+        topBand.colors = [style.topBand.copy(alpha: 0) ?? style.topBand, style.topBand, style.topBand]
+        topBand.locations = [0, NSNumber(value: Double(fade * 2 / max(1, frame.height))), 1]
+    }
+
+    func placeHeaders(_ layout: OverviewLayout, pointed: WorkspaceDescriptor.ID?) {
+        let visible = CGRect(
+            origin: CGPoint(
+                x: layout.areaFrame.minX + layout.scrollOffset.x, y: layout.areaFrame.minY + layout.scrollOffset.y
+            ),
+            size: layout.areaFrame.size
+        )
+        var floats = false
+        for section in layout.workspaceSections {
+            floats = blockLayers[section.workspaceId]?.placeHeader(
+                section, visible: visible, metrics: layout.metrics, isPointed: section.workspaceId == pointed
+            ) == true || floats
+        }
+        headers.zPosition = floats ? 1 : 0
+    }
+
+    func updateTabControls(_ layout: OverviewLayout, state: OverviewRenderState) {
+        var handles: Set<WindowHandle> = []
+        for section in layout.workspaceSections {
             for control in layout.tabControls(for: section) {
                 guard let window = layout.window(for: control.handle),
                       let card = windowLayers[control.handle] else { continue }
-                if let motion = reconcileTabControl(
-                    control, window: window, card: card,
-                    isDwindle: layout.dwindleGroupsByWorkspace[section.workspaceId] != nil
-                ) {
-                    newMaskMotion.append(motion)
-                }
-                tabHandles.insert(control.handle)
-            }
-            for pill in layout.overflowPills(for: section) {
-                overflowPills.addSublayer(makeOverflowPillLayer(pill))
+                let layer = tabControlLayers[control.handle] ?? CALayer()
+                layer.frame = control.frame.offsetBy(dx: -window.overviewFrame.minX, dy: -window.overviewFrame.minY)
+                updateTabControlLayer(layer, control: control, style: state.palette.style)
+                card.showTabControl(layer, clearsCloseButton: control.style == .segmented)
+                tabControlLayers[control.handle] = layer
+                handles.insert(control.handle)
             }
         }
-        if let target = layout.newWorkspaceTarget {
-            let layer = makeControlLayer(frame: target.frame, label: "+")
-            workspaceChrome.addSublayer(layer)
-        }
-        for handle in tabControlLayers.keys where !tabHandles.contains(handle) {
+        for handle in tabControlLayers.keys where !handles.contains(handle) {
             tabControlLayers.removeValue(forKey: handle)?.removeFromSuperlayer()
+            windowLayers[handle]?.removeTabControl()
         }
-        return newMaskMotion
     }
 
-    private func reconcileTabControl(
-        _ control: OverviewTabControl,
-        window: OverviewWindowItem,
-        card: OverviewWindowLayer,
-        isDwindle: Bool
-    ) -> OverviewLayerMotion? {
-        let frame = control.frame.offsetBy(dx: -window.overviewFrame.minX, dy: -window.overviewFrame.minY)
-        let previousLayer = tabControlLayers[control.handle]
-        let layer: CALayer
-        if let previousLayer,
-           previousLayer.sublayers?.first?.isHidden == (control.style == .pickerOnly)
-        {
-            layer = previousLayer
-        } else {
-            previousLayer?.removeFromSuperlayer()
-            layer = CALayer()
-        }
-        layer.frame = frame
-        updateTabControlLayer(layer, control: control)
-        let maskMotion: OverviewLayerMotion?
-        if control.style == .segmented, isDwindle {
-            maskMotion = updateDwindleTabMask(layer, frame: frame, card: card, window: window)
-        } else {
-            layer.mask = nil
-            maskMotion = nil
-        }
-        if layer.superlayer !== card.root { card.root.addSublayer(layer) }
-        tabControlLayers[control.handle] = layer
-        return maskMotion
-    }
-
-    private func updateDwindleTabMask(
-        _ layer: CALayer,
-        frame: CGRect,
-        card: OverviewWindowLayer,
-        window: OverviewWindowItem
-    ) -> OverviewLayerMotion? {
-        func maskFrame(for size: CGSize) -> CGRect {
-            CGRect(
-                x: 8 - frame.minX, y: -frame.minY,
-                width: max(0, size.width - 16), height: max(0, size.height - 30)
-            )
-        }
-        let mask: CALayer
-        let motion: OverviewLayerMotion?
-        if let existing = layer.mask {
-            mask = existing
-            motion = nil
-        } else {
-            mask = CALayer()
-            mask.backgroundColor = CGColor(gray: 1, alpha: 1)
-            mask.frame = maskFrame(for: card.displayedFrame.size)
-            motion = OverviewLayerMotion(mask)
-            layer.mask = mask
-        }
-        mask.frame = maskFrame(for: window.overviewFrame.size)
-        return motion
-    }
-
-    func addRibbon(for section: OverviewWorkspaceSection, frame: CGRect, to sectionLayer: CALayer) {
-        guard !frame.isEmpty else {
-            ribbonLayers.removeValue(forKey: section.workspaceId)
-            return
-        }
-        let layers = ribbonLayers[section.workspaceId] ?? (wallpaper: CALayer(), shade: CALayer())
-        ribbonLayers[section.workspaceId] = layers
-        let clip = CALayer()
-        clip.frame = section.ribbonFrame.isEmpty ? frame : section.ribbonFrame
-        clip.bounds = clip.frame
-        clip.cornerRadius = Metrics.ribbonCornerRadius
-        clip.masksToBounds = true
-        sectionLayer.addSublayer(clip)
-        let ribbon = layers.wallpaper
-        ribbon.frame = frame
-        ribbon.cornerRadius = Metrics.ribbonCornerRadius
-        ribbon.masksToBounds = true
-        ribbon.backgroundColor = Colors.ribbonFallback
-        ribbon.contentsGravity = .resizeAspectFill
-        if let displayId = section.displayId {
-            let pixelSize = OverviewWallpaperCache.bucketedPixelSize(frame.width * contentsScale)
-            ribbon.contents = wallpaperForDisplay?(displayId, pixelSize)
-        } else {
-            ribbon.contents = nil
-        }
-        clip.addSublayer(ribbon)
-        let shade = layers.shade
-        shade.frame = frame
-        shade.cornerRadius = Metrics.ribbonCornerRadius
-        shade.backgroundColor = section.isActive ? Colors.ribbonShadeActive : Colors.ribbonShadeInactive
-        clip.addSublayer(shade)
-    }
-
-    func makeOverflowPillLayer(_ pill: OverviewOverflowPill) -> CALayer {
-        let leading = pill.orientation == .horizontal ? "←" : "↓"
-        let trailing = pill.orientation == .horizontal ? "→" : "↑"
-        let label = pill.edge == .leading ? "\(leading) \(pill.count)" : "\(pill.count) \(trailing)"
-        return makeControlLayer(frame: pill.frame, label: label)
-    }
-
-    func makeControlLayer(frame: CGRect, label: String) -> CALayer {
-        let layer = CALayer()
-        layer.frame = frame
-        layer.backgroundColor = Colors.overflowPillBackground
-        layer.cornerRadius = min(frame.height / 2, 12)
-        let text = OverviewRenderer.textLayer(size: 12, color: Colors.textWhite, alignment: .center)
-        text.string = label
-        text.frame = CGRect(x: 0, y: (frame.height - 15) / 2, width: frame.width, height: 15)
-        text.contentsScale = contentsScale
-        layer.addSublayer(text)
-        return layer
-    }
-
-    private func updateTabControlLayer(_ layer: CALayer, control: OverviewTabControl) {
-        layer.backgroundColor = Colors.overflowPillBackground
-        layer.cornerRadius = min(layer.bounds.height / 2, 12)
+    private func updateTabControlLayer(
+        _ layer: CALayer, control: OverviewTabControl, style: OverviewRenderStyle
+    ) {
+        layer.backgroundColor = style.controlBackground
+        layer.cornerRadius = layer.bounds.height / 2
         if layer.sublayers == nil {
             layer.sublayers = OverviewTabControl.Segment.allCases.map { _ in
-                OverviewRenderer.textLayer(size: 12, color: Colors.textWhite, alignment: .center)
+                OverviewRenderer.textLayer(size: 12, color: style.controlText, alignment: .center)
             }
         }
         for (segment, child) in zip(OverviewTabControl.Segment.allCases, layer.sublayers ?? []) {
             guard let text = child as? CATextLayer else { continue }
             text.isHidden = control.style == .pickerOnly && segment != .picker
             guard !text.isHidden else { continue }
-            let frame = control.frame(for: segment).offsetBy(dx: -control.frame.minX, dy: -control.frame.minY)
-            text.frame = CGRect(x: frame.minX, y: (frame.height - 15) / 2, width: frame.width, height: 15)
+            text.setFont(.systemFont(ofSize: 12 * control.unit, weight: .medium))
+            text.foregroundColor = style.controlText
+            text.centerVertically(
+                in: control.frame(for: segment).offsetBy(dx: -control.frame.minX, dy: -control.frame.minY)
+            )
             text.string = control.label(for: segment)
             text.opacity = control.isEnabled(segment) ? 1 : 0.35
             text.contentsScale = contentsScale
         }
     }
 
-    func workspaceChromeNeedsUpdate(_ layout: OverviewLayout) -> Bool {
-        guard let previous = chromeLayout,
-              previous.niriColumnsByWorkspace == layout.niriColumnsByWorkspace,
-              previous.dwindleGroupsByWorkspace == layout.dwindleGroupsByWorkspace,
-              previous.newWorkspaceTarget?.frame == layout.newWorkspaceTarget?.frame,
-              previous.workspaceSections.count == layout.workspaceSections.count
-        else { return true }
-        return zip(previous.workspaceSections, layout.workspaceSections).contains { previous, next in
-            previous.workspaceId != next.workspaceId || previous.name != next.name
-                || previous.isActive != next.isActive || previous.labelFrame != next.labelFrame
-                || previous.visibleFrame != next.visibleFrame
-                || previous.ribbonFrame != next.ribbonFrame
-                || previous.hiddenColumnsBefore != next.hiddenColumnsBefore
-                || previous.hiddenColumnsAfter != next.hiddenColumnsAfter
-                || previous.windows.count != next.windows.count
-                || zip(previous.windows, next.windows)
-                .contains { pair in
-                    pair.0.handle != pair.1.handle || pair.0.overviewFrame != pair.1.overviewFrame || pair.0
-                        .isDisplayed != pair.1.isDisplayed
-                        || pair.0.matchesSearch != pair.1.matchesSearch
-                }
+    func updateDropTarget(_ layout: OverviewLayout, state: OverviewRenderState) {
+        guard let mark = layout.dropMark else {
+            dropTarget.path = nil
+            return
         }
-    }
-
-    struct SearchFieldLayout: Equatable {
-        let frame: CGRect
-        let scale: CGFloat
-        let contentsScale: CGFloat
-        let isEmpty: Bool
-        let status: String
-    }
-
-    func updateSearch(_ layout: OverviewLayout, state: OverviewRenderState, caretAnimated: Bool) {
-        let isEmpty = state.searchQuery.isEmpty
-        let isCompact = layout.searchBarFrame.width < OverviewLayoutMetrics.searchBarMinimumWidth
-        let status = isCompact
-            ? (!isEmpty && layout.searchResultCount == 0 ? "No matches" : "")
-            : layout.searchFeedback(query: state.searchQuery)
-        let field = SearchFieldLayout(
-            frame: layout.searchBarFrame, scale: OverviewLayoutCalculator.clampedScale(layout.scale),
-            contentsScale: contentsScale, isEmpty: isEmpty, status: status
-        )
-        let needsLayout = field != searchFieldLayout
-        let text = isEmpty ? Self.searchPlaceholder : state.searchQuery
-        let textChanged = searchText.string as? String != text
-        if textChanged { searchText.string = text }
-        if needsLayout || textChanged {
-            let font = NSFont.systemFont(
-                ofSize: min(
-                    OverviewLayoutMetrics.searchMaximumFontSize,
-                    max(OverviewLayoutMetrics.searchMinimumFontSize, OverviewLayoutMetrics.searchFontSize * field.scale)
-                ),
-                weight: isEmpty ? .regular : .medium
+        let unit = layout.metrics.unit
+        let accent = state.palette.selectedBorder
+        switch mark {
+        case let .line(frame):
+            dropTarget.fillColor = accent
+            dropTarget.strokeColor = nil
+            dropTarget.path = CGPath(
+                roundedRect: frame, cornerWidth: min(frame.width, frame.height) / 2,
+                cornerHeight: min(frame.width, frame.height) / 2, transform: nil
             )
-            if needsLayout {
-                searchFieldLayout = field
-                positionSearch(field, clear: layout.searchClearFrame, queryFont: font)
-            }
-            let frame = searchText.frame
-            let width = isEmpty ? 0 : ceil((text as NSString).size(withAttributes: [.font: font]).width)
-            let visibleWidth = min(width, frame.width)
-            searchSelection.frame = CGRect(
-                origin: frame.origin,
-                size: CGSize(width: visibleWidth, height: frame.height)
+        case let .area(frame):
+            dropTarget.fillColor = accent.copy(alpha: 0.3)
+            dropTarget.strokeColor = accent
+            dropTarget.lineWidth = 3 * unit
+            let area = frame.insetBy(dx: dropTarget.lineWidth / 2, dy: dropTarget.lineWidth / 2)
+            let radius = min(layout.metrics.windowCornerRadius, area.width / 2, area.height / 2)
+            dropTarget.path = CGPath(
+                roundedRect: area, cornerWidth: max(0, radius), cornerHeight: max(0, radius), transform: nil
             )
-            let x = isEmpty ? max(0, frame.minX - 4) : frame.minX + visibleWidth + 2
-            let height = max(14, 18 * field.scale)
-            caret.frame = CGRect(x: x, y: search.bounds.midY - height / 2, width: 2, height: height)
-        }
-        let selected = !isEmpty && state.isSearchTextSelected
-        searchSelection.isHidden = !selected
-        caret.isHidden = selected || searchText.frame.width <= 0
-        let border = state.palette.selectedBorder
-        if searchTintSource !== border {
-            searchTintSource = border
-            searchSelection.backgroundColor = border.copy(alpha: Colors.searchSelectionAlpha)
-            caret.backgroundColor = border.alpha == 1 ? border : border.copy(alpha: 1)
-        }
-        updateSearchCaret(animated: caretAnimated)
-    }
-
-    private func positionSearch(_ field: SearchFieldLayout, clear: CGRect, queryFont: NSFont) {
-        search.frame = field.frame
-        let isEmpty = field.isEmpty
-        let status = field.status
-        let scale = field.scale
-        searchText.foregroundColor = isEmpty ? Colors.searchPlaceholder : Colors.textWhite
-        let statusFont = NSFont.monospacedDigitSystemFont(ofSize: min(14, max(11, 12 * scale)), weight: .regular)
-        let baselineY = search.bounds.midY - queryFont.capHeight / 2
-        let queryX = min(18, search.bounds.midX)
-        let clearFrame = clear.offsetBy(
-            dx: -field.frame.minX,
-            dy: -field.frame.minY
-        )
-        let statusRight = max(queryX, isEmpty ? search.bounds.maxX - 16 : clearFrame.minX - 4)
-        let statusWidth = min(
-            status.isEmpty ? 0 : ceil((status as NSString).size(withAttributes: [.font: statusFont]).width),
-            max(0, statusRight - queryX - 40)
-        )
-        let statusX = statusRight - statusWidth
-        let queryWidth = max(0, statusX - queryX - (statusWidth > 0 ? 12 : 0) - 4)
-        let queryHeight = ceil(queryFont.ascender - queryFont.descender) + 1
-        searchText.font = queryFont
-        searchText.fontSize = queryFont.pointSize
-        searchText.frame = CGRect(
-            x: queryX, y: baselineY + queryFont.ascender - queryHeight, width: queryWidth, height: queryHeight
-        )
-        searchText.contentsScale = contentsScale
-        let statusHeight = ceil(statusFont.ascender - statusFont.descender) + 1
-        searchStatus.isHidden = statusWidth == 0
-        searchStatus.string = status
-        searchStatus.font = statusFont
-        searchStatus.fontSize = statusFont.pointSize
-        searchStatus.frame = CGRect(
-            x: statusX, y: baselineY + statusFont.ascender - statusHeight, width: statusWidth, height: statusHeight
-        )
-        searchStatus.contentsScale = contentsScale
-        searchClear.isHidden = isEmpty || clearFrame.width < 18
-        searchClear.frame = CGRect(x: clearFrame.midX - 9, y: clearFrame.midY - 9, width: 18, height: 18)
-        searchClear.contentsScale = contentsScale
-    }
-
-    private func updateSearchCaret(animated: Bool) {
-        if !caret.isHidden, animated {
-            if caret.animation(forKey: "blink") == nil {
-                let animation = CABasicAnimation(keyPath: "opacity")
-                animation.fromValue = 1
-                animation.toValue = 0
-                animation.duration = .pi / 3
-                animation.autoreverses = true
-                animation.repeatCount = .infinity
-                animation.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                caret.add(animation, forKey: "blink")
-            }
-        } else {
-            caret.removeAnimation(forKey: "blink")
-            caret.opacity = 1
         }
     }
 
-    func updateDropTarget(_ layout: OverviewLayout) {
-        dropTarget.path = nil
-        dropTarget.fillColor = Colors.dropTarget
-        guard let target = layout.dragTarget else { return }
-        let rect: CGRect
-        switch target {
-        case let .floatingPlacement(_, _, previewFrame):
-            rect = previewFrame
-            dropTarget.fillColor = nil
-        case let .niriWindowInsert(_, handle, position):
-            guard let window = layout.window(for: handle) else { return }
-            let orientation = layout.workspaceSections.first { $0.workspaceId == window.workspaceId }?
-                .orientation ?? .horizontal
-            rect = orientation == .horizontal
-                ? CGRect(
-                    x: window.overviewFrame.minX,
-                    y: position == .before ? window.overviewFrame.maxY - Metrics.dropLineHeight : window
-                        .overviewFrame.minY,
-                    width: window.overviewFrame.width,
-                    height: Metrics.dropLineHeight
-                )
-                : CGRect(
-                    x: position == .before ? window.overviewFrame.maxX - Metrics.dropLineHeight : window.overviewFrame
-                        .minX,
-                    y: window.overviewFrame.minY,
-                    width: Metrics.dropLineHeight,
-                    height: window.overviewFrame.height
-                )
-        case let .niriColumnInsert(workspaceId, insertIndex):
-            guard let zone = layout.niriColumnDropZonesByWorkspace[workspaceId]?
-                .first(where: { $0.insertIndex == insertIndex }) else { return }
-            guard let section = layout.workspaceSections.first(where: { $0.workspaceId == workspaceId }) else { return }
-            let axis = OverviewRibbonAxis(section.orientation)
-            rect = axis.frame(
-                start: (axis.minimum(zone.frame) + axis.maximum(zone.frame) - Metrics.dropLineWidth) / 2,
-                span: Metrics.dropLineWidth,
-                across: zone.frame
-            ).intersection(section.ribbonFrame)
-        case .newWorkspace:
-            guard let target = layout.newWorkspaceTarget else { return }
-            rect = target.frame
-            dropTarget.fillColor = nil
-        case let .workspaceMove(workspaceId):
-            guard let section = layout.workspaceSections.first(where: { $0.workspaceId == workspaceId }) else { return }
-            rect = section.sectionFrame
-            dropTarget.fillColor = nil
+    func updatePlaceLabel(_ layout: OverviewLayout, state: OverviewRenderState) {
+        guard let moving = state.moving, let place = moving.place, layout.dragTarget == place.target else {
+            labeledHandle = nil
+            placeLabel.root.isHidden = true
+            return
         }
-        dropTarget.path = CGPath(rect: rect, transform: nil)
+        let metrics = layout.metrics
+        if labeledHandle !== moving.handle {
+            labeledHandle = moving.handle
+            placeLabel.dress(
+                icon: moving.appIcon, palette: state.palette, metrics: metrics, contentsScale: contentsScale
+            )
+        }
+        let screen = layout.viewportFrame
+        placeLabel.show(
+            OverviewPillLayer.Content(text: place.label, detail: "Return places it"),
+            widest: screen.width - metrics.edge * 2
+        )
+        let mark = place.frame.offsetBy(dx: -layout.scrollOffset.x, dy: -layout.scrollOffset.y)
+        let size = placeLabel.root.bounds.size
+        let isUpright = mark.height > size.height * 4 && mark.width < size.height
+        var origin = isUpright
+            ? CGPoint(x: mark.maxX + metrics.padding, y: mark.midY - size.height / 2)
+            : CGPoint(x: mark.minX, y: mark.minY - size.height - metrics.padding)
+        if origin.y < screen.minY + metrics.bottomEdge { origin.y = mark.maxY + metrics.padding }
+        origin.x = origin.x.clamped(to: screen.minX + metrics.edge ... max(
+            screen.minX + metrics.edge, screen.maxX - metrics.edge - size.width
+        ))
+        placeLabel.root.position = CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
     }
 
     func updateSelectionOutline(_ layout: OverviewLayout, state: OverviewRenderState) {
-        selectionOutline.path = nil
-        selectionOutline.strokeColor = state.palette.selectedBorder
         guard let selection = state.selection, selection.windowHandle == nil,
-              let frame = selection.frame(in: layout) else { return }
+              let frame = selection.frame(in: layout)
+        else {
+            selectionOutline.path = nil
+            return
+        }
+        let radius = layout.metrics.blockCornerRadius
+        selectionOutline.strokeColor = state.palette.selectedBorder
+        selectionOutline.lineWidth = 3 * layout.metrics.unit
         selectionOutline.path = CGPath(
-            roundedRect: frame.insetBy(dx: -3, dy: -3),
-            cornerWidth: 12,
-            cornerHeight: 12,
-            transform: nil
+            roundedRect: frame, cornerWidth: min(radius, frame.width / 2),
+            cornerHeight: min(radius, frame.height / 2), transform: nil
         )
+    }
+}
+
+@MainActor
+final class OverviewNewWorkspaceLayer {
+    private struct Look: Equatable {
+        let style: OverviewRenderStyle
+        let accent: CGColor
+        let metrics: OverviewMetrics
+        let contentsScale: CGFloat
+        let isTarget: Bool
+    }
+
+    let root = CALayer()
+    private var look: Look?
+    private var labelWidth: CGFloat = 0
+    private var wrappedWidth: CGFloat = 0
+    private let outline = CAShapeLayer()
+    private let sign = OverviewRenderer.textLayer(size: 34, color: CGColor(gray: 1, alpha: 1), alignment: .center)
+    private let label = OverviewRenderer.textLayer(size: 13, color: CGColor(gray: 1, alpha: 1), alignment: .center)
+
+    init() {
+        outline.fillColor = nil
+        for layer in [outline, sign, label] { root.addSublayer(layer) }
+        sign.string = "+"
+        label.isWrapped = true
+    }
+
+    var motionLayers: [CALayer] {
+        [root, sign, label]
+    }
+
+    func update(_ layout: OverviewLayout, state: OverviewRenderState, contentsScale: CGFloat) {
+        root.isHidden = layout.newWorkspaceTarget == nil
+        guard let frame = layout.newWorkspaceTarget?.frame else { return }
+        let next = Look(
+            style: state.palette.style, accent: state.palette.selectedBorder, metrics: layout.metrics,
+            contentsScale: contentsScale, isTarget: layout.isTargetingNewWorkspace
+        )
+        let isNew = look != next
+        if isNew { dress(next) }
+        look = next
+        guard isNew || root.frame.size != frame.size else {
+            root.frame = frame
+            return
+        }
+        root.frame = frame
+        place(next.metrics)
+    }
+
+    private func dress(_ look: Look) {
+        let unit = look.metrics.unit
+        outline.strokeColor = look.isTarget ? look.accent : look.style.newWorkspaceBorder
+        outline.lineWidth = (look.isTarget ? 3 : 2.3) * unit
+        outline.lineDashPattern = look.isTarget ? nil : [
+            NSNumber(value: Double(6 * unit)),
+            NSNumber(value: Double(5 * unit))
+        ]
+        if self.look?.metrics != look.metrics || self.look?.contentsScale != look.contentsScale {
+            sign.setFont(.systemFont(ofSize: 26 * unit, weight: .regular))
+            label.setFont(.systemFont(ofSize: look.metrics.titleFontSize, weight: .semibold))
+            label.string = "New workspace"
+            labelWidth = label.naturalWidth
+            label.string = "workspace"
+            wrappedWidth = label.naturalWidth
+        }
+        for layer in [sign, label] {
+            layer.foregroundColor = look.style.text
+            layer.contentsScale = look.contentsScale
+        }
+    }
+
+    private func place(_ metrics: OverviewMetrics) {
+        let unit = metrics.unit
+        outline.frame = root.bounds
+        let inner = root.bounds.insetBy(dx: outline.lineWidth / 2, dy: outline.lineWidth / 2)
+        let radius = min(metrics.blockCornerRadius, inner.width / 2, inner.height / 2)
+        outline.path = CGPath(
+            roundedRect: inner, cornerWidth: max(0, radius), cornerHeight: max(0, radius), transform: nil
+        )
+        let line = ceil(metrics.titleFontSize * 1.25)
+        let isWide = root.bounds.width > 190 * unit
+        let short = root.bounds.height < 32 * unit + line * 2 + metrics.spacing
+        label.isHidden = root.bounds.width < wrappedWidth + 8 * unit
+        sign.isHidden = short && !isWide && !label.isHidden
+        if label.isHidden {
+            sign.centerVertically(in: root.bounds)
+            return
+        }
+        label.string = isWide ? "New workspace" : "New\nworkspace"
+        label.alignmentMode = isWide ? .left : .center
+        if isWide {
+            let width = labelWidth
+            let start = root.bounds.midX - (width + 26 * unit) / 2
+            sign.frame = CGRect(x: start, y: root.bounds.midY - 16 * unit, width: 20 * unit, height: 32 * unit)
+            label.frame = CGRect(x: start + 26 * unit, y: root.bounds.midY - line / 2, width: width, height: line)
+        } else {
+            let height = (short ? 0 : 32 * unit) + line * 2
+            let top = root.bounds.midY + height / 2
+            sign.frame = CGRect(x: 0, y: top - 32 * unit, width: root.bounds.width, height: 32 * unit)
+            label.frame = CGRect(
+                x: 4 * unit, y: top - height, width: root.bounds.width - 8 * unit, height: line * 2
+            )
+        }
     }
 }

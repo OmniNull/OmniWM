@@ -111,9 +111,6 @@ extension ShellConfigurationCoordinator {
     }
 
     func removeStyle(_ name: String, expected: ShellStyleInstaller.Receipt? = nil) async throws -> URL {
-        if let removalGuard, !(await removalGuard(name)) {
-            throw ShellStyleInstaller.Failure("Save or discard your changes to this style in Settings first.")
-        }
         guard ShellProfiles.isStyleName(name) else {
             throw ShellStyleInstaller.Failure("\(name) is not installed")
         }

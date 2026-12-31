@@ -153,7 +153,7 @@ extension ShellWidgetSurface {
                 paint: layerPaint(handle, layout.core.paint(of: handle)),
                 params: content.params,
                 follow: content.glassFollow == 0 ? nil : content.glassFollowFixedRadius ? .fixed : .scaled,
-                spectrumMotion: motionPolicy.snapshot()
+                spectrumMotion: motionPolicy.interfaceSnapshot()
             ),
             animation: geometryAnimation(for: handle)
         )
@@ -211,6 +211,10 @@ extension ShellWidgetSurface {
 
     var loops: Bool {
         motionPolicy.animationsEnabled && !Self.savesPower
+    }
+
+    func playback(_ paint: Paint) -> ShellPlayback? {
+        loops || paint.loopPaused ? ShellPlayback(speed: Double(paint.speed), paused: paint.loopPaused) : nil
     }
 
     func shaderInput(_ content: Content) -> ShellShaderInput {
@@ -316,7 +320,7 @@ extension ShellWidgetSurface {
             quarter: layout.core.content(of: handle).style & OMNI_STYLE_QUARTER != 0,
             loop: loops && !paint.loopPaused && paint.loop != 0 ? text
                 .flatMap { ShellLoop($0.string(paint.loop)) } : nil,
-            playback: loops ? ShellPlayback(speed: Double(paint.speed), paused: paint.loopPaused) : nil,
+            playback: playback(paint),
             appear: presence(paint.appear, for: handle),
             exit: presence(paint.exit, for: handle),
             reveal: reveal(paint.reveal),

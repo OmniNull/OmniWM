@@ -258,7 +258,9 @@ extension WorkspaceManager {
     }
 
     func replaceMonitorsForTopologyTransition(with newMonitors: [Monitor]) {
+        let previousMonitors = monitors
         monitors = newMonitors.isEmpty ? [Monitor.fallback()] : newMonitors
+        world.carryStoredFloatingFrames(from: previousMonitors, to: monitors)
 
         let currentMonitorIds = Set(monitors.map(\.id))
         let expectedVisibleMonitorIds = expectedVisibleMonitorIds()

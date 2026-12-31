@@ -156,8 +156,7 @@ extension LayoutRefreshController {
             let frame = ScreenCoordinateSpace.toAppKit(rect: bounds)
             let expectations = [
                 controller.axManager.lastAppliedFrame(for: entry.windowId)?.origin,
-                controller.axManager.pendingFrameWrite(for: entry.windowId)?.origin,
-                controller.axManager.skyLightLivePosition(for: entry.windowId)
+                controller.axManager.pendingFrameWrite(for: entry.windowId)?.origin
             ].compactMap(\.self)
             let strayEpsilon: CGFloat = 32
             let matchesExpectation = expectations.contains {

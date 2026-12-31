@@ -1,9 +1,38 @@
 ---
 title: Community & Support
-description: Community integrations, related forks, support links, and how to report bugs or contribute.
+description: Try styles and widgets, add recipes, find updates, and get help with OmniWM.
 sidebar:
   order: 2
 ---
+
+## Styles, Widgets and Recipes
+
+**Unreleased**. Build from `main` to try the new Community window.
+
+Click OmniWM’s menu bar icon and choose **Community**. Use **Everything** to look around, or choose **Styles**, **Widgets** or **Recipes**. Press **⌘F** to search all of it. The **…** menu has **Sort By** and **Check Again**.
+
+1. Click **+** on a style or widget to preview it on a draft bar. For a style from another maker, add it to your Mac first. Pick a different style to swap it in. Click a checkmark to take one thing out, or **Clear** to start over.
+2. Click a block to see who shared it. **More Info** shows what it can do and any programs it runs. Only add work from people you trust. OmniWM hasn’t reviewed the work in the public catalog.
+3. Choose **Use It** for one pick or **Use These 3…** for three. If Community asks about several things, choose **Yes, Add It** for each one you want, then **Use This Bar**. A widget and its [recipe](/config/init-luau/#recipes-from-community) are separate choices. Recipes start turned off.
+4. **Undo** restores the previous bar. The files you added stay on your Mac.
+
+### Manage what you installed
+
+**Installed** groups styles, widgets and recipes under **In use** and **Not in use**. The number beside it counts updates. You can update an item, switch a recipe on or off, or click **Remove** right in the list.
+
+- To keep a widget installed, right-click it and choose **Take Off the Bar**. This also takes it out of drawers and the island. If that would empty a drawer that came with your style, add another widget there first.
+- **Remove** takes a widget off your bar too. Removing your current style switches to Default. Removing a running recipe turns it off first. Programs that already started may still be running.
+- Click **Undo** to put it back. If you can undo another change, the button names it, for example **Undo Use Lake**.
+
+For style and widget backups, open **…** and choose **Show Backups in Finder**. Recipe backups are in `flex/.backups/` in your config folder.
+
+Right-click a block or an installed item for shortcuts such as **More Info** and **View on GitHub**.
+
+### Sponsor a maker
+
+Open a block to see who you can support. On Mullion, **Sponsor olujicz on GitHub** opens the maker’s GitHub Sponsors page. In **Installed**, the same button says **Sponsor**. **Sponsor OmniWM on GitHub** opens the project’s [BarutSRB page](https://github.com/sponsors/BarutSRB). If there’s no public page to show, the button stays hidden.
+
+For styles from other repositories, see [Adding a style from GitHub](/omnishell/configuration/profiles-palettes/#installing-styles). To share your own work, see [Publish to Community](/omnishell/guides/publish/).
 
 ## Community chat
 
@@ -28,7 +57,7 @@ If you find OmniWM useful, consider supporting development through [GitHub Spons
 
 ## Reporting bugs
 
-Report bugs with the [GitHub issue form](https://github.com/OmniNull/OmniWM/issues/new/choose) and include your OmniWM and macOS versions. A trace helps most: open **Settings → Troubleshooting**, click **Start Recording**, reproduce the bug, then click **Stop & Save Recording** and attach the saved `.log`.
+Report bugs with the [GitHub issue form](https://github.com/OmniNull/OmniWM/issues/new/choose) and include your OmniWM and macOS versions. A trace helps most: open **Settings → Troubleshooting**, click **Start Recording**, reproduce the bug, then click **Stop and Save** and attach the saved `.log`.
 
 :::caution[Review before you attach]
 Review the `.log` before attaching it to a public issue: it can include settings, app and window titles, and title-based rule matchers.
