@@ -123,7 +123,8 @@ extension AXWindowService {
             sizeError: sizeError,
             positionError: positionError,
             failureReason: failureReason,
-            components: components
+            components: components,
+            matchedSize: writeOrder == .positionWithMatchingSize ? liveFrame?.size : nil
         )
     }
 

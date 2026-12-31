@@ -169,10 +169,33 @@ final class AXFrameVerifiedStateTests: XCTestCase {
         let order = AXWindowService.frameWriteOrder(
             currentFrame: live, targetFrame: second, canSkipMatchingSize: true
         )
-        _ = ledger.handleFrameApplyResults([success(for: request, writeOrder: order)])
+        _ = ledger.handleFrameApplyResults([success(for: request, writeOrder: order, matchedSize: live.size)])
         XCTAssertEqual(
             manager.animationFrameComponents(for: id, targetFrame: second.offsetBy(dx: 40, dy: 0)), .position
         )
+    }
+
+    func testMatchingSizeRecordsTheLiveSizeInsteadOfTheTarget() throws {
+        let manager = AXManager()
+        let ledger = manager.frameLedger
+        let window = AXWindowRef(element: AXUIElementCreateApplication(getpid()), windowId: 467_509)
+        let id = window.windowId
+        let target = CGRect(x: 10, y: 20, width: 1506.5, height: 1248)
+        let live = CGSize(width: 1506, height: 1248)
+        let request = try assumedRequest(ledger, window: window, frame: target, components: .all)
+        _ = ledger.handleFrameApplyResults([
+            success(for: request, writeOrder: .positionWithMatchingSize, matchedSize: live)
+        ])
+        XCTAssertEqual(ledger.trustedVerifiedSize(for: id), live)
+        XCTAssertEqual(ledger.lastAppliedFrame(for: id), CGRect(origin: target.origin, size: live))
+
+        let moved = target.offsetBy(dx: 40, dy: 0)
+        let move = try assumedRequest(ledger, window: window, frame: moved, components: .position)
+        _ = ledger.handleFrameApplyResults([success(for: move)])
+        XCTAssertEqual(ledger.trustedVerifiedSize(for: id), live)
+
+        let onePointWider = CGRect(x: 50, y: 20, width: 1507, height: 1248)
+        XCTAssertEqual(manager.animationFrameComponents(for: id, targetFrame: onePointWider), .all)
     }
 
     func testFrameIsReadBeforeWritingOnlyWhenTheReadCanHelp() {
@@ -357,7 +380,8 @@ final class AXFrameVerifiedStateTests: XCTestCase {
     private func success(
         for request: AXFrameApplicationRequest,
         observedFrame: CGRect? = nil,
-        writeOrder: AXFrameWriteOrder = .sizeThenPosition
+        writeOrder: AXFrameWriteOrder = .sizeThenPosition,
+        matchedSize: CGSize? = nil
     ) -> AXFrameApplyResult {
         AXFrameApplyResult(
             requestId: request.requestId,
@@ -372,7 +396,8 @@ final class AXFrameVerifiedStateTests: XCTestCase {
                 sizeError: .success,
                 positionError: .success,
                 failureReason: nil,
-                components: request.components
+                components: request.components,
+                matchedSize: matchedSize
             ),
             traceRequestId: request.traceRequestId
         )
