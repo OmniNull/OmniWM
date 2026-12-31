@@ -26,13 +26,24 @@ extension AXWindowService {
         guard let currentFrame else {
             return .sizeThenPosition
         }
-        if canSkipMatchingSize, currentFrame.size == targetFrame.size {
+        if canSkipMatchingSize, axFrameMatches(currentFrame, target: targetFrame, components: .size) {
             return .positionWithMatchingSize
         }
         if targetFrame.width > currentFrame.width + 0.5 || targetFrame.height > currentFrame.height + 0.5 {
             return .positionThenSize
         }
         return .sizeThenPosition
+    }
+
+    static func readsFrameBeforeWriting(
+        _ targetFrame: CGRect,
+        currentFrameHint: CGRect?,
+        components: AXFrameComponents,
+        verify: Bool
+    ) -> Bool {
+        guard components == .all else { return false }
+        guard let currentFrameHint else { return true }
+        return !verify && axFrameMatches(currentFrameHint, target: targetFrame, components: .size)
     }
 
     static func setFrame(
@@ -60,15 +71,20 @@ extension AXWindowService {
         let components = options.components
         let verify = options.verify
         precondition(!components.isEmpty)
-        var currentFrame = currentFrameHint
-        if components == .all, currentFrame == nil {
+        var liveFrame: CGRect?
+        if readsFrameBeforeWriting(
+            frame, currentFrameHint: currentFrameHint, components: components, verify: verify
+        ) {
             let start = timing == nil ? 0 : DispatchTime.now().uptimeNanoseconds
-            currentFrame = try? self.frame(window)
+            liveFrame = try? self.frame(window)
             if let timing { timing.pointee.preReadNs = elapsedNanoseconds(since: start) }
         }
-        let canSkipMatchingSize = !verify && currentFrameHint == nil
         let writeOrder = components == .all
-            ? frameWriteOrder(currentFrame: currentFrame, targetFrame: frame, canSkipMatchingSize: canSkipMatchingSize)
+            ? frameWriteOrder(
+                currentFrame: liveFrame ?? currentFrameHint,
+                targetFrame: frame,
+                canSkipMatchingSize: !verify && liveFrame != nil
+            )
             : .sizeThenPosition
         let axFrame = convertToAX(frame)
         var position = CGPoint(x: axFrame.origin.x, y: axFrame.origin.y)
