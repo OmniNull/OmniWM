@@ -212,6 +212,7 @@ final class WMController {
 
     @ObservationIgnored
     private(set) lazy var mouseEventHandler = MouseEventHandler(controller: self)
+    @ObservationIgnored var windowTitle: @MainActor (WindowState) -> String? = { OverviewEnvironment.title(of: $0) }
     @ObservationIgnored
     private(set) lazy var mouseWarpHandler = MouseWarpHandler(controller: self)
     let pointerEdgeBarrier = PointerEdgeBarrier()

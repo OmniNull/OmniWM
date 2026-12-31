@@ -18,6 +18,7 @@ final class SurfaceReconciler {
     private(set) var reconcileScheduled = false
     private(set) var forceOrderingOnNextReconcile = false
     var onPlacesChanged: (@MainActor (_ isAnimationTick: Bool) -> Void)?
+    var showsDragSign = false
     private(set) var pendingReconcileScope: ReconcileScope?
     var overlayOrderCheckTask: Task<Void, Never>?
     var pendingOverlaySelection: WindowToken?
@@ -209,23 +210,6 @@ final class SurfaceReconciler {
         }
     }
 
-    func applyAcceptedTabRailGeometry(
-        _ commands: [TabRailGeometryCommand],
-        workspaceId: WorkspaceDescriptor.ID,
-        displayId: CGDirectDisplayID
-    ) {
-        guard !commands.isEmpty,
-              let controller,
-              controller.hasStartedServices,
-              let monitor = controller.workspaceManager.monitor(for: workspaceId),
-              monitor.displayId == displayId,
-              controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == workspaceId
-        else {
-            return
-        }
-        controller.tabRailManager.applyAnimationGeometry(commands, in: workspaceId)
-    }
-
     private func flushScheduledReconcile() {
         guard reconcileScheduled else { return }
         reconcileNow()
@@ -334,6 +318,7 @@ extension SurfaceReconciler {
             applyNativeFullscreenPlaceholders(controller, desired.placeholders, forceOrdering)
         }
         parkingEdgeMaskManager.apply(desired.parkingEdgeMasks)
+        if showsDragSign { controller.mouseEventHandler.refreshDragLanding() }
         appliedScene = desired
         controller.publishPointerEdgeTopology()
         if !borderOutcome.didApply {

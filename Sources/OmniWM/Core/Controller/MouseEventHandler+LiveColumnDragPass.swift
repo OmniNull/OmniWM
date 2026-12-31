@@ -56,16 +56,13 @@ extension MouseEventHandler {
         }
         trackLiveEdgeZone(at: location, monitorFrame: monitor.frame, orientation: context.orientation)
         let reference = liveDragReference(location, orientation: context.orientation)
-        let manager = controller.workspaceManager
-        let viewport = manager.niriViewportState(for: workspaceId)
+        let viewport = controller.workspaceManager.niriViewportState(for: workspaceId)
         var strip = engine.liveColumnStrip(context: context, state: viewport)
         traceLiveStrip(updateLabel, in: workspaceId, at: location, strip: strip, viewport: viewport)
         publishLiveDragHold(on: monitor, strip: strip, context: context, state: viewport)
         let gate = liveEdgeScrollGate(home: move.home, at: reference, engine: engine, workspaceId: workspaceId)
         guard gate != .blocked else { return false }
-        if gate == .stopped {
-            strip = engine.liveColumnStrip(context: context, state: manager.niriViewportState(for: workspaceId))
-        }
+        if gate == .stopped { strip = settledStrip(in: context, engine: engine, controller: controller) }
         if move.phase == .settling, !hasPendingLiveColumnAnimation(in: workspaceId, engine: engine) {
             engine.liveColumnMoveSettled()
         }
@@ -81,6 +78,7 @@ extension MouseEventHandler {
         )
         scheduleLiveHoverCheck(for: step, at: now)
         refreshed = settleLiveDragStep(step, immediate: immediate, at: location, in: workspaceId, engine: engine)
+        noteLiveColumnLanding(after: step, at: reference, strip: strip, context: context, engine: engine)
         return refreshed
     }
 

@@ -17,13 +17,15 @@ Use [App Rules](/features/app-rules/) to exclude problematic apps from tiling or
 
 Drag a tiled window by its title bar to rearrange it or move it onto another display. Native title-bar movement is always available. In [Overview](/features/overview/#arranging-windows), drag any window to any place on any workspace, or press `Command + Return` and type where it should go.
 
-Niri rearranges columns and windows while you drag. Dwindle swaps tiles at their centers and inserts beside tiles, between splits or at workspace edges. A Dwindle tab group moves as one tile. Dragging an individual tab by its rail moves just that tab.
+Niri rearranges columns and windows while you drag. In Dwindle every tile offers five places: left, right, above and below insert your window there, and the center swaps the two. Dividers between tiles and the edges of the workspace work too. A Dwindle tab group moves as one tile. Dragging an individual tab by its rail moves just that tab.
 
-Moves work between Niri and Dwindle in any combination. **Dragging a group to another display takes** in **Settings → Mouse** chooses whether a title-bar or modifier drag carries the whole group or only the active window. A whole group moved into Niri becomes a tabbed column. A swap that would not fit the destination is refused, and a drop on a fullscreen space cancels.
+While you drag, the place where the window lands lights up above all windows, and a label beside the pointer says it in words, such as "Left of Mail" or "Swaps with Notes". Press `Escape` before you let go to put everything back.
+
+Moves work between Niri and Dwindle in any combination. **Dragging a group to another display takes** in **Settings → Mouse** chooses whether a title-bar or modifier drag carries the whole group or only the active window. A whole group moved into Niri becomes a tabbed column. When something doesn't fit there, the label says so before you let go: a window that is too tall to stack gets a new column at the end, and a swap that doesn't fit is refused. A drop on a fullscreen space cancels.
 
 To move a tile from anywhere inside it, choose the keys for **Move a window with the left button and** under **Settings → Mouse**. This defaults to **Off**. Hold exactly the chosen keys and left-drag. You can use the same keys for right-drag resizing or choose different ones. OmniWM takes the matching left press even at a tile edge or when you click without dragging. Choose a shortcut you don’t need for clicks in your apps.
 
-To move a window to another display, hold the modifier and drag the pointer across the display edge. A highlight shows the drop target. Release to move or swap, or bring the pointer back to keep arranging windows on the original display. The **Move windows** trackpad gesture stays on the starting display.
+To move a window to another display, hold the modifier and drag the pointer across the display edge. The place lights up there. Release to move or swap, or bring the pointer back to keep arranging windows on the original display. The **Move windows** trackpad gesture stays on the starting display.
 
 On the starting display, Niri makes room as you drag. Pause over a column to stack, then lift to settle. A tabbed column moves together. In an ordinary stack you move one window. In Dwindle, drag a tile or group over another tile’s middle to swap, near its edge to insert beside it, or over a divider to insert between tiles. Lift to settle. Undo takes back a move.
 

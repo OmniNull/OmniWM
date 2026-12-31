@@ -83,6 +83,7 @@ extension MouseEventHandler {
             _ = controller?.axManager.endNativeTitleBarDrag(for: drag.token)
         }
         state.nativeTitleBarDrag = nil
+        showDragLanding(dragLanding)
     }
 
     func clearNativeTitleBarDrag() {

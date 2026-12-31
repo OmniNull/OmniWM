@@ -45,7 +45,9 @@ struct OverviewEnvironment {
         }
     }
 
-    var windowTitle: (WindowState) -> String? = { entry in
+    var windowTitle: (WindowState) -> String? = { title(of: $0) }
+
+    static func title(of entry: WindowState) -> String? {
         entry.target.hostedMetadata?.title
             ?? AXWindowService.titlePreferFast(windowId: UInt32(entry.windowId))
     }

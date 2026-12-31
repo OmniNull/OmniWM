@@ -157,11 +157,12 @@ extension NiriLayoutEngine {
         return applyLiveAction(action, pointer: pointer, move: move, context: context, state: &state)
     }
 
-    private func liveStepDecision(
+    func liveStepDecision(
         _ pointer: LiveColumnMove.Pointer,
         strip: [LiveColumnMove.StripColumn],
         move: inout LiveColumnMove,
-        context: NiriInteractionContext
+        context: NiriInteractionContext,
+        placesPin: Bool = true
     ) -> LiveColumnMove.Action {
         guard let dragged = liveDraggedColumn(for: move) else { return .nothing }
         let cursor = pointer.cursor
@@ -198,7 +199,7 @@ extension NiriLayoutEngine {
         if let until = liveHoverUntil(on: target.id, side: side, since: previousDwell, pointer: pointer, move: &move) {
             return .hovering(until: until)
         }
-        let pinned = livePinnedColumn(
+        let pinned = !placesPin ? target : livePinnedColumn(
             underPointer,
             target: target,
             in: liveWindowColumns(in: strip, besides: dragged, dropSpace),

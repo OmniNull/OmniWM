@@ -605,6 +605,83 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         )
     }
 
+    func testTheSignFollowsTheDragAndGoesAwayWithTheRelease() throws {
+        for layout in [LayoutType.niri, .dwindle] {
+            let fixture = try makeFixture(pid: layout == .niri ? 938_601 : 938_602, layout: layout)
+            let (dragged, neighbour) = (fixture.tokens[1], fixture.tokens[2])
+            fixture.controller.windowTitle = { "window \($0.windowId)" }
+            let sign = fixture.handler.dragSign
+            try fixture.startLiveDrag(dragged)
+            XCTAssertEqual(sign.landing?.place, .home, "\(layout)")
+            XCTAssertEqual(sign.words, "", "\(layout)")
+
+            let drop = try fixture.farHalf(of: neighbour)
+            fixture.drag(to: drop)
+            fixture.controller.surfaceReconciler.reconcileNow()
+            XCTAssertEqual(
+                sign.landing?.place, layout == .niri ? .beside(neighbour, .right) : .swap(neighbour), "\(layout)"
+            )
+            XCTAssertTrue(sign.words.hasSuffix("window \(neighbour.windowId)"), "\(layout) \(sign.words)")
+
+            fixture.handler.dispatchMouseUp(at: drop)
+            XCTAssertNil(sign.landing, "\(layout)")
+        }
+    }
+
+    func testEscapePutsEverythingBackWhileTheButtonIsDown() throws {
+        for layout in [LayoutType.niri, .dwindle] {
+            let fixture = try makeFixture(pid: layout == .niri ? 938_603 : 938_604, layout: layout)
+            let dragged = fixture.tokens[1]
+            let before = try fixture.frames()
+            let sign = fixture.handler.dragSign
+            try fixture.startLiveDrag(dragged)
+            let drop = try fixture.farHalf(of: fixture.tokens[2])
+            fixture.drag(to: drop)
+            fixture.controller.surfaceReconciler.reconcileNow()
+            XCTAssertNotEqual(try fixture.frames(), before, "\(layout)")
+
+            fixture.handler.cancelDragWithEscape()
+            XCTAssertEqual(try fixture.frames(), before, "\(layout)")
+            XCTAssertEqual(sign.landing?.place, .home, "\(layout)")
+            XCTAssertEqual(sign.words, DragLanding.putBack, "\(layout)")
+
+            fixture.drag(to: CGPoint(x: drop.x + 1, y: drop.y))
+            try fixture.macOSMoves(dragged, to: fixture.frame(dragged).offsetBy(dx: 90, dy: 0))
+            XCTAssertEqual(try fixture.frames(), before, "\(layout)")
+            XCTAssertNil(fixture.engine.liveColumnMove, "\(layout)")
+            XCTAssertNil(fixture.controller.dwindleEngine?.liveMoveToken, "\(layout)")
+
+            fixture.handler.dispatchMouseUp(at: drop)
+            XCTAssertNil(sign.landing, "\(layout)")
+            XCTAssertEqual(fixture.phase, .awaitingCorrection, "\(layout)")
+            XCTAssertEqual(try fixture.frames(), before, "\(layout)")
+        }
+    }
+
+    func testADragThatMovesNoWindowMakesNoSign() throws {
+        let fixture = try makeFixture(pid: 938_606)
+        let start = try fixture.centre(of: fixture.tokens[1])
+        fixture.handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
+        fixture.handler.dispatchMouseDown(
+            at: start, modifiers: [], windowIdUnderPointer: fixture.tokens[1].windowId
+        )
+        fixture.drag(to: CGPoint(x: start.x + 200, y: start.y))
+        fixture.drag(to: CGPoint(x: start.x + 300, y: start.y))
+        XCTAssertEqual(fixture.phase, .dragging)
+        fixture.handler.dispatchMouseUp(at: start)
+        fixture.controller.surfaceReconciler.reconcileNow()
+
+        XCTAssertNil(fixture.handler.existingDragSign)
+    }
+
+    func testEscapeWithoutADragDoesNothing() throws {
+        let fixture = try makeFixture(pid: 938_605)
+        try fixture.beginDrag(fixture.tokens[1])
+        fixture.handler.cancelDragWithEscape()
+        XCTAssertEqual(fixture.phase, .dragging)
+        XCTAssertEqual(fixture.handler.state.nativeTitleBarDrag?.returnsOnRelease, false)
+    }
+
     func testOtherCancelsRestoreTheLayout() throws {
         for cancel in ["interaction", "pointer leaves the display"] {
             let fixture = try makeFixture(pid: cancel == "interaction" ? 938_007 : 938_008)

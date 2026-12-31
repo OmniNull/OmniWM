@@ -62,7 +62,7 @@ struct DwindleLayoutSnapshot {
         }
     }
 
-    func matches(_ node: DwindleNode, at index: Int = 0) -> Bool {
+    func matches(_ node: DwindleNode, at index: Int = 0, pulling token: WindowToken? = nil) -> Bool {
         guard nodes.indices.contains(index) else { return false }
         let saved = nodes[index]
         guard saved.orientation == node.splitOrientation else { return false }
@@ -71,9 +71,13 @@ struct DwindleLayoutSnapshot {
                   let first = saved.firstChild, let second = saved.secondChild,
                   let currentFirst = node.firstChild(), let currentSecond = node.secondChild()
             else { return false }
-            return matches(currentFirst, at: first) && matches(currentSecond, at: second)
+            return matches(currentFirst, at: first, pulling: token) && matches(
+                currentSecond,
+                at: second,
+                pulling: token
+            )
         }
-        return matchesMembers(node.tile, saved: saved)
+        return matchesMembers(node.tile, saved: saved, pulling: token)
     }
 
     func canRestoreInPlace(_ node: DwindleNode, at index: Int = 0) -> Bool {
@@ -105,10 +109,12 @@ struct DwindleLayoutSnapshot {
         }
     }
 
-    private func matchesMembers(_ tile: DwindleTile?, saved: Node, includingState: Bool = true) -> Bool {
+    private func matchesMembers(
+        _ tile: DwindleTile?, saved: Node, includingState: Bool = true, pulling token: WindowToken? = nil
+    ) -> Bool {
         guard let tile else { return saved.members.isEmpty }
         guard tile.members.count == saved.members.count,
-              !includingState || tile.activeToken == saved.active
+              !includingState || tile.activeToken == saved.active || (token != nil && token == saved.active)
         else { return false }
         for (offset, member) in tile.members.enumerated() {
             let expected = members[saved.members.lowerBound + offset]

@@ -30,6 +30,7 @@ extension WMController {
                 _ = CommandHandler.handleHotkeyInvocation(invocation, controller: self)
             }
         }
+        hotkeys.onDragEscape = { [weak self] in self?.mouseEventHandler.cancelDragWithEscape() }
         hotkeys.onKeyboardModeChange = { [weak self] kind in
             self?.keyboardModeDidChange(kind)
         }

@@ -298,6 +298,7 @@ struct LiveColumnMove {
     var pulledStripEnd: Side?
     var originClosedToward: Side?
     var landing: LandingSlot?
+    var landedSpan: ClosedRange<CGFloat>?
     var mateHeight: MateHeight?
     var keptWidths: KeptWidths?
     var pointerHold: PointerHold?

@@ -24,7 +24,7 @@ extension TrackpadWindowMoveFrameTests {
         return fixture
     }
 
-    func testDwindleTrackpadMoveReconsidersOnlyTheUnchangedSiblingPlacement() throws {
+    func testDwindleTrackpadMoveReconsidersCenterAndTheUnchangedSiblingPlacement() throws {
         for grabAtCenter in [false, true] {
             let fixture = try liveDwindleFixture()
             let start = fixture.startFrame
@@ -51,10 +51,12 @@ extension TrackpadWindowMoveFrameTests {
                 let touch = fixture.touch(at: point, grabbedAt: grab)
                 fixture.send(Fixture.event(location: grab, touch: touch, phase: .changed, sample: index + 1))
                 if point == entry { try executePendingRelayout(fixture.controller.layoutRefreshController) }
-                if point != entry, grabAtCenter || point != quarter {
+                if point == nearEdge || point == after || (point == quarter && !grabAtCenter) {
                     XCTAssertEqual(fixture.base.manager.worldSeq, sequence)
+                } else if point != entry {
+                    XCTAssertGreaterThan(fixture.base.manager.worldSeq, sequence)
                 }
-                let swapped = pointerSide == .left && centerSide == nil
+                let swapped = point == middle || (pointerSide == .left && centerSide == nil)
                 XCTAssertEqual(fixture.order(), swapped ? [[fixture.target], [fixture.moved]] : original)
             }
             fixture.cancel()

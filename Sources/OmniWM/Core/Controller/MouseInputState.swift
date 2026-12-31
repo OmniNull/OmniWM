@@ -81,12 +81,22 @@ struct MouseInputState {
         var liveDrag = false
         var liveDragDeclined = false
         var liveDragHandedOver = false
+        var returnsOnRelease = false
+        var isRefused = false
         var canStartLiveNiriDrag = false
         var canStartLiveDwindleDrag = false
         var dwindleLiveDrag = false
         var pointerWasDragged = false
         var pressLocation: CGPoint?
         var releaseLocation: CGPoint?
+
+        var goesHome: Bool {
+            returnsOnRelease || isRefused
+        }
+
+        var movesWindow: Bool {
+            liveDrag || dwindleLiveDrag || goesHome
+        }
     }
 
     enum LiveEdge: Equatable {
@@ -194,7 +204,9 @@ struct MouseInputState {
     var resizeLayout: LayoutType?
     var modifierMouseResize: ModifierMouseResize?
     var moveLayout: LayoutType?
-    var modifierDropFrame: CGRect?
+    var crossingDrop: CrossDisplayDrop?
+    var crossingLanding: DragLanding?
+    var dragLeftHome = false
     var awaitsNativeTitleBarDragTarget = false
     var nativeTitleBarDragPressTimestamp: CGEventTimestamp?
     var nativeTitleBarDragFallbackToken: WindowToken?
@@ -260,6 +272,7 @@ struct LiveDragSession {
     var edgeZoneHold: MouseInputState.LiveEdgeZoneHold?
     var hoverTimer: Timer?
     var followUp: Timer?
+    var showsPendingLanding = false
     var tracedView: LiveStripTrace?
 }
 

@@ -39,7 +39,8 @@ struct CrossDisplayDropPlan {
 extension WMController {
     func crossDisplayDropPlan(
         for drop: CrossDisplayDrop,
-        unit override: CrossDisplayDragUnit? = nil
+        unit override: CrossDisplayDragUnit? = nil,
+        sourceColumn: NiriContainer? = nil
     ) -> CrossDisplayDropPlan? {
         let manager = workspaceManager
         guard drop.sourceWorkspaceId != drop.workspaceId,
@@ -54,17 +55,25 @@ extension WMController {
                   liveCrossDisplayUnitIsCurrent(unit, in: drop.sourceWorkspaceId)
             else { return nil }
         }
-        var constraints = niriConstraints(for: unit, entering: drop.workspaceId, on: drop.monitor)
+        let sourceLayout = manager.activeLayoutKind(for: drop.sourceWorkspaceId)
+        let targetLayout = manager.activeLayoutKind(for: drop.workspaceId)
+        var constraints: [WindowToken: WindowSizeConstraints] = [:]
+        if targetLayout == .niri {
+            collectNiriConstraints(for: unit, on: drop.monitor, into: &constraints)
+        }
 
         let operation: CrossDisplayDropPlan.Operation
         if case let .swap(target) = drop.placement {
             guard isCrossDisplayTransferable(target, in: drop.workspaceId) else { return nil }
             let partner = crossDisplayDragUnit(for: target, in: drop.workspaceId)
-            constraints.merge(niriConstraints(for: partner, entering: drop.sourceWorkspaceId, on: sourceMonitor)) {
-                $1
+            if sourceLayout == .niri {
+                collectNiriConstraints(for: partner, on: sourceMonitor, into: &constraints)
             }
             guard slotAccepts(unit, replacing: partner, in: drop.workspaceId, on: drop.monitor, constraints),
-                  slotAccepts(partner, replacing: unit, in: drop.sourceWorkspaceId, on: sourceMonitor, constraints)
+                  slotAccepts(
+                      partner, replacing: unit, in: drop.sourceWorkspaceId, on: sourceMonitor, constraints,
+                      restoredColumn: sourceColumn
+                  )
             else {
                 return nil
             }
@@ -74,8 +83,8 @@ extension WMController {
         }
         return CrossDisplayDropPlan(
             drop: drop,
-            sourceLayout: manager.activeLayoutKind(for: drop.sourceWorkspaceId),
-            targetLayout: manager.activeLayoutKind(for: drop.workspaceId),
+            sourceLayout: sourceLayout,
+            targetLayout: targetLayout,
             unit: unit,
             operation: operation,
             constraints: constraints
@@ -147,15 +156,14 @@ extension WMController {
         }
     }
 
-    private func niriConstraints(
-        for unit: CrossDisplayDragUnit,
-        entering workspaceId: WorkspaceDescriptor.ID,
-        on monitor: Monitor
-    ) -> [WindowToken: WindowSizeConstraints] {
-        guard workspaceManager.activeLayoutKind(for: workspaceId) == .niri else { return [:] }
-        return Dictionary(uniqueKeysWithValues: unit.tokens.map { token in
-            (token, layoutRefreshController.destinationConstraints(for: token, on: monitor))
-        })
+    private func collectNiriConstraints(
+        for unit: borrowing CrossDisplayDragUnit, on monitor: Monitor,
+        into constraints: inout [WindowToken: WindowSizeConstraints]
+    ) {
+        constraints.reserveCapacity(constraints.count + unit.tokens.count)
+        for token in unit.tokens {
+            constraints[token] = layoutRefreshController.destinationConstraints(for: token, on: monitor)
+        }
     }
 
     private func slotAccepts(
@@ -163,21 +171,23 @@ extension WMController {
         replacing partner: CrossDisplayDragUnit,
         in workspaceId: WorkspaceDescriptor.ID,
         on monitor: Monitor,
-        _ constraints: [WindowToken: WindowSizeConstraints]
+        _ constraints: [WindowToken: WindowSizeConstraints],
+        restoredColumn: NiriContainer? = nil
     ) -> Bool {
         switch workspaceManager.activeLayoutKind(for: workspaceId) {
         case .niri:
             guard let engine = niriEngine,
                   let partnerNode = engine.findNode(for: partner.activeToken, in: workspaceId),
-                  let column = engine.findColumn(containing: partnerNode, in: workspaceId)
+                  let column = restoredColumn ?? engine.findColumn(containing: partnerNode, in: workspaceId)
             else {
                 return false
             }
-            guard !incoming.isGroup else { return column.windowNodes.count == 1 }
+            guard !incoming.isGroup else {
+                return column.windowNodeCount == (partnerNode.parent === column ? 1 : 0)
+            }
             return engine.columnCanAcceptTransfer(
                 column,
-                adding: NiriWindow(token: incoming.activeToken),
-                addingConstraints: constraints[incoming.activeToken],
+                with: constraints[incoming.activeToken] ?? .unconstrained,
                 removing: partnerNode,
                 in: workspaceId,
                 geometry: niriSizingGeometry(for: monitor)
@@ -204,8 +214,7 @@ extension WMController {
                   let column = engine.findColumn(containing: targetNode, in: workspaceId),
                   engine.columnCanAcceptTransfer(
                       column,
-                      adding: NiriWindow(token: unit.activeToken),
-                      addingConstraints: constraints[unit.activeToken],
+                      with: constraints[unit.activeToken] ?? .unconstrained,
                       in: workspaceId,
                       geometry: niriSizingGeometry(for: drop.monitor)
                   )

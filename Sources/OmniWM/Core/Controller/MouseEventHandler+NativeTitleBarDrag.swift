@@ -351,6 +351,7 @@ extension MouseEventHandler {
         drag.pressLocation = state.leftPressLocation
         drag.releaseLocation = state.leftReleaseLocation
         completeNativeTitleBarRelease(drag)
+        showDragLanding(dragLanding)
     }
 
     private func completeNativeTitleBarRelease(_ drag: MouseInputState.NativeTitleBarDrag) {

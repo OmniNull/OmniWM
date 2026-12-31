@@ -126,10 +126,7 @@ extension MouseEventHandler {
         state.liveDragLayoutStart = layoutStart
         let referenceFrame = livePointer.location == nil ? drag.pressFrame : observed
         let pointer = livePointer.location ?? state.leftPressLocation
-        let referenceOffset: CGFloat? = if let referenceFrame, let pointer {
-            context.primaryStart(of: referenceFrame) + context.primarySpan(of: referenceFrame) / 2
-                - context.primaryCoordinate(of: pointer)
-        } else { nil }
+        let referenceOffset = Self.referenceOffset(of: referenceFrame, from: pointer, in: context)
         liveDragSession = .init(referenceOffset: referenceOffset)
         drag.liveDrag = true
         drag.adoptionStartFrame = start
@@ -140,7 +137,17 @@ extension MouseEventHandler {
             holdLiveEdgeZone(startingAt: location, monitorFrame: monitor.frame, orientation: context.orientation)
         }
         controller.syncLiveDragPointerHold(active: true)
+        state.nativeTitleBarDrag = drag
+        if let pointer { followDragSign(to: pointer) }
         return true
+    }
+
+    private static func referenceOffset(
+        of frame: CGRect?, from pointer: CGPoint?, in context: NiriInteractionContext
+    ) -> CGFloat? {
+        guard let frame, let pointer else { return nil }
+        return context.primaryStart(of: frame) + context.primarySpan(of: frame) / 2
+            - context.primaryCoordinate(of: pointer)
     }
 
     private func traceLiveDragCheck(_ drag: MouseInputState.NativeTitleBarDrag, entry: WindowState) {
@@ -367,6 +374,7 @@ extension MouseEventHandler {
         liveDragSession = nil
         state.nativeTitleBarDrag?.liveDrag = false
         livePointer.samples = []
+        showDragLanding(dragLanding)
     }
 
     private func runLiveDropScroll() {

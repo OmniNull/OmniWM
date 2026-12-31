@@ -84,8 +84,7 @@ extension DwindleLayoutEngine {
         source: DwindleNode,
         currentLocation: CGPoint,
         at time: TimeInterval,
-        workspaceFrame: CGRect?,
-        carriedCenter: CGPoint? = nil
+        workspaceFrame: CGRect?
     ) -> (token: WindowToken?, region: CGRect?) {
         guard isInteractiveMoveTargetValid(move) else {
             interactiveMoveCancel()
@@ -120,25 +119,9 @@ extension DwindleLayoutEngine {
             interactiveMove?.target = .tile(target, direction: nil)
             return (target, nil)
         }
-        var direction = WindowMoveGeometry.insertionDirection(at: currentLocation, in: frame)
-        if let carriedCenter, let side = direction, source.sibling() === node,
-           let own = source.presentedFrame(at: time), keepsPlace(own, inserting: side, beside: frame)
-        {
-            let sibling = DwindleLiveMove.KeptSibling(token: target, frame: frame, side: side)
-            direction = sibling.direction(for: carriedCenter)
-            if direction == side { liveMove?.keptSibling = sibling }
-        }
+        let direction = WindowMoveGeometry.insertionDirection(at: currentLocation, in: frame)
         interactiveMove?.target = .tile(target, direction: direction)
-        return (target, WindowMoveGeometry.targetFrame(in: frame, direction: direction))
-    }
-
-    private func keepsPlace(_ own: CGRect, inserting direction: Direction, beside other: CGRect) -> Bool {
-        switch direction {
-        case .left: own.maxX <= other.minX
-        case .right: own.minX >= other.maxX
-        case .up: own.minY >= other.maxY
-        case .down: own.maxY <= other.minY
-        }
+        return (target, frame)
     }
 
     func interactiveMoveTargetFrame(at time: TimeInterval) -> CGRect? {
@@ -217,8 +200,21 @@ extension DwindleLayoutEngine {
         let vertical = min(point.y - frame.minY, frame.maxY - point.y)
         let threshold = min(24, min(frame.width, frame.height) / 10)
         guard min(horizontal, vertical) <= threshold else { return nil }
-        return horizontal <= vertical
+        let direction: Direction = horizontal <= vertical
             ? (point.x < frame.midX ? .left : .right)
             : (point.y < frame.midY ? .down : .up)
+        guard let start, liveTabMoveToken == nil else { return direction }
+        let began = Self.distance(from: start, to: direction, of: frame)
+        guard frame.contains(start), began <= threshold else { return direction }
+        return min(horizontal, vertical) <= began / 2 ? direction : nil
+    }
+
+    private static func distance(from point: CGPoint, to edge: Direction, of frame: CGRect) -> CGFloat {
+        switch edge {
+        case .left: point.x - frame.minX
+        case .right: frame.maxX - point.x
+        case .up: frame.maxY - point.y
+        case .down: point.y - frame.minY
+        }
     }
 }

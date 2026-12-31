@@ -250,10 +250,11 @@ extension MouseEventHandler {
     }
 
     func clearMoveInteractionState() {
-        if state.modifierDropFrame != nil { hideModifierDrop() }
         state.isMoving = false
         state.moveLayout = nil
         state.activeInteractionSource = nil
+        endCrossing()
+        showDragLanding(dragLanding)
     }
 
     func clearResizeInteractionState() {

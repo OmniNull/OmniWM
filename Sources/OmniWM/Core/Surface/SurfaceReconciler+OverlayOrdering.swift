@@ -5,6 +5,23 @@ import CoreGraphics
 import OmniWMLayerCorners
 
 extension SurfaceReconciler {
+    func applyAcceptedTabRailGeometry(
+        _ commands: [TabRailGeometryCommand],
+        workspaceId: WorkspaceDescriptor.ID,
+        displayId: CGDirectDisplayID
+    ) {
+        guard !commands.isEmpty,
+              let controller,
+              controller.hasStartedServices,
+              let monitor = controller.workspaceManager.monitor(for: workspaceId),
+              monitor.displayId == displayId,
+              controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == workspaceId
+        else {
+            return
+        }
+        controller.tabRailManager.applyAnimationGeometry(commands, in: workspaceId)
+    }
+
     static func liveOverlaysBelow(
         _ target: CGWindowID, ring: CGWindowID?, rail: CGWindowID?
     ) -> (ring: Bool, rail: Bool)? {

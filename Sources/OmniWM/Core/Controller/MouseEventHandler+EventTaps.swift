@@ -59,11 +59,10 @@ extension MouseEventHandler {
     }
 
     func cancelDisabledModifierInteractions() {
-        if controller?.settings.gestures.mouseMoveModifier == .off {
-            if state.isMoving, state.activeInteractionSource == .mouse(.left) {
-                cancelActiveMouseInteraction()
-            }
-            destroyModifierDropPanel()
+        if controller?.settings.gestures.mouseMoveModifier == .off,
+           state.isMoving, state.activeInteractionSource == .mouse(.left)
+        {
+            cancelActiveMouseInteraction()
         }
         if controller?.settings.gestures.mouseResizeModifier == .off {
             cancelModifierMouseResize()
