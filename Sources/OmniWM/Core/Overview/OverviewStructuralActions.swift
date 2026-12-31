@@ -10,6 +10,7 @@ import QuartzCore
 final class OverviewStructuralActions {
     private(set) weak var wmController: WMController?
     let windowFacts: OverviewWindowFacts
+    var history = OverviewPlacementHistory()
 
     init(wmController: WMController, windowFacts: OverviewWindowFacts) {
         self.wmController = wmController
@@ -17,6 +18,23 @@ final class OverviewStructuralActions {
     }
 
     func performStructuralHotkey(
+        _ command: HotkeyCommand,
+        selectedHandle: WindowHandle
+    ) -> StructuralMutationOutcome? {
+        guard Self.isStructuralHotkey(command) else { return nil }
+        let transfers = switch command {
+        case .windowMovement(.downOrToWorkspaceDown),
+             .windowMovement(.upOrToWorkspaceUp): true
+        case .move: wmController?.settings.focus.moveCrossesMonitorAtEdge == true
+        default: CommandHandler.layoutChangeCoverage(of: command) == .everyNiriWorkspace
+        }
+        let start = changeStart(for: selectedHandle, coveringTransfers: transfers)
+        let result = applyStructuralHotkey(command, selectedHandle: selectedHandle)
+        if case let .changed(mutation) = result { record(mutation, since: start) }
+        return result
+    }
+
+    private func applyStructuralHotkey(
         _ command: HotkeyCommand,
         selectedHandle: WindowHandle
     ) -> StructuralMutationOutcome? {
@@ -31,11 +49,9 @@ final class OverviewStructuralActions {
 
         switch command {
         case let .move(direction):
-            guard isNiri else { return .unchanged }
-            let outcome = wmController.niriLayoutHandler.moveWindow(
-                handle: selectedHandle,
-                direction: direction
-            )
+            let outcome = isNiri
+                ? wmController.niriLayoutHandler.moveWindow(handle: selectedHandle, direction: direction)
+                : moveDwindle(selectedHandle, direction: direction, in: workspaceId, swapping: false)
             if case .atWorkspaceEdge = outcome,
                wmController.settings.focus.moveCrossesMonitorAtEdge
             {
@@ -46,7 +62,9 @@ final class OverviewStructuralActions {
             }
             return outcome
         case let .moveColumn(direction):
-            guard isNiri else { return .unchanged }
+            guard isNiri else {
+                return moveDwindle(selectedHandle, direction: direction, in: workspaceId, swapping: true)
+            }
             return wmController.niriLayoutHandler.moveOverviewColumn(
                 containing: selectedHandle,
                 target: .direction(direction)

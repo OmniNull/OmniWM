@@ -135,6 +135,8 @@ The **Command Palette** section in **Settings > Shortcuts** edits the keys used 
 
 The **Overview** section edits the keys used inside Overview. The defaults are `Control + Tab` and `Control + Shift + Tab` to switch displays, `Tab` and `Shift + Tab` to cycle selections, and `Command + W` to close the selected window. The Overview toggle takes precedence if its global chord is also assigned to one of these actions. See [Overview](/features/overview/#finding-and-focusing-windows).
 
+A few keys inside Overview are fixed: `Command + Return` moves the chosen window, `Command + Z` and `Shift + Command + Z` undo and redo, and `Command + Plus`, `Command + Minus` and `Command + 0` zoom.
+
 ## Move Window
 
 | Action | Default Shortcut | Layout |

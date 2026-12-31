@@ -192,6 +192,7 @@ extension WMController {
         guard borderUsesDarkAppearance != dark else { return }
         borderUsesDarkAppearance = dark
         surfaceReconciler.noteBorderChanged()
+        updateOverviewSettings()
     }
 
     func setGapSize(_ size: Double, publishChange: Bool = true) {

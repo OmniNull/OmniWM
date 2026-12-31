@@ -79,6 +79,19 @@ extension NiriLayoutEngine {
         in workspaceId: WorkspaceDescriptor.ID,
         geometry: NiriSizingGeometry
     ) -> Bool {
+        columnCanAcceptTransfer(
+            column, with: addingConstraints ?? window.constraints,
+            removing: removedWindow, in: workspaceId, geometry: geometry
+        )
+    }
+
+    func columnCanAcceptTransfer(
+        _ column: NiriContainer,
+        with constraints: WindowSizeConstraints,
+        removing removedWindow: NiriWindow? = nil,
+        in workspaceId: WorkspaceDescriptor.ID,
+        geometry: NiriSizingGeometry
+    ) -> Bool {
         let workingFrame = geometry.workingFrame
         let gaps = geometry.gaps
         let orientation = geometry.orientation
@@ -89,7 +102,7 @@ extension NiriLayoutEngine {
             return orientation == .horizontal ? minSize.height : minSize.width
         }
         let remaining = projectedWindows(in: column, workspaceId: workspaceId).filter { $0 !== removedWindow }
-        let minSum = remaining.reduce(axisMinimum(addingConstraints ?? window.constraints)) {
+        let minSum = remaining.reduce(axisMinimum(constraints)) {
             $0 + axisMinimum($1.constraints)
         }
         let gapSum = gaps * CGFloat(remaining.count + 2)

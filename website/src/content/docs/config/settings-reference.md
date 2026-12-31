@@ -280,8 +280,8 @@ Overview visibility, zoom, input and colors.
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `enabled` *(optional)* | boolean | `true` | Enables Overview. When off, its shortcuts, mouse button, trackpad gesture, and direct commands cannot open it; saved input assignments remain available when re-enabled. |
-| `zoom` | float | `1.0` | Overview zoom factor, clamped to `0.5`–`1.5`. Zoom changes made in Overview are saved when it closes. |
-| `backdrop` | color table | `0.05, 0.05, 0.08, 0.0` | Backdrop behind the zoomed-out workspaces; transparent by default. |
+| `zoom` | float | `1.0` | How close Overview opens, clamped to `1.0`–`3.0`. `1.0` shows every workspace; more starts closer to your window. Zooming in Overview doesn’t change it. |
+| `backdrop` | color table | `0.05, 0.05, 0.08, 0.0` | Color behind the workspaces; transparent by default. |
 | `windowBorders.normal` | color table | `0.3, 0.3, 0.35, 0.5` | Border for windows at rest. |
 | `windowBorders.hovered` | color table | `0.4, 0.6, 1.0, 1.0` | Border for the hovered window. |
 | `windowBorders.selected` | color table | `0.3, 0.8, 0.4, 1.0` | Border for the selected window when `matchFocusBorder` is false. |

@@ -5,6 +5,7 @@ import AppKit
 import CoreGraphics
 import CoreText
 import Foundation
+import QuartzCore
 
 enum OverviewRenderGeometry {
     struct RestAnchor: Equatable {
@@ -41,13 +42,28 @@ enum OverviewRenderGeometry {
         )
     }
 
+    static func cameraTransform(for layout: OverviewLayout, progress: Double) -> CATransform3D {
+        guard progress != 1, let section = layout.workspaceSections.first(where: {
+            $0.workspaceId == layout.anchorWorkspaceId
+        }), let anchor = restAnchor(for: section) else { return CATransform3DIdentity }
+        let share = CGFloat(progress)
+        let scale = anchor.restBounds.width / anchor.overviewBounds.width
+        var transform = CATransform3DIdentity
+        transform.m11 = share + (1 - share) * scale
+        transform.m22 = transform.m11
+        transform.m41 = (1 - share) * (anchor.restBounds.minX - anchor.overviewBounds.minX * scale)
+        transform.m42 = (1 - share) * (anchor.restBounds.minY - anchor.overviewBounds.minY * scale)
+        return transform
+    }
+
     static func visibleContentRect(
         bounds: CGRect,
-        scrollOffset: CGFloat,
+        scrollOffset: CGPoint,
         progress: Double = 1,
         transitioning: Bool = false
     ) -> CGRect {
-        let visible = bounds.offsetBy(dx: 0, dy: scrollOffset * (transitioning ? 1 : CGFloat(progress)))
+        let share = transitioning ? 1 : CGFloat(progress)
+        let visible = bounds.offsetBy(dx: scrollOffset.x * share, dy: scrollOffset.y * share)
         return transitioning ? bounds.union(visible) : visible
     }
 

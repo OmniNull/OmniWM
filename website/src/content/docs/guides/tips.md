@@ -15,7 +15,7 @@ Use [App Rules](/features/app-rules/) to exclude problematic apps from tiling or
 
 ## Swap windows by dragging
 
-Drag a tiled window by its title bar to rearrange it or move it onto another display. Native title-bar movement is always available. In [Overview](/features/overview/), drag a thumbnail to a workspace, window position or Niri column gap.
+Drag a tiled window by its title bar to rearrange it or move it onto another display. Native title-bar movement is always available. In [Overview](/features/overview/#arranging-windows), drag any window to any place on any workspace, or press `Command + Return` and type where it should go.
 
 Niri rearranges columns and windows while you drag. Dwindle swaps tiles at their centers and inserts beside tiles, between splits or at workspace edges. A Dwindle tab group moves as one tile. Dragging an individual tab by its rail moves just that tab.
 

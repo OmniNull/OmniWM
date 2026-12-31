@@ -270,7 +270,7 @@ extension NiriLayoutEngine {
 
     func projectedPrimarySpan(
         of column: borrowing NiriContainer, windows: borrowing Span<NiriWindow>, geometry: NiriSizingGeometry,
-        fullMembership: Bool? = nil
+        fullMembership: Bool? = nil, settled: Bool = false
     ) -> CGFloat {
         let orientation = geometry.orientation
         if let liveSlot = column.liveSlotSpan, liveSlot.orientation == orientation {
@@ -279,19 +279,14 @@ extension NiriLayoutEngine {
         let usesFittedSpan = orientation == .horizontal
             ? column.fittedWidth != nil
             : column.fittedHeight != nil
-        if usesFittedSpan {
-            return orientation == .horizontal ? column.cachedWidth : column.cachedHeight
+        if !usesFittedSpan {
+            let complete = if let fullMembership { fullMembership } else { windows.count == column.windowNodeCount }
+            if !complete || column.isTabbed && windows.count <= 1 {
+                return rawProjectedPrimarySpan(of: column, windows: windows, geometry: geometry)
+            }
         }
-        let includesAllWindows = if let fullMembership {
-            fullMembership
-        } else {
-            windows.count == column.windowNodeCount
-        }
-        if includesAllWindows, !column.isTabbed || windows.count > 1 {
-            return orientation == .horizontal ? column.cachedWidth : column.cachedHeight
-        }
-
-        return rawProjectedPrimarySpan(of: column, windows: windows, geometry: geometry)
+        if settled { return orientation == .horizontal ? column.settledWidth : column.settledHeight }
+        return orientation == .horizontal ? column.cachedWidth : column.cachedHeight
     }
 
     func ensureProjectedSelectionVisible(

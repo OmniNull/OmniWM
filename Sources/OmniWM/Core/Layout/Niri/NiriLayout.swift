@@ -163,6 +163,7 @@ extension NiriLayoutEngine {
     func prepareLayoutColumns(
         _ projectedColumns: [NiriProjectedColumn],
         context: borrowing NiriCalculationContext,
+        settled: Bool = false,
         into columns: inout [NiriPreparedLayoutColumn]
     ) {
         for projectedColumn in projectedColumns {
@@ -186,22 +187,22 @@ extension NiriLayoutEngine {
         columns.removeAll(keepingCapacity: true)
         columns.reserveCapacity(projectedColumns.count)
         let usesTopBarHeight = context.orientation == .vertical && renderStyle.tabIndicatorEdge == .top
+        let geometry = NiriSizingGeometry(
+            workingFrame: context.area.workingFrame, gaps: context.primaryGap, orientation: context.orientation
+        )
         var runningPos: CGFloat = 0
         for projectedColumn in projectedColumns {
             let span = projectedPrimarySpan(
-                for: projectedColumn,
-                workingFrame: context.area.workingFrame,
-                gap: context.primaryGap,
-                orientation: context.orientation
+                of: projectedColumn.column, windows: projectedColumn.windows.span, geometry: geometry, settled: settled
             )
-            if usesTopBarHeight, projectedColumn.windows.count == 1, projectedColumn.column.isTabbed,
+            if !settled, usesTopBarHeight, projectedColumn.windows.count == 1, projectedColumn.column.isTabbed,
                projectedColumn.column.liveSlotSpan == nil, projectedColumn.column.cachedHeight != span
             {
                 projectedColumn.column.cachedHeight = span
             }
             columns.append(NiriPreparedLayoutColumn(
                 span: span,
-                renderOffset: projectedColumn.column.renderOffset(at: context.time),
+                renderOffset: settled ? .zero : projectedColumn.column.renderOffset(at: context.time),
                 position: runningPos
             ))
             runningPos += span + context.primaryGap

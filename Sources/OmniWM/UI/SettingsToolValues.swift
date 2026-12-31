@@ -62,7 +62,10 @@ extension SettingsControlContext {
         case .overviewZoom:
             return .number(
                 shown(\.zoom, field: .init(.overviewZoom)).percent(),
-                SettingsNumberRange(range: 50 ... 150, step: 5, unit: "%"), isActive: true
+                SettingsNumberRange(
+                    range: OverviewSettings.zoomRange.lowerBound * 100 ... OverviewSettings.zoomRange.upperBound * 100,
+                    step: 10, unit: "%"
+                ), isActive: true
             )
         case .overviewInvert:
             return .toggle(everywhere(

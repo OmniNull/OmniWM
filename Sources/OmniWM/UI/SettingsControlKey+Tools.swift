@@ -69,8 +69,9 @@ extension SettingsControlKey {
             words: ["expose", "mission control"], section: .overview, tint: .blue
         ),
         .overviewZoom: Info(
-            title: "Zoom", short: "Overview zoom", icon: "plus.magnifyingglass", undo: "Overview Zoom",
-            anchors: ["Zoom", "Layout"], section: .overview, tint: .blue
+            title: "Zoom when it opens", short: "Overview zoom", icon: "plus.magnifyingglass", undo: "Overview Zoom",
+            anchors: ["Zoom", "Layout"], caption: "100% shows every workspace. More starts closer to your window.",
+            section: .overview, tint: .blue
         ),
         .overviewInvert: Info(
             title: "Scroll the other way", short: "Invert overview scrolling", icon: "arrow.up.arrow.down",

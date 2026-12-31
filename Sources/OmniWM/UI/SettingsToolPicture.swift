@@ -6,7 +6,6 @@ import SwiftUI
 struct SettingsToolPicture: View {
     let tool: SettingsTool
     let settings: SettingsStore
-    @Environment(\.colorScheme) private var colorScheme
 
     private static let drawnWidth: CGFloat = 384
 
@@ -36,7 +35,7 @@ struct SettingsToolPicture: View {
                 }
             }
             switch tool {
-            case .overview: overview(ready)
+            case .overview: SettingsOverviewPicture(settings: settings)
             case .switcher:
                 SettingsSwitcherPicture(
                     look: settings.windowSwitcher.look,
@@ -44,38 +43,6 @@ struct SettingsToolPicture: View {
                 )
             case .palette: palette
             case .terminal: terminal
-            }
-        }
-    }
-
-    private func overview(_ ready: Bool) -> some View {
-        let overview = settings.overview
-        let selected = overview.matchFocusBorder
-            ? BorderConfig.from(settings: settings, isDark: colorScheme == .dark).color : overview.selectedBorderColor
-        return Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(overview.backdropColor.swiftUIColor))
-            let zoom = overview.zoom
-            let width = size.width * 0.25 * zoom
-            let height = width * 0.68
-            for row in 0 ..< 3 {
-                for column in 0 ..< 3 {
-                    let frame = CGRect(
-                        x: size.width / 2 + (CGFloat(column) - 1.5) * width * 1.12 + width * 0.06,
-                        y: size.height / 2 + (CGFloat(row) - 1.5) * height * 1.2 + height * 0.1,
-                        width: width, height: height
-                    )
-                    let index = row * 3 + column
-                    let color = index == 4 ? selected : index == 5
-                        ? overview.hoveredBorderColor : overview.normalBorderColor
-                    context.drawWindow(
-                        frame, radius: 5, artwork: [.editor, .reader, .landscape][(row + column) % 3], ready: ready
-                    )
-                    context.stroke(
-                        Path(roundedRect: frame.insetBy(dx: -1, dy: -1), cornerRadius: 6),
-                        with: .color(color.swiftUIColor),
-                        lineWidth: index == 4 ? 3 : 1.5
-                    )
-                }
             }
         }
     }

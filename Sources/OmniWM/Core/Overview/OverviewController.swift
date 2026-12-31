@@ -17,9 +17,10 @@ final class OverviewController {
     var onVisibilityChanged: (() -> Void)?
     private let overviewSnapshot: OverviewSnapshot
     let drag: OverviewDragSession
-    private let mutationSession: OverviewMutationSession
-    private let structuralActions: OverviewStructuralActions
-    private let projection: OverviewViewportProjection
+    let move: OverviewMoveSession
+    let mutationSession: OverviewMutationSession
+    let structuralActions: OverviewStructuralActions
+    let projection: OverviewViewportProjection
     var selectedWindowHandle: WindowHandle? {
         projection.selectedWindowHandle
     }
@@ -46,7 +47,6 @@ final class OverviewController {
     var onActivateWindow: ((WindowHandle, WorkspaceDescriptor.ID) -> Void)?
     var onActivateWorkspace: ((WorkspaceDescriptor.ID) -> Bool)?
     var onCloseWindow: ((WindowHandle) -> Bool)?
-    private let wallpaperCache = OverviewWallpaperCache()
     var isOpen: Bool {
         state.isOpen
     }
@@ -69,8 +69,7 @@ final class OverviewController {
         overviewSnapshot = OverviewSnapshot(wmController: wmController, facts: windowFacts)
         projection = OverviewViewportProjection(
             wmController: wmController,
-            snapshot: overviewSnapshot,
-            scale: presentation.configuredScale
+            snapshot: overviewSnapshot
         )
         focusSession = OverviewFocusSession(
             wmController: wmController,
@@ -96,6 +95,7 @@ final class OverviewController {
             structuralActions: structuralActions,
             mutationSession: mutationSession
         )
+        move = OverviewMoveSession(projection: projection, windowSession: windowSession)
         thumbnailCapture = previewCapture ?? OverviewThumbnailCapture()
         input = OverviewInputHandler(
             projection: projection,
@@ -114,6 +114,7 @@ final class OverviewController {
         animationMediaTimeProvider: @escaping OverviewAnimator.MediaTimeProvider
     ) {
         drag.connect(overview: self)
+        move.connect(overview: self)
         focusSession.connect(overview: self)
         mutationSession.connect(overview: self)
         animator = OverviewAnimator(
@@ -127,9 +128,6 @@ final class OverviewController {
         }
         windowSession.previewForHandle = { [weak thumbnailCapture] handle in
             thumbnailCapture?.preview(for: handle)
-        }
-        windowSession.wallpaperForDisplay = { [weak wallpaperCache] displayId, maxPixelSize in
-            wallpaperCache?.image(for: displayId, maxPixelSize: maxPixelSize)
         }
         thumbnailCapture.onPreview = { [weak windowSession] handle, frame in
             windowSession?.updatePreview(frame, for: handle)
@@ -213,7 +211,7 @@ extension OverviewController {
             settings: wmController.settings,
             isDark: wmController.borderUsesDarkAppearance
         )
-        projection.scale = presentation.configuredScale
+        projection.openingZoom = presentation.configuredZoom
         overviewSnapshot.build()
 
         let manager = wmController.workspaceManager
@@ -228,30 +226,25 @@ extension OverviewController {
         }
 
         projection.rebuildProjectedLayouts()
+        projection.centerSelections()
     }
 
     func updateSettings() {
         guard let wmController else { return }
 
-        let (scaleChanged, appearanceChanged) = presentation.update(
+        let (zoomChanged, appearanceChanged) = presentation.update(
             settings: wmController.settings,
             isDark: wmController.borderUsesDarkAppearance
         )
-
-        guard state.isOpen else {
-            projection.scale = presentation.configuredScale
-            return
+        projection.openingZoom = presentation.configuredZoom
+        guard state.isOpen, zoomChanged || appearanceChanged else { return }
+        if zoomChanged {
+            for monitorId in Array(projection.layoutsByMonitor.keys) {
+                projection.setZoom(presentation.configuredZoom, on: monitorId)
+            }
         }
-        guard scaleChanged || appearanceChanged else { return }
-
-        if scaleChanged {
-            let anchors = projection.captureSelectedViewportAnchors()
-            projection.scale = presentation.configuredScale
-            projection.rebuildProjectedLayouts(preservingSelectedAnchors: anchors)
-            updateWindowDisplays(palette: appearanceChanged ? presentation.renderPalette : nil)
-        } else {
-            windowSession.updatePalette(presentation.renderPalette)
-        }
+        if appearanceChanged { windowSession.updatePalette(presentation.renderPalette) }
+        updateWindowDisplays()
     }
 
     func dismiss(
@@ -277,9 +270,9 @@ extension OverviewController {
         if hasActiveDragSession {
             drag.cancelDrag()
         }
+        move.end()
 
         mutationSession.releaseViewportPreservation()
-        commitOverviewPans()
         let resolvedTargetWindow = reason == .selection ? targetWindow : nil
         if let resolvedTargetWindow {
             prepareActivation(resolvedTargetWindow)
@@ -302,15 +295,6 @@ extension OverviewController {
         }
     }
 
-    func commitOverviewPans() {
-        guard let wmController else { return }
-        let pans = projection.drainStripPans()
-        guard !pans.isEmpty else { return }
-        let affected = wmController.niriLayoutHandler.commitOverviewPans(pans)
-        overviewSnapshot.refresh(affectedWorkspaceIds: affected, settledNiriFrames: true)
-        projection.rebuildProjectedLayouts(revealingSelection: false)
-    }
-
     func refreshCachedOverviewProjection(
         affectedWorkspaceIds: Set<WorkspaceDescriptor.ID>,
         selectedHandle: WindowHandle? = nil,
@@ -327,9 +311,6 @@ extension OverviewController {
             overviewSnapshot.windows[$0]?.workspaceId == workspaceManager.workspace(for: $0.id)
         } == true
         let anchors = preservesViewport ? [:] : projection.captureSelectedViewportAnchors()
-        let stripViewportOrigins = preservesViewport
-            ? projection.captureStripViewportOrigins(in: affectedWorkspaceIds)
-            : [:]
 
         overviewSnapshot.refresh(affectedWorkspaceIds: affectedWorkspaceIds, settledNiriFrames: settledNiriFrames)
 
@@ -341,14 +322,16 @@ extension OverviewController {
         }
         projection.rebuildProjectedLayouts(
             preservingSelectedAnchors: anchors,
-            preservingStripViewportOrigins: stripViewportOrigins,
-            revealingSelection: revealingSelection && !preservesViewport
+            revealingSelection: revealingSelection && !preservesViewport,
+            keepingLines: drag.isActive || move.isActive
         )
+        drag.refreshPlacements()
+        move.refresh()
         windowSession.updateWindowDisplays(state: state, update: update)
     }
 
-    private func updateWindowDisplays(palette: OverviewRenderPalette? = nil) {
-        windowSession.updateWindowDisplays(state: state, palette: palette)
+    private func updateWindowDisplays() {
+        windowSession.updateWindowDisplays(state: state)
     }
 
     private func updatePreviewVisibility() {
@@ -390,15 +373,9 @@ extension OverviewController {
 
     func completeCloseTransition(targetWindow: WindowHandle?) {
         guard state.isOpen else { return }
-        let rememberedZoom = Double(projection.scale)
         focusSession.completeCloseTransition(targetWindow: targetWindow) {
             animator?.settle(at: 0)
             state = .closed
-            if let settings = wmController?.settings.overview,
-               abs(settings.zoom - rememberedZoom) > Double(OverviewViewportProjection.zoomEpsilon)
-            {
-                settings.zoom = rememberedZoom
-            }
             cleanup()
             endOwnedSession()
             updateWindowDisplays()
@@ -468,10 +445,9 @@ extension OverviewController {
 
     private func cleanup() {
         thumbnailCapture.clear()
-        wallpaperCache.clear()
         input.reset()
+        projection.moving = nil
         projection.searchQuery = ""
-        projection.scale = 1.0
         projection.selectedWindowHandle = nil
         projection.activeInteractionMonitorId = nil
         overviewSnapshot.reset()

@@ -3,7 +3,7 @@
 
 import AppKit
 
-struct OverviewRibbonAxis {
+struct OverviewAxis {
     let orientation: Monitor.Orientation
 
     init(_ orientation: Monitor.Orientation) {
@@ -51,12 +51,13 @@ struct OverviewTabControl {
     let frame: CGRect
     let positionLabel: String
     var style: Style = .segmented
+    var unit: CGFloat = 1
 
     func frame(for segment: Segment) -> CGRect {
         if style == .pickerOnly {
             return segment == .picker ? frame : .null
         }
-        let buttonWidth: CGFloat = 24
+        let buttonWidth = 24 * unit
         switch segment {
         case .previous:
             return CGRect(x: frame.minX, y: frame.minY, width: buttonWidth, height: frame.height)
@@ -91,66 +92,8 @@ struct OverviewTabControl {
     }
 }
 
+@MainActor
 extension OverviewLayout {
-    func backgroundFrame(for section: OverviewWorkspaceSection) -> CGRect {
-        guard !section.visibleFrame.isEmpty, !section.ribbonFrame.isEmpty else { return section.visibleFrame }
-        var bounds = section.visibleFrame
-        for column in niriColumnsByWorkspace[section.workspaceId] ?? [] {
-            bounds = bounds.union(column.frame)
-        }
-        for window in section.windows where window.isTiled {
-            bounds = bounds.union(window.overviewFrame)
-        }
-        return CGRect(
-            x: bounds.minX,
-            y: section.visibleFrame.minY,
-            width: bounds.width,
-            height: section.visibleFrame.height
-        )
-    }
-
-    func overflowPills(for section: OverviewWorkspaceSection) -> [OverviewOverflowPill] {
-        guard !section.ribbonFrame.isEmpty else { return [] }
-        let height = OverviewLayoutMetrics.overflowPillHeight * OverviewLayoutCalculator.clampedScale(scale)
-        let width = OverviewLayoutMetrics.overflowPillWidth * OverviewLayoutCalculator.clampedScale(scale)
-        return [
-            (OverviewOverflowPill.Edge.leading, section.hiddenColumnsBefore),
-            (.trailing, section.hiddenColumnsAfter)
-        ]
-        .compactMap { edge, count in
-            guard count > 0 else { return nil }
-            let frame: CGRect
-            if section.orientation == .horizontal {
-                frame = CGRect(
-                    x: edge == .leading ? section.ribbonFrame.minX : section.ribbonFrame.maxX - width,
-                    y: section.ribbonFrame.midY - height / 2,
-                    width: width,
-                    height: height
-                )
-            } else {
-                frame = CGRect(
-                    x: section.ribbonFrame.midX - width / 2,
-                    y: edge == .leading ? section.ribbonFrame.minY : section.ribbonFrame.maxY - height,
-                    width: width,
-                    height: height
-                )
-            }
-            return OverviewOverflowPill(
-                workspaceId: section.workspaceId,
-                edge: edge,
-                count: count,
-                frame: frame,
-                orientation: section.orientation
-            )
-        }
-    }
-
-    func overflowPill(at point: CGPoint) -> OverviewOverflowPill? {
-        let adjustedPoint = CGPoint(x: point.x, y: point.y + scrollOffset)
-        return workspaceSections.lazy.flatMap { overflowPills(for: $0) }
-            .first { $0.frame.contains(adjustedPoint) }
-    }
-
     func tabControls(for section: OverviewWorkspaceSection) -> [OverviewTabControl] {
         let isDwindle = dwindleGroupsByWorkspace[section.workspaceId] != nil
         return tabbedWindowGroups(in: section.workspaceId).compactMap { group in
@@ -159,24 +102,25 @@ extension OverviewLayout {
                   let activeIndex = members.firstIndex(where: { window(for: $0)?.isDisplayed == true }),
                   let active = window(for: members[activeIndex])
             else { return nil }
-            let bounds = active.overviewFrame.intersection(section.ribbonFrame)
+            let bounds = active.overviewFrame.intersection(section.contentFrame)
+            let unit = metrics.unit
             let frame: CGRect
             let label: String
             let style: OverviewTabControl.Style
-            if bounds.width >= 100, bounds.height >= (isDwindle ? 92 : 60) {
+            if bounds.width >= 100 * unit, bounds.height >= (isDwindle ? 92 : 60) * unit {
                 frame = CGRect(
-                    x: bounds.minX + 8, y: bounds.minY + (isDwindle ? 40 : 36),
-                    width: min(112, bounds.width - 16), height: 22
+                    x: bounds.minX + 8 * unit, y: bounds.minY + metrics.caption + (isDwindle ? 12 : 8) * unit,
+                    width: min(112 * unit, bounds.width - 16 * unit), height: 22 * unit
                 )
                 label = "\(activeIndex + 1) / \(members.count)"
                 style = .segmented
-            } else if isDwindle, bounds.width >= 74, bounds.height >= 68 {
+            } else if isDwindle, bounds.width >= 74 * unit, bounds.height >= 68 * unit {
                 label = "\(members.count) ▾"
-                let width = max(32, ceil((label as NSString).size(withAttributes: [
-                    .font: NSFont.systemFont(ofSize: 12)
-                ]).width) + 12)
-                guard bounds.width >= width + 42 else { return nil }
-                frame = CGRect(x: bounds.minX + 8, y: bounds.maxY - 30, width: width, height: 22)
+                let width = max(32 * unit, OverviewLabelWidth.of(label, size: 12 * unit) + 12 * unit)
+                guard bounds.width >= width + 42 * unit else { return nil }
+                frame = CGRect(
+                    x: bounds.minX + 8 * unit, y: bounds.maxY - 30 * unit, width: width, height: 22 * unit
+                )
                 style = .pickerOnly
             } else {
                 return nil
@@ -185,13 +129,13 @@ extension OverviewLayout {
                 handle: active.handle,
                 previousHandle: activeIndex > 0 ? members[activeIndex - 1] : nil,
                 nextHandle: activeIndex + 1 < members.count ? members[activeIndex + 1] : nil,
-                frame: frame, positionLabel: label, style: style
+                frame: frame, positionLabel: label, style: style, unit: unit
             )
         }
     }
 
     func tabControl(at point: CGPoint) -> OverviewTabControl? {
-        let adjusted = CGPoint(x: point.x, y: point.y + scrollOffset)
+        let adjusted = contentPoint(at: point)
         return workspaceSections.lazy.flatMap { tabControls(for: $0) }.first { $0.frame.contains(adjusted) }
     }
 
@@ -218,11 +162,8 @@ extension OverviewLayout {
     }
 
     func searchFeedback(query: String) -> String {
-        let count = searchResultCount
-        if query.isEmpty {
-            return count == 1 ? "1 window" : "\(count) windows"
-        }
-        if count == 0 { return "No matching windows" }
-        return count == 1 ? "1 result" : "\(count) results"
+        guard !query.isEmpty else { return "" }
+        let found = searchResultCount
+        return found == 0 ? "No windows" : "\(found) of \(workspaceSections.reduce(0) { $0 + $1.windows.count })"
     }
 }

@@ -19,7 +19,7 @@ final class WindowActionHandler {
 
     @ObservationIgnored
     private var overviewControllerStorage: OverviewController?
-    private var overviewController: OverviewController {
+    var overviewController: OverviewController {
         if let overviewControllerStorage {
             return overviewControllerStorage
         }

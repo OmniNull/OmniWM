@@ -28,7 +28,7 @@ export const features: Feature[] = [
     title: 'Overview',
     kicker: 'Every workspace at once',
     blurb:
-      'Every window from every workspace flies into one searchable, zoomable view. Arrow around, send windows to other workspaces, merge them into columns, drag or close them — your whole layout is editable from above, then everything flies back to exactly where it belongs.',
+      'One map of every workspace, with each window exactly where it stands. Type to find one, drag it to any place on any workspace, or press Command Return and say where it should go. The spot lights up before anything moves, and Undo takes it back.',
     kbHref: '/features/overview/',
   },
   {

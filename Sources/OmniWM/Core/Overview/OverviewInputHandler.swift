@@ -11,10 +11,13 @@ final class OverviewInputHandler {
         case dismissSelection
         case activateSelection
         case closeSelection
+        case history(redo: Bool)
         case navigate(Direction)
         case cycleSelection(forward: Bool)
         case cycleMonitor(forward: Bool)
         case editSearch(SearchEdit)
+        case zoom(OverviewZoomStep)
+        case move
         case consume
     }
 
@@ -40,14 +43,15 @@ final class OverviewInputHandler {
         static let delete = UInt16(kVK_Delete)
     }
 
-    private var gestureScrollGate = OverviewScrollInput.GestureScrollGate()
-    private weak var controller: OverviewController?
-    private let projection: OverviewViewportProjection
-    private let windowSession: OverviewWindowSession
+    var gestureScrollGate = OverviewScrollInput.GestureScrollGate()
+    private(set) weak var controller: OverviewController?
+    let projection: OverviewViewportProjection
+    let windowSession: OverviewWindowSession
     private let overviewSnapshot: OverviewSnapshot
     var shortcuts = PresentationShortcuts.defaults
+    var viewBeforeSearch: OverviewViewportProjection.View?
     lazy var searchPasteboard = NSPasteboard.general
-    private var state: OverviewState {
+    var state: OverviewState {
         controller?.state ?? .closed
     }
 
@@ -73,7 +77,7 @@ final class OverviewInputHandler {
         self.controller = controller
     }
 
-    private func updateWindowDisplays(update: OverviewLayoutUpdate = .preserve, on monitorId: Monitor.ID? = nil) {
+    func updateWindowDisplays(update: OverviewLayoutUpdate = .preserve, on monitorId: Monitor.ID? = nil) {
         windowSession.updateWindowDisplays(state: state, update: update, on: monitorId)
     }
 
@@ -109,10 +113,13 @@ final class OverviewInputHandler {
             case .activateSelection:
                 dismissToSelection(animated: true)
             case .closeSelection,
+                 .history,
                  .navigate,
                  .cycleSelection,
                  .cycleMonitor,
                  .editSearch,
+                 .zoom,
+                 .move,
                  .consume:
                 break
             }
@@ -126,13 +133,16 @@ final class OverviewInputHandler {
     }
 
     private func performAction(_ action: KeyAction, controller: OverviewController) {
+        if controller.move.isActive, performMoveAction(action, move: controller.move) { return }
         switch action {
         case .dismissSelection:
-            dismissToSelection(animated: true)
+            stepBack()
         case .activateSelection:
             activateSelectedWindow()
         case .closeSelection:
             closeSelectedWindow()
+        case let .history(redo):
+            controller.stepBack(redo: redo)
         case let .navigate(direction):
             navigateSelection(direction)
         case let .cycleSelection(forward):
@@ -141,9 +151,34 @@ final class OverviewInputHandler {
             cycleMonitor(forward: forward, controller: controller)
         case let .editSearch(edit):
             editSearch(edit)
+        case let .zoom(step):
+            zoom(step)
+        case .move:
+            controller.move.toggle()
         case .consume:
             break
         }
+    }
+
+    private func performMoveAction(_ action: KeyAction, move: OverviewMoveSession) -> Bool {
+        switch action {
+        case .dismissSelection,
+             .history: move.cancel()
+        case .activateSelection: move.commit()
+        case let .navigate(direction): move.walk(direction)
+        case let .editSearch(.insert(text)): move.edit((projection.moving?.query ?? "") + text)
+        case .editSearch(.deleteBackward): move.edit(String((projection.moving?.query ?? "").dropLast()))
+        case .editSearch(.clear),
+             .editSearch(.deleteWordBackward): move.edit("")
+        case .cycleMonitor,
+             .zoom: return false
+        case .closeSelection,
+             .consume,
+             .cycleSelection,
+             .editSearch,
+             .move: break
+        }
+        return true
     }
 
     static func keyHandlingResult(
@@ -165,15 +200,19 @@ final class OverviewInputHandler {
         }
 
         let relevantModifiers = modifierFlags.intersection([.shift, .command, .control, .option])
+        if keyCode == shortcuts.overviewUndoKey, relevantModifiers.subtracting(.shift) == .command {
+            let action: KeyAction = isRepeat ? .consume : .history(redo: relevantModifiers.contains(.shift))
+            return .init(action: action, shouldConsume: true)
+        }
         switch keyCode {
         case KeyCode.escape:
             guard !isRepeat else { return .init(action: .consume, shouldConsume: true) }
             return .init(action: .dismissSelection, shouldConsume: true)
         case KeyCode.returnKey,
              KeyCode.keypadEnter:
-            guard relevantModifiers.isEmpty else { break }
+            guard relevantModifiers.isEmpty || relevantModifiers == .command else { break }
             guard !isRepeat else { return .init(action: .consume, shouldConsume: true) }
-            return .init(action: .activateSelection, shouldConsume: true)
+            return .init(action: relevantModifiers.isEmpty ? .activateSelection : .move, shouldConsume: true)
         case KeyCode.leftArrow,
              KeyCode.rightArrow,
              KeyCode.downArrow,
@@ -184,11 +223,26 @@ final class OverviewInputHandler {
             break
         }
 
+        if relevantModifiers.subtracting(.shift) == .command, let step = zoomStep(for: characters()) {
+            return .init(action: .zoom(step), shouldConsume: true)
+        }
+
         if let edit = searchEdit(keyCode, relevantModifiers, characters) {
             return .init(action: .editSearch(edit), shouldConsume: true)
         }
 
         return .init(action: .consume, shouldConsume: true)
+    }
+
+    private static func zoomStep(for characters: String?) -> OverviewZoomStep? {
+        switch characters {
+        case "+",
+             "=": .closer
+        case "-",
+             "_": .farther
+        case "0": .everything
+        default: nil
+        }
     }
 
     private static func searchEdit(
@@ -233,6 +287,7 @@ final class OverviewInputHandler {
 
     func reset() {
         gestureScrollGate = OverviewScrollInput.GestureScrollGate()
+        viewBeforeSearch = nil
         searchQuery = ""
     }
 }
@@ -243,19 +298,14 @@ extension OverviewInputHandler {
         guard !windowSession.isTabPickerOpen else { return .blocked }
         if let trigger = invocation.trigger, let action = Self.physicalHotkeyAction(for: trigger) {
             guard !trigger.isRepeat else { return .handled }
-            switch action {
-            case .dismissSelection:
+            guard case .open = state, let controller else {
                 dismissToSelection(animated: true)
-            case .activateSelection:
-                if case .opening = state {
-                    dismissToSelection(animated: true)
-                } else {
-                    activateSelectedWindow()
-                }
+                return .handled
             }
+            performAction(action == .dismissSelection ? .dismissSelection : .activateSelection, controller: controller)
             return .handled
         }
-        return handleHotkeyCommand(invocation.command)
+        return handleHotkeyCommand(invocation.command, isRepeat: invocation.trigger?.isRepeat == true)
     }
 
     static func physicalHotkeyAction(for trigger: PhysicalHotkeyTrigger) -> OverviewPhysicalHotkeyAction? {
@@ -272,28 +322,30 @@ extension OverviewInputHandler {
         }
     }
 
-    func handleHotkeyCommand(_ command: HotkeyCommand) -> OverviewHotkeyDisposition {
+    func handleHotkeyCommand(_ command: HotkeyCommand, isRepeat: Bool = false) -> OverviewHotkeyDisposition {
         guard state.isOpen else { return .inactive }
         guard !windowSession.isTabPickerOpen else { return .blocked }
 
         switch command {
+        case .sizing(.undo),
+             .sizing(.redo):
+            if !isRepeat { controller?.stepBack(redo: command == .sizing(.redo)) }
+            return .handled
         case .presentation(.overview):
             controller?.toggle()
             return .handled
         case let .focus(direction):
-            guard case .open = state, controller?.hasActiveDragSession == false else { return .handled }
-            navigateSelection(direction)
+            guard case .open = state, let controller, !controller.hasActiveDragSession else { return .handled }
+            performAction(.navigate(direction), controller: controller)
             return .handled
         default:
             guard OverviewStructuralActions.isStructuralHotkey(command) else { return .blocked }
-            guard case .open = state,
-                  controller?.hasActiveDragSession == false,
-                  controller?.canPerformStructuralHotkey == true
-            else {
-                return .handled
+            guard case .open = state, let controller, !controller.hasActiveDragSession, !controller.move.isActive,
+                  controller.canPerformStructuralHotkey, let handle = projection.selectedWindowHandle
+            else { return .handled }
+            if case let .changed(mutation) = controller.executeStructuralHotkey(command, selectedHandle: handle) {
+                controller.announce(mutation)
             }
-            guard let selectedWindowHandle = projection.selectedWindowHandle else { return .handled }
-            controller?.executeStructuralHotkey(command, selectedHandle: selectedWindowHandle)
             return .handled
         }
     }
@@ -308,73 +360,10 @@ extension OverviewInputHandler {
         updateWindowDisplays()
     }
 
-    func panStrip(at point: CGPoint, by delta: CGFloat, on monitorId: Monitor.ID) {
-        guard case .open = state, controller?.hasActiveDragSession == false,
-              let section = projection.layoutsByMonitor[monitorId]?.ribbonSection(at: point)
-        else { return }
-        projection.panStrip(section.workspaceId, by: delta, on: monitorId)
-        updateWindowDisplays(update: .immediate, on: monitorId)
-    }
-
     func selectAndActivateWindow(_ handle: WindowHandle) {
         guard case .open = state else { return }
         projection.setSelectedWindowHandle(handle)
         controller?.dismiss(reason: .selection, targetWindow: handle, animated: true)
-    }
-
-    private func editSearch(_ edit: SearchEdit) {
-        switch edit {
-        case let .insert(text):
-            insertSearchText(text)
-        case .selectAll:
-            guard !searchQuery.isEmpty, !projection.isSearchTextSelected else { return }
-            projection.isSearchTextSelected = true
-            updateWindowDisplays()
-        case .copy,
-             .cut:
-            guard projection.isSearchTextSelected else { return }
-            searchPasteboard.clearContents()
-            if searchPasteboard.setString(searchQuery, forType: .string), edit == .cut {
-                updateSearchQuery("")
-            }
-        case .paste:
-            guard let text = searchPasteboard.string(forType: .string), !text.isEmpty else { return }
-            insertSearchText(Self.normalizedSearchPaste(text))
-        case .deleteBackward,
-             .deleteWordBackward,
-             .clear:
-            guard !searchQuery.isEmpty else { return }
-            if projection.isSearchTextSelected || edit == .clear {
-                updateSearchQuery("")
-            } else if edit == .deleteWordBackward {
-                let text = NSAttributedString(string: searchQuery)
-                let start = text.nextWord(from: text.length, forward: false)
-                updateSearchQuery((searchQuery as NSString).substring(to: start))
-            } else {
-                updateSearchQuery(String(searchQuery.dropLast()))
-            }
-        }
-    }
-
-    static func normalizedSearchPaste(_ text: String) -> String {
-        guard let first = text.firstIndex(where: { $0.isNewline || $0 == "\t" }) else { return text }
-        var result = String()
-        result.reserveCapacity(text.utf8.count)
-        result.append(contentsOf: text[..<first])
-        for character in text[first...] {
-            result.append(character.isNewline || character == "\t" ? " " : character)
-        }
-        return result
-    }
-
-    private func insertSearchText(_ text: String) {
-        updateSearchQuery(projection.isSearchTextSelected ? text : searchQuery + text)
-    }
-
-    func updateSearchQuery(_ query: String) {
-        searchQuery = query
-        projection.rebuildProjectedLayouts(revealingSelection: false)
-        updateWindowDisplays()
     }
 
     func navigateSelection(_ direction: Direction, on monitorId: Monitor.ID? = nil) {
@@ -419,6 +408,10 @@ extension OverviewInputHandler {
               let monitor = forward ? manager.nextMonitor(from: current) : manager.previousMonitor(from: current),
               let layout = projection.layoutsByMonitor[monitor.id]
         else { return }
+        guard !controller.move.isActive else {
+            controller.move.goToDisplay(monitor.id)
+            return
+        }
         projection.activeInteractionMonitorId = monitor.id
         projection.selection = OverviewNavigation.firstSelection(in: layout, searching: !searchQuery.isEmpty)
         let revealed = projection.revealSelectedWindow(on: monitor.id)
@@ -449,39 +442,5 @@ extension OverviewInputHandler {
     func closeSelectedWindow() {
         guard case .open = state, let selectedWindowHandle = projection.selectedWindowHandle else { return }
         controller?.closeWindow(selectedWindowHandle)
-    }
-
-    func adjustScrollOffset(by delta: CGFloat, on monitorId: Monitor.ID) {
-        projection.adjustScrollOffset(by: delta, on: monitorId)
-        updateWindowDisplays(update: .immediate, on: monitorId)
-    }
-
-    func handleScroll(_ event: OverviewScrollInput.Event, on monitorId: Monitor.ID) {
-        let suppressed = gestureScrollGate.consumes(event, state: state)
-        let tracing = TrackpadScrollTrace.shared.isActive
-        let before = tracing ? projection.layoutsByMonitor[monitorId]?.scrollOffset : nil
-        defer {
-            if tracing {
-                TrackpadScrollTrace.record(.overviewScroll(
-                    phase: event.phase.rawValue, momentum: event.momentumPhase.rawValue, precise: event.isPrecise,
-                    state: String(describing: state), suppressed: suppressed,
-                    before: before.map { Double($0) },
-                    after: projection.layoutsByMonitor[monitorId].map { Double($0.scrollOffset) }
-                ))
-            }
-        }
-        guard !suppressed else { return }
-        let zoom = event.modifiers.contains([.option, .shift])
-        let immediate = event.isPrecise || zoom
-        if projection.handleScroll(event, on: monitorId) || immediate {
-            updateWindowDisplays(update: immediate ? .immediate : .viewport, on: zoom ? nil : monitorId)
-        }
-    }
-
-    func pageStrip(_ pill: OverviewOverflowPill, on monitorId: Monitor.ID) {
-        guard case .open = state else { return }
-        if projection.pageStrip(pill, on: monitorId) {
-            updateWindowDisplays(update: .viewport, on: monitorId)
-        }
     }
 }

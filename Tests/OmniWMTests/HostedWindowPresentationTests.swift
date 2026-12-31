@@ -63,7 +63,8 @@ final class HostedWindowPresentationTests: XCTestCase {
             )
             XCTAssertEqual(tile.appName, metadata.title)
             XCTAssertEqual(tile.title, metadata.title)
-            try assertHostedSymbol(tile.appIcon, named: metadata.icon)
+            let symbol = NSImage(systemSymbolName: metadata.icon, accessibilityDescription: nil)
+            fixture.assertPicture(tile.appIcon, shows: try XCTUnwrap(symbol))
             XCTAssertEqual(fixture.controller.windowMarkRegistry.set(metadata.appId, for: entry.token), .inserted)
         }
         let response = IPCWindowMarkRequestExecutor(controller: fixture.controller).response(for: .list, id: "marks")

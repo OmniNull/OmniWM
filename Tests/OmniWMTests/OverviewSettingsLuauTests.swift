@@ -169,14 +169,16 @@ final class OverviewSettingsLuauTests: XCTestCase {
         let settings = makeSettingsStore()
         var export = SettingsExport.defaults()
 
-        export.overview.zoom = 0.25
-        settings.applyExport(export)
-        XCTAssertEqual(settings.overview.zoom, 0.5)
-
-        export.overview.zoom = 2
-        settings.applyExport(export)
-        XCTAssertEqual(settings.overview.zoom, 1.5)
-        XCTAssertEqual(settings.toExport().overview.zoom, 1.5)
+        let range = OverviewSettings.zoomRange
+        for (zoom, applied) in [
+            (range.lowerBound / 2, range.lowerBound), (range.upperBound * 2, range.upperBound),
+            ((range.lowerBound + range.upperBound) / 2, (range.lowerBound + range.upperBound) / 2)
+        ] {
+            export.overview.zoom = zoom
+            settings.applyExport(export)
+            XCTAssertEqual(settings.overview.zoom, applied)
+            XCTAssertEqual(settings.toExport().overview.zoom, applied)
+        }
     }
 
     @MainActor

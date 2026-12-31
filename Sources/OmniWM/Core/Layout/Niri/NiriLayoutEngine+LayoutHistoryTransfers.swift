@@ -5,16 +5,17 @@ import CoreGraphics
 import Foundation
 
 extension NiriLayoutEngine {
+    @discardableResult
     func recordLayoutChanges(
         in mainWorkspaceId: WorkspaceDescriptor.ID,
         since before: [WorkspaceDescriptor.ID: NiriLayoutSnapshot],
         coveringEveryWorkspace: Bool,
         timing: NiriLayoutStepTiming? = nil
-    ) {
+    ) -> Bool {
         if !coveringEveryWorkspace, before.count == 1, let previous = before[mainWorkspaceId] {
-            recordLayoutChange(in: mainWorkspaceId, since: previous, timing: timing)
-            return
+            return recordLayoutChange(in: mainWorkspaceId, since: previous, timing: timing)
         }
+        var recorded = false
         let origins = workspaceByToken(in: before)
         var afters: [WorkspaceDescriptor.ID: NiriLayoutSnapshot] = [:]
         for workspaceId in before.keys {
@@ -40,6 +41,7 @@ extension NiriLayoutEngine {
             guard !arrived.isEmpty || departed else {
                 if workspaceId == mainWorkspaceId, !after.hasSameLayout(as: previous) {
                     ensureState(for: workspaceId).layoutHistory.record(previous, after: after, timing: timing)
+                    recorded = true
                 }
                 continue
             }
@@ -48,7 +50,9 @@ extension NiriLayoutEngine {
                 before[origin].map { NiriLayoutAway(workspaceId: origin, tokens: tokens, snapshot: $0) }
             }
             ensureState(for: workspaceId).layoutHistory.record(entry, after: after, timing: timing)
+            recorded = true
         }
+        return recorded
     }
 
     private func workspaceByToken(

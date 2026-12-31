@@ -58,7 +58,7 @@ extension NiriLayoutEngine {
             viewportPosition = 0
         } else {
             var prepared: [NiriPreparedLayoutColumn] = []
-            prepareLayoutColumns(columns, context: context, into: &prepared)
+            prepareLayoutColumns(columns, context: context, settled: true, into: &prepared)
             let activeIndex = projectedActiveColumnIndex(state: state, columns: columns, in: workspaceId)
             viewportPosition = prepared[activeIndex].position + state.viewOffset
             snapshots = columns.enumerated().map { index, column in

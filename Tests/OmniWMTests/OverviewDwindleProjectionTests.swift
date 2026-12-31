@@ -114,8 +114,9 @@ final class OverviewDwindleProjectionTests: XCTestCase {
         overview.input.handleScroll(.init(
             deltaX: 0, deltaY: 1, modifiers: [.option, .shift], isPrecise: false, location: .zero
         ), on: fixture.monitor.id)
-        overview.input.updateSearchQuery("")
         XCTAssertTrue(overview.selectedWindowHandle === firstHandle)
+        overview.input.updateSearchQuery("")
+        XCTAssertEqual(overview.selectedWindowHandle?.id, second)
         overview.input.selectTab(firstHandle, on: fixture.monitor.id)
         XCTAssertEqual(engine.activeToken(in: workspaceId), second)
         XCTAssertEqual(controller.workspaceManager.lastFocusedToken(in: workspaceId), rememberedFocus)
@@ -136,7 +137,7 @@ final class OverviewDwindleProjectionTests: XCTestCase {
         XCTAssertTrue(overview.selectedWindowHandle === firstHandle)
         XCTAssertEqual(fixture.reads.titles, 2)
         overview.dismiss(reason: .cancel, animated: false)
-        XCTAssertEqual(controller.settings.overview.zoom, originalZoom + 0.05)
+        XCTAssertEqual(controller.settings.overview.zoom, originalZoom)
     }
 
     @MainActor
@@ -243,7 +244,7 @@ final class OverviewDwindleProjectionTests: XCTestCase {
             )
         )
         snapshot.build()
-        let projection = OverviewViewportProjection(wmController: controller, snapshot: snapshot, scale: 1)
+        let projection = OverviewViewportProjection(wmController: controller, snapshot: snapshot)
         projection.activeInteractionMonitorId = fixture.monitor.id
         projection.searchQuery = "Meeting"
         projection.rebuildProjectedLayouts()
@@ -374,7 +375,7 @@ final class OverviewDwindleProjectionTests: XCTestCase {
         XCTAssertEqual(snapshot.windows[target]?.workspaceId, destination)
         XCTAssertEqual(snapshot.windows[remaining]?.workspaceId, fixture.workspaceId)
         XCTAssertNil(snapshot.dwindleGroupsByWorkspace[fixture.workspaceId])
-        let projection = OverviewViewportProjection(wmController: controller, snapshot: snapshot, scale: 1)
+        let projection = OverviewViewportProjection(wmController: controller, snapshot: snapshot)
         projection.searchQuery = "Budget"
         projection.rebuildProjectedLayouts()
         let layout = try XCTUnwrap(projection.layoutsByMonitor[fixture.monitor.id])

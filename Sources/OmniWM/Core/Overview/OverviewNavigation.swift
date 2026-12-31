@@ -6,6 +6,7 @@ import AppKit
 @MainActor
 enum OverviewNavigation {
     private static let navigationGeometryEpsilon: CGFloat = 0.5
+    private static let sidewaysCost: CGFloat = 2.2
 
     private struct HorizontalCandidate {
         let handle: WindowHandle
@@ -13,13 +14,6 @@ enum OverviewNavigation {
         let horizontalDistance: CGFloat
         let verticalDistance: CGFloat
         let verticalOverlap: CGFloat
-    }
-
-    private struct VerticalCandidate {
-        let handle: WindowHandle
-        let verticalDistance: CGFloat
-        let horizontalDistance: CGFloat
-        let midY: CGFloat
     }
 
     static func findNextWindow(
@@ -52,12 +46,34 @@ enum OverviewNavigation {
                 movingLeft: false
             )
 
-        case .up:
-            return findVerticalWindow(in: layout, from: currentWindow, movingUp: true)
-
-        case .down:
-            return findVerticalWindow(in: layout, from: currentWindow, movingUp: false)
+        case .up,
+             .down:
+            return nearestSelection(
+                in: layout, from: currentWindow.overviewFrame, movingUp: direction == .up,
+                among: selections(in: layout, searching: true)
+            )?.windowHandle
         }
+    }
+
+    static func nearestSelection(
+        in layout: borrowing OverviewLayout,
+        from frame: CGRect,
+        movingUp: Bool,
+        among candidates: [OverviewSelection]
+    ) -> OverviewSelection? {
+        var nearest: OverviewSelection?
+        var lowestCost = CGFloat.infinity
+        for candidate in candidates {
+            if let handle = candidate.windowHandle, layout.window(for: handle)?.isDisplayed != true { continue }
+            guard let other = candidate.frame(in: layout) else { continue }
+            let gap = movingUp ? other.minY - frame.maxY : frame.minY - other.maxY
+            guard gap > -navigationGeometryEpsilon else { continue }
+            let cost = abs(other.midY - frame.midY) + abs(other.midX - frame.midX) * sidewaysCost
+            guard cost < lowestCost else { continue }
+            nearest = candidate
+            lowestCost = cost
+        }
+        return nearest
     }
 
     private static func findHorizontalWindow(
@@ -98,71 +114,6 @@ enum OverviewNavigation {
         }
 
         return directCandidate?.handle ?? currentWindow.handle
-    }
-
-    private static func findVerticalWindow(
-        in layout: OverviewLayout,
-        from currentWindow: OverviewWindowItem,
-        movingUp: Bool
-    ) -> WindowHandle? {
-        let currentFrame = currentWindow.overviewFrame
-        var bestCandidate: VerticalCandidate?
-        var bestAlignedCandidate: VerticalCandidate?
-
-        for section in layout.workspaceSections {
-            for window in section.windows
-                where window.matchesSearch && window.isDisplayed && window.handle != currentWindow.handle
-            {
-                let frame = window.overviewFrame
-                let signedDistance = frame.midY - currentFrame.midY
-                guard movingUp ? signedDistance > 0 : signedDistance < 0 else { continue }
-
-                let candidate = VerticalCandidate(
-                    handle: window.handle,
-                    verticalDistance: abs(signedDistance),
-                    horizontalDistance: abs(frame.midX - currentFrame.midX),
-                    midY: frame.midY
-                )
-                if bestCandidate.map({ isBetterVerticalDirection(candidate, than: $0, movingUp: movingUp) }) ?? true {
-                    bestCandidate = candidate
-                }
-                if candidate.horizontalDistance < currentFrame.width,
-                   bestAlignedCandidate.map({
-                       isBetterVerticalDirection(candidate, than: $0, movingUp: movingUp)
-                   }) ?? true
-                {
-                    bestAlignedCandidate = candidate
-                }
-            }
-        }
-
-        return bestAlignedCandidate?.handle ?? bestCandidate?.handle
-    }
-
-    private static func isBetterVerticalDirection(
-        _ candidate: VerticalCandidate,
-        than current: VerticalCandidate,
-        movingUp: Bool
-    ) -> Bool {
-        if candidate.verticalDistance < 100,
-           current.verticalDistance < 100,
-           candidate.horizontalDistance != current.horizontalDistance
-        {
-            return candidate.horizontalDistance < current.horizontalDistance
-        }
-        if candidate.verticalDistance != current.verticalDistance {
-            return candidate.verticalDistance < current.verticalDistance
-        }
-        if candidate.horizontalDistance != current.horizontalDistance {
-            return candidate.horizontalDistance < current.horizontalDistance
-        }
-        if candidate.midY != current.midY {
-            return movingUp ? candidate.midY < current.midY : candidate.midY > current.midY
-        }
-        if candidate.handle.pid != current.handle.pid {
-            return candidate.handle.pid < current.handle.pid
-        }
-        return candidate.handle.windowId < current.handle.windowId
     }
 
     private static func isBetterAligned(
