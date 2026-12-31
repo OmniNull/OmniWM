@@ -107,7 +107,7 @@ final class HostedSettingsWindowTests: XCTestCase {
         controller.commandHandler.frontmostFocusedWindowTokenProvider = { token }
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture(consumer: .windowSwitcher, hasCaptureAccess: { false })
-        let switcher = WindowSwitcherController(controller: controller, previewCapture: capture)
+        let switcher = WindowSwitcherController(controller: controller, previewCapture: capture, marker: .unseen())
         defer {
             switcher.shutdown()
             driver.finish()
@@ -123,7 +123,7 @@ final class HostedSettingsWindowTests: XCTestCase {
         let card = try XCTUnwrap(cards.first { $0.handle.id == token })
         XCTAssertTrue(card.handle === controller.workspaceManager.handle(for: token))
         XCTAssertEqual(card.toolTip, fixture.title)
-        XCTAssertTrue(presentationSubviews(NSTextField.self, in: card).map(\.stringValue).contains(fixture.title))
+        XCTAssertEqual(card.name.text, fixture.title)
         switcher.handle(.cancel)
     }
 

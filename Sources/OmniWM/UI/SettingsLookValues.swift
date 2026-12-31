@@ -251,6 +251,7 @@ extension SettingsControlContext {
         case .constrainPointer: settings.warpsPointer && settings.monitors.routingMode == .custom
         case .switcherScope:
             settings.windowSwitcher.commandTab == .remembered || settings.windowSwitcher.optionTab == .remembered
+        case .switcherFooter: settings.windowSwitcher.look != .place
         case .quakeDisplay,
              .quakeEffect: settings.quakeTerminal.provider == .ghostty
         case .quakePosition,
@@ -304,6 +305,7 @@ extension SettingsControlContext {
              .overviewMatch: settings.overview.enabled
         case .switcherCommandTab,
              .switcherOptionTab,
+             .switcherLook,
              .switcherOrder,
              .switcherScope,
              .switcherFooter: settings.windowSwitcher.enabled

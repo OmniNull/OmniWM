@@ -25,7 +25,7 @@ struct SettingsToolPicture: View {
         return ZStack {
             Canvas { context, size in
                 context.drawBackdrop(ready ? .dusk : nil, in: CGRect(origin: .zero, size: size), radius: 0)
-                if tool != .overview {
+                if tool != .overview, tool != .switcher {
                     let gap = size.width * 0.04
                     let width = (size.width - 3 * gap) / 2
                     for (index, artwork) in [SettingsDisplayPicture.Artwork.editor, .reader].enumerated() {
@@ -37,7 +37,11 @@ struct SettingsToolPicture: View {
             }
             switch tool {
             case .overview: overview(ready)
-            case .switcher: switcher(ready)
+            case .switcher:
+                SettingsSwitcherPicture(
+                    look: settings.windowSwitcher.look,
+                    details: .init(showsFooter: settings.windowSwitcher.showFooter)
+                )
             case .palette: palette
             case .terminal: terminal
             }
@@ -74,33 +78,6 @@ struct SettingsToolPicture: View {
                 }
             }
         }
-    }
-
-    private func switcher(_ ready: Bool) -> some View {
-        VStack(spacing: 8) {
-            Canvas { context, size in
-                let width = (size.width - 3 * 10) / 4
-                for index in 0 ..< 4 {
-                    let frame = CGRect(x: CGFloat(index) * (width + 10), y: 0, width: width, height: size.height)
-                        .insetBy(dx: 4, dy: 4)
-                    if index == 1 {
-                        context.stroke(
-                            Path(roundedRect: frame.insetBy(dx: -3, dy: -3), cornerRadius: 9), with: .color(.white),
-                            lineWidth: 2
-                        )
-                    }
-                    context.drawWindow(
-                        frame, radius: 7, artwork: [.editor, .reader, .landscape, .editor][index], ready: ready
-                    )
-                }
-            }
-            .frame(width: 260, height: 62)
-            if settings.windowSwitcher.showFooter {
-                Text("4 windows").font(.system(size: 9)).foregroundStyle(.white.opacity(0.7))
-            }
-        }
-        .padding(12)
-        .background(.black.opacity(0.8), in: .rect(cornerRadius: 16))
     }
 
     private var palette: some View {

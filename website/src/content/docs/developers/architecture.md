@@ -129,7 +129,7 @@ Sources/
 │   │   ├── Multitouch/              Raw multitouch frame source + gesture bindings
 │   │   ├── Monitor/                 Display detection, OutputId, restore assignments
 │   │   ├── AppTheming/              Palette-based theme generation and file updates
-│   │   ├── WindowSwitcher/          Window switcher state and navigation
+│   │   ├── WindowSwitcher/          Window selection, three layouts, previews and highlighting
 │   │   ├── Overview/                Expose-style workspace overview
 │   │   ├── Launcher/                App/file discovery, shell environments and saved-entry execution
 │   │   ├── Clipboard/               Clipboard history service/store/models
@@ -993,6 +993,7 @@ The per-frame **display link** is owned by `LayoutRefreshController` (not by `An
 
 | Feature | Key Files | Description |
 |---------|-----------|-------------|
+| **Window Switcher** | `Core/Input/WindowSwitcherInput.swift`, `Core/WindowSwitcher/WindowSwitcherController.swift`, `WindowSwitcherSelection.swift`, `WindowSwitcherPanel.swift` | The controller reads the look at opening and builds the list for the chosen workspaces. Focus stays put until you release the shortcut, press Return or click an entry. |
 | **Overview** | `Core/Overview/OverviewController.swift`, `OverviewLayerRenderer.swift`, `OverviewThumbnailCapture.swift` | Expose-style workspace overview with retained Core Animation layers and one live SkyLight stream per visible window (`Core/SkyLight/SkyLightWindowStream.swift`). Search, structural hotkeys, interactive gestures, and drag placement. |
 | **Quake Terminal** | `QuakeTerminal/QuakeTerminalController.swift`, `QuakeTerminal/KittyQuickAccessTerminal.swift`, `QuakeTerminal/FootQuickAccessTerminal.swift` | Selects embedded Ghostty, Kitty's quick-access terminal or foot's Quake terminal. Ghostty tabs are trees of split panes (`QuakeTerminalTab` → `QuakeSplitContainer`/`SplitNode`), each a `GhosttySurfaceView` (CAMetalLayer-backed); edge placements slide and fade, while Center and custom frames fade in place. Ghostty registers as a `.quake` surface. Kitty uses a dedicated quick-access instance. `KittyQuickAccessTerminal` manages panel overrides through the Kitty remote-control helper using `KittyQuakeControlRequest`. `FootQuickAccessTerminal` starts a dedicated `foot --server` on a private socket, waits for its PID line, and sends `footclient --quake` toggle, hide and status with per-call overrides. |
 | **Command Palette** | `UI/CommandPalette/CommandPaletteController.swift`, `Core/Launcher/` | Six modes: windows, application menus, clipboard, commands, Launcher and Files. The original four use substring search with tiered ranking; apps/files use Spotlight ranking, while saved entries match their own names, keywords, paths and command text. |
@@ -1006,6 +1007,12 @@ The per-frame **display link** is owned by `LayoutRefreshController` (not by `An
 | **System Stats** | `Core/Shell/SystemStatsSampler.swift` | CPU, memory-pressure, GPU, disk, uptime, host, and display readings that shell widgets read as `ctx.data`; the bundled `system-stats` widget draws the button and popout. |
 | **Diagnostics & Trace Capture** | `Core/Diagnostics/RuntimeTraceCaptureCoordinator.swift` | Bounded ring recorders per domain plus the single capture owner for the `problem` (wire name `trace`) and `performance` profiles. Both auto-finalize after 600s; the UI, the status bar, and IPC all drive the same coordinator. |
 | **Release Updater** | `App/UpdateCoordinator.swift` | Polls the latest GitHub release once per day, supports manual checks, shows a release-notes popup. |
+
+**Window Switcher.** `WindowSwitcherPanel` uses `WindowSwitcherLayout` to arrange cards, a list or a strip. `WindowSwitcherTile` handles selection, clicks and the close button for `WindowSwitcherCard`, `WindowSwitcherRow` and `WindowSwitcherCell`. `WindowSwitcherTitle` finds the words that distinguish windows of the same app. `WindowSwitcherHeader` shows the selected window in By picture. `WindowSwitcherFooter` shows key hints and the count in By picture and By name.
+
+`WindowSwitcherMarker` follows the selection through `SurfaceReconciler`. By picture uses `WindowSwitcherRing`. By name leaves the desktop alone. In By place, `WindowSwitcherSpotlight` manages one `WindowSwitcherShade` per display. `WindowSwitcherStage` places the highlight or centered picture and its label. Animation ticks use cached or previous bounds.
+
+The panel opens without waiting for pictures. `OverviewThumbnailCapture` supplies the first frame for each visible, non-minimized card or row. `WindowSwitcherPreviews` checks the handle and token and lets a sharper frame replace an undersized one. By place requests a picture for the window in the middle and can preload the next window on a hidden workspace. Closing the switcher stops the streams.
 
 **Overview rendering and capture.** `OverviewLayerRenderer` retains workspace layers and window layers keyed by stable `WindowHandle` identity, and installs native Core Animation transitions. `OverviewThumbnailCapture` reconciles one SkyLight stream per visible card and limits concurrent stream **starts** to four; more than four streams may remain running. Each `SkyLightWindowStream` makes its blocking calls on its own serial queue, so a slow start holds up neither the main thread nor other streams. `OverviewPreviewStream` coalesces incoming frames before publication, and each thumbnail layer displays the retained IOSurface from its latest frame. Closing Overview retires the streams while preserving cached previews; memory-pressure events release that cache when no sources are active.
 

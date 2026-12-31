@@ -3,6 +3,12 @@
 
 import Observation
 
+enum WindowSwitcherLook: String, Codable, CaseIterable {
+    case picture
+    case name
+    case place
+}
+
 extension SettingsExport {
     struct WindowSwitcher: Codable, Equatable {
         var enabled = false
@@ -11,6 +17,7 @@ extension SettingsExport {
         var optionTab = WindowSwitcherShortcuts().optionTab
         var showFooter = true
         var order = WindowSwitcherOrder.omniLayout
+        var look = WindowSwitcherLook.picture
 
         var shortcuts: WindowSwitcherShortcuts {
             WindowSwitcherShortcuts(commandTab: commandTab, optionTab: optionTab)
@@ -27,6 +34,7 @@ extension SettingsExport.WindowSwitcher {
         optionTab = try container.decode(WindowSwitcherShortcutScope.self, forKey: .optionTab)
         showFooter = try container.decode(Bool.self, forKey: .showFooter)
         order = try container.decodeIfPresent(WindowSwitcherOrder.self, forKey: .order) ?? .omniLayout
+        look = try container.decodeIfPresent(WindowSwitcherLook.self, forKey: .look) ?? .picture
     }
 }
 
@@ -59,10 +67,14 @@ final class WindowSwitcherSettings {
         didSet { onChange?() }
     }
 
+    var look = WindowSwitcherSettings.defaults.look {
+        didSet { onChange?() }
+    }
+
     func export() -> SettingsExport.WindowSwitcher {
         SettingsExport.WindowSwitcher(
             enabled: enabled, scope: scope, commandTab: commandTab, optionTab: optionTab,
-            showFooter: showFooter, order: order
+            showFooter: showFooter, order: order, look: look
         )
     }
 
@@ -73,5 +85,6 @@ final class WindowSwitcherSettings {
         optionTab = values.optionTab
         showFooter = values.showFooter
         order = values.order
+        look = values.look
     }
 }

@@ -134,6 +134,10 @@ extension SettingsControlContext {
                 everywhere(switcher, \.scope, field: .init(.windowSwitcherScope)),
                 [WindowSwitcherScope.activeWorkspace, .visibleWorkspaces, .allWorkspaces]
             ) { $0.label }
+        case .switcherLook:
+            .choices(
+                everywhere(switcher, \.look, field: .init(.windowSwitcherLook)), WindowSwitcherLook.allCases
+            ) { $0.label }
         case .switcherOrder:
             .choices(
                 everywhere(switcher, \.order, field: .init(.windowSwitcherOrder)),

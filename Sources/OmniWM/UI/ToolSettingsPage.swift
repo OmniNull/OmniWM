@@ -26,6 +26,7 @@ enum SettingsTool: CaseIterable {
                     title: "Window Switcher", icon: "rectangle.stack", tint: .purple, toggle: .switcherOn,
                     keys: [.switcherCommandTab, .switcherOptionTab, .switcherScope]
                 ),
+                SettingsGroup(title: "Look", icon: "eye", tint: .pink, keys: [.switcherLook]),
                 SettingsGroup(
                     title: "Windows in it", icon: "list.bullet.rectangle", tint: .blue,
                     keys: [.switcherOrder, .switcherFooter]
@@ -160,6 +161,8 @@ struct ToolSettingsPage: View {
                 Spacer(minLength: 12)
                 Button("Clear Pick History") { settings.clearUnifiedSearchPickHistory() }
             }
+        } else if group.keys.contains(.switcherLook) {
+            SettingsCaption(settings.windowSwitcher.look.caption)
         } else if tool == .switcher, group.toggle != nil {
             if controller.hotkeysEnabled, settings.windowSwitcher.export().shortcuts.isEnabled,
                !controller.windowSwitcherInputAvailable

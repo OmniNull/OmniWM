@@ -1,31 +1,61 @@
 ---
 title: Window Switcher
-description: Switch individual windows with thumbnail previews across all workspaces, the workspaces shown on each monitor, or just the active workspace.
+description: Switch back to the window you just used or find a window by picture, name or place.
 sidebar:
   order: 8
 ---
 
-Enable **Settings → Window Switcher → Window Switcher** to cycle through windows with thumbnail previews. The feature is off by default. Disable matching shortcuts in AltTab before enabling it.
+Turn on **Window Switcher** in **Settings → Window Switcher**. It’s off by default. If you use AltTab, turn off any matching shortcuts there first.
+
+Tap **Command-Tab** to return to the last window you used on this workspace. Tap it again to switch back. **Option-Tab** does the same across all workspaces. Both shortcuts let you switch between two windows of the same app.
+
+To see the choices, hold **Command** or **Option** and press **Tab**. Keep pressing **Tab** until you find the window you want, then let go.
+
+## How do you find a window?
+
+In **Settings → Window Switcher → Look**, click a picture under **How do you find a window?** Your choice takes effect the next time you open the switcher.
+
+- **By picture** (the default) shows a grid of cards with colored workspace badges. The selected window’s title, app and workspace appear at the top. A ring marks the window if it’s on screen.
+- **By name** lists titles in one column, each with its workspace and a small picture. Scroll to see more windows.
+- **By place** lights up the selected window where it is, even on another display. The strip below shows app icons and titles. If you can’t see at least half of the window, it appears in the middle instead. That’s the case when it’s on another workspace, scrolled out of view, behind another window or minimized. Click the big picture to choose it or click beside it to leave the switcher.
+
+In the grid and list, **You’re here** marks the window you started from. When two titles look alike, the part that differs stands out, as in Invoice **March**.pdf and Invoice **April**.pdf. For a file path, you’ll see just the filename. Hold the pointer over an entry to see its full title.
+
+You can choose a window as soon as its name and icon appear. Pictures arrive as they’re ready. Without **Screen Recording** permission, all three looks still show names and icons. A minimized window shows its app icon. Choose it to restore it.
 
 ## Shortcuts and workspace scope
 
-Configure **Command-Tab** and **Option-Tab** independently under **⌘ Tab shows windows of** and **⌥ Tab shows windows of**: **This workspace**, **What’s on screen**, **All workspaces**, **What you chose last**, or **Off**. New configurations assign Command-Tab to the active workspace and Option-Tab to all workspaces. Disabling Command-Tab leaves the macOS application switcher available.
+| What you want to do | While the switcher is open |
+| --- | --- |
+| Move forward or back | Press **Tab** or **Shift-Tab**, or use the left and right arrows. |
+| Change rows | Use the up and down arrows in **By picture** or **By name**. |
+| Go to a window | Release **Command** or **Option**, press **Return**, or click a window’s entry. |
+| Stay where you are | Press **Escape** or click outside the switcher. |
+| Change which workspaces you see | Press **S** or click the workspace button if it’s visible. |
+| Close a window | Press **W** for the selected window, or hover over an entry and click its close button. |
 
-- Hold the shortcut's Command or Option key and press `Tab` to cycle through windows. `Shift + Tab` reverses direction. Left and right move between cards; up and down move between rows.
-- Release the modifier or press `Return` to focus the selected window. Click a thumbnail to select it directly.
-- Press `Escape` or click outside to cancel.
-- Press `S` or click the scope button to move to the next scope: Active Workspace, then Visible Workspaces, then All Workspaces. The cycle skips Visible Workspaces when no monitor shows a workspace other than the active one, because it would list the same windows as Active Workspace.
-- Press `W` or use the close button that appears when hovering over a preview to close that window. The card stays until the app actually closes the window, including when it asks about unsaved changes.
+**S** and **W** work in all three looks. The window stays in the switcher until the app closes it, even if it asks you to save changes first.
 
-When the switcher is closed, a registered **Option-Shift-Tab** or **Command-Shift-Tab** shortcut takes precedence over starting in reverse. While the switcher is open, Shift-Tab reverses the selection.
+In **Settings → Window Switcher**, choose which workspaces to show for **Command-Tab** and **Option-Tab** separately.
 
-**This workspace** uses the workspace on OmniWM's interaction monitor when the switcher opens. **What’s on screen** uses the workspace shown on each connected monitor when the switcher opens and leaves out workspaces that no monitor is showing; the switcher itself still opens on the interaction monitor. **All workspaces** includes tracked windows across monitors, including floating windows and hidden applications. Minimized windows remain selectable with dimmed previews; selecting one restores it. Natively withdrawn and untracked windows are omitted.
+- **This workspace** shows windows on the active workspace of the display where the switcher opens.
+- **What’s on screen** includes the workspace showing on each display when you open the switcher.
+- **All workspaces** shows windows across all displays and workspaces, even if you’ve hidden the app.
+- **What you chose last** uses the choice you made with **S** or the button. You can also set **Last chosen** in Settings.
+- **Off** leaves the shortcut free. Choose this for **Command-Tab** to keep the macOS app switcher.
 
-Each shortcut opens its assigned scope. **What you chose last** remembers the choice made with S or the scope button. For a single shortcut with a remembered scope, set **⌘ Tab shows windows of** to **What you chose last** and **⌥ Tab shows windows of** to **Off**.
+**S** cycles through the first three choices. It skips **What’s on Screen** when that would show the same workspaces as **This Workspace**.
 
-The first forward Tab selects the most recently focused window available in that scope, excluding the current window. Further presses follow the selected window order. Repeatedly pressing and releasing the shortcut switches back and forth between the two most recently used windows. Shift-Tab starts in reverse display order.
+## Window order and hints
 
-A scope with one or two windows uses the same preview panel and controls as a larger scope. Opening the switcher does not activate a window: release the shortcut's modifier, press Return, or click a card to select it. Escape cancels, and S still changes the workspace scope.
+The first **Tab** selects the last window you used in the chosen workspaces. Focus stays where you started until you confirm your choice. **In the order** in Settings controls where the next **Tab** takes you.
+
+- **On screen** (the default) follows the workspace bar. Within each workspace, windows follow Niri columns and tiles or the Dwindle layout, with floating windows last.
+- **Last used** puts the most recent windows first across all included workspaces. Windows you haven’t visited yet follow in layout order.
+
+**Shift-Tab** starts in reverse order. If you’ve assigned **Command-Shift-Tab** or **Option-Shift-Tab** to another action, that action takes priority until the switcher is open.
+
+**Show the bar below** adds key hints and a window count in **By picture** and **By name**. The workspace button sits at the top right in **By picture** and in the bar at the bottom left in **By name**.
 
 ## From the command line
 
@@ -40,30 +70,11 @@ alt + shift - tab : omniwmctl command window-switcher previous
 - When the command runs, OmniWM checks which of Command, Option and Control are held. It keeps the switcher open until one of them is released, then focuses the selected window. This also works with Control and Hyper chords.
 - While it is open, more `next` or `previous` calls move the selection in the same session. Hotkey managers such as skhd get the first chance to handle their bindings. The switcher handles `Tab`, the arrow keys, `Return`, `Escape`, `S` and `W` when those keys reach it.
 - If no modifier is held, as in a script, or the key is released before the command arrives, the command switches once and leaves no panel open.
-- An optional third word sets the scope for that opening: `active-workspace`, `visible-workspaces` or `all-workspaces`. Without it, the switcher uses the remembered scope. While it is open, the scope word is ignored.
+- To set the scope for one opening, add `active-workspace`, `visible-workspaces` or `all-workspaces`. Without it, the switcher uses the remembered scope. While it is open, the scope word is ignored.
 - A one-shot call with no target returns `not_found`. An unchanged selection, an already focused target with no pending focus change, or an open Command Palette returns `no_change`.
 - For a one-shot switch, `executed` means OmniWM accepted the request. When restoring a minimized window or unhiding an app, OmniWM can return before macOS gives the window focus. If the window does not reappear in time or you move focus elsewhere, the request can expire or be superseded. Scripts that depend on focus can check `omniwmctl query windows --fields id,is-focused` before continuing.
 
 Watching for the modifier release uses OmniWM's input event tap, which needs Input Monitoring permission. Without it, the command switches once.
-
-## Appearance and previews
-
-**In the order** offers two choices:
-
-- **On screen** (default): windows follow Niri column and tile order or Dwindle tree order within each workspace, with floating windows afterward. **What’s on screen** and **All workspaces** group them in workspace-bar order.
-- **Last used**: windows appear from most recently focused to least recently focused across the selected scope. Windows without focus history follow afterward in on-screen order.
-
-**What’s on screen** and **All workspaces** show a workspace badge using the same name or emoji as the bar.
-
-**Show the bar below** controls the scope button and window count together. Turning it off removes the footer; S still changes scope.
-
-Previews fill each card and stay sharp. A short, subtle fade behind the bottom caption and a text shadow improve readability. Absolute paths are shortened to their final component; hovering over the card shows the full original title.
-
-Cards wrap into additional rows at maximum width. When the grid exceeds the available screen height, scroll vertically with a mouse or trackpad. Keyboard navigation brings the selected card into view. Only visible, non-minimized cards request previews. Capture streams stop when the switcher closes, while a bounded thumbnail cache remains available for the next opening. Cached previews appear immediately and stay the same for the rest of that opening; the cache refreshes for the next opening. Minimized windows keep their last captured preview, or show a Minimized label if none is available.
-
-:::note
-Thumbnails require Screen Recording permission. Without it, window titles and keyboard selection remain available. Some offscreen or native fullscreen windows may show an unavailable-preview label.
-:::
 
 ## Configuration
 
@@ -73,6 +84,7 @@ return {
         enabled = true,
         commandTab = "activeWorkspace",
         optionTab = "allWorkspaces",
+        look = "picture",
         showFooter = true,
         order = "omniLayout",
         scope = "allWorkspaces",
@@ -80,10 +92,14 @@ return {
 }
 ```
 
-`commandTab` and `optionTab` accept `"activeWorkspace"`, `"visibleWorkspaces"`, `"allWorkspaces"`, `"remembered"`, or `"disabled"`. `scope` stores the last chosen workspace scope: `"activeWorkspace"`, `"visibleWorkspaces"`, or `"allWorkspaces"`. Changing shortcut assignments cancels an open switcher.
+`commandTab` and `optionTab` accept `"activeWorkspace"`, `"visibleWorkspaces"`, `"allWorkspaces"`, `"remembered"`, or `"disabled"`. `scope` stores the last choice of `"activeWorkspace"`, `"visibleWorkspaces"` or `"allWorkspaces"`. Changing shortcut assignments cancels an open switcher.
 
-`order` accepts `"omniLayout"` or `"lastUsed"`. Existing configurations keep Omni layout ordering.
+`windowSwitcher.look` accepts `"picture"` (the default), `"name"` or `"place"`. `showFooter` applies to `"picture"` and `"name"`.
 
-Enabled shortcuts use OmniWM's existing input event tap and require Input Monitoring permission. Close Overview or the command palette before opening the switcher.
+`order` accepts `"omniLayout"` or `"lastUsed"`. The default is `"omniLayout"`.
+
+## If the switcher doesn’t open
+
+Close Overview or the Command Palette first. The built-in shortcuts need **Input Monitoring** permission.
 
 If Command-Tab opens the macOS app switcher, OmniWM may have been unable to capture keyboard input at login. OmniWM retries automatically. If the warning persists, open **Settings → Troubleshooting** and choose **Try Again**. Check any permission named there. If permissions are enabled and shortcuts still fail, restart OmniWM.

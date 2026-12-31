@@ -9,6 +9,11 @@ import Carbon
 import OmniWMIPC
 import XCTest
 
+private func onDisplay(x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) -> CGRect {
+    let outsideEveryDisplay: CGFloat = 40000
+    return CGRect(x: outsideEveryDisplay + x, y: outsideEveryDisplay + y, width: width, height: height)
+}
+
 @MainActor
 final class WindowSwitcherControllerTests: XCTestCase {
     func testWindowOrderControlsDisplayedCardsAndCyclingWithinEachScope() throws {
@@ -48,7 +53,7 @@ final class WindowSwitcherControllerTests: XCTestCase {
                 }
                 XCTAssertEqual(tiles(in: content).map(\.handle.id), expected)
                 XCTAssertEqual(
-                    tiles(in: content).filter { $0.layer?.borderWidth == WindowSwitcherTile.selectedBorderWidth }
+                    tiles(in: content).filter(\.isSelected)
                         .map(\.handle.id),
                     [fixture.tokens[2]]
                 )
@@ -57,7 +62,7 @@ final class WindowSwitcherControllerTests: XCTestCase {
 
                 let selectedIndex = try XCTUnwrap(expected.firstIndex(of: fixture.tokens[2]))
                 XCTAssertEqual(
-                    tiles(in: content).filter { $0.layer?.borderWidth == WindowSwitcherTile.selectedBorderWidth }
+                    tiles(in: content).filter(\.isSelected)
                         .map(\.handle.id),
                     [expected[(selectedIndex + 1) % expected.count]]
                 )
@@ -86,7 +91,7 @@ final class WindowSwitcherControllerTests: XCTestCase {
                     let cards = tiles(in: try XCTUnwrap(panel.contentView))
                     XCTAssertEqual(cards.map(\.handle.id), fixture.tokens)
                     XCTAssertEqual(
-                        cards.filter { $0.layer?.borderWidth == WindowSwitcherTile.selectedBorderWidth }
+                        cards.filter(\.isSelected)
                             .map(\.handle.id),
                         [fixture.tokens[windowCount - 1]]
                     )
@@ -175,8 +180,8 @@ final class WindowSwitcherControllerTests: XCTestCase {
         let panel = try XCTUnwrap(fixture.registry.visibleWindows().first as? WindowSwitcherPanel)
         let cards = tiles(in: try XCTUnwrap(panel.contentView))
         XCTAssertEqual(cards.map(\.handle.id), fixture.tokens + [shownToken])
-        let badges = cards.map { $0.subviews.compactMap(\.toolTip).filter { ["1", "Right"].contains($0) } }
-        XCTAssertEqual(badges, [["1"], ["1"], ["Right"]])
+        XCTAssertEqual(cards.map(\.item.workspace.name), ["1", "1", "Right"])
+        XCTAssertEqual(Set(cards.map(\.item.workspace.index)).count, 2)
     }
 
     func testScopeCycleOffersVisibleWorkspacesOnlyWhenAnotherWorkspaceIsShown() throws {
@@ -264,7 +269,7 @@ final class WindowSwitcherControllerTests: XCTestCase {
         fixture.switcher.handle(.begin(reverse: false))
 
         let panel = try XCTUnwrap(fixture.registry.visibleWindows().first as? WindowSwitcherPanel)
-        XCTAssertTrue(buttonTitles(in: try XCTUnwrap(panel.contentView)).contains("Visible Workspaces"))
+        XCTAssertTrue(buttonTitles(in: try XCTUnwrap(panel.contentView)).contains("What’s on Screen"))
 
         fixture.switcher.handle(.cycleScope)
 
@@ -288,7 +293,7 @@ final class WindowSwitcherControllerTests: XCTestCase {
         let handle = try XCTUnwrap(controller.workspaceManager.handle(for: token))
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture(consumer: .windowSwitcher)
-        let switcher = WindowSwitcherController(controller: controller, previewCapture: capture)
+        let switcher = WindowSwitcherController(controller: controller, previewCapture: capture, marker: .unseen())
         defer {
             capture.clear()
             driver.finish()
@@ -316,6 +321,488 @@ final class WindowSwitcherControllerTests: XCTestCase {
         driver.coordinator.releaseCaches(reason: .memoryPressure)
         XCTAssertEqual(capture.cachedByteCount, 0)
         XCTAssertNil(capture.preview(for: handle))
+    }
+
+    func testItOpensWithNamesBeforeAnyPictureArrives() async throws {
+        let fixture = try makePresentationFixture(windowCount: 3, hasCaptureAccess: true)
+        defer { fixture.close() }
+
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+
+        let panel = try XCTUnwrap(fixture.registry.visibleWindows().first as? WindowSwitcherPanel)
+        XCTAssertTrue(panel.isVisible)
+        XCTAssertEqual(try fixture.cardTokens(), fixture.tokens)
+        XCTAssertTrue(panel.tiles.allSatisfy { !$0.hasPreview && !$0.name.text.isEmpty })
+        try await fixture.driver.waitForStarts(1)
+        fixture.driver.completeAllStarts()
+        let arrived = expectation(description: "The first picture shows")
+        let first = try XCTUnwrap(fixture.driver.streams.first)
+        let tile = try XCTUnwrap(panel.tiles.first { $0.handle === first.request.handle })
+        let show = fixture.capture.onPreview
+        fixture.capture.onPreview = { handle, frame in
+            show(handle, frame)
+            if frame != nil { arrived.fulfill() }
+        }
+        first.output.offer(try makeOverviewPreviewFrame())
+        await fulfillment(of: [arrived], timeout: failureBound)
+        XCTAssertTrue(tile.hasPreview)
+    }
+
+    func testANewIdBehindTheSameWindowDropsTheOldPictureAndKeepsTheChoice() throws {
+        let fixture = try makePresentationFixture(windowCount: 2, hasCaptureAccess: true)
+        defer { fixture.close() }
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        let panel = try XCTUnwrap(fixture.registry.visibleWindows().first as? WindowSwitcherPanel)
+        let old = fixture.tokens[1]
+        let handle = try XCTUnwrap(fixture.controller.workspaceManager.handle(for: old))
+        fixture.capture.onPreview(handle, try makeOverviewPreviewFrame())
+        XCTAssertTrue(try XCTUnwrap(panel.tile(for: old)).hasPreview)
+        let new = WindowToken(pid: old.pid, windowId: old.windowId + 500)
+
+        XCTAssertNotNil(fixture.controller.workspaceManager.rekeyWindow(
+            from: old, to: new, newAXRef: WindowAdmissionTestSupport.axRef(for: new)
+        ))
+        fixture.switcher.refreshWindows()
+
+        let tile = try XCTUnwrap(panel.tile(for: new))
+        XCTAssertFalse(tile.hasPreview)
+        XCTAssertEqual(try fixture.selectedTokens(), [new])
+    }
+
+    func testClosingACardWhoseWindowLeftTheListClosesNothing() throws {
+        let fixture = try makePresentationFixture(windowCount: 2)
+        defer { fixture.close() }
+        let controller = fixture.controller
+        let other = try XCTUnwrap(WindowAdmissionTestSupport.workspace(
+            named: "2", layoutType: .niri, controller: controller
+        ))
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        let panel = try XCTUnwrap(fixture.registry.visibleWindows().first as? WindowSwitcherPanel)
+        let moved = fixture.tokens[1]
+        let card = try XCTUnwrap(panel.tile(for: moved))
+        controller.workspaceManager.setWorkspace(for: moved, to: other)
+
+        card.onClose()
+
+        XCTAssertTrue(fixture.closing.requested.isEmpty)
+        XCTAssertEqual(try fixture.cardTokens(), [fixture.tokens[0]])
+        XCTAssertTrue(fixture.switcher.isVisible)
+        panel.tiles[0].onClose()
+        XCTAssertEqual(fixture.closing.requested, [fixture.tokens[0]])
+    }
+
+    func testTheRingShowsOnlyAWindowThatIsOnScreen() throws {
+        let fixture = try makePresentationFixture(windowCount: 2)
+        defer { fixture.close() }
+        let controller = fixture.controller
+        let hiddenWorkspace = try XCTUnwrap(WindowAdmissionTestSupport.workspace(
+            named: "2", layoutType: .niri, controller: controller
+        ))
+        let elsewhere = WindowToken(pid: 81_002, windowId: 81_201)
+        _ = WindowAdmissionTestSupport.track(elsewhere, in: hiddenWorkspace, controller: controller)
+        let place = onDisplay(x: 600, y: 20, width: 500, height: 700)
+        controller.borderLiveBoundsProviderForTesting = { $0 == fixture.tokens[1].windowId ? place : nil }
+
+        fixture.switcher.handle(.begin(reverse: false, scope: .allWorkspaces))
+
+        XCTAssertEqual(try fixture.selectedTokens(), [fixture.tokens[1]])
+        XCTAssertEqual(fixture.marker.ring.shown?.token, fixture.tokens[1])
+        XCTAssertEqual(fixture.marker.ring.shown?.frame, place)
+        fixture.switcher.handle(.cycle(reverse: false))
+        XCTAssertEqual(try fixture.selectedTokens(), [elsewhere])
+        XCTAssertNil(fixture.marker.ring.shown)
+        fixture.switcher.handle(.cycle(reverse: true))
+        XCTAssertEqual(fixture.marker.ring.shown?.token, fixture.tokens[1])
+        fixture.switcher.handle(.cancel)
+        XCTAssertNil(fixture.marker.ring.shown)
+    }
+
+    func testTheListOfNamesShowsNoRing() throws {
+        let fixture = try makePresentationFixture(windowCount: 2)
+        defer { fixture.close() }
+        fixture.controller.borderLiveBoundsProviderForTesting = { _ in
+            onDisplay(x: 600, y: 20, width: 500, height: 700)
+        }
+        fixture.controller.settings.windowSwitcher.look = .name
+
+        fixture.switcher.handle(.begin(reverse: false, scope: .allWorkspaces))
+
+        XCTAssertEqual(try fixture.selectedTokens(), [fixture.tokens[1]])
+        XCTAssertNil(fixture.marker.ring.shown)
+        fixture.controller.settings.windowSwitcher.look = .picture
+        fixture.switcher.refreshWindows()
+        XCTAssertNil(fixture.marker.ring.shown, "An open switcher keeps its look")
+        fixture.switcher.handle(.cancel)
+        fixture.switcher.handle(.begin(reverse: false, scope: .allWorkspaces))
+        XCTAssertEqual(fixture.marker.ring.shown?.token, fixture.tokens[1])
+    }
+
+    func testTheChosenWindowLightsUpWhereItIsAndOneElsewhereAppearsInTheMiddle() throws {
+        let fixture = try makePresentationFixture(windowCount: 2)
+        defer { fixture.close() }
+        let controller = fixture.controller, spotlight = fixture.marker.spotlight
+        controller.settings.windowSwitcher.look = .place
+        let hiddenWorkspace = try XCTUnwrap(WindowAdmissionTestSupport.workspace(
+            named: "2", layoutType: .niri, controller: controller
+        ))
+        let elsewhere = WindowToken(pid: 81_002, windowId: 81_201)
+        _ = WindowAdmissionTestSupport.track(elsewhere, in: hiddenWorkspace, controller: controller)
+        let place = onDisplay(x: 600, y: 200, width: 500, height: 500)
+        controller.borderLiveBoundsProviderForTesting = { $0 == fixture.tokens[1].windowId ? place : nil }
+
+        fixture.switcher.handle(.begin(reverse: false, scope: .allWorkspaces))
+
+        XCTAssertEqual(try fixture.selectedTokens(), [fixture.tokens[1]])
+        XCTAssertEqual(spotlight.stage?.lit, place)
+        XCTAssertEqual(spotlight.stage?.isPicture, false)
+        XCTAssertNil(fixture.marker.ring.shown)
+        fixture.switcher.handle(.cycle(reverse: false))
+        XCTAssertEqual(try fixture.selectedTokens(), [elsewhere])
+        XCTAssertEqual(spotlight.target?.item.handle.id, elsewhere)
+        XCTAssertEqual(spotlight.stage?.isPicture, true)
+        fixture.switcher.handle(.cancel)
+        XCTAssertNil(spotlight.target)
+        XCTAssertNil(spotlight.stage)
+    }
+
+    func testByPlaceTakesPicturesOfTheChosenAndTheNextHiddenWindowOnly() async throws {
+        let fixture = try makePresentationFixture(windowCount: 2, hasCaptureAccess: true)
+        defer { fixture.close() }
+        let controller = fixture.controller, spotlight = fixture.marker.spotlight
+        controller.settings.windowSwitcher.look = .place
+        let hiddenWorkspace = try XCTUnwrap(WindowAdmissionTestSupport.workspace(
+            named: "2", layoutType: .niri, controller: controller
+        ))
+        let hidden = (1 ... 4).map { WindowToken(pid: 81_002, windowId: 81_200 + $0) }
+        for token in hidden {
+            _ = WindowAdmissionTestSupport.track(token, in: hiddenWorkspace, controller: controller)
+        }
+        controller.borderLiveBoundsProviderForTesting = { id in
+            fixture.tokens.contains { $0.windowId == id } ? onDisplay(x: 600, y: 200, width: 500, height: 500) : nil
+        }
+
+        fixture.switcher.handle(.begin(reverse: false, scope: .allWorkspaces))
+        XCTAssertEqual(try fixture.selectedTokens(), [fixture.tokens[1]])
+        try await fixture.driver.waitForStarts(1)
+        XCTAssertEqual(fixture.driver.streams.map(\.request.handle.id), [hidden[0]])
+
+        fixture.switcher.handle(.cycle(reverse: false))
+        XCTAssertEqual(try fixture.selectedTokens(), [hidden[0]])
+        try await fixture.driver.waitForStarts(2)
+        XCTAssertEqual(fixture.driver.streams.map(\.request.handle.id), [hidden[0], hidden[1]])
+        let size = try XCTUnwrap(spotlight.pictureSize(for: nil))
+        let scale = CGFloat(fixture.driver.streams[0].request.pixelWidth) / size.width
+        XCTAssertEqual(fixture.driver.streams[0].request.pixelHeight, Int(size.height * scale))
+        XCTAssertGreaterThanOrEqual(scale, 1)
+
+        for step in 1 ..< hidden.count {
+            fixture.driver.completeAllStarts()
+            let arrived = expectation(description: "Picture \(step)")
+            arrived.expectedFulfillmentCount = 1
+            let show = fixture.capture.onPreview
+            fixture.capture.onPreview = { handle, frame in
+                show(handle, frame)
+                if frame != nil, handle.id == hidden[step - 1] { arrived.fulfill() }
+            }
+            let stream = try XCTUnwrap(fixture.driver.streams.first { $0.request.handle.id == hidden[step - 1] })
+            stream.output.offer(try makeOverviewPreviewFrame())
+            await fulfillment(of: [arrived], timeout: failureBound)
+            fixture.capture.onPreview = show
+            fixture.switcher.handle(.cycle(reverse: false))
+        }
+        XCTAssertEqual(try fixture.selectedTokens(), [hidden[hidden.count - 1]])
+        let kept = hidden.filter { token in
+            controller.workspaceManager.handle(for: token).flatMap { fixture.capture.preview(for: $0) } != nil
+        }
+        XCTAssertEqual(kept, [hidden[hidden.count - 2]], "Only the neighbors of the chosen window keep a picture")
+    }
+
+    func testPicturesGoWhenScreenRecordingIsWithdrawnAndLateOnesStayOut() async throws {
+        for look in [WindowSwitcherLook.picture, .place] {
+            let fixture = try makePresentationFixture(windowCount: 2, hasCaptureAccess: true)
+            defer { fixture.close() }
+            fixture.controller.settings.windowSwitcher.look = look
+            fixture.controller.borderLiveBoundsProviderForTesting = { _ in nil }
+            fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+            let panel = try XCTUnwrap(fixture.registry.visibleWindows().compactMap { $0 as? WindowSwitcherPanel }.first)
+            let chosen = try XCTUnwrap(panel.tile(for: fixture.tokens[1]))
+            let showsPicture = {
+                look == .place ? fixture.server.shades.contains(where: \.showsPicture) : chosen.hasPreview
+            }
+            try await fixture.driver.waitForStarts(1)
+            XCTAssertFalse(showsPicture())
+            fixture.capture.onPreview(chosen.handle, try makeOverviewPreviewFrame())
+            XCTAssertTrue(showsPicture())
+
+            fixture.server.allowsCapture = false
+            fixture.capture.onReadinessChange()
+            XCTAssertFalse(showsPicture())
+            fixture.capture.onPreview(chosen.handle, try makeOverviewPreviewFrame())
+            XCTAssertFalse(showsPicture())
+        }
+    }
+
+    func testByPlaceFetchesNothingWhileEveryWindowIsOnScreen() async throws {
+        let fixture = try makePresentationFixture(windowCount: 3, hasCaptureAccess: true)
+        defer { fixture.close() }
+        let controller = fixture.controller
+        controller.settings.windowSwitcher.look = .place
+        let place = onDisplay(x: 600, y: 200, width: 500, height: 500)
+        controller.borderLiveBoundsProviderForTesting = { _ in place }
+        let handle = try XCTUnwrap(controller.workspaceManager.handle(for: fixture.tokens[1]))
+        let overview = fixture.driver.makeCapture()
+        defer { overview.releaseCache(reason: .shutdown) }
+        let arrived = expectation(description: "Overview has a picture")
+        overview.onPreview = { _, frame in if frame != nil { arrived.fulfill() } }
+        overview.reconcile(
+            represented: [handle],
+            visible: [OverviewPreviewRequest(handle: handle, pixelWidth: 10, pixelHeight: 10)]
+        )
+        try await fixture.driver.waitForStarts(1)
+        fixture.driver.completeAllStarts()
+        fixture.driver.streams[0].output.offer(try makeOverviewPreviewFrame())
+        await fulfillment(of: [arrived], timeout: failureBound)
+
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        XCTAssertEqual(try fixture.selectedTokens(), [fixture.tokens[1]])
+        for _ in fixture.tokens { fixture.switcher.handle(.cycle(reverse: false)) }
+
+        XCTAssertEqual(fixture.driver.streams.count, 1)
+        XCTAssertEqual(fixture.capture.cachedByteCount, 0)
+        overview.clear()
+    }
+
+    func testAWindowScrolledOutOfViewAppearsInTheMiddleInItsOwnShape() throws {
+        let fixture = try makePresentationFixture(windowCount: 2)
+        defer { fixture.close() }
+        let controller = fixture.controller, display = fixture.monitors[0].frame
+        let size = CGSize(width: 580, height: 760), pixel: CGFloat = 1
+        for (visible, isLit) in [(size.width, true), (size.width * 0.6, true), (size.width * 0.4, false), (1, false)] {
+            let place = CGRect(origin: CGPoint(x: display.maxX - visible, y: display.minY + 20), size: size)
+            controller.borderLiveBoundsProviderForTesting = { _ in place }
+            controller.settings.windowSwitcher.look = .place
+            fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+            let stage = try XCTUnwrap(fixture.marker.spotlight.stage)
+            XCTAssertEqual(stage.isPicture, !isLit)
+            if isLit {
+                XCTAssertEqual(stage.lit, place)
+            } else {
+                XCTAssertTrue(display.contains(stage.lit))
+                XCTAssertEqual(stage.lit.width, stage.lit.height * size.width / size.height, accuracy: pixel)
+            }
+            fixture.switcher.handle(.cancel)
+
+            controller.settings.windowSwitcher.look = .picture
+            fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+            XCTAssertEqual(fixture.marker.ring.shown?.frame, isLit ? place : nil)
+            fixture.switcher.handle(.cancel)
+        }
+    }
+
+    func testByPlaceFollowsAWindowOutOfViewAndBackWithoutAskingMacOS() async throws {
+        let fixture = try makePresentationFixture(windowCount: 2, hasCaptureAccess: true)
+        defer { fixture.close() }
+        let controller = fixture.controller, spotlight = fixture.marker.spotlight
+        let chosen = fixture.tokens[1], display = fixture.monitors[0].frame
+        let place = onDisplay(x: 600, y: 20, width: 500, height: 700)
+        let outside = place.offsetBy(dx: display.maxX - place.minX - 1, dy: 0)
+        controller.settings.windowSwitcher.look = .place
+        for token in fixture.tokens { controller.axManager.confirmFrameWrite(for: token.windowId, frame: place) }
+        var questions = 0, now = place
+        controller.borderLiveBoundsProviderForTesting = { _ in
+            questions += 1
+            return now
+        }
+        let move = { (frame: CGRect) in
+            now = frame
+            controller.axManager.confirmFrameWrite(for: chosen.windowId, frame: frame)
+            questions = 0
+            controller.surfaceReconciler.reconcileAnimationTick()
+            XCTAssertEqual(questions, 0, "A tick must not ask macOS where the window is")
+        }
+        fixture.server.ranks = [UInt32(chosen.windowId): 0]
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        XCTAssertEqual(spotlight.stage?.lit, place)
+        XCTAssertTrue(fixture.driver.streams.isEmpty)
+
+        move(outside)
+        XCTAssertEqual(spotlight.stage?.isPicture, true)
+        try await fixture.driver.waitForStarts(1)
+        XCTAssertEqual(fixture.driver.streams.first?.request.handle.id, chosen)
+
+        move(place)
+        XCTAssertEqual(spotlight.stage?.lit, place)
+    }
+
+    func testMovingOverAnotherWindowAsksForTheOrderOnlyOnceItSettles() throws {
+        let fixture = try makePresentationFixture(windowCount: 2)
+        defer { fixture.close() }
+        let controller = fixture.controller, spotlight = fixture.marker.spotlight
+        let chosen = fixture.tokens[1], other = fixture.tokens[0]
+        let left = onDisplay(x: 20, y: 200, width: 500, height: 500)
+        var now = onDisplay(x: 600, y: 200, width: 500, height: 500)
+        controller.settings.windowSwitcher.look = .place
+        controller.borderLiveBoundsProviderForTesting = { $0 == chosen.windowId ? now : left }
+        controller.axManager.confirmFrameWrite(for: other.windowId, frame: left)
+        controller.axManager.confirmFrameWrite(for: chosen.windowId, frame: now)
+        fixture.server.ranks = [UInt32(other.windowId): 0, UInt32(chosen.windowId): 1]
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        XCTAssertEqual(spotlight.stage?.lit, now)
+        XCTAssertEqual(fixture.server.rankQuestions, 0)
+
+        now = left
+        controller.axManager.confirmFrameWrite(for: chosen.windowId, frame: now)
+        controller.surfaceReconciler.reconcileAnimationTick()
+        XCTAssertEqual(spotlight.stage?.lit, now)
+        XCTAssertEqual(fixture.server.rankQuestions, 0)
+        controller.surfaceReconciler.reconcileNow()
+        XCTAssertEqual(spotlight.stage?.isPicture, true)
+        XCTAssertEqual(fixture.server.rankQuestions, 1)
+    }
+
+    func testTheNextWindowIsMeasuredOnlyWhenItsPictureMayBeTaken() throws {
+        for hasCaptureAccess in [true, false] {
+            let fixture = try makePresentationFixture(windowCount: 2, hasCaptureAccess: hasCaptureAccess)
+            defer { fixture.close() }
+            let controller = fixture.controller
+            controller.settings.windowSwitcher.look = .place
+            let hiddenWorkspace = try XCTUnwrap(WindowAdmissionTestSupport.workspace(
+                named: "2", layoutType: .niri, controller: controller
+            ))
+            let next = WindowToken(pid: 81_002, windowId: 81_201)
+            _ = WindowAdmissionTestSupport.track(next, in: hiddenWorkspace, controller: controller)
+            let place = onDisplay(x: 600, y: 20, width: 500, height: 700)
+            var asked: Set<Int> = []
+            controller.borderLiveBoundsProviderForTesting = {
+                asked.insert($0)
+                return place
+            }
+            fixture.switcher.handle(.begin(reverse: false, scope: .allWorkspaces))
+            XCTAssertEqual(try fixture.selectedTokens(), [fixture.tokens[1]])
+            XCTAssertEqual(asked.contains(next.windowId), hasCaptureAccess)
+        }
+    }
+
+    func testAWindowWiderThanItsDisplayLightsUpWhileItFillsIt() throws {
+        let fixture = try makePresentationFixture(windowCount: 2)
+        defer { fixture.close() }
+        let display = fixture.monitors[0].frame
+        let place = display.insetBy(dx: -display.width, dy: 0)
+        fixture.controller.borderLiveBoundsProviderForTesting = { _ in place }
+        fixture.controller.settings.windowSwitcher.look = .place
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        XCTAssertEqual(fixture.marker.spotlight.stage?.lit, place)
+    }
+
+    func testAWindowMostlyBehindAFloatingOneAppearsInTheMiddle() throws {
+        let fixture = try makePresentationFixture(windowCount: 2)
+        defer { fixture.close() }
+        let controller = fixture.controller, spotlight = fixture.marker.spotlight
+        controller.settings.windowSwitcher.look = .place
+        let place = onDisplay(x: 600, y: 200, width: 500, height: 500)
+        controller.borderLiveBoundsProviderForTesting = { $0 == fixture.tokens[1].windowId ? place : nil }
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: false))
+        let floating = WindowToken(pid: 81_003, windowId: 81_301)
+        _ = controller.workspaceManager.addWindow(
+            WindowAdmissionTestSupport.axRef(for: floating), pid: floating.pid, windowId: floating.windowId,
+            to: workspaceId, mode: .floating
+        )
+        let front = UInt32(floating.windowId), chosen = UInt32(fixture.tokens[1].windowId)
+        for (frame, ranks, isPicture) in [
+            (place, [front: 0, chosen: 1], true), (place, [chosen: 0, front: 1], false),
+            (place.offsetBy(dx: place.width * 0.6, dy: 0), [front: 0, chosen: 1], false)
+        ] {
+            controller.workspaceManager.updateFloatingGeometry(frame: frame, for: floating)
+            fixture.server.ranks = ranks
+            fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+            XCTAssertEqual(try fixture.selectedTokens(), [fixture.tokens[1]])
+            XCTAssertEqual(spotlight.stage?.isPicture, isPicture)
+            fixture.switcher.handle(.cancel)
+        }
+    }
+
+    func testAFloatingWindowBehindTiledOnesAppearsInTheMiddle() throws {
+        let fixture = try makePresentationFixture(windowCount: 2)
+        defer { fixture.close() }
+        let controller = fixture.controller, spotlight = fixture.marker.spotlight
+        controller.settings.windowSwitcher.look = .place
+        let place = onDisplay(x: 400, y: 200, width: 500, height: 500)
+        let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: false))
+        let floating = WindowToken(pid: 81_003, windowId: 81_301)
+        _ = controller.workspaceManager.addWindow(
+            WindowAdmissionTestSupport.axRef(for: floating), pid: floating.pid, windowId: floating.windowId,
+            to: workspaceId, mode: .floating
+        )
+        controller.workspaceManager.updateFloatingGeometry(frame: place, for: floating)
+        controller.borderLiveBoundsProviderForTesting = { $0 == floating.windowId ? place : nil }
+        let share = place.width * 0.4
+        let sides = [place.offsetBy(dx: share - place.width, dy: 0), place.offsetBy(dx: place.width - share, dy: 0)]
+        for (token, side) in zip(fixture.tokens, sides) {
+            controller.axManager.confirmFrameWrite(for: token.windowId, frame: side)
+        }
+        let left = UInt32(fixture.tokens[0].windowId), right = UInt32(fixture.tokens[1].windowId)
+        let chosen = UInt32(floating.windowId)
+        for (ranks, isPicture) in [
+            ([left: 0, right: 1, chosen: 2], true), ([left: 0, chosen: 1, right: 2], false),
+            ([chosen: 0, left: 1, right: 2], false)
+        ] {
+            fixture.server.ranks = ranks
+            fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+            while try fixture.selectedTokens() != [floating] { fixture.switcher.handle(.cycle(reverse: false)) }
+            XCTAssertEqual(spotlight.stage?.isPicture, isPicture)
+            fixture.switcher.handle(.cancel)
+        }
+    }
+
+    func testTheRingFollowsItsWindowAndGoesWithItsWorkspaceWhileTheSwitcherIsOpen() throws {
+        let fixture = try makePresentationFixture(windowCount: 2)
+        defer { fixture.close() }
+        let controller = fixture.controller
+        _ = try XCTUnwrap(WindowAdmissionTestSupport.workspace(
+            named: "2", layoutType: .niri, controller: controller
+        ))
+        var place = onDisplay(x: 600, y: 20, width: 500, height: 700)
+        var questions = 0
+        controller.borderLiveBoundsProviderForTesting = { _ in
+            questions += 1
+            return place
+        }
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        XCTAssertEqual(fixture.marker.ring.shown?.frame, place)
+        questions = 0
+        controller.surfaceReconciler.reconcileAnimationTick()
+        XCTAssertEqual(fixture.marker.ring.shown?.frame, place)
+        XCTAssertEqual(questions, 0, "A tick must not ask macOS where the window is")
+
+        place.origin.x -= 300
+        controller.surfaceReconciler.reconcileNow()
+        XCTAssertEqual(fixture.marker.ring.shown?.frame, place)
+        _ = controller.workspaceManager.focusWorkspace(named: "2")
+        controller.surfaceReconciler.reconcileNow()
+        XCTAssertTrue(fixture.switcher.isVisible)
+        XCTAssertNil(fixture.marker.ring.shown)
+
+        fixture.switcher.handle(.cancel)
+        _ = controller.workspaceManager.focusWorkspace(named: "1")
+        controller.surfaceReconciler.reconcileNow()
+        XCTAssertNil(fixture.marker.ring.shown)
+        XCTAssertNil(controller.surfaceReconciler.onPlacesChanged)
+    }
+
+    func testAWindowThatClosesLeavesTheOpenSwitcherAndCannotBeChosen() throws {
+        let fixture = try makePresentationFixture(windowCount: 3)
+        defer { fixture.close() }
+        fixture.switcher.handle(.begin(reverse: false, scope: .activeWorkspace))
+        let panel = try XCTUnwrap(fixture.registry.visibleWindows().first as? WindowSwitcherPanel)
+        let gone = fixture.tokens[2]
+        let card = try XCTUnwrap(panel.tile(for: gone))
+
+        _ = fixture.controller.workspaceManager.removeWindow(pid: gone.pid, windowId: gone.windowId)
+
+        XCTAssertEqual(try fixture.cardTokens(), Array(fixture.tokens.prefix(2)))
+        card.onSelect()
+        XCTAssertTrue(fixture.switcher.isVisible)
+        XCTAssertEqual(fixture.focusTarget, fixture.tokens[0])
     }
 
     func testDisablingSwitcherReleasesItsController() {
@@ -548,6 +1035,22 @@ final class WindowSwitcherControllerTests: XCTestCase {
         XCTAssertEqual(fixture.focusTarget, fixture.tokens[0])
     }
 
+    private final class ClosingRecorder {
+        var requested: [WindowToken] = []
+    }
+
+    @MainActor
+    private final class WindowServerState {
+        var ranks: [UInt32: Int] = [:]
+        var rankQuestions = 0
+        var allowsCapture: Bool
+        var shades: [WindowSwitcherShade] = []
+
+        init(allowsCapture: Bool) {
+            self.allowsCapture = allowsCapture
+        }
+    }
+
     private final class ModifierState {
         var flags: CGEventFlags = []
         var tapAvailable = true
@@ -563,6 +1066,10 @@ final class WindowSwitcherControllerTests: XCTestCase {
         let tokens: [WindowToken]
         let monitors: [Monitor]
         let modifiers: ModifierState
+        let marker: WindowSwitcherMarker
+        let server: WindowServerState
+        let capture: OverviewThumbnailCapture
+        let closing: ClosingRecorder
 
         var focusTarget: WindowToken? {
             controller.workspaceManager.pendingFocusedToken ?? controller.workspaceManager.nativeManagedFocusToken
@@ -573,7 +1080,7 @@ final class WindowSwitcherControllerTests: XCTestCase {
         }
 
         func selectedTokens() throws -> [WindowToken] {
-            try cards().filter { $0.layer?.borderWidth == WindowSwitcherTile.selectedBorderWidth }.map(\.handle.id)
+            try cards().filter(\.isSelected).map(\.handle.id)
         }
 
         func enableFocusNavigation() async {
@@ -589,7 +1096,7 @@ final class WindowSwitcherControllerTests: XCTestCase {
         }
 
         private func cards() throws -> [WindowSwitcherTile] {
-            let panel = try XCTUnwrap(registry.visibleWindows().first as? WindowSwitcherPanel)
+            let panel = try XCTUnwrap(registry.visibleWindows().compactMap { $0 as? WindowSwitcherPanel }.first)
             return Self.tiles(in: try XCTUnwrap(panel.contentView))
         }
 
@@ -599,14 +1106,16 @@ final class WindowSwitcherControllerTests: XCTestCase {
         }
     }
 
-    private func makePresentationFixture(windowCount: Int, monitorCount: Int = 1) throws -> PresentationFixture {
+    private func makePresentationFixture(
+        windowCount: Int, monitorCount: Int = 1, hasCaptureAccess: Bool = false
+    ) throws -> PresentationFixture {
         let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
         let controller = WindowAdmissionTestSupport.controller(
             prefix: "OmniWMWindowSwitcherPresentationTests", ownedWindowRegistry: registry
         )
         controller.settings.windowSwitcher.enabled = true
         let monitors = (0 ..< monitorCount).map { index in
-            let frame = CGRect(x: CGFloat(index) * 1200, y: 0, width: 1200, height: 800)
+            let frame = onDisplay(x: CGFloat(index) * 1200, y: 0, width: 1200, height: 800)
             let displayId = CGDirectDisplayID(81_000 + index)
             return Monitor(
                 id: .init(displayId: displayId), displayId: displayId,
@@ -627,11 +1136,27 @@ final class WindowSwitcherControllerTests: XCTestCase {
         controller.commandHandler.frontmostAppPidProvider = { tokens[0].pid }
         controller.commandHandler.frontmostFocusedWindowTokenProvider = { tokens[0] }
         let driver = OverviewPreviewTestDriver()
-        let capture = driver.makeCapture(consumer: .windowSwitcher, hasCaptureAccess: { false })
+        let server = WindowServerState(allowsCapture: hasCaptureAccess)
+        let capture = driver.makeCapture(consumer: .windowSwitcher, hasCaptureAccess: { server.allowsCapture })
         let modifiers = ModifierState()
+        let marker = WindowSwitcherMarker.unseen(windowRanks: {
+            server.rankQuestions += 1
+            return server.ranks
+        }, makeShade: { frame in
+            let shade = WindowSwitcherShade(display: frame)
+            server.shades.append(shade)
+            return shade
+        })
+        let closing = ClosingRecorder()
         let switcher = WindowSwitcherController(
             controller: controller,
             previewCapture: capture,
+            marker: marker,
+            hasCaptureAccess: { server.allowsCapture },
+            closeWindow: { _, handle in
+                closing.requested.append(handle.id)
+                return true
+            },
             modifierFlags: { modifiers.flags },
             armExternalSession: { hotkeys, flags in
                 guard modifiers.tapAvailable else { return nil }
@@ -643,7 +1168,7 @@ final class WindowSwitcherControllerTests: XCTestCase {
         controller.windowSwitcherControllerStorage = switcher
         return PresentationFixture(
             controller: controller, switcher: switcher, registry: registry, driver: driver, tokens: tokens,
-            monitors: monitors, modifiers: modifiers
+            monitors: monitors, modifiers: modifiers, marker: marker, server: server, capture: capture, closing: closing
         )
     }
 

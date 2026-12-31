@@ -529,6 +529,7 @@ export type OmniWMSettings = {
     windowSwitcher: {
         commandTab: ("disabled" | "remembered" | "activeWorkspace" | "visibleWorkspaces" | "allWorkspaces")?,
         enabled: boolean?,
+        look: ("picture" | "name" | "place")?,
         optionTab: ("disabled" | "remembered" | "activeWorkspace" | "visibleWorkspaces" | "allWorkspaces")?,
         order: ("omniLayout" | "lastUsed")?,
         scope: ("allWorkspaces" | "visibleWorkspaces" | "activeWorkspace")?,

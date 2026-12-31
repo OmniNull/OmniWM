@@ -300,7 +300,8 @@ The [window switcher](/features/window-switcher/). The table is optional; when a
 | `commandTab` | string | `"activeWorkspace"` | Scope Command-Tab opens: `activeWorkspace`, `visibleWorkspaces` (the workspace shown on each monitor), `allWorkspaces`, `remembered` (the last scope chosen with S), or `disabled` (leaves the macOS app switcher). |
 | `optionTab` | string | `"allWorkspaces"` | Scope Option-Tab opens. Same values as `commandTab`. |
 | `scope` | string | `"allWorkspaces"` | The remembered scope, saved when you press S or click the scope button: `allWorkspaces`, `visibleWorkspaces`, or `activeWorkspace`. |
-| `showFooter` | boolean | `true` | Shows the scope button and window count. |
+| `look` | string | `"picture"` | How you find a window: `picture` shows cards and a ring around a window that’s on screen, `name` shows a list, `place` lights up the window where it is. |
+| `showFooter` | boolean | `true` | Shows key hints and the window count below. The `place` look has no such bar. |
 | `order` | string | `"omniLayout"` | Window order: `omniLayout` follows the workspace layout; `lastUsed` sorts by focus recency across the selected scope, followed by windows without focus history in layout order. |
 
 ## keyboardModes

@@ -87,6 +87,8 @@ struct SettingsControlView: View {
             SettingsOverscrollRow(field: field, strip: strip, context: context)
         case let .widths(widths):
             SettingsWidthsRow(widths: widths, context: context)
+        case let .choice(field, _) where key == .switcherLook:
+            SettingsSwitcherLooks(field: field, context: context)
         case let .choice(field, labels):
             SettingsControlRow(title: key.title, field: field, context: context) {
                 SettingsOptionsControl(title: key.title, field: field, labels: labels, context: context)

@@ -112,12 +112,7 @@ enum SurfaceDerivation {
         guard world.systemModalFocusToken != token else { return nil }
         let picture = world.edgePicturePresentation(for: entry)
         guard world.suppressedFocusToken != token,
-              !world.hasPendingNativeFullscreenTransition(in: entry.workspaceId),
-              !world.isWindowFullscreenInLayout(entry),
-              picture != nil ||
-              (world.isManagedWindowDisplayable(entry) && !lifecycle.isSuppressedByOrderOut(for: entry)
-                  && !world.spaceTopology.isDesktopWindowCoveredByFullscreen(entry.windowId)),
-              world.isWorkspaceVisible(entry.workspaceId)
+              isShown(entry, world: world, lifecycle: lifecycle, hasPicture: picture != nil)
         else {
             return nil
         }
@@ -139,15 +134,63 @@ enum SurfaceDerivation {
         }
         return DesiredBorderSurface(
             token: entry.token, frame: frame, config: sharedConfig.applying(entry.mode, entry.ruleEffects),
-            presentation: picture.map {
-                BorderPresentation(
-                    windowId: $0.windowId, displayFrame: $0.displayFrame, scale: $0.scale,
-                    otherDisplayFrames: $0.otherDisplayFrames, isMoving: $0.isMoving,
-                    clipsToSourceDisplay: $0.clipsToSourceDisplay
-                )
-            },
+            presentation: picture.map(BorderPresentation.init), isMoving: world.hasMotion(in: entry.workspaceId)
+        )
+    }
+
+    @MainActor
+    static func deriveRing(world: borrowing WorldView, around token: WindowToken, config: BorderConfig)
+        -> DesiredBorderSurface?
+    {
+        deriveRing(world: world, around: token, config: config) { entry in
+            if world.hasMotion(in: entry.workspaceId), let planned = world.cachedBorderFrame(for: entry) {
+                return planned
+            }
+            return world.borderFrame(for: entry)
+        }
+    }
+
+    @MainActor
+    static func deriveAnimationRing(world: borrowing WorldView, previous: DesiredBorderSurface)
+        -> DesiredBorderSurface?
+    {
+        deriveRing(world: world, around: previous.token, config: previous.config) { entry in
+            world.cachedBorderFrame(for: entry) ?? previous.frame
+        }
+    }
+
+    @MainActor
+    private static func deriveRing(
+        world: borrowing WorldView, around token: WindowToken, config: BorderConfig,
+        place: (borrowing WindowState) -> CGRect?
+    ) -> DesiredBorderSurface? {
+        guard let entry = world.entry(for: token), !world.borderLifecycle.hasPendingClose(for: entry) else {
+            return nil
+        }
+        let picture = world.edgePicturePresentation(for: entry)
+        guard isShown(entry, world: world, lifecycle: world.borderLifecycle, hasPicture: picture != nil),
+              let frame = picture?.frame ?? place(entry), frame.width > 0, frame.height > 0
+        else { return nil }
+        return DesiredBorderSurface(
+            token: token, frame: frame, config: config, presentation: picture.map(BorderPresentation.init),
             isMoving: world.hasMotion(in: entry.workspaceId)
         )
+    }
+
+    @MainActor
+    private static func isShown(
+        _ entry: borrowing WindowState, world: borrowing WorldView,
+        lifecycle: borrowing WorldView.BorderLifecycle, hasPicture: Bool
+    ) -> Bool {
+        guard !world.hasPendingNativeFullscreenTransition(in: entry.workspaceId),
+              !world.isWindowFullscreenInLayout(entry)
+        else { return false }
+        if !hasPicture {
+            guard world.isManagedWindowDisplayable(entry), !lifecycle.isSuppressedByOrderOut(for: entry),
+                  !world.spaceTopology.isDesktopWindowCoveredByFullscreen(entry.windowId)
+            else { return false }
+        }
+        return world.isWorkspaceVisible(entry.workspaceId)
     }
 
     @MainActor
@@ -172,5 +215,15 @@ enum SurfaceDerivation {
             guard previous?.token == entry.token else { return nil }
             return previous?.frame
         }
+    }
+}
+
+extension BorderPresentation {
+    fileprivate init(_ picture: NiriEdgePicturePresentation) {
+        self.init(
+            windowId: picture.windowId, displayFrame: picture.displayFrame, scale: picture.scale,
+            otherDisplayFrames: picture.otherDisplayFrames, isMoving: picture.isMoving,
+            clipsToSourceDisplay: picture.clipsToSourceDisplay
+        )
     }
 }

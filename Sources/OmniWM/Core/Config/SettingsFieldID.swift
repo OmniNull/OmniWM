@@ -227,6 +227,7 @@ enum SettingsFieldID: String, CaseIterable {
     case statusMenuTiles = "statusMenu.tiles"
     case windowSwitcherCommandTab = "windowSwitcher.commandTab"
     case windowSwitcherEnabled = "windowSwitcher.enabled"
+    case windowSwitcherLook = "windowSwitcher.look"
     case windowSwitcherOptionTab = "windowSwitcher.optionTab"
     case windowSwitcherOrder = "windowSwitcher.order"
     case windowSwitcherScope = "windowSwitcher.scope"

@@ -128,6 +128,11 @@ extension SettingsControlKey {
             anchors: ["Remembered Scope"],
             section: .windowSwitcher, tint: .purple
         ),
+        .switcherLook: Info(
+            title: "How do you find a window?", short: "Switcher look", icon: "eye", undo: "Switcher Look",
+            anchors: ["Look"], words: ["By picture", "By name", "By place", "ring", "list"], section: .windowSwitcher,
+            tint: .pink
+        ),
         .switcherOrder: Info(
             title: "In the order", short: "Switcher order", icon: "list.number", undo: "Switcher Order",
             anchors: ["Window Order"], section: .windowSwitcher, tint: .blue
@@ -135,7 +140,7 @@ extension SettingsControlKey {
         .switcherFooter: Info(
             title: "Show the bar below", short: "Switcher footer", icon: "rectangle.bottomthird.inset.filled",
             undo: "Switcher", anchors: ["Show Switcher Footer"],
-            caption: "It shows how many windows there are and which workspaces. S changes that, W closes a window.",
+            caption: "It shows the keys and how many windows there are.",
             section: .windowSwitcher, tint: .blue
         ),
         .paletteExpanded: Info(
