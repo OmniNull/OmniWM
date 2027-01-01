@@ -45,9 +45,9 @@ enum ShellTextStyle {
         if style & OMNI_STYLE_FONT_MASK != 0 {
             var axes = [tag("wght"): CGFloat(index + 1) * 100, tag("opsz"): size]
             if filled { axes[tag("FILL")] = 1 }
-            if let custom = ShellFontLibrary.shared.font(for: style, size: size, axes: axes, weight: weights[index].rawValue) {
-                return (custom, true)
-            }
+            let weight = weights[index].rawValue
+            let custom = ShellFontLibrary.shared.font(for: style, size: size, axes: axes, weight: weight)
+            if let custom { return (custom, true) }
         }
         let weight = self.weight(of: style) ?? defaultWeight
         let font: NSFont = switch base {
