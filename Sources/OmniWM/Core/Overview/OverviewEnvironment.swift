@@ -45,7 +45,9 @@ struct OverviewEnvironment {
         }
     }
 
-    var windowTitle: (WindowState) -> String? = { entry in
+    var windowTitle: (WindowState) -> String? = { title(of: $0) }
+
+    static func title(of entry: WindowState) -> String? {
         entry.target.hostedMetadata?.title
             ?? AXWindowService.titlePreferFast(windowId: UInt32(entry.windowId))
     }
@@ -53,6 +55,18 @@ struct OverviewEnvironment {
     var windowFrame: (WindowState) -> CGRect? = { entry in
         guard let axRef = entry.axRef else { return nil }
         return AXWindowService.framePreferFast(axRef)
+    }
+
+    var picturesNotice: (WMController) -> OverviewNotice? = { controller in
+        .aboutPictures(
+            ScreenCapturePermissionMonitor.shared.isGranted ? .granted : FeatureAccess.previews.current,
+            whilePracticing: WelcomeWindowController.shared.isVisible,
+            offerDeclined: controller.settings.runtimeState.previewsOfferDeclined
+        )
+    }
+
+    var askForPictures: (WMController) -> Void = { controller in
+        FeatureAccess.previews.ask(controller.workspaceBarManager.shellAppResources())
     }
 
     var onThumbnailCaptureStarted: () -> Void = {}

@@ -53,17 +53,15 @@ extension DwindleLayoutEngine {
             return .blocked
         }
 
-        guard let neighborHandle = findGeometricNeighbor(
-            from: currentHandle,
-            direction: direction,
-            in: workspaceId
-        ) else {
-            return .atWorkspaceEdge
-        }
+        return swapLeafTile(of: currentHandle, toward: direction, in: workspaceId)
+    }
 
-        return swapLeafTiles(of: currentHandle, and: neighborHandle, in: workspaceId)
-            ? .movedWithinWorkspace
-            : .atWorkspaceEdge
+    func swapLeafTile(
+        of token: WindowToken, toward direction: Direction, in workspaceId: WorkspaceDescriptor.ID
+    ) -> WindowMoveOutcome {
+        guard let neighbor = findGeometricNeighbor(from: token, direction: direction, in: workspaceId),
+              swapLeafTiles(of: token, and: neighbor, in: workspaceId) else { return .atWorkspaceEdge }
+        return .movedWithinWorkspace
     }
 
     @discardableResult

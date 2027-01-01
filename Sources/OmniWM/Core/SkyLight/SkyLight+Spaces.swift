@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import ColorSync
 import CoreGraphics
 import Foundation
 
@@ -16,19 +17,6 @@ extension SkyLight {
     private static let nativeSpaceWindowOptions: UInt32 = 0x7
 
     private static let fullscreenSpaceType = 4
-
-    private typealias DisplayCreateUUIDFromDisplayIDFunc = @convention(c) (CGDirectDisplayID) -> Unmanaged<CFUUID>?
-
-    private nonisolated static let displayCreateUUIDFromDisplayID: DisplayCreateUUIDFromDisplayIDFunc? = {
-        let handle = dlopen("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", RTLD_LAZY)
-            ?? dlopen("/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics", RTLD_LAZY)
-        guard let handle, let symbol = dlsym(handle, "CGDisplayCreateUUIDFromDisplayID") else { return nil }
-        return unsafeBitCast(symbol, to: DisplayCreateUUIDFromDisplayIDFunc.self)
-    }()
-
-    nonisolated static var displayUUIDResolved: Bool {
-        displayCreateUUIDFromDisplayID != nil
-    }
 
     func displayId(forSpaceId spaceId: UInt64, among monitors: [Monitor]) -> CGDirectDisplayID? {
         guard spaceId != 0, !monitors.isEmpty else { return nil }
@@ -228,7 +216,7 @@ extension SkyLight {
     }
 
     nonisolated static func displayUUID(for displayId: CGDirectDisplayID) -> String? {
-        guard let uuid = displayCreateUUIDFromDisplayID?(displayId)?.takeRetainedValue(),
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(displayId)?.takeRetainedValue(),
               let string = CFUUIDCreateString(nil, uuid)
         else { return nil }
         return string as String

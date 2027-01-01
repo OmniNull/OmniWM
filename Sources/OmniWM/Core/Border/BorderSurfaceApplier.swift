@@ -294,6 +294,10 @@ final class BorderSurfaceApplier {
         cornerTargetToken = token
     }
 
+    func rememberedCornerSample(for token: WindowToken) -> WindowCornerSample? {
+        recentCornerSamples.first { $0.token == token }?.sample
+    }
+
     private func fallbackCornerSample(for token: WindowToken) -> WindowCornerSample? {
         if let cachedCornerSample, cachedCornerSample.token == token {
             return cachedCornerSample.sample

@@ -1,6 +1,6 @@
 return {
     title = "Quick note",
-    icon = "note.text",
+    icon = "text.pad.header",
     views = { "compact", "expanded" },
     capabilities = {
         clipboard = true,

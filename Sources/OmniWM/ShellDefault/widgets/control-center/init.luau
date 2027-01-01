@@ -124,7 +124,7 @@ local function systemTab(ctx)
     local system = ctx.data.system
     if system then
         facts[#facts + 1] = ui.row{ w = INNER, gap = 10,
-            look.glyph{ name = "applelogo", w = 18, h = 18 },
+            look.glyph{ name = "apple.logo", w = 18, h = 18 },
             ui.column{ gap = 1, center = false,
                 look.text{ text = system.host.name, size = 13, weight = "semibold", maxWidth = INNER - 30 },
                 look.text{ text = system.host.chip .. " · " .. system.host.os, size = 11,
@@ -161,7 +161,7 @@ local function overview(ctx)
         elseif wired then "Connected"
         else network.power and network.ssid or network.connectionStatus
     local devices = if not radio then "Unavailable"
-        elseif not radio.granted then "Allow Access"
+        elseif not radio.granted then "Set Up…"
         elseif not radio.power then "Off"
         elseif radio.connected > 0 then tostring(radio.connected) .. " · " .. "Connected"
         else "On"

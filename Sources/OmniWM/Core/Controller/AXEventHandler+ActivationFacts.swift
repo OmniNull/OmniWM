@@ -139,6 +139,7 @@ extension AXEventHandler {
         ) else { return }
 
         endWindowCloseFocusRecovery(matching: wsId, reason: "accepted_managed_activation")
+        if settleFocusOnHiddenScratchpad(entry, facts: facts, controller: controller) { return }
         handleManagedAppActivation(
             entry: entry,
             isWorkspaceActive: isWorkspaceActive,

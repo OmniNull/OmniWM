@@ -16,6 +16,12 @@ extension ShellConfigurationCoordinator {
         }
     }
 
+    func setCalendar(_ id: String, hidden: Bool) async throws {
+        _ = try await editFile(refreshMetadata: false, scansSources: false) {
+            try ShellProfiles.setCalendar(id, hidden: hidden, in: $0)
+        }
+    }
+
     func sharedWeather() async throws -> ShellWeatherLocation? {
         try await persistence().perform { try ShellProfiles.sharedWeather(in: $0) }
     }
@@ -105,9 +111,6 @@ extension ShellConfigurationCoordinator {
     }
 
     func removeStyle(_ name: String, expected: ShellStyleInstaller.Receipt? = nil) async throws -> URL {
-        if let removalGuard, !(await removalGuard(name)) {
-            throw ShellStyleInstaller.Failure("Save or discard your changes to this style in Settings first.")
-        }
         guard ShellProfiles.isStyleName(name) else {
             throw ShellStyleInstaller.Failure("\(name) is not installed")
         }

@@ -197,6 +197,21 @@ extension ShellVitreusControlsTests {
         }
     }
 
+    func testNetworkDetailsOfferSetupAlongsideTheRadioSettings() throws {
+        let widget = try fixture()
+        for access in ["notDetermined", "denied"] {
+            widget.set("wifi") { ShellWiFi(power: true, connected: true, location: access).write(into: &$0) }
+            widget.set("bluetooth") { ShellBluetooth(power: true, access: access).write(into: &$0) }
+            show(widget)
+            for name in ["wifi", "bluetooth"] {
+                _ = try invoke(widget, "controls-tile-" + name)
+                XCTAssertEqual(try invoke(widget, "controls-" + name + "-setup"), [name + " authorize"])
+                XCTAssertEqual(try invoke(widget, "controls-" + name + "-settings"), [name + " settings"])
+                _ = try invoke(widget, "controls-back")
+            }
+        }
+    }
+
     func testUnavailableBrightnessHidesItsRowAndUnsupportedMicrophoneStaysHonest() throws {
         let widget = try fixture()
         widget.set("brightness") { ShellBrightness(value: 0, available: false).write(into: &$0) }
@@ -241,9 +256,13 @@ extension ShellVitreusControlsTests {
         XCTAssertEqual(try invoke(widget, "controls-mixer-toggle"), [])
         XCTAssertEqual(dependencies(widget) & ShellDataKey.audioApps.bit, 0)
         XCTAssertFalse(has(widget, "controls-app-test.music"))
-        widget.set("audioApps") { ShellAudioApps(access: .denied).write(into: &$0) }
         _ = try invoke(widget, "controls-mixer-toggle")
-        XCTAssertTrue(widget.strings().contains("Audio access denied"))
+        for status in [AppVolumeAccess.unknown, .denied] {
+            widget.set("audioApps") { ShellAudioApps(access: status).write(into: &$0) }
+            show(widget)
+            XCTAssertTrue(widget.strings().contains("Set Up Volume for Each App…"))
+            XCTAssertEqual(try invoke(widget, "controls-apps-empty"), ["volume permission"])
+        }
     }
 
     func testOutputListUsesNativeDevicesAndStopsMixerDemand() throws {
@@ -373,9 +392,14 @@ extension ShellVitreusControlsTests {
         show(widget)
         XCTAssertFalse(has(widget, "controls-notification-" + id))
         XCTAssertTrue(widget.strings().contains("All clear"))
-        widget.set("notifications") { ShellNotificationsData(state: "accessDenied").write(into: &$0) }
-        show(widget)
-        XCTAssertTrue(widget.strings().contains("Allow notification history in Settings"))
+        for state in ["accessDenied", "unavailable"] {
+            widget.set("notifications") { ShellNotificationsData(state: state).write(into: &$0) }
+            show(widget)
+            XCTAssertFalse(has(widget, "controls-notifications-clear"))
+            XCTAssertTrue(widget.strings().contains("Open macOS’s List"))
+            XCTAssertEqual(try invoke(widget, "controls-notifications-center"), ["notifications center"])
+            XCTAssertEqual(try invoke(widget, "controls-notifications-setup"), ["notifications settings"])
+        }
     }
 
     func testEveryPowerActionRequiresExactlyOneOneSecondHoldAndOneShotCleanup() throws {

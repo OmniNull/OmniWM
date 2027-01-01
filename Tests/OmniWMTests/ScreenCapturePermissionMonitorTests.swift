@@ -3,7 +3,6 @@
 
 import Foundation
 @testable import OmniWM
-import ScreenCaptureKit
 import XCTest
 
 @MainActor
@@ -60,11 +59,13 @@ final class ScreenCapturePermissionMonitorTests: XCTestCase {
         let monitor = makeMonitor(preflight)
         XCTAssertTrue(monitor.isGranted)
 
-        monitor.noteCaptureFailure(SCStreamError(.failedToStart))
         monitor.noteCaptureFailure(CancellationError())
+        monitor.noteCaptureFailure(SkyLightWindowStream.StartFailure.windowUnavailable)
+        monitor.noteCaptureFailure(SkyLightWindowStream.StartFailure.refused)
         XCTAssertTrue(monitor.isGranted)
+        XCTAssertEqual(preflight.calls, 1)
 
-        monitor.noteCaptureFailure(SCStreamError(.userDeclined))
+        monitor.noteCaptureFailure(SkyLightWindowStream.StartFailure.denied)
         XCTAssertFalse(monitor.isGranted)
         XCTAssertEqual(preflight.calls, 1)
     }
@@ -82,14 +83,14 @@ final class ScreenCapturePermissionMonitorTests: XCTestCase {
         XCTAssertFalse(monitor.refresh())
         XCTAssertEqual(values, [false])
         XCTAssertFalse(monitor.refresh())
-        monitor.noteCaptureFailure(SCStreamError(.userDeclined))
+        monitor.noteCaptureFailure(SkyLightWindowStream.StartFailure.denied)
         XCTAssertEqual(values, [false])
 
         preflight.granted = true
         XCTAssertTrue(monitor.refresh())
-        monitor.noteCaptureFailure(SCStreamError(.failedToStart))
+        monitor.noteCaptureFailure(SkyLightWindowStream.StartFailure.refused)
         XCTAssertEqual(values, [false, true])
-        monitor.noteCaptureFailure(SCStreamError(.userDeclined))
+        monitor.noteCaptureFailure(SkyLightWindowStream.StartFailure.denied)
         XCTAssertEqual(values, [false, true, false])
 
         monitor.removeChangeObserver(observation)
@@ -105,7 +106,7 @@ final class ScreenCapturePermissionMonitorTests: XCTestCase {
         var second: [Bool] = []
         let firstObservation = monitor.addChangeObserver { first.append($0) }
         let secondObservation = monitor.addChangeObserver { second.append($0) }
-        monitor.noteCaptureFailure(SCStreamError(.userDeclined))
+        monitor.noteCaptureFailure(SkyLightWindowStream.StartFailure.denied)
         XCTAssertEqual(first, [false])
         XCTAssertEqual(second, [false])
 

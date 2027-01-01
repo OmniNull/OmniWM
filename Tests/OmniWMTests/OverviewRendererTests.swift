@@ -3,7 +3,6 @@
 
 import AppKit
 import CoreGraphics
-import CoreVideo
 import Foundation
 @testable import OmniWM
 import QuartzCore
@@ -80,7 +79,7 @@ final class OverviewRendererTests: XCTestCase {
         let bounds = CGRect(x: 0, y: 0, width: 1440, height: 900)
 
         XCTAssertEqual(
-            OverviewRenderGeometry.visibleContentRect(bounds: bounds, scrollOffset: -320),
+            OverviewRenderGeometry.visibleContentRect(bounds: bounds, scrollOffset: CGPoint(x: 0, y: -320)),
             CGRect(x: 0, y: -320, width: 1440, height: 900)
         )
     }
@@ -110,11 +109,12 @@ final class OverviewRendererTests: XCTestCase {
         )
         let section = OverviewWorkspaceSection(
             workspaceId: workspaceId,
+            number: "1",
             name: "Workspace",
             windows: [window],
             sectionFrame: CGRect(x: 0, y: -1100, width: 1000, height: 400),
             labelFrame: CGRect(x: 20, y: -700, width: 960, height: 32),
-            gridFrame: CGRect(x: 0, y: -1100, width: 1000, height: 400),
+            contentFrame: CGRect(x: 0, y: -1100, width: 1000, height: 400),
             isActive: true
         )
         let viewport = CGRect(x: 0, y: 0, width: 1000, height: 800)
@@ -134,7 +134,7 @@ final class OverviewRendererTests: XCTestCase {
     }
 
     @MainActor
-    func testLayoutCachesRasterizedApplicationIcon() {
+    func testLayoutPassesTheApplicationIconOnUnchanged() {
         let bitmap = CGContext(
             data: nil,
             width: 4,
@@ -144,8 +144,7 @@ final class OverviewRendererTests: XCTestCase {
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
         )!
-        let sourceImage = bitmap.makeImage()!
-        let appIcon = NSImage(cgImage: sourceImage, size: NSSize(width: 4, height: 4))
+        let appIcon = bitmap.makeImage()!
         let workspaceId = UUID()
         let token = WindowToken(pid: 1, windowId: 1)
         let handle = WindowHandle(id: token)
@@ -159,16 +158,14 @@ final class OverviewRendererTests: XCTestCase {
         )
 
         let layout = OverviewLayoutCalculator(
-            screenFrame: CGRect(x: 0, y: 0, width: 1440, height: 900),
-            scale: 1
+            screenFrame: CGRect(x: 0, y: 0, width: 1440, height: 900)
         ).calculateLayout(
             workspaces: [OverviewWorkspaceLayoutItem(id: workspaceId, name: "Workspace", isActive: true)],
             windows: [handle: data],
             searchQuery: ""
         )
 
-        XCTAssertEqual(layout.allWindows.first?.appIcon?.width, 4)
-        XCTAssertEqual(layout.allWindows.first?.appIcon?.height, 4)
+        XCTAssertTrue(layout.allWindows.first?.appIcon === appIcon)
     }
 
     func testSectionCullingIncludesWorkspaceLabelFrame() {
@@ -177,8 +174,8 @@ final class OverviewRendererTests: XCTestCase {
         let viewport = CGRect(x: 0, y: -90, width: 1000, height: 800)
 
         let section = OverviewWorkspaceSection(
-            workspaceId: WorkspaceDescriptor.ID(), name: "Label", windows: [],
-            sectionFrame: sectionFrame, labelFrame: labelFrame, gridFrame: sectionFrame,
+            workspaceId: WorkspaceDescriptor.ID(), number: "1", name: "Label", windows: [],
+            sectionFrame: sectionFrame, labelFrame: labelFrame, contentFrame: sectionFrame,
             isActive: false, displayId: nil
         )
         XCTAssertFalse(OverviewRenderGeometry.shouldRender(frame: sectionFrame, visibleContentRect: viewport))
@@ -191,7 +188,7 @@ final class OverviewRendererTests: XCTestCase {
     }
 
     @MainActor
-    func testLayoutPublicationCanIncludePaletteInOneUpdate() {
+    func testLayoutPublicationUsesTheLatestPalette() {
         let palette = OverviewRenderPalette(
             backdropColor: SettingsColor(red: 0.2, green: 0.3, blue: 0.4, alpha: 0.5),
             normalBorderColor: SettingsColor(red: 0.3, green: 0.4, blue: 0.5, alpha: 0.6),
@@ -199,18 +196,13 @@ final class OverviewRendererTests: XCTestCase {
             selectedBorderColor: SettingsColor(red: 0.5, green: 0.6, blue: 0.7, alpha: 0.8)
         )
         var layout = OverviewLayout()
-        layout.scale = 1.25
+        layout.zoom = 1.25
         let view = OverviewView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
 
-        view.updateLayout(
-            layout,
-            state: .open,
-            searchQuery: "term",
-            selectedWindowHandle: nil,
-            palette: palette
-        )
+        view.updatePalette(palette)
+        view.updateLayout(layout, state: .open, searchQuery: "term", selectedWindowHandle: nil)
 
-        XCTAssertEqual(view.layout.scale, 1.25)
+        XCTAssertEqual(view.layout.zoom, 1.25)
         XCTAssertEqual(view.searchQuery, "term")
         assertColor(view.palette.backdrop, equals: [0.2, 0.3, 0.4, 0.5])
     }
@@ -458,18 +450,7 @@ final class OverviewRendererTests: XCTestCase {
         defer { panel.close() }
         let fixture = makeAnimationFixture()
         view.updateLayout(layout, state: .opening, searchQuery: "", selectedWindowHandle: nil)
-        var pixelBuffer: CVPixelBuffer?
-        let attributes = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
-        XCTAssertEqual(CVPixelBufferCreate(
-            kCFAllocatorDefault,
-            160,
-            120,
-            kCVPixelFormatType_32BGRA,
-            attributes,
-            &pixelBuffer
-        ), kCVReturnSuccess)
-        let buffer = try XCTUnwrap(pixelBuffer)
-        let frame = try XCTUnwrap(OverviewPreviewFrame(pixelBuffer: buffer))
+        let frame = try makeOverviewPreviewFrame(width: 160, height: 120)
         view.updatePreview(frame, for: item.handle)
         let card = try XCTUnwrap(view.layerRenderer.windowLayers[item.handle])
 
@@ -535,7 +516,7 @@ final class OverviewRendererTests: XCTestCase {
     }
 
     @MainActor
-    func testCaretBlinksWithOrWithoutQueryAndStopsForDisabledMotion() {
+    func testCaretBlinksWithOrWithoutQueryAndStopsForDisabledMotion() throws {
         let renderer = OverviewLayerRenderer()
         var layout = OverviewLayout()
         layout.searchBarFrame = CGRect(x: 20, y: 400, width: 400, height: 44)
@@ -551,21 +532,21 @@ final class OverviewRendererTests: XCTestCase {
             )
         }
         renderer.updateLayout(layout, state: state("term"), caretAnimated: true)
-        XCTAssertNotNil(renderer.caret.animation(forKey: "blink"))
-        XCTAssertFalse(renderer.caret.isHidden)
+        try assertRepeatsForever(renderer.search.caret.animation(forKey: "blink"))
+        XCTAssertFalse(renderer.search.caret.isHidden)
 
         renderer.updateLayout(layout, state: state("term"), caretAnimated: false)
-        XCTAssertNil(renderer.caret.animation(forKey: "blink"))
-        XCTAssertEqual(renderer.caret.opacity, 1)
+        XCTAssertNil(renderer.search.caret.animation(forKey: "blink"))
+        XCTAssertEqual(renderer.search.caret.opacity, 1)
 
         renderer.updateLayout(layout, state: state(""), caretAnimated: true)
-        XCTAssertNotNil(renderer.caret.animation(forKey: "blink"))
-        XCTAssertFalse(renderer.caret.isHidden)
-        XCTAssertLessThan(renderer.caret.frame.maxX, renderer.searchText.frame.minX)
+        XCTAssertNotNil(renderer.search.caret.animation(forKey: "blink"))
+        XCTAssertFalse(renderer.search.caret.isHidden)
+        XCTAssertLessThan(renderer.search.caret.frame.maxX, renderer.search.text.frame.minX)
     }
 
     @MainActor
-    func testStripAnchorPreviewStaysOpaqueAndPlaceholdersFade() throws {
+    func testAnchoredPictureStaysOpaqueAndIconsFade() throws {
         var (layout, item) = makeLayerLayout()
         layout.settleRestFrames(anchorWorkspaceId: item.workspaceId)
         let view = OverviewView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
@@ -586,7 +567,7 @@ final class OverviewRendererTests: XCTestCase {
     }
 
     @MainActor
-    func testStripAnchorPreviewStillDimsForSearch() throws {
+    func testAnchoredPictureStillDimsForSearch() throws {
         var (layout, item) = makeLayerLayout(matchesSearch: false)
         layout.settleRestFrames(anchorWorkspaceId: item.workspaceId)
         let view = OverviewView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
@@ -595,13 +576,13 @@ final class OverviewRendererTests: XCTestCase {
         view.presentProgress(0.4)
         view.updateLayer()
         let card = try XCTUnwrap(view.layerRenderer.windowLayers[item.handle])
-        XCTAssertEqual(card.root.opacity, 0.3)
+        XCTAssertEqual(card.root.opacity, Float(OverviewRenderStyle.foundOpacity))
     }
 
     @MainActor
-    func testScrolledStripUsesProgressForContentOffsetAndCulling() throws {
+    func testScrolledMapUsesProgressForContentOffsetAndCulling() throws {
         var (layout, item) = makeLayerLayout()
-        layout.scrollOffset = -1000
+        layout.scrollOffset = CGPoint(x: 0, y: -1000)
         layout.settleRestFrames(anchorWorkspaceId: item.workspaceId)
         let view = OverviewView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         view.updateLayout(layout, state: .opening, searchQuery: "", selectedWindowHandle: nil)
@@ -611,19 +592,19 @@ final class OverviewRendererTests: XCTestCase {
         for progress in [1.0, 0.4, 0.0] {
             view.presentProgress(progress)
             view.updateLayer()
-            XCTAssertEqual(content.frame.minY, -layout.scrollOffset * progress)
+            XCTAssertEqual(content.frame.minY, -layout.scrollOffset.y * progress)
         }
         XCTAssertFalse(card.root.isHidden)
         XCTAssertEqual(card.root.frame, item.originalFrame)
     }
 
     @MainActor
-    func testStripTransitionKeepsMovingCardsAndContentSpringUntilCancelled() throws {
+    func testTransitionKeepsMovingCardsAndContentSpringUntilCancelled() throws {
         var (layout, item) = makeLayerLayout(overviewFrame: CGRect(x: 100, y: -1000, width: 200, height: 140))
         var section = try XCTUnwrap(layout.workspaceSections.first)
         section.windows[0].restFrame = CGRect(x: 50, y: -2000, width: 600, height: 400)
         layout.replaceWorkspaceSections([section])
-        layout.scrollOffset = -1000
+        layout.scrollOffset = CGPoint(x: 0, y: -1000)
         let view = OverviewView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         let panel = attach(view)
         defer { panel.close() }
@@ -680,7 +661,7 @@ final class OverviewRendererTests: XCTestCase {
         var section = try XCTUnwrap(layout.workspaceSections.first)
         section.windows[0].restFrame = CGRect(x: 50, y: -1400, width: 600, height: 400)
         layout.replaceWorkspaceSections([section])
-        layout.scrollOffset = -200
+        layout.scrollOffset = CGPoint(x: 0, y: -200)
         let view = OverviewView(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
         let panel = attach(view)
         defer { panel.close() }
@@ -695,7 +676,7 @@ final class OverviewRendererTests: XCTestCase {
         let displayedContentPosition = content.position
 
         layout.settleRestFrames(anchorWorkspaceId: item.workspaceId)
-        layout.scrollOffset = -100
+        layout.scrollOffset = CGPoint(x: 0, y: -100)
         view.updateLayout(
             layout,
             state: .closing(targetWindow: item.handle),
@@ -778,11 +759,12 @@ final class OverviewRendererTests: XCTestCase {
         )
         let section = OverviewWorkspaceSection(
             workspaceId: workspaceId,
+            number: "1",
             name: "Workspace",
             windows: [item],
             sectionFrame: overviewFrame,
             labelFrame: .zero,
-            gridFrame: overviewFrame,
+            contentFrame: overviewFrame,
             isActive: true
         )
         var layout = OverviewLayout()

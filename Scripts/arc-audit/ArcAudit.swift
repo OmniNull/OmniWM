@@ -16,8 +16,57 @@ enum ArcAudit {
         height.pointee = 12
     }
 
+    static let shape: ShapeText = { _, entry, text, _, _, _, limit, _, width, height in
+        entry?.pointee = text
+        let natural = Float(text) * 8
+        let room = min(natural, max(8, limit))
+        width.pointee = room
+        height.pointee = (natural / room).rounded(.up) * 12
+    }
+
+    static func cards(variant: Int) -> UnsafeBufferPointer<TreeNode> {
+        let labels = 12
+        let card = labels + 1
+        var nodes = [
+            TreeNode(kind: .group, subtreeEnd: Int32(3 + 2 * card), key: 1, layout: LayoutStyle(axis: .overlay)),
+            TreeNode(
+                kind: .group,
+                subtreeEnd: Int32(3 + 2 * card),
+                key: 2,
+                layout: LayoutStyle(axis: .column, grow: 1, padding: Insets(left: 24, right: 24), stretch: true)
+            ),
+            TreeNode(kind: .group, subtreeEnd: Int32(3 + 2 * card), key: 3, layout: LayoutStyle(gap: 12, stretch: true))
+        ]
+        for index in 0 ..< 2 * card {
+            let key = UInt64(index + 4)
+            guard index % card != 0 else {
+                nodes.append(TreeNode(
+                    kind: .group,
+                    subtreeEnd: Int32(nodes.count + card),
+                    key: key,
+                    layout: LayoutStyle(
+                        axis: .column, width: 0, grow: 1, gap: 6,
+                        padding: Insets(left: 16, top: 14, right: 16, bottom: 18), stretch: true
+                    )
+                ))
+                continue
+            }
+            var content = Content(text: UInt32(variant == 1 && index % 5 == 0 ? index + 60 : index + 10))
+            content.wraps = true
+            nodes.append(TreeNode(kind: .label, subtreeEnd: Int32(nodes.count + 1), key: key, content: content))
+        }
+        let buffer = UnsafeMutableBufferPointer<TreeNode>.allocate(capacity: nodes.count)
+        _ = buffer.initialize(from: nodes)
+        return UnsafeBufferPointer(buffer)
+    }
+
     static func tree(variant: Int) -> UnsafeBufferPointer<TreeNode> {
-        var nodes = [TreeNode(kind: .group, subtreeEnd: 50, key: 1, layout: LayoutStyle(gap: 4, padding: 2))]
+        var nodes = [TreeNode(
+            kind: .group,
+            subtreeEnd: 50,
+            key: 1,
+            layout: LayoutStyle(gap: 4, padding: Insets(left: 2, top: 2, right: 2, bottom: 2))
+        )]
         for index in 1 ..< 50 {
             let changed = variant == 1 && [3, 10, 20, 31, 44].contains(index)
             let key = UInt64(index + 1)
@@ -47,7 +96,11 @@ enum ArcAudit {
         arc_audit_install()
         let first = tree(variant: 0)
         let second = tree(variant: 1)
+        let firstCards = cards(variant: 0)
+        let secondCards = cards(variant: 1)
         var core = SurfaceCore(capacity: 128)
+        var window = SurfaceCore(capacity: 64)
+        window.rootFillsLimit = true
         var patches = PatchBuffer(capacity: 256)
         var hits = 0
         func cycle(_ index: Int) {
@@ -61,6 +114,11 @@ enum ArcAudit {
                 hits += 1
             }
             core.setRootBleed(Insets(top: Float(index & 1)), into: &patches)
+            patches.removeAll()
+            window.apply(
+                index & 1 == 0 ? firstCards : secondCards, measure: measure, shape: shape, context: nil, into: &patches
+            )
+            window.setRootLimit(Size2(width: index & 2 == 0 ? 640 : 420, height: 400), into: &patches)
         }
         for index in 0 ..< 2000 {
             cycle(index)
@@ -91,7 +149,9 @@ enum ArcAudit {
             ("swift_allocObject", arc_audit_allocations()),
             ("malloc", arc_audit_mallocs())
         ]
-        print("arc-audit: \(cycles) steady-state cycles of a 50-node apply, covers, hitTest and bleed (\(hits) hits)")
+        print(
+            "arc-audit: \(cycles) steady-state cycles of a 50-node apply, covers, hitTest and bleed (\(hits) hits), and of two cards with wrapping text at two widths"
+        )
         for (name, count) in counts {
             print("  \(name): \(count)")
         }

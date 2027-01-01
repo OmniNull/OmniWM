@@ -70,12 +70,15 @@ struct LauncherEntryEditor: View {
                         .settingsField(.launcherEntries, row: entry.id.uuidString, leaf: "path")
                     }
                     if entry.kind != .application { executionFields }
-                    DisclosureGroup("Advanced Options", isExpanded: $showsAdvanced) {
-                        advancedFields.padding(.top, 12)
+                    VStack(alignment: .leading, spacing: 12) {
+                        SettingsDisclosure("Advanced Options", isExpanded: $showsAdvanced) {
+                            advancedFields
+                        }
                     }
+                    .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("launcher-entry-advanced")
                 }
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.bordered)
                 .padding(.trailing, 2)
             }
             .scrollBounceBehavior(.basedOnSize)
@@ -265,10 +268,10 @@ struct LauncherEntryEditor: View {
 
     static func choosePath(application: Bool = false, directory: Bool = false) -> String? {
         let panel = NSOpenPanel()
+        if application { panel.allowedContentTypes = [.applicationBundle] }
         panel.canChooseFiles = !directory
         panel.canChooseDirectories = directory
         panel.allowsMultipleSelection = false
-        if application { panel.allowedContentTypes = [.applicationBundle] }
         return panel.runModal() == .OK ? panel.url?.path : nil
     }
 }

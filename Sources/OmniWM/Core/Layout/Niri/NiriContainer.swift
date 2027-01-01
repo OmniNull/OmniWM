@@ -127,7 +127,9 @@ class NiriContainer: NiriNode {
         if isLiveHomeSpot, orientation == .horizontal, case let .fixed(size) = spec {
             return size
         }
-        let bounds = orientation == .horizontal ? widthBounds(contentInset: contentInset) : heightBounds()
+        let bounds = orientation == .horizontal
+            ? widthBounds(contentInset: contentInset)
+            : heightBounds(contentInset: contentInset)
         var result = spec.rawPixels(availableSpan: availableSpace, gaps: gaps)
         let effectiveMaxConstraint = bounds.max.map { max($0, bounds.min) }
         let packedWindows = applyingPackingHints ? windowNodes : []
@@ -216,10 +218,10 @@ class NiriContainer: NiriNode {
         )
     }
 
-    func heightBounds() -> (min: CGFloat, max: CGFloat?) {
+    func heightBounds(contentInset: CGFloat = 0) -> (min: CGFloat, max: CGFloat?) {
         var minHeight: CGFloat = 1
         var maxHeight: CGFloat?
-        guard !isLiveHomeSpot else { return (minHeight, nil) }
+        guard !isLiveHomeSpot else { return (minHeight + contentInset, nil) }
 
         for window in windowNodes {
             let constraints = window.constraints.normalized()
@@ -232,7 +234,10 @@ class NiriContainer: NiriNode {
             }
         }
 
-        return (minHeight, maxHeight.map { max($0, minHeight) })
+        return (
+            minHeight + contentInset,
+            maxHeight.map { max($0, minHeight) + contentInset }
+        )
     }
 
     func clampedToWidthBounds(_ width: CGFloat, contentInset: CGFloat = 0) -> CGFloat {
@@ -242,8 +247,8 @@ class NiriContainer: NiriNode {
         return min(clamped, maxWidth)
     }
 
-    func clampedToHeightBounds(_ height: CGFloat) -> CGFloat {
-        let bounds = heightBounds()
+    func clampedToHeightBounds(_ height: CGFloat, contentInset: CGFloat = 0) -> CGFloat {
+        let bounds = heightBounds(contentInset: contentInset)
         let clamped = max(height, bounds.min)
         guard let maxHeight = bounds.max else { return clamped }
         return min(clamped, maxHeight)
@@ -266,23 +271,15 @@ class NiriContainer: NiriNode {
         )
     }
 
-    func resolveAndCacheHeight(workingAreaHeight: CGFloat, gaps: CGFloat) {
-        if let liveSlotSpan, liveSlotSpan.orientation == .vertical {
-            cachedHeight = liveSlotSpan.span
-            return
-        }
-        cachedHeight = resolvedHeightPixels(
-            isFullHeight ? .proportion(1) : height,
-            availableSpan: workingAreaHeight,
-            gaps: gaps
-        )
-    }
-
     override var size: CGFloat {
         get { width.value }
         set {
             width = .proportion(newValue)
         }
+    }
+
+    final var windowNodeCount: Int {
+        _cachedWindowNodes?.count ?? windowNodes.count
     }
 
     var windowNodes: [NiriWindow] {
@@ -365,13 +362,18 @@ extension NiriContainer {
         let horizontal = displacement.x != 0
         let orientation: Monitor.Orientation = horizontal ? .horizontal : .vertical
         let now = clock?.now() ?? CACurrentMediaTime()
-        let velocity = moveAnimation?.orientation == orientation
-            ? moveAnimation?.animation.velocity(at: now) ?? 0
-            : 0
-        shift(
-            by: horizontal ? displacement.x : displacement.y,
-            orientation: orientation,
-            timing: .init(startTime: now, config: config, initialVelocity: velocity)
+        let delta = horizontal ? displacement.x : displacement.y
+        var from = delta
+        var velocity = 0.0
+        if let running = moveAnimation, running.orientation == orientation {
+            from += running.fromOffset * running.animation.value(at: now)
+            velocity = delta.sign == running.fromOffset.sign && from != 0
+                ? running.speed(at: now) / from
+                : running.animation.velocity(at: now)
+        }
+        moveAnimation = ColumnMove(
+            animation: .init(startTime: now, config: config, initialVelocity: velocity),
+            fromOffset: from, orientation: orientation
         )
     }
 

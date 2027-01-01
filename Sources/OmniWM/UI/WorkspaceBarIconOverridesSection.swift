@@ -41,10 +41,10 @@ enum WorkspaceBarIconOverrideEdits {
 enum WorkspaceBarIconImagePicker {
     static func selectImage() -> URL? {
         let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
-        panel.allowedContentTypes = [.image]
         return panel.runModal() == .OK ? panel.url : nil
     }
 }
@@ -97,7 +97,7 @@ struct WorkspaceBarIconOverridesSection: View {
 
             HStack {
                 TextField("Bundle ID", text: $newBundleID)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.bordered)
 
                 Button("Choose…") {
                     presentPicker(for: newBundleID)

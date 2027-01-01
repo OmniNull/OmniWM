@@ -39,20 +39,24 @@ extension WorkspaceManager {
         return affectedWorkspaces
     }
 
+    func detachTransferredWindow(_ entry: WindowState) {
+        removeTrackedWindow(entry, restoreCatalog: persistedRestoreCatalogStore, transfer: true)
+    }
+
     @discardableResult
     private func removeTrackedWindow(
-        _ entry: WindowState, restoreCatalog: borrowing PersistedRestoreCatalogStore
+        _ entry: WindowState, restoreCatalog: borrowing PersistedRestoreCatalogStore, transfer: Bool = false
     ) -> WindowState {
         let workspaceName = scriptWindowCloseObserver == nil ? nil : workspaceCatalog.name(for: entry.workspaceId)
         let previousFocus = focusSessionSnapshot
         let removesNativeFullscreenFocusOwner = activeNativeFullscreenFocusOwnerToken == entry.token
-        let departedEntry = settings.workspaces.restoreReopenedAppWindowsUntracked
+        let departedEntry = !transfer && settings.workspaces.restoreReopenedAppWindowsUntracked
             ? departingWindowRestoreEntry(for: entry) : nil
         recordReconcileEvent(
             .windowRemoved(
                 token: entry.token,
                 workspaceId: entry.workspaceId,
-                source: .workspaceManager
+                source: transfer ? .externalTransfer : .workspaceManager
             )
         )
         restoreCatalog.noteWindowDeparted(entry.token, entry: departedEntry)
@@ -68,7 +72,7 @@ extension WorkspaceManager {
             notifySessionStateChanged()
         }
         drainPendingRuntimeMonitorOverrideClears()
-        if scriptWindowCloseObserver != nil {
+        if !transfer, scriptWindowCloseObserver != nil {
             publishClosedWindow(
                 ConfigScriptWindowIdentity(entry),
                 name: workspaceName ?? workspaceCatalog.name(for: entry.workspaceId)

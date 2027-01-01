@@ -1,4 +1,4 @@
-.PHONY: setup setup-tools doctor format format-check lint lint-fix build run dev-install use-dev use-release test-dev-tools test-shards energy-profile arc-audit script-arc-audit test-skylight-live release-check verify check check-tool-versions check-swiftformat-version check-swiftlint-version check-pins luau-check hooks
+.PHONY: sponsors setup setup-tools doctor format format-check lint lint-fix build run dev-install use-dev use-release test-dev-tools test-shards energy-profile arc-audit script-arc-audit test-skylight-live release-check verify check check-tool-versions check-swiftformat-version check-swiftlint-version check-pins luau-check hooks
 
 include Scripts/dev-tools.env
 
@@ -24,6 +24,9 @@ setup-tools:
 
 doctor:
 	./Scripts/doctor.sh
+
+sponsors:
+	node website/scripts/sponsors.mjs
 
 check-pins:
 	python3 Scripts/check-pinned-downloads.py

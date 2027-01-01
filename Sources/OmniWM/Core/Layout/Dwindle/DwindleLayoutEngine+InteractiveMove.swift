@@ -108,20 +108,20 @@ extension DwindleLayoutEngine {
             interactiveMove?.target = hit.target
             return (nil, hit.region)
         }
-        let target = hitTestFocusableWindow(point: currentLocation, in: move.workspaceId, at: time)
-            .flatMap { candidate -> WindowToken? in
-                guard let node = findNode(for: candidate, in: move.workspaceId),
-                      node !== source,
-                      !isWindowFullscreen(candidate, in: move.workspaceId)
-                else { return nil }
-                return candidate
-            }
-        var direction: Direction?
-        if move.allowsInsertion, let target, let frame = presentedFrame(for: target, in: move.workspaceId, at: time) {
-            direction = WindowMoveGeometry.insertionDirection(at: currentLocation, in: frame)
+        guard let target = hitTestFocusableWindow(point: currentLocation, in: move.workspaceId, at: time),
+              let node = findNode(for: target, in: move.workspaceId), node !== source,
+              !isWindowFullscreen(target, in: move.workspaceId)
+        else {
+            interactiveMove?.target = nil
+            return (nil, nil)
         }
-        interactiveMove?.target = target.map { .tile($0, direction: direction) }
-        return (target, nil)
+        guard move.allowsInsertion, let frame = node.presentedFrame(at: time) else {
+            interactiveMove?.target = .tile(target, direction: nil)
+            return (target, nil)
+        }
+        let direction = WindowMoveGeometry.insertionDirection(at: currentLocation, in: frame)
+        interactiveMove?.target = .tile(target, direction: direction)
+        return (target, frame)
     }
 
     func interactiveMoveTargetFrame(at time: TimeInterval) -> CGRect? {
@@ -200,8 +200,21 @@ extension DwindleLayoutEngine {
         let vertical = min(point.y - frame.minY, frame.maxY - point.y)
         let threshold = min(24, min(frame.width, frame.height) / 10)
         guard min(horizontal, vertical) <= threshold else { return nil }
-        return horizontal <= vertical
+        let direction: Direction = horizontal <= vertical
             ? (point.x < frame.midX ? .left : .right)
             : (point.y < frame.midY ? .down : .up)
+        guard let start, liveTabMoveToken == nil else { return direction }
+        let began = Self.distance(from: start, to: direction, of: frame)
+        guard frame.contains(start), began <= threshold else { return direction }
+        return min(horizontal, vertical) <= began / 2 ? direction : nil
+    }
+
+    private static func distance(from point: CGPoint, to edge: Direction, of frame: CGRect) -> CGFloat {
+        switch edge {
+        case .left: point.x - frame.minX
+        case .right: frame.maxX - point.x
+        case .up: frame.maxY - point.y
+        case .down: point.y - frame.minY
+        }
     }
 }

@@ -16,4 +16,10 @@ local function button(symbol, action)
         ui.symbol{ name = symbol, size = 16, color = foreground } }
 end
 
-return table.freeze({ compact = compact, button = button, foreground = foreground, secondary = secondary })
+local function setup(text, action)
+    return ui.row{ gap = 8, pad = 8, radius = 10, hover = "#ffffff22", onClick = action,
+        ui.symbol{ name = "lock.open", size = 16, color = secondary },
+        ui.text{ text = text, size = 13, color = foreground } }
+end
+
+return table.freeze({ compact = compact, button = button, setup = setup, foreground = foreground, secondary = secondary })

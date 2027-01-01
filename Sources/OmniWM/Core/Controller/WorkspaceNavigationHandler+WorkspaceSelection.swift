@@ -57,11 +57,24 @@ extension WorkspaceNavigationHandler {
         }
         if let current { saveNiriViewportState(for: current.id) }
         guard let result = controller.workspaceManager.focusWorkspace(named: rawID) else { return .notFound }
-        commitWorkspaceTransitionFocusHandoff(
-            targetWorkspaceId: result.workspace.id, monitor: result.monitor, startScrollAnimation: false,
-            affectedWorkspaces: affectedWorkspaces
-        )
+        finishImmediateSwitch(to: result.workspace.id, on: result.monitor, affectedWorkspaces: affectedWorkspaces)
         return .executed
+    }
+
+    private func finishImmediateSwitch(
+        to workspaceId: WorkspaceDescriptor.ID, on monitor: Monitor?,
+        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic,
+        affectedWorkspaces: Set<WorkspaceDescriptor.ID> = []
+    ) {
+        if let monitor {
+            controller?.layoutRefreshController.workspaceSwipe.noteSwitchWithoutPresentation(
+                on: monitor.id, focusOrigin: focusOrigin
+            )
+        }
+        commitWorkspaceTransitionFocusHandoff(
+            targetWorkspaceId: workspaceId, monitor: monitor, startScrollAnimation: false,
+            focusOrigin: focusOrigin, affectedWorkspaces: affectedWorkspaces
+        )
     }
 
     struct SwitchOrigin {
@@ -115,6 +128,20 @@ extension WorkspaceNavigationHandler {
         return origin
     }
 
+    func scrollStatusItem(by offset: Int, on monitorId: Monitor.ID) -> Bool {
+        guard let controller, controller.commandsEnabled, !controller.isOverviewOpen(),
+              let current = controller.workspaceManager.activeWorkspaceOrFirst(on: monitorId),
+              let target = controller.workspaceManager.adjacentWorkspaceInOrder(
+                  on: monitorId, from: current.id, offset: offset,
+                  wrapAround: controller.settings.workspaces.switchWrapAroundUntracked,
+                  skipEmpty: skipsEmptyWorkspaces(on: monitorId)
+              ),
+              activateWorkspaceInOrder(target, from: current.id, on: monitorId, focusOrigin: .pointerSelection)
+        else { return false }
+        controller.noteStatusItemScroll(from: current.id, to: target.id)
+        return true
+    }
+
     func switchWorkspaceBySwipe(isNext: Bool, monitorId: Monitor.ID) {
         guard let controller,
               let currentWorkspace = controller.workspaceManager.activeWorkspaceOrFirst(on: monitorId),
@@ -122,7 +149,6 @@ extension WorkspaceNavigationHandler {
                   isNext: isNext, from: currentWorkspace.id, on: monitorId, createIfNeeded: true
               )
         else { return }
-        controller.layoutRefreshController.workspaceSwipe.noteSwitchWithoutPresentation(on: monitorId)
         activateWorkspaceInOrder(targetWorkspace, from: currentWorkspace.id, on: monitorId)
     }
 
@@ -205,7 +231,8 @@ extension WorkspaceNavigationHandler {
         from currentWorkspaceId: WorkspaceDescriptor.ID,
         on monitorId: Monitor.ID,
         isNext: Bool? = nil,
-        animated: Bool = false
+        animated: Bool = false,
+        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic
     ) -> Bool {
         guard let controller else { return false }
         if animated, controller.layoutRefreshController.workspaceSwipe.animateSwitch(
@@ -217,14 +244,13 @@ extension WorkspaceNavigationHandler {
         guard controller.workspaceManager.setActiveWorkspace(targetWorkspace.id, on: monitorId) else {
             return false
         }
+        if focusOrigin == .pointerSelection, controller.workspaceManager.windowCount(in: targetWorkspace.id) == 0 {
+            controller.workspaceManager.clearWorkspaceFocus(in: currentWorkspaceId)
+        }
 
         let monitor = controller.workspaceManager.monitor(for: targetWorkspace.id)
             ?? controller.workspaceManager.monitor(byId: monitorId)
-        commitWorkspaceTransitionFocusHandoff(
-            targetWorkspaceId: targetWorkspace.id,
-            monitor: monitor,
-            startScrollAnimation: false
-        )
+        finishImmediateSwitch(to: targetWorkspace.id, on: monitor, focusOrigin: focusOrigin)
         return true
     }
 
@@ -267,11 +293,7 @@ extension WorkspaceNavigationHandler {
 
         controller.syncMonitorsToNiriEngine()
 
-        commitWorkspaceTransitionFocusHandoff(
-            targetWorkspaceId: targetWsId,
-            monitor: targetMonitor,
-            startScrollAnimation: false
-        )
+        finishImmediateSwitch(to: targetWsId, on: targetMonitor)
         return .executed
     }
 
@@ -308,11 +330,7 @@ extension WorkspaceNavigationHandler {
 
         let monitor = controller.workspaceManager.monitor(for: prevWorkspace.id)
             ?? controller.workspaceManager.monitor(byId: currentMonitorId)
-        commitWorkspaceTransitionFocusHandoff(
-            targetWorkspaceId: prevWorkspace.id,
-            monitor: monitor,
-            startScrollAnimation: false
-        )
+        finishImmediateSwitch(to: prevWorkspace.id, on: monitor)
         return origin
     }
 

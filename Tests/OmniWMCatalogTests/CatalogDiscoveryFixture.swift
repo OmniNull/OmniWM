@@ -78,11 +78,12 @@ struct CatalogDiscoveryFixture {
         var status = 200
         var data = Data()
         var headers: [String: String] = [:]
+        var target: URL?
     }
 
     private struct State {
         var replies: [String: Reply] = [:]
-        var requests: [URL] = []
+        var requests: [URLRequest] = []
     }
 
     private final class GitHub: URLProtocol {
@@ -102,13 +103,18 @@ struct CatalogDiscoveryFixture {
                 return
             }
             let reply = Self.state.withLock { state in
-                state.requests.append(url)
-                return state.replies[host + url.path] ?? Reply(status: 404)
+                state.requests.append(request)
+                let exact = url.query.flatMap { state.replies[host + url.path + "?" + $0] }
+                return exact ?? state.replies[host + url.path] ?? Reply(status: 404)
             }
             guard let response = HTTPURLResponse(
                 url: url, statusCode: reply.status, httpVersion: nil, headerFields: reply.headers
             ) else {
                 client?.urlProtocol(self, didFailWithError: URLError(.badServerResponse))
+                return
+            }
+            if let target = reply.target {
+                client?.urlProtocol(self, wasRedirectedTo: URLRequest(url: target), redirectResponse: response)
                 return
             }
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
@@ -121,12 +127,15 @@ struct CatalogDiscoveryFixture {
 
     static let topic = "omniwm-package"
     static let searchPath = "/search/repositories"
+    static let stylePath = "/repos/OmniNull/OmniWM/git/trees/main:styles"
     static let coreResource = "core"
     static let searchResource = "search"
     static let unavailableStatus = 503
     private static let deadlineHeader = "X-RateLimit-Reset"
     private static let apiHost = "api.github.com"
     private static let rawHost = "raw.githubusercontent.com"
+    private static let webHost = "github.com"
+    private static let avatarHost = "avatars.githubusercontent.com"
 
     let date: Date
     let nextDate: Date
@@ -149,7 +158,17 @@ struct CatalogDiscoveryFixture {
     }
 
     var requestPaths: [String] {
-        GitHub.state.withLock { $0.requests.map(\.path) }
+        GitHub.state.withLock { $0.requests.compactMap { $0.url?.path } }
+    }
+
+    var hostsWithToken: Set<String> {
+        GitHub.state.withLock { state in
+            Set(state.requests.filter { $0.value(forHTTPHeaderField: "Authorization") != nil }.compactMap(\.url?.host))
+        }
+    }
+
+    static func sponsorsPath(_ login: String) -> String {
+        "/sponsors/\(login)"
     }
 
     init() throws {
@@ -203,7 +222,35 @@ struct CatalogDiscoveryFixture {
         set(Reply(status: status), at: path)
     }
 
-    func head(_ revision: Revision, for repository: Repository) throws {
+    func openSponsorsPage(of login: String) {
+        set(Reply(), at: Self.sponsorsPath(login), host: Self.webHost)
+    }
+
+    func closeSponsorsPage(of login: String) throws {
+        let profile = try XCTUnwrap(URL(string: "https://\(Self.webHost)/\(login)"))
+        set(Reply(status: 302, target: profile), at: Self.sponsorsPath(login), host: Self.webHost)
+        set(Reply(), at: profile.path, host: Self.webHost)
+    }
+
+    func page(_ html: String, at path: String) {
+        set(Reply(data: Data(html.utf8)), at: path, host: Self.webHost)
+    }
+
+    func face(_ picture: Data?, of id: Int64) {
+        set(
+            picture.map { Reply(data: $0) } ?? Reply(status: Self.unavailableStatus),
+            at: "/u/\(id)",
+            host: Self.avatarHost
+        )
+    }
+
+    func failSponsorsPage(of login: String) {
+        set(Reply(status: Self.unavailableStatus), at: Self.sponsorsPath(login), host: Self.webHost)
+    }
+
+    func head(
+        _ revision: Revision, for repository: Repository, extra: String = "", pictures: [String: Data] = [:]
+    ) throws {
         let date = date.formatted(.iso8601)
         try reply([[
             "sha": revision.sha,
@@ -212,18 +259,19 @@ struct CatalogDiscoveryFixture {
         let prefix = Repository.packageFolder + "/"
         let manifest = """
         return { version = "\(revision.version)", views = { "bar" }, license = "MIT",
-                 category = "\(CatalogCategory.utilities.rawValue)" }
+                 category = "\(CatalogCategory.utilities.rawValue)" \(extra) }
         """
-        let files = [
+        var files = [
             prefix + CatalogManifest.widgetFile: manifest,
             prefix + CatalogManifest.widgetCode: revision.code,
             "LICENSE": "Licence notice in repository root"
-        ]
+        ].mapValues { Data($0.utf8) }
+        for (name, data) in pictures { files[prefix + "previews/" + name] = data }
         try reply(["truncated": false, "tree": files.map { path, contents -> [String: Any] in
-            ["path": path, "type": "blob", "mode": "100644", "size": contents.utf8.count]
+            ["path": path, "type": "blob", "mode": "100644", "size": contents.count]
         }], at: repository.treePath(revision))
         for (path, contents) in files {
-            set(Reply(data: Data(contents.utf8)), at: "/\(repository.name)/\(revision.sha)/\(path)", host: Self.rawHost)
+            set(Reply(data: contents), at: "/\(repository.name)/\(revision.sha)/\(path)", host: Self.rawHost)
         }
     }
 
@@ -286,7 +334,11 @@ struct CatalogDiscoveryFixture {
         return file
     }
 
-    private func reply(_ json: Any, at path: String) throws {
+    func data(_ data: Data, at path: String, raw: Bool = false) {
+        set(Reply(data: data), at: path, host: raw ? Self.rawHost : Self.apiHost)
+    }
+
+    func reply(_ json: Any, at path: String) throws {
         try set(Reply(data: JSONSerialization.data(withJSONObject: json)), at: path)
     }
 

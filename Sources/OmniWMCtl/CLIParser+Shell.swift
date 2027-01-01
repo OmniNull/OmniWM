@@ -5,6 +5,8 @@ import Foundation
 import OmniWMIPC
 
 extension CLIParser {
+    static let shellRenderPopoutFlag = "--popout"
+
     static func parseShellRequest(id: String, arguments: [String]) throws -> IPCRequest {
         guard let action = arguments.first.flatMap(IPCShellActionName.init(rawValue:)), arguments.count >= 2 else {
             throw CLIParseError.usage(usageText)
@@ -37,7 +39,22 @@ extension CLIParser {
             guard arguments.count >= 3 else { throw CLIParseError.usage(usageText) }
             let value = arguments.dropFirst(3).joined(separator: " ")
             request = .trigger(widget: key, name: arguments[2], value: arguments.count > 3 ? value : nil)
+        case .render:
+            request = try renderRequest(arguments.dropFirst())
         }
         return IPCRequest(id: id, shell: request)
+    }
+
+    private static func renderRequest(_ arguments: ArraySlice<String>) throws -> IPCShellRequest {
+        let names = arguments.filter { !$0.hasPrefix("--") }
+        let flags = arguments.filter { $0.hasPrefix("--") }
+        guard names.count == 2, flags.isEmpty || flags == [shellRenderPopoutFlag] else {
+            throw CLIParseError.usage(usageText)
+        }
+        guard IPCShellRequest.isPicture(names[1]) else {
+            throw CLIParseError.usage("omniwmctl: the picture's name must end in .png: \(names[1])")
+        }
+        let path = URL(fileURLWithPath: names[1]).standardizedFileURL.path
+        return .render(widget: names[0], path: path, popout: !flags.isEmpty)
     }
 }

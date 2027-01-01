@@ -236,7 +236,7 @@ final class InitialOverviewLayoutTests: XCTestCase {
             facts: OverviewWindowFacts(wmController: fixture.controller, environment: environment)
         )
         snapshot.build()
-        let projection = OverviewViewportProjection(wmController: fixture.controller, snapshot: snapshot, scale: 1)
+        let projection = OverviewViewportProjection(wmController: fixture.controller, snapshot: snapshot)
         projection.rebuildProjectedLayouts()
         let layout = try XCTUnwrap(projection.layoutsByMonitor[fixture.monitor.id])
         let section = try XCTUnwrap(layout.workspaceSections.first { $0.workspaceId == fixture.inactiveWorkspaceId })
@@ -245,7 +245,7 @@ final class InitialOverviewLayoutTests: XCTestCase {
         XCTAssertTrue(inactiveCards.allSatisfy { !$0.overviewFrame.isEmpty })
         XCTAssertTrue(
             inactiveCards.filter(\.isDisplayed)
-                .allSatisfy { section.clipFrame(for: $0).intersects($0.overviewFrame) }
+                .allSatisfy { section.contentFrame.intersects($0.overviewFrame) }
         )
         return snapshot
     }

@@ -456,7 +456,7 @@ enum HotkeyCategory: String, CaseIterable {
         .move: "Move Window",
         .monitor: "Monitor",
         .layout: "Layout",
-        .column: "Container and Column",
+        .column: "Columns and Stacks",
         .script: "Script Commands",
         .commandPalette: "Command Palette",
         .overview: "Overview"

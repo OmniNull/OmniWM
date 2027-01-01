@@ -346,3 +346,18 @@ final class WorkspaceMoveIPCContractTests: XCTestCase {
         case unexpectedPayload
     }
 }
+
+extension WorkspaceMoveIPCContractTests {
+    func testMoveWindowsResolvesTwoWorkspaceTargetsAndRoundTripsBothEncoders() throws {
+        XCTAssertTrue(CLIParser.usageText.contains("omniwmctl workspace move-windows <source> <destination>"))
+        XCTAssertTrue(CLICompletionSelector.suggestions(words: ["omniwmctl", "workspace", ""]).contains("move-windows"))
+        let action = try parseWorkspaceRequest(["workspace", "move-windows", "1", "Design Space"])
+        XCTAssertEqual(action, .moveWindows(target: .rawID("1"), destination: .displayName("Design Space")))
+        let request = IPCRequest(id: "move", workspace: action)
+        XCTAssertEqual(try IPCWire.decodeRequest(from: IPCWire.encodeRequestLine(request)), request)
+        XCTAssertEqual(try JSONDecoder().decode(IPCWorkspaceRequest.self, from: JSONEncoder().encode(action)), action)
+        for args in [[], ["1"], ["1", "2", "3"], ["1", "--force"]] {
+            XCTAssertThrowsError(try parseWorkspaceRequest(["workspace", "move-windows"] + args))
+        }
+    }
+}

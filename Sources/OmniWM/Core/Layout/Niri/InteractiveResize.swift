@@ -44,10 +44,10 @@ struct ResizeEdge: OptionSet, Hashable, CustomStringConvertible {
         }
 
         if hasLeft || hasRight {
-            return NSCursor.resizeLeftRight
+            return NSCursor.columnResize
         }
         if hasTop || hasBottom {
-            return NSCursor.resizeUpDown
+            return NSCursor.rowResize
         }
 
         return NSCursor.arrow

@@ -120,6 +120,7 @@ struct ShellGitHubStyleSource: ShellStyleSource {
     private struct MissingManifest: Error {}
 
     static let folder = "styles"
+    private static let parallelDownloads = 12
     static let officialOwner = "OmniNull"
     static let officialRepository = "OmniWM"
     static let officialRepositoryID: Int64 = 1079924730
@@ -217,15 +218,15 @@ struct ShellGitHubStyleSource: ShellStyleSource {
     }
 
     func payload(for listing: ShellStyleListing) async throws -> ShellStylePayload {
-        let items = try await items(of: listing)
-        var files: [ShellStyleFile] = []
-        for item in items where Self.installs(item.path) {
-            if item.type == "tree" { continue }
-            guard item.type == "blob", ["100644", "100755"].contains(item.mode) else {
-                throw ShellStyleInstaller.Failure("\(listing.name)/\(item.path) is not a regular file")
-            }
-            let data = try await fetch(folder(of: listing.name).appending(path: item.path))
-            files.append(ShellStyleFile(path: item.path, data: data, executable: item.mode == "100755"))
+        let items = try await items(of: listing).filter { $0.type != "tree" && Self.installs($0.path) }
+        if let item = items.first(where: { $0.type != "blob" || !["100644", "100755"].contains($0.mode) }) {
+            throw ShellStyleInstaller.Failure("\(listing.name)/\(item.path) is not a regular file")
+        }
+        let folder = folder(of: listing.name)
+        let files = try await Self.inParallel(items) { item in
+            try await ShellStyleFile(
+                path: item.path, data: fetch(folder.appending(path: item.path)), executable: item.mode == "100755"
+            )
         }
         let origin = repositoryID.map {
             ShellStyleInstaller.Origin(repository: $0, kind: CatalogKind.style.rawValue, path: stylePath(listing.name))
@@ -275,6 +276,21 @@ struct ShellGitHubStyleSource: ShellStyleSource {
         )
     }
 
+    private static func inParallel<Item: Sendable, Result: Sendable>(
+        _ items: [Item], _ work: @escaping @Sendable (Item) async throws -> Result
+    ) async throws -> [Result] {
+        try await withThrowingTaskGroup(of: Result.self) { group in
+            var results: [Result] = []
+            results.reserveCapacity(items.count)
+            for (index, item) in items.enumerated() {
+                if index >= parallelDownloads, let result = try await group.next() { results.append(result) }
+                group.addTask { try await work(item) }
+            }
+            for try await result in group { results.append(result) }
+            return results
+        }
+    }
+
     private static func installs(_ path: String) -> Bool {
         let components = path.split(separator: "/")
         return components.first.map(String.init) != ShellStyleRepository.previewsFolder
@@ -312,7 +328,7 @@ struct ShellGitHubStyleSource: ShellStyleSource {
         configuredRequest.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         configuredRequest.setValue("OmniWM", forHTTPHeaderField: "User-Agent")
         let request = configuredRequest
-        let (data, response) = if let budget, url.host == "api.github.com" {
+        let (data, response) = if let budget, url.host(percentEncoded: false) == "api.github.com" {
             try await budget.perform { try await session.data(for: request) }
         } else {
             try await session.data(for: request)

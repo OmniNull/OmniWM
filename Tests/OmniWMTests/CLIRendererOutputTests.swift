@@ -25,6 +25,13 @@ final class CLIRendererOutputTests: XCTestCase {
         )
     }
 
+    func testAFailedWriteIsNotTreatedAsALostConnection() throws {
+        let readOnly = try XCTUnwrap(FileHandle(forReadingAtPath: "/dev/null"))
+        XCTAssertThrowsError(try readOnly.write(contentsOf: Data([0]))) {
+            XCTAssertFalse(CLIRuntimeOutput.isTransportError($0))
+        }
+    }
+
     func testTSVEscapesNewlineAndTabInWindowTitle() throws {
         let response = windowResponse(title: "Progress\tbar\r\nsecond")
         let output = try CLIRenderer.responseOutput(response, format: .tsv)
@@ -59,6 +66,7 @@ final class CLIRendererOutputTests: XCTestCase {
                 source: "/s/default/widgets/clock/init.luau",
                 state: "loaded",
                 error: nil,
+                problems: ["ui.box: \"width\" is not a property."],
                 placements: ["trailing", "drawer controls"]
             ),
             IPCShellWidget(
@@ -81,7 +89,33 @@ final class CLIRendererOutputTests: XCTestCase {
 
         let table = try CLIRenderer.responseOutput(.success(id: "1", kind: .query, result: result), format: .table)
         let text = try XCTUnwrap(String(data: table.data, encoding: .utf8)).trimmingCharacters(in: .newlines)
-        XCTAssertTrue(text.hasSuffix("\n\nProblems:\n  shell.luau: unknown key trailling"))
+        XCTAssertTrue(text.hasSuffix(
+            "\n\nProblems:\n  shell.luau: unknown key trailling\n  clock: ui.box: \"width\" is not a property."
+        ))
+    }
+
+    func testShellRenderPrintsItsSizeAndOneLinePerMistakeOrItsError() throws {
+        let drawn = IPCResponse.success(
+            id: "drawn", kind: .shell, status: .executed,
+            result: IPCResult(shellRender: IPCShellRenderResult(
+                points: IPCSize(width: 57, height: 24), pixels: IPCSize(width: 114, height: 48),
+                problems: ["first\nmistake", "second mistake"]
+            ))
+        )
+        let failed = IPCResponse.failure(
+            id: "failed", kind: .shell, code: .renderFailed,
+            result: IPCResult(shellRender: IPCShellRenderResult(error: "init.luau:2: oops", problems: ["a mistake"]))
+        )
+        for (response, exitCode, text) in [
+            (drawn, CLIExitCode.success, "114x48 pixels\nfirst mistake\nsecond mistake\n"),
+            (failed, .rejected, "error: render_failed\ninit.luau:2: oops\na mistake\n")
+        ] {
+            XCTAssertEqual(CLIRenderer.exitCode(for: response), exitCode)
+            let output = try CLIRenderer.responseOutput(response, format: .text)
+            XCTAssertEqual(String(decoding: output.data, as: UTF8.self), text)
+            let json = try CLIRenderer.responseOutput(response, format: .json)
+            XCTAssertEqual(try IPCWire.decodeResponse(from: json.data), response)
+        }
     }
 
     func testPlainTitleIsUnchanged() throws {

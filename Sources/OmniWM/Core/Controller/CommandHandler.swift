@@ -63,10 +63,16 @@ final class CommandHandler {
             return .ignoredOverview
         }
 
+        if case let .sizing(.resizeContainerPrimarySpan(grow)) = command,
+           currentLayoutType(for: controller) == .dwindle
+        {
+            return performAllowedCommand(.dwindle(.resizeFocusedWindow(grow)), source: source, controller: controller)
+        }
+
         let compatibility = command.layoutCompatibility
         guard compatibility == .shared || Self.isLayoutCompatible(
             compatibility,
-            with: controller.commandHandler.currentLayoutType()
+            with: currentLayoutType(for: controller)
         ) else {
             return .ignoredLayoutMismatch
         }
@@ -132,6 +138,7 @@ final class CommandHandler {
         case .openSettings: controller.openSettings()
         case .openCommunity: controller.openCommunityWindow()
         case .openWelcome: handler.openWelcome?()
+        case .toggleDisplayArranging: controller.settings.monitors.arrangesAutomatically.toggle()
         case let .windowMark(action):
             return handler.performWindowMarkAction(action, for: controller.workspaceManager.nativeManagedFocusToken)
         case .renameWorkspace: return controller.renameActiveWorkspace(on: source.originatingMonitor)
@@ -326,6 +333,10 @@ extension CommandHandler {
 
     private func currentLayoutType() -> LayoutType {
         guard let controller else { return .niri }
+        return Self.currentLayoutType(for: controller)
+    }
+
+    private static func currentLayoutType(for controller: WMController) -> LayoutType {
         guard let ws = controller.activeWorkspace() else { return .niri }
         return controller.settings.workspaces.layoutType(for: ws.name)
     }

@@ -3,14 +3,13 @@
 
 import Foundation
 
-let statusMenuWidth: CGFloat = 280
 let statusMenuScrollGutter: CGFloat = 12
 let statusMenuVerticalInset: CGFloat = 6
 
 enum StatusMenuGeometry {
     static func panelSize(contentSize: CGSize, visibleFrame: CGRect) -> CGSize {
         CGSize(
-            width: min(statusMenuWidth, max(1, visibleFrame.width - 16)),
+            width: min(contentSize.width, max(1, visibleFrame.width - 16)),
             height: min(max(1, ceil(contentSize.height)), max(1, visibleFrame.height - 16))
         )
     }

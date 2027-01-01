@@ -17,6 +17,9 @@ final class SurfaceReconciler {
     weak var controller: WMController?
     private(set) var reconcileScheduled = false
     private(set) var forceOrderingOnNextReconcile = false
+    var onPlacesChanged: (@MainActor (_ isAnimationTick: Bool) -> Void)?
+    var showsDragSign = false
+    var onSceneApplied: (@MainActor () -> Void)?
     private(set) var pendingReconcileScope: ReconcileScope?
     var overlayOrderCheckTask: Task<Void, Never>?
     var pendingOverlaySelection: WindowToken?
@@ -35,6 +38,10 @@ final class SurfaceReconciler {
     private(set) var appliedScene = DesiredSurfaceScene.empty
     var inactiveDimmer: InactiveWindowDimmer
 
+    func cornerSample(for token: WindowToken) -> WindowCornerSample? {
+        borderApplier.rememberedCornerSample(for: token)
+    }
+
     func nativeFullscreenDiagnosticsSnapshot() -> FullscreenSurfaceDiagnosticsSnapshot {
         nativeFullscreenState.diagnostics(applied: appliedScene.placeholders, controller: controller)
     }
@@ -47,9 +54,7 @@ final class SurfaceReconciler {
                 infos, forceOrdering: forceOrdering, style: controller.tabRailStyle
             )
         },
-        applyNativeFullscreenPlaceholders: @escaping NativeFullscreenPlaceholderApply = {
-            controller,
-            placeholders,
+        applyNativeFullscreenPlaceholders: @escaping NativeFullscreenPlaceholderApply = { controller, placeholders,
             forceOrdering in
             controller.nativeFullscreenPlaceholderManager.apply(
                 placeholders,
@@ -132,9 +137,11 @@ final class SurfaceReconciler {
             runFullReconcile(forceOrdering: forceOrdering)
         }
         if inactiveDimmer.isDirty { reconcileInactiveDimming() }
+        onPlacesChanged?(false)
     }
 
     func reconcileAnimationTick() {
+        onPlacesChanged?(true)
         guard let controller, controller.settings.borders.enabled else { return }
         let world = WorldView(controller: controller)
         let desiredBorder = world.hasStartedServices
@@ -204,23 +211,6 @@ final class SurfaceReconciler {
         }
     }
 
-    func applyAcceptedTabRailGeometry(
-        _ commands: [TabRailGeometryCommand],
-        workspaceId: WorkspaceDescriptor.ID,
-        displayId: CGDirectDisplayID
-    ) {
-        guard !commands.isEmpty,
-              let controller,
-              controller.hasStartedServices,
-              let monitor = controller.workspaceManager.monitor(for: workspaceId),
-              monitor.displayId == displayId,
-              controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == workspaceId
-        else {
-            return
-        }
-        controller.tabRailManager.applyAnimationGeometry(commands, in: workspaceId)
-    }
-
     private func flushScheduledReconcile() {
         guard reconcileScheduled else { return }
         reconcileNow()
@@ -266,6 +256,7 @@ extension SurfaceReconciler {
         if outcome.needsWindowLevelRetry {
             noteBorderChanged()
         }
+        onSceneApplied?()
     }
 
     private func runBorderReconcile(forceOrdering: Bool, beforePreviewUncover: Bool = false) {
@@ -329,6 +320,7 @@ extension SurfaceReconciler {
             applyNativeFullscreenPlaceholders(controller, desired.placeholders, forceOrdering)
         }
         parkingEdgeMaskManager.apply(desired.parkingEdgeMasks)
+        if showsDragSign { controller.mouseEventHandler.refreshDragLanding() }
         appliedScene = desired
         controller.publishPointerEdgeTopology()
         if !borderOutcome.didApply {

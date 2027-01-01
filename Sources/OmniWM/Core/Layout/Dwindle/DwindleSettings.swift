@@ -10,7 +10,6 @@ struct DwindleSettings {
     var defaultSplitRatio: CGFloat = 1.0
     var splitWidthMultiplier: CGFloat = 1.0
     var smartSplit: Bool = true
-    var resizeStep: CGFloat = 0.1
 
     var singleWindowFit: SingleWindowFit = .fullScreen
 

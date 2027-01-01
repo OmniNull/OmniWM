@@ -7,11 +7,6 @@ import CoreGraphics
 enum OverviewScrollInput {
     static let axisEpsilon: CGFloat = 0.0001
 
-    enum Axis: Equatable {
-        case horizontal
-        case vertical
-    }
-
     struct Event {
         let deltaX: CGFloat
         let deltaY: CGFloat
@@ -21,8 +16,8 @@ enum OverviewScrollInput {
         var phase: NSEvent.Phase = []
         var momentumPhase: NSEvent.Phase = []
 
-        var dominantAxis: Axis {
-            abs(deltaY) >= abs(deltaX) ? .vertical : .horizontal
+        var zooms: Bool {
+            modifiers.contains(.command) || modifiers.contains([.option, .shift])
         }
 
         var dominantDelta: CGFloat {

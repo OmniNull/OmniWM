@@ -30,13 +30,20 @@ extension WorkspaceSwipePresentation {
         let visualSign: CGFloat
         let motion: WorkspaceSwipeMotion
         var progress = 0.0
+        var clockOffset: TimeInterval?
+        var followedRefresh: TimeInterval?
         var phase = Phase.tracking
+        var isFollowing: Bool {
+            phase == .tracking && followedRefresh != nil && carry == nil
+        }
+
         var committing: Bool {
             phase == .committing || phase == .waitingForPlacement
         }
 
         var settlement: AXFrameSettlement?
         var handoff: Handoff?
+        var handoffDeadline: Task<Void, Never>?
         var carry: ((TimeInterval) -> CGVector?)?
         var carried = CGVector.zero
         var chained = false

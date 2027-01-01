@@ -115,7 +115,7 @@ local function standaloneChip(size, vertical, color, glyph)
 end
 
 local function symbolChip(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local size = 32 * style.height / 40
     return standaloneChip(size, style.vertical, "accent",
         { name = m.symbol, size = size * 0.54, weight = "semibold", color = "accentForeground" })
@@ -162,7 +162,7 @@ end
 local STATS_HUES = { cpu = "blue", memory = "green", gpu = "purple", disk = "yellow", down = "accent", up = "red" }
 
 local function compactStatsMeter(ctx, entry, variant)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local hue = entry.hot and "red" or STATS_HUES[entry.key]
@@ -248,7 +248,7 @@ local function utilityPanel(ctx, m, library, title, symbol, width)
 end
 
 local function worldClockBar(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local props = { gap = 0, radius = math.floor(size * 0.24),
@@ -281,7 +281,7 @@ local function worldClockBar(ctx, m)
 end
 
 local function batteryChip(ctx, state, details)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local radius = math.floor(size * 0.24)
@@ -300,7 +300,7 @@ local function batteryChip(ctx, state, details)
         glyph = chip(size, style.vertical, hue, { name = state.symbol, size = math.floor(size * 0.52),
             weight = "semibold", color = "accentForeground" }, mode ~= "beside")
     end
-    local props = { gap = 0, radius = radius,
+    local props = { radius = radius,
         fill = (not details or style.backgrounds) and "elevatedSurface" or nil,
         hoverOpacity = details and 0.9 or nil, glyph }
     if mode ~= "beside" then
@@ -325,7 +325,7 @@ end
 local RADIO_WIDTH = 360
 
 local function radioChip(ctx, library, state)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local glyphSize = 18 * scale
@@ -521,7 +521,7 @@ local function weatherDaily(days)
 end
 
 local function weatherBar(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local item = { gap = 0, radius = math.floor(size * 0.24), fill = "elevatedSurface", hoverOpacity = 0.9,
@@ -592,7 +592,7 @@ local CALENDAR_INNER = CALENDAR_WIDTH - 32
 local CALENDAR_CARD = CALENDAR_INNER - 20
 
 local function clockBar(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local radius = math.floor(size * 0.24)
@@ -628,7 +628,7 @@ local function clockBar(ctx, m)
 end
 
 local function calendarBar(ctx, m)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 40
     local size = 32 * scale
     local event = m.event
@@ -902,7 +902,7 @@ return require("./skin")({
         props.border, props.borderWidth = "border", 1
         if item.state == "loading" then
             props[1] = ui.column{ w = math.max(props.w - 24, 1), h = math.max(props.h - 24, 1),
-                center = true, gap = 10, statsTile("doc", "accent", 40),
+                center = true, gap = 10, statsTile("document", "accent", 40),
                 ui.text{ text = "Loading preview…", size = 12, color = "secondaryForeground" } }
         end
         return ui.column(props)
@@ -936,7 +936,7 @@ return require("./skin")({
         return titledPanel(ctx, props, 10)
     end,
     activeWindowBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 40
         local size = 32 * scale
         local props = { w = style.vertical and size or nil, h = size, gap = 6 * scale, pad = 4 * scale,
@@ -959,16 +959,16 @@ return require("./skin")({
     weatherBar = weatherBar,
     weatherPanel = weatherPanel,
     statsBar = function(ctx, m)
-        local props = { gap = 6 * ctx.data.bar.style.height / 40 }
+        local props = { gap = 6 * ctx.select("bar", "style", "height") / 40 }
         for _, entry in m.meters do
             props[#props + 1] = compactStatsMeter(ctx, entry, m.variant)
         end
-        return line(ctx.data.bar.style.vertical, props)
+        return line(ctx.select("bar", "style", "vertical"), props)
     end,
     statsPanel = compactStatsPanel,
     inputSourceBar = function(ctx, m)
-        local size = 32 * ctx.data.bar.style.height / 40
-        return standaloneChip(size, ctx.data.bar.style.vertical, "blue",
+        local size = 32 * ctx.select("bar", "style", "height") / 40
+        return standaloneChip(size, ctx.select("bar", "style", "vertical"), "blue",
             ui.text{ text = m.short, size = size * 0.4, weight = "bold", color = "accentForeground", maxWidth = size - 6 })
     end,
     inputSourcePanel = function(ctx, m)
@@ -976,7 +976,7 @@ return require("./skin")({
     end,
     launcherBar = symbolChip,
     privacyBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 40
         local size = 32 * scale
         local props = { gap = (m.icons and 4 or 6) * scale }
@@ -987,8 +987,10 @@ return require("./skin")({
                 else ui.box{ w = 7 * scale, h = 7 * scale, radius = 3.5 * scale, fill = indicator.color }
         end
         local indicators = line(style.vertical, props)
-        return if m.icons then indicators else ui.stack{ w = size, h = size, radius = math.floor(size * 0.24),
-            fill = style.backgrounds and "elevatedSurface" or nil, indicators }
+        if m.icons then return indicators end
+        local length = math.max(size, (13 * #m.indicators + 6) * scale)
+        return ui.stack{ w = if style.vertical then size else length, h = if style.vertical then length else size,
+            radius = math.floor(size * 0.24), fill = style.backgrounds and "elevatedSurface" or nil, indicators }
     end,
     worldClockBar = worldClockBar,
     worldClockPanel = function(ctx, m)
@@ -1028,7 +1030,7 @@ return require("./skin")({
             content })
     end,
     mediaBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 40
         local size = 32 * scale
         local props = { gap = 0, radius = math.floor(size * 0.24),
@@ -1096,7 +1098,7 @@ return require("./skin")({
         return frame(MEDIA_WIDTH, 44, header, ui.column(body))
     end,
     volumeBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 40
         local size = 32 * scale
         local radius = math.floor(size * 0.24)
@@ -1177,7 +1179,7 @@ return require("./skin")({
             apps[#apps + 1] = ui.row{ w = AUDIO_CARD, h = 44, gap = 10, radius = 7, hover = HOVER,
                 onClick = m.permission,
                 audioWell(28, false, ui.symbol{ name = "lock.fill", size = 12, color = "warning" }),
-                ui.text{ text = "Allow System Audio Recording to set app volumes", size = 12,
+                ui.text{ text = m.permissionText, size = 12,
                     weight = "medium", color = "foreground", maxWidth = AUDIO_CARD - 40, lines = 2 } }
         end
         for _, app in ipairs(m.apps) do
@@ -1193,13 +1195,13 @@ return require("./skin")({
         return frame(AUDIO_WIDTH, 44, ui.row(header), ui.column(body), true)
     end,
     omniwmButton = function(ctx, glyph, locked)
-        local size = 32 * ctx.data.bar.style.height / 40
+        local size = 32 * ctx.select("bar", "style", "height") / 40
         glyph.size = math.floor(size * 0.6)
         return { w = size, h = size, radius = math.floor(size * 0.24),
             fill = locked and "warning/0.25" or "accent/0.18", hoverOpacity = 0.85 }, size
     end,
     systemStatsButton = function(ctx, glyph)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local size = 32 * style.height / 40
         glyph.size, glyph.weight = math.floor(size * 0.52), "semibold"
         glyph.color = style.textColor ~= nil and "foreground" or "secondaryForeground"
@@ -1212,7 +1214,7 @@ return require("./skin")({
             local host = m.host
             local row = { w = width, h = 52, gap = 10,
                 ui.stack{ w = 30, h = 30, radius = 8, fill = "accent",
-                    ui.symbol{ name = "applelogo", size = 16, weight = "semibold", color = "accentForeground" } },
+                    ui.symbol{ name = "apple.logo", size = 16, weight = "semibold", color = "accentForeground" } },
                 ui.column{ gap = 1, center = false, grow = 1,
                     ui.text{ text = host and host.name or "System", size = 14, weight = "bold",
                         color = "foreground", maxWidth = 170 },

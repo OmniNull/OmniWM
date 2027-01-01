@@ -375,7 +375,7 @@ local function preview(ctx, m, width, height)
             local ratio = math.min(1, insideWidth / math.max(item.width, 1), box / math.max(item.height, 1))
             picture = ui.image{ image = item.image, w = item.width * ratio, h = item.height * ratio }
         else
-            picture = look.glyph{ name = item.symbol or "doc.fill", size = PREVIEW_SYMBOL, weight = "light",
+            picture = look.glyph{ name = item.symbol or "document.fill", size = PREVIEW_SYMBOL, weight = "light",
                 color = "secondaryForeground" }
         end
         local children = { w = insideWidth, h = insideHeight, gap = PREVIEW_GAP, center = false,
@@ -402,7 +402,7 @@ local function preview(ctx, m, width, height)
     else
         local children = { w = insideWidth, h = insideHeight, gap = 10, center = true }
         if item.state == "loading" then
-            children[#children + 1] = look.glyph{ name = "arrow.triangle.2.circlepath", size = 18,
+            children[#children + 1] = look.glyph{ name = "arrow.trianglehead.2.clockwise.rotate.90", size = 18,
                 color = "secondaryForeground", loop = { rotate = { 0, 360, SPIN_SECONDS } } }
         end
         children[#children + 1] = look.text{ text = if item.state == "loading" then "Loading preview…"

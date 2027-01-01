@@ -153,6 +153,15 @@ enum ShellProfiles {
             .styleThemeName
     }
 
+    static func setCalendar(_ id: String, hidden: Bool, in directory: URL) throws -> Bool {
+        let key = ShellConfig.hiddenCalendarsKey
+        var ids = try ShellConfig.hiddenCalendars(in: personalValues(in: directory)[key])
+        guard ids.contains(id) != hidden else { return false }
+        if hidden { ids.insert(id) } else { ids.remove(id) }
+        let value: SettingsLuauValue? = ids.isEmpty ? nil : .list(ids.sorted().map(SettingsLuauValue.string))
+        return try setNodes([([key], value)], in: directory)
+    }
+
     static func sharedWeather(in shellDirectory: URL) throws -> ShellWeatherLocation? {
         guard let weather = try personalValues(in: shellDirectory)["weather"] else { return nil }
         var config = ShellConfig()
@@ -165,12 +174,7 @@ enum ShellProfiles {
         _ widget: String, profile: String, in shellDirectory: URL
     ) throws -> (personal: [String: SettingsLuauValue], inherited: ShellConfig?) {
         var personal: [String: SettingsLuauValue] = [:]
-        if case let .record(root) = try personalValues(in: shellDirectory),
-           case let .record(profiles)? = root[ShellConfig.profilesKey],
-           case let .record(settings)? = profiles[profile],
-           case let .record(widgets)? = settings["widgets"],
-           case let .record(table)? = widgets[widget]
-        {
+        if case let .record(table)? = try personalNode(at: ["widgets", widget], profile: profile, in: shellDirectory) {
             personal = table
         }
         var inputs = ShellConfig.SourceFiles()
@@ -179,6 +183,11 @@ enum ShellProfiles {
             shellDirectory, profile: profile, personal: [:], problems: &problems, inputs: &inputs
         )
         return (personal, inherited)
+    }
+
+    static func personalNode(at path: [String], profile: String, in shellDirectory: URL) throws -> SettingsLuauValue? {
+        let root: SettingsLuauValue? = try personalValues(in: shellDirectory)
+        return ([ShellConfig.profilesKey, profile] + path).reduce(root) { $0?[$1] }
     }
 
     private static func personalValues(in shellDirectory: URL) throws -> SettingsLuauValue {
@@ -243,29 +252,38 @@ enum ShellProfiles {
             basedOn: document
         )
     }
+}
+
+extension ShellProfiles {
+    private static func isManaged(_ profile: URL) -> Bool {
+        FileManager.default.fileExists(atPath: profile.appendingPathComponent(".manifest.json").path)
+    }
 
     static func eject(_ item: String, config: ShellConfig, shellDirectory: URL) throws -> URL? {
         let profile = shellDirectory.appendingPathComponent(config.profile, isDirectory: true)
-        let managed = FileManager.default.fileExists(atPath: profile.appendingPathComponent(".manifest.json").path)
-        let destination = managed ? shellDirectory : profile
+        let path: String
         let source: URL
-        let target: URL
         if item.hasPrefix("lib/") {
             let parts = item.split(separator: "/", omittingEmptySubsequences: false)
             guard parts.count > 1, parts.allSatisfy({ !$0.isEmpty && $0 != "." && $0 != ".." }),
                   !item.contains("\\"), let file = config.file(item) ?? ShellDefaults.bundledFile(item)
             else { throw CocoaError(.fileNoSuchFile) }
+            path = item
             source = file
-            target = destination.appendingPathComponent(item)
         } else {
             guard ShellComponentCatalog.validName(item),
                   let entry = config.file("widgets/\(item)/component.luau")
                   ?? config.widget(item) ?? ShellConfig.bundledWidget(item)
             else { throw CocoaError(.fileNoSuchFile) }
+            path = "widgets/\(item)"
             source = entry.deletingLastPathComponent()
-            target = destination.appendingPathComponent("widgets/\(item)", isDirectory: true)
         }
-        guard !FileManager.default.fileExists(atPath: target.path) else { return nil }
+        let own = shellDirectory.appendingPathComponent(path)
+        let target = (isManaged(profile) ? shellDirectory : profile)
+            .appendingPathComponent(path, isDirectory: !item.hasPrefix("lib/"))
+        guard source.standardizedFileURL.path != own.standardizedFileURL.path,
+              !FileManager.default.fileExists(atPath: target.path)
+        else { return nil }
         try SettingsFileAccess.ensureDirectoryExists(at: target.deletingLastPathComponent())
         try FileManager.default.copyItem(at: source, to: target)
         return target
@@ -276,8 +294,13 @@ enum ShellProfiles {
         guard let config = ShellConfig.load(shellDirectory: shellDirectory, problems: &problems) else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        let folder = shellDirectory.appendingPathComponent("\(config.profile)/widgets/\(widget)", isDirectory: true)
-        guard !FileManager.default.fileExists(atPath: folder.path) else { return false }
+        guard ShellStyleInstaller.widgetFolder(widget, in: shellDirectory) == nil else { return false }
+        let profile = shellDirectory.appendingPathComponent(config.profile, isDirectory: true)
+        let receipt = profile.appendingPathComponent(ShellStyleInstaller.receiptName)
+        let replaceable = config.profile == ShellDefaults.profile || isManaged(profile)
+            || FileManager.default.fileExists(atPath: receipt.path)
+        let folder = (replaceable ? shellDirectory : profile)
+            .appendingPathComponent("widgets/\(widget)", isDirectory: true)
         try SettingsFileAccess.ensureDirectoryExists(at: folder)
         try SettingsFileAccess.writeAtomically(
             Data(starter(widget).utf8),
@@ -288,19 +311,20 @@ enum ShellProfiles {
 
     private static func starter(_ widget: String) -> String {
         """
-        function render(ctx)
+        --!strict
+        function render(ctx: Context)
             return ui.row{ gap = 6, pad = 2, radius = 4, hover = "foreground/0.12", onClick = ui.popout,
                 ui.symbol{ name = "sparkles" },
                 ui.text{ text = "\(widget)" } }
         end
 
-        function popout(ctx)
+        function popout(ctx: Context)
             return ui.column{ gap = 6, pad = 12,
                 ui.text{ text = "\(widget)", style = "bold" },
                 ui.text{ text = ctx.data.date .. " " .. ctx.data.clock, color = "secondaryForeground" } }
         end
 
-        function trigger(ctx, event)
+        function trigger(ctx: Context, event: TriggerEvent)
             omniwm.log("trigger", event.name, event.value)
         end
 

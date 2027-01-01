@@ -90,6 +90,11 @@ extension LayoutRefreshController {
             preserveScratchpadHiddenWindowsDuringFullRescan(
                 trackedEntries,
                 windowServerInfoByWindowId: enumerationSnapshot.windowServerInfoByWindowId,
+                parkConfirmationCount: context.parkConfirmationCount,
+                appFrame: { windowId in
+                    enumerationSnapshot.windows.first { $0.windowId == windowId }?
+                        .enumeratedWindow.admissionGeometry.frame
+                },
                 seenKeys: &progress.seenKeys
             )
         }

@@ -72,6 +72,11 @@ extension MouseEventHandler {
         return true
     }
 
+    func lockScreenActivityChanged() {
+        if isInputSuppressed { handleInputSuppressionBegan() }
+        syncTapFilterSnapshot()
+    }
+
     func handleInputSuppressionBegan() {
         state.latestFocusFollowsMouseSample = nil
         clearNativeTitleBarDrag()
@@ -245,10 +250,11 @@ extension MouseEventHandler {
     }
 
     func clearMoveInteractionState() {
-        if state.modifierDropFrame != nil { hideModifierDrop() }
         state.isMoving = false
         state.moveLayout = nil
         state.activeInteractionSource = nil
+        endCrossing()
+        showDragLanding(dragLanding)
     }
 
     func clearResizeInteractionState() {

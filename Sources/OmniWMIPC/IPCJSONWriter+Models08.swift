@@ -54,6 +54,8 @@ extension IPCJSONWriter {
         try self.value(value.name)
         self.key("placements", &first)
         try self.value(value.placements)
+        self.key("problems", &first)
+        try self.value(value.problems)
         self.key("source", &first)
         try self.value(value.source)
         self.key("state", &first)
@@ -83,6 +85,26 @@ extension IPCJSONWriter {
         try self.value(value.profile)
         self.key("widgets", &first)
         try self.value(value.widgets)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing IPCShellRenderResult) throws {
+        begin(123)
+        var first = true
+        if let fieldValue = value.error {
+            self.key("error", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.pixels {
+            self.key("pixels", &first)
+            try self.value(fieldValue)
+        }
+        if let fieldValue = value.points {
+            self.key("points", &first)
+            try self.value(fieldValue)
+        }
+        self.key("problems", &first)
+        try self.value(value.problems)
         end(125)
     }
 
@@ -183,70 +205,51 @@ extension IPCJSONWriter {
         end(125)
     }
 
-    mutating func value(_ value: borrowing IPCResult.Payload) throws {
-        switch value {
-        case let .pong(payload):
-            try self.value(payload)
-        case let .version(payload):
-            try self.value(payload)
-        case let .capture(payload):
-            try self.value(payload)
-        case let .workspaceBar(payload):
-            try self.value(payload)
-        case let .activeWorkspace(payload):
-            try self.value(payload)
-        case let .focusedMonitor(payload):
-            try self.value(payload)
-        case let .apps(payload):
-            try self.value(payload)
-        case let .focusedWindow(payload):
-            try self.value(payload)
-        case let .windows(payload):
-            try self.value(payload)
-        case let .workspaces(payload):
-            try self.value(payload)
-        case let .displays(payload):
-            try self.value(payload)
-        case let .rules(payload):
-            try self.value(payload)
-        case let .ruleActions(payload):
-            try self.value(payload)
-        case let .queries(payload):
-            try self.value(payload)
-        case let .commands(payload):
-            try self.value(payload)
-        case let .subscriptions(payload):
-            try self.value(payload)
-        case let .capabilities(payload):
-            try self.value(payload)
-        case let .subscribed(payload):
-            try self.value(payload)
-        case let .windowMarks(payload):
-            try self.value(payload)
-        case let .windowGather(payload):
-            try self.value(payload)
-        case let .metrics(payload):
-            try self.value(payload)
-        case let .shellWidgets(payload):
-            try self.value(payload)
-        case let .dwindleTree(payload):
-            try self.value(payload)
-        case let .inactiveDimming(payload):
-            try self.value(payload)
-        }
-    }
-
-    mutating func value(_ value: borrowing IPCResult) throws {
+    mutating func value(_ value: borrowing IPCExternalClaimsDisplay) throws {
         begin(123)
         var first = true
-        self.key("kind", &first)
-        try self.value(value.kind)
-        self.key("payload", &first)
-        try self.value(value.payload)
+        self.key("id", &first)
+        try self.value(value.id)
+        if let fieldValue = value.uuid {
+            self.key("uuid", &first)
+            try self.value(fieldValue)
+        }
         end(125)
     }
 
-    mutating func value(_ value: borrowing IPCResponseStatus) throws {
-        try self.value(value.rawValue)
+    mutating func value(_ value: borrowing [IPCExternalClaimsDisplay]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
+    }
+
+    mutating func value(_ value: borrowing IPCExternalClaimsWindow) throws {
+        begin(123)
+        var first = true
+        self.key("id", &first)
+        try self.value(value.id)
+        self.key("ownerPID", &first)
+        try self.value(value.ownerPID)
+        end(125)
+    }
+
+    mutating func value(_ value: borrowing [IPCExternalClaimsWindow]) throws {
+        begin(91)
+        var first = true
+        let span = value.span
+        var index = 0
+        while index < span.count {
+            item(&first)
+            try self.value(span[index])
+            index += 1
+        }
+        end(93)
     }
 }

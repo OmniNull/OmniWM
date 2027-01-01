@@ -86,6 +86,19 @@ struct ShellComponentOption: Equatable, Sendable {
     var maxLength = 4096
     var choices: [String] = []
 
+    static func title(for key: String) -> String {
+        var words = [""]
+        var wasLowercase = false
+        for letter in key {
+            let isGap = letter == "-" || letter == "_"
+            if isGap || letter.isUppercase && wasLowercase { words.append("") }
+            if !isGap { words[words.count - 1].append(letter) }
+            wasLowercase = letter.isLowercase
+        }
+        let text = words.map { $0.count > 1 && $0 == $0.uppercased() ? $0 : $0.lowercased() }.joined(separator: " ")
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+
     func accepts(_ value: ShellComponentValue) -> Bool {
         switch (kind, value) {
         case (.boolean, .bool): true
@@ -327,7 +340,10 @@ enum ShellComponentCatalog {
             allowed: ["type", "title", "default", "min", "max", "step", "maxLength", "choices"],
             place: place
         )
-        var option = ShellComponentOption(kind: kind, title: try string(table["title"], fallback: key, place: place))
+        var option = ShellComponentOption(
+            kind: kind,
+            title: try string(table["title"], fallback: ShellComponentOption.title(for: key), place: place)
+        )
         try applyNumberConstraints(table, to: &option, place: place)
         if let node = table["maxLength"] {
             guard kind == .string || kind == .strings, case let .integer(count) = node, (0 ... 65536).contains(count)

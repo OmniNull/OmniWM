@@ -26,7 +26,7 @@ class ReleaseCIReviewTests(unittest.TestCase):
             "release_commit": "b" * 40,
             "assets": {},
         }
-        for name, filename in (("app", "OmniWM-v0.7.5.zip"), ("ghostty", "GhosttyKit.xcframework-v0.7.5.zip")):
+        for name, filename in (("app", "OmniWM-v0.7.5-macos.zip"), ("ghostty", "GhosttyKit.xcframework-v0.7.5.zip")):
             (self.root / filename).write_bytes(name.encode())
             self.manifest["assets"][name] = {"sha256": hashlib.sha256(name.encode()).hexdigest()}
         (self.root / "release-v0.7.5.json").write_text(json.dumps(self.manifest))
@@ -51,7 +51,7 @@ class ReleaseCIReviewTests(unittest.TestCase):
         self.assertIn(hashlib.sha256(b"Reviewed notes\nSecond line").hexdigest(), summary)
 
     def test_changed_asset_cannot_be_presented_for_approval(self):
-        (self.root / "OmniWM-v0.7.5.zip").write_bytes(b"changed")
+        (self.root / "OmniWM-v0.7.5-macos.zip").write_bytes(b"changed")
         with self.assertRaisesRegex(ValueError, "app asset hash mismatch"):
             self.summarize()
 

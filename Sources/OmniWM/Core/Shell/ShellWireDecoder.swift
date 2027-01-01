@@ -47,8 +47,21 @@ enum ShellWireDecoder {
         }
     }
 
-    private static func textStyle(_ wire: omni_wire_node) -> UInt32 {
+    static func textStyle(_ wire: omni_wire_node) -> UInt32 {
         UInt32(wire.style) | UInt32(wire.text_size) << OMNI_STYLE_SIZE_SHIFT
+    }
+
+    static func isShaped(_ wire: omni_wire_node) -> Bool {
+        wire.kind == ElementKind.label.rawValue && wire.text != 0
+            && (wire.letter_spacing != 0 || wire.line_height != 0 || wraps(wire))
+    }
+
+    static func lineLimit(_ wire: omni_wire_node) -> UInt8 {
+        ShellTextStyle.lineLimit(wire.lines, maxWidth: wire.max_width, wraps: wraps(wire))
+    }
+
+    private static func wraps(_ wire: omni_wire_node) -> Bool {
+        wire.behavior_flags & UInt32(OMNI_NODE_BEHAVIOR_WRAP) != 0
     }
 
     private static func iconSource(_ flags: UInt16) -> IconSource {
@@ -65,6 +78,9 @@ enum ShellWireDecoder {
             kind: kind,
             subtreeEnd: wire.subtree_end,
             key: wire.key,
+            emptyPlaces: UInt16(
+                truncatingIfNeeded: (wire.behavior_flags & OMNI_NODE_EMPTY_PLACES_MASK) >> OMNI_NODE_EMPTY_PLACES_SHIFT
+            ),
             layout: layoutStyle(wire, kind: kind),
             paint: paint(wire),
             content: content(wire, kind: kind)
@@ -78,11 +94,14 @@ enum ShellWireDecoder {
             height: wire.height,
             grow: wire.grow,
             gap: wire.gap,
-            padding: wire.padding,
+            padding: Insets(
+                left: wire.padding.0, top: wire.padding.1, right: wire.padding.2, bottom: wire.padding.3
+            ),
             centerCross: wire.center_cross != 0,
             align: UInt8(truncatingIfNeeded: (UInt32(wire.flags) & OMNI_NODE_ALIGN_MASK) >> OMNI_NODE_ALIGN_SHIFT),
             dx: wire.dx,
-            dy: wire.dy
+            dy: wire.dy,
+            stretch: wire.behavior_flags & UInt32(OMNI_NODE_BEHAVIOR_STRETCH) != 0
         )
         if kind == .glass {
             layout.axis = .overlay
@@ -191,12 +210,21 @@ enum ShellWireDecoder {
             closeDuration: wire.close_duration,
             evenOdd: UInt32(wire.options) & OMNI_NODE_OPTION_EVEN_ODD != 0,
             attaches: UInt32(wire.options) & OMNI_NODE_OPTION_ATTACH != 0,
-            audio: UInt32(wire.options) & OMNI_NODE_OPTION_AUDIO != 0
+            audio: UInt32(wire.options) & OMNI_NODE_OPTION_AUDIO != 0,
+            fontSmoothing: wire.behavior_flags & UInt32(OMNI_NODE_BEHAVIOR_NO_FONT_SMOOTHING) == 0
         )
+        if isShaped(wire) { applyShape(wire, to: &content) }
         applyInteraction(wire, to: &content)
         applyGesture(wire, to: &content)
         applyResources(wire, to: &content)
         return content
+    }
+
+    private static func applyShape(_ wire: omni_wire_node, to content: inout Content) {
+        content.letterSpacing = wire.letter_spacing
+        content.lineHeight = wire.line_height
+        content.wraps = wraps(wire)
+        content.lines = lineLimit(wire)
     }
 
     @inline(__always) private static func applyInteraction(_ wire: omni_wire_node, to content: inout Content) {

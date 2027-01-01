@@ -9,11 +9,11 @@ A Dynamic Island is a persistent surface whose root widget chooses compact, prev
 
 ## Enable and place an island
 
-Choose **Default**, or **Lake** once it is installed, in **Settings > Styles & Widgets**, then open **Island**. Using a style changes the shared profile for the bar and island without changing either enable switch.
+Use **Default**, or **Lake** once it is installed, then open **Settings > Bar > Island**. Using a style changes the shared profile for the bar and island without changing either enable switch.
 
-Lake’s **Island** tab provides **Add Widget…**, per-instance enable switches, drag to reorder, and **Remove**. Selecting an instance opens its options editor, which assigns it to Automatic, Main, Side, or Expanded Only placement and exposes its declared options. **Appearance** controls the island’s shape and colors; **Actions** and **Hover and Swipe** control click, right-click, hover, and swipe behavior, with motion tuning under **Advanced Motion**. **Placement** chooses displays, native fullscreen behavior, and advanced surface dimensions.
+For Lake, **What’s in it** lists the widgets: add one with **Add Widget**, drag them into order, and switch each on or off. Click one to open its options and choose when it shows: when it fits, first, at the side, or only when the island is open. **Look** changes the island’s shape and colors, **Clicks, hover and swipes** what a click, a right-click, the pointer and a swipe do, and **Movement** how it opens. **Where it shows** chooses displays and full screen, and **Room it can take** its largest size.
 
-Default’s Focus Ribbon builds its content automatically from the active workspace and focused window. Its Island tab explains that behavior; it does not use Lake’s component catalog. Both islands can be configured while disabled and run without the Workspace Bar. The native settings file stores the master switch as `island = { enabled = true }`; placement belongs to the selected shell profile:
+Default’s Focus Ribbon builds its content automatically from the active workspace and focused window. Its Island page explains that behavior; it does not use Lake’s component catalog. Both islands can be configured while disabled and run without the Workspace Bar. The native settings file stores the master switch as `island = { enabled = true }`; placement belongs to the selected shell profile:
 
 ```lua
 -- In a profile folder's shell.luau:
@@ -110,11 +110,11 @@ Transparent-window click-through still needs a live check on the target macOS sy
 
 ## Default Focus Ribbon
 
-Default also includes **Focus Ribbon**. Turn on **Settings > Styles & Widgets > Island > Show Dynamic Island** to show its compact black island at the top of each display. Navigating Niri windows or switching workspaces expands the same island into a ribbon of that workspace’s window icons, in column order. Short ribbons stay centred; longer ribbons follow the focused window within the list’s edges. Each window has its own icon, including multiple windows from one app, with the focused window’s title beneath the ribbon or its app name when no title is available. The ribbon stays open while the pointer is inside and otherwise collapses 2.6 seconds after the last navigation or pointer exit; click the compact island to reopen it, click an icon to focus that window, or click outside to collapse. It does not take keyboard focus. The island hides in native fullscreen and works when the workspace bar is disabled.
+Default also includes **Focus Ribbon**. Turn on **Settings > Bar > Show the island** to show its compact black island at the top of each display. Navigating Niri windows or switching workspaces expands the same island into a ribbon of that workspace’s window icons, in column order. Short ribbons stay centred; longer ribbons follow the focused window within the list’s edges. Each window has its own icon, including multiple windows from one app, with the focused window’s title beneath the ribbon or its app name when no title is available. The ribbon stays open while the pointer is inside and otherwise collapses 2.6 seconds after the last navigation or pointer exit; click the compact island to reopen it, click an icon to focus that window, or click outside to collapse. It does not take keyboard focus. The island hides in native fullscreen and works when the workspace bar is disabled.
 
 ## Lake and configured instances
 
-The optional `lake` style draws its island in editable Luau. Its bar lanes remain independently configurable: custom bar widgets and an island can run together. The native **Show Dynamic Island** switch controls whether the island is present; selecting a profile does not turn it on. The profile uses a short hover dwell to show a preview, a click to expand, native button press feedback, an upward pointer/trackpad gesture to collapse, and outside press or Escape to dismiss. The primary capsule accepts keyboard focus on click in compact, preview and expanded modes. While focused, Left and Right cycle enabled components in configured order; Escape dismisses the expanded content and releases focus. Collapsing with a click or gesture may leave the compact capsule focused until Escape, blur or an outside press.
+The optional `lake` style draws its island in editable Luau. Its bar lanes remain independently configurable: custom bar widgets and an island can run together. The native **Show the island** switch controls whether the island is present; selecting a profile does not turn it on. The profile uses a short hover dwell to show a preview, a click to expand, native button press feedback, an upward pointer/trackpad gesture to collapse, and outside press or Escape to dismiss. The primary capsule accepts keyboard focus on click in compact, preview and expanded modes. While focused, Left and Right cycle enabled components in configured order; Escape dismisses the expanded content and releases focus. Collapsing with a click or gesture may leave the compact capsule focused until Escape, blur or an outside press.
 
 These choices live in `widgets/lake/init.luau` and `lib/lake/intent.luau`, `policy.luau`, `slots.luau` and `motion.luau`. Replace them independently of `lib/lake/services/` to retain integrations. The profile requests gesture boundaries only; its UI does not run Luau for every pointer move. Native capture and automated tests do not establish perceived motion quality: hover dwell, press feel, trackpad direction and focus restoration still need a live check on the target display.
 
@@ -157,11 +157,11 @@ These change the layer-rendered contents; the persistent island window retains i
 
 Root settings and their validation schema live in `widgets/lake/settings.luau`, while current values are saved in the selected profile's user configuration. The settings view is itself editable Luau in `lib/lake/settings.luau`.
 
-The native **Settings > Styles & Widgets > Island** editors provide the same declared widget options and profile controls without requiring the island to be enabled. Use **Advanced Motion** for native motion tuning and **Placement** for display scope and surface dimensions.
+**Settings > Bar > Island** provides the same declared widget options and profile controls without requiring the island to be on. Use **Movement** for motion and **Where it shows** and **Room it can take** for displays and size.
 
 ## Editable Lake components
 
-The `lake` profile includes media, calendar, weather, battery, devices, microphone/camera indicators, Dock badges, reminders, world clocks, timers, quick notes, a file shelf, image conversion and CI status. Add and configure them in the island's settings. Custom bar widgets can run alongside any island layout.
+The `lake` profile includes media, calendar, weather, battery, devices, privacy indicators, Dock badges, reminders, world clocks, timers, quick notes, a file shelf, image conversion and CI status. Add and configure them in the island's settings. Custom bar widgets can run alongside any island layout.
 
 The root widget owns navigation, regions, hover, expansion and alerts. Override `widgets/lake/init.luau` and `lib/lake/attention.luau`, `policy.luau`, `motion.luau` or `slots.luau` to change those behaviors. The stock profile offers solid and translucent appearances, deduplicates stable alert IDs per component and temporarily selects a matching file component during a drag. An alert scheduling error appears in settings.
 
@@ -176,7 +176,7 @@ Integrations live in `lib/lake/services/`. Keep a component's lifecycle and serv
 - Shelf and converter views reuse the [file services](/omnishell/reference/resources-desktop/). Conversion uses the native image resource operation with the `files` capability and does not run a provider or ask for program approval.
 - CI status requires a repository in its options. Its polling and request failures are handled by the component's service module.
 
-Unavailable data and denied permissions have explicit UI states. Notification replies, call control and camera capture are outside these integrations; microphone/camera indicators report activity only.
+Unavailable data and denied permissions have explicit UI states. Notification replies, call control and camera capture are outside these integrations.
 
 See [Components and configuration](/omnishell/reference/components-configuration/) for extending a stock component while retaining its services. See [Providers](/omnishell/reference/providers/) before enabling a native integration process.
 
@@ -215,7 +215,7 @@ The release handler may render `event.rect` or any other rectangle, such as the 
 
 Set `decorative = true` on liquid connectors, frames and preview geometry. Decorative subtrees cannot contain input or handlers and do not register pointer regions. Transparent canvas holes remain available to other applications while an already captured drag continues across them.
 
-A stack's `effect = { source = "wave.metal", values = { 2 }, fps = 30, bleed = 8 }` processes its owned text, images, paths, masks and nested shader output with the existing Metal texture shader contract. Keep live material on an ancestor outside the effect stack. Nested group effects and backdrop materials within an effect are rejected. Native editing stays undistorted; Reduce Motion disables nonlinear effects. Effects follow the widget's geometric interaction bounds, rather than providing an inverse hit map for arbitrary shader code.
+A stack's `effect = { source = "wave.metal", values = { 2 }, fps = 30, bleed = 8 }` processes its owned text, images, paths, masks and nested shader output with the existing Metal texture shader contract. Keep live material on an ancestor outside the effect stack. Nested group effects and backdrop materials within an effect are rejected. Native editing stays undistorted. With animations off, Reduce Motion or Low Power Mode, an effect draws once, with `time` at 0, and again only when its stack or `values` change. Effects follow the widget's geometric interaction bounds, rather than providing an inverse hit map for arbitrary shader code.
 
 ### Shared glass shapes
 

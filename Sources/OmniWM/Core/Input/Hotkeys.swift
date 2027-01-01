@@ -9,6 +9,7 @@ import IOKit.hidsystem
 @MainActor
 final class HotkeyCenter {
     var onCommand: ((HotkeyInvocation) -> Void)?
+    var onDragEscape: (() -> Void)?
     var isMouseButtonCaptured: ((Int64) -> Bool)?
     var onWindowSwitcherAction: ((WindowSwitcherAction, UInt64) -> Void)?
     var onKeyboardModeChange: ((KeyboardModeKind) -> Void)?
@@ -90,6 +91,10 @@ final class HotkeyCenter {
     }
 
     func handleCarbonHotkey(id: UInt32, kind: UInt32) {
+        if carbonRegistrations.isDragEscape(id) {
+            if kind == UInt32(kEventHotKeyPressed) { onDragEscape?() }
+            return
+        }
         if let invocation = carbonRegistrations.invocation(id: id, kind: kind) {
             routeHotkeyInvocation(invocation)
         }
@@ -111,6 +116,7 @@ final class HotkeyCenter {
         isRunning = false
         tapRecovery.clear()
         setKeyboardMode(.normal)
+        carbonRegistrations.unregisterDragEscapes()
         carbonRegistrations.unregister()
         stopHyperTriggerTap()
         carbonRegistrations.removeEventHandler()

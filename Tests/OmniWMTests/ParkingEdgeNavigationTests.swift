@@ -34,7 +34,7 @@ final class ParkingEdgeNavigationTests: XCTestCase {
 
         @discardableResult
         func advance(_ step: Int, on index: Int = 0) -> Bool {
-            controller.niriLayoutHandler.focusAdjacentColumn(
+            controller.niriLayoutHandler.focusColumnBeyondView(
                 step: step,
                 in: workspaceIds[index],
                 on: monitors[index]
@@ -102,7 +102,7 @@ final class ParkingEdgeNavigationTests: XCTestCase {
     func testRejectsWrongMonitorAndInvalidSteps() throws {
         try withFixture { fixture in
             let initial = fixture.state()
-            XCTAssertFalse(fixture.controller.niriLayoutHandler.focusAdjacentColumn(
+            XCTAssertFalse(fixture.controller.niriLayoutHandler.focusColumnBeyondView(
                 step: 1,
                 in: fixture.workspaceIds[0],
                 on: fixture.monitors[1]
@@ -172,8 +172,25 @@ final class ParkingEdgeNavigationTests: XCTestCase {
         }
     }
 
+    func testTheEdgeSkipsColumnsThatAreAlreadyInView() throws {
+        for (inView, target) in [(1, 1), (2, 2), (3, nil)] as [(CGFloat, Int?)] {
+            try withFixture(columnsInView: inView) { fixture in
+                let mask = try XCTUnwrap(WorldView(controller: fixture.controller).parkingEdgeMasks().first {
+                    $0.key.monitorId == fixture.monitors[0].id && $0.key.side == .right
+                })
+                XCTAssertEqual(mask.navigation?.target, target.map { fixture.windows[0][$0].token }, "\(inView)")
+                XCTAssertEqual(mask.navigation?.following, target.map { fixture.windows[0].count - 1 - $0 })
+                XCTAssertEqual(fixture.advance(1), target != nil, "\(inView)")
+                XCTAssertEqual(
+                    fixture.state().selectedNodeId, fixture.windows[0][target ?? 0].id, "\(inView)"
+                )
+            }
+        }
+    }
+
     private func withFixture(
         orientation: Monitor.Orientation = .horizontal,
+        columnsInView: CGFloat = 1,
         _ body: (Fixture) throws -> Void
     ) throws {
         let recorder = FocusRecorder()
@@ -243,11 +260,14 @@ final class ParkingEdgeNavigationTests: XCTestCase {
                 _ = WindowAdmissionTestSupport.track(token, in: workspaceId, controller: controller)
                 nodes.append(engine.addWindow(token: token, to: workspaceId, afterSelection: nodes.last?.id))
             }
+            let area = controller.niriInteractionGeometry(for: monitors[workspaceIndex])
+            let length = orientation == .horizontal ? area.workingFrame.width : area.workingFrame.height
+            let columnSpan = (length - area.innerGap * (columnsInView + 1)) / columnsInView
             for column in engine.columns(in: workspaceId) {
-                column.width = .fixed(600)
-                column.cachedWidth = 600
-                column.height = .fixed(600)
-                column.cachedHeight = 600
+                column.width = .fixed(columnSpan)
+                column.cachedWidth = columnSpan
+                column.height = .fixed(columnSpan)
+                column.cachedHeight = columnSpan
             }
             let state = ViewportState(
                 activeColumnIndex: 0,

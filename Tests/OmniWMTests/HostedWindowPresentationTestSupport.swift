@@ -85,6 +85,18 @@ final class HostedPresentationFixture {
         return requested
     }
 
+    func assertPicture(
+        _ picture: CGImage?, shows icon: NSImage, file: StaticString = #filePath, line: UInt = #line
+    ) {
+        var rect = CGRect(origin: .zero, size: OverviewWindowFacts.iconPictureSize)
+        let expected = icon.cgImage(forProposedRect: &rect, context: nil, hints: nil)
+        XCTAssertNotNil(picture, file: file, line: line)
+        XCTAssertEqual(picture?.width, expected?.width, file: file, line: line)
+        XCTAssertEqual(
+            picture?.dataProvider?.data as Data?, expected?.dataProvider?.data as Data?, file: file, line: line
+        )
+    }
+
     func projector(overrides: [String: String] = [:], image: NSImage? = nil) -> WorkspaceBarWindowProjector {
         let resolver = WorkspaceBarIconResolver(
             settingsFileURL: controller.settings.settingsFileURL,

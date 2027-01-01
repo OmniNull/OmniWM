@@ -47,8 +47,8 @@ struct MonitorRestoreOrder: Comparable {
     private let displayId: CGDirectDisplayID
 
     init(monitor: Monitor) {
-        horizontal = monitor.frame.minX
-        vertical = -monitor.frame.maxY
+        horizontal = monitor.deskFrame.minX
+        vertical = -monitor.deskFrame.maxY
         displayId = monitor.displayId
     }
 

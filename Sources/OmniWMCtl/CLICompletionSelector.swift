@@ -68,7 +68,8 @@ enum CLICompletionSelector {
         case "window":
             return windowCandidates(positionals: positionals, action: action)
         case "shell":
-            return positionals.count == 1 ? Catalog.shellActionNames : []
+            if positionals.count == 1 { return Catalog.shellActionNames }
+            return action == "render" ? [Catalog.shellRenderPopoutFlag] : []
         case "subscribe":
             return Catalog.subscribeTokens
         case "watch":

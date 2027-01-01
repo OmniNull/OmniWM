@@ -266,13 +266,7 @@ extension ShellVitreusFrameTests {
     func testPrivacyLightsRemainWithoutTheTrayAndDoNotDuplicateWithIt() throws {
         for edge in ["island", "left", "ftop"] {
             var fixture = try fixture(edge, pieces: ["omniwm", "clock"])
-            fixture.widget.set("privacy") { writer in
-                writer.map(2)
-                writer.key("microphone")
-                writer.bool(true)
-                writer.key("camera")
-                writer.bool(true)
-            }
+            fixture.widget.set("privacy") { ShellPrivacy(microphone: true, camera: true).write(into: &$0) }
             show(fixture)
             XCTAssertTrue(has(fixture, "tray-microphone"))
             XCTAssertTrue(has(fixture, "tray-camera"))

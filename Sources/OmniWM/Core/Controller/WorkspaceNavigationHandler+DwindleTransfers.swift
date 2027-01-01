@@ -14,9 +14,12 @@ extension WorkspaceNavigationHandler {
         _ token: WindowToken,
         from source: WorkspaceDescriptor.ID,
         to target: WorkspaceDescriptor.ID,
+        placement: DwindleTransferPlacement = .defaultPlacement,
         controller: WMController
     ) -> WindowTransferResult {
-        let result = transferDwindleWindows(CollectionOfOne(token), from: source, to: target, controller: controller)
+        let result = transferDwindleWindows(
+            CollectionOfOne(token), from: source, to: target, placement: placement, controller: controller
+        )
         return WindowTransferResult(succeeded: result.firstMoved != nil, newSourceFocusToken: result.sourceFocus)
     }
 
@@ -57,6 +60,7 @@ extension WorkspaceNavigationHandler {
         _ tokens: Tokens,
         from source: WorkspaceDescriptor.ID,
         to target: WorkspaceDescriptor.ID,
+        placement: DwindleTransferPlacement = .defaultPlacement,
         controller: WMController
     ) -> DwindleWindowTransferResult where Tokens.Element == WindowToken {
         guard let engine = controller.dwindleEngine,
@@ -87,7 +91,7 @@ extension WorkspaceNavigationHandler {
                 let activeFrame = engine.selectedNode(in: target)?.cachedFrame
                     ?? engine.root(for: target)?.descendToFirstLeaf().cachedFrame
                 engine.attachTransferredTile(
-                    transferred, placement: .defaultPlacement, in: target, activeWindowFrame: activeFrame
+                    transferred, placement: placement, in: target, activeWindowFrame: activeFrame
                 )
                 if let bootstrap { calculateTransferBootstrap(bootstrap, in: target, engine: engine) }
                 manager.setWorkspace(for: token, to: target)

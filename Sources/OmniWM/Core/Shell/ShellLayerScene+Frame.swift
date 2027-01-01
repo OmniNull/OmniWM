@@ -9,6 +9,7 @@ extension ShellLayerScene {
         let shape = glassShapes[slot] != nil
         if !shape { exitAnimations[slot] = preset }
         let entering = framed.insert(slot).inserted
+        if pictures.slots[slot] != nil { pictures.pending.append(slot) }
         let animation = animated ? preset : nil
         let bounds = CGRect(
             origin: scrollOrigins[slot] ?? .zero,
@@ -23,6 +24,7 @@ extension ShellLayerScene {
                 animateFrame(of: layer, to: rect, bounds: bounds, animation: animation)
             }
         }
+        if let asked = radii[slot] { round(layer, by: asked, to: bounds.size, animation: entering ? nil : animation) }
         layer.position = rect.origin
         layer.bounds = bounds
         recordContentFrame(slot, CGRect(origin: rect.origin, size: bounds.size))

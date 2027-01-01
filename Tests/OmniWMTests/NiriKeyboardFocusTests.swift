@@ -403,9 +403,8 @@ final class NiriKeyboardFocusTests: XCTestCase {
                 return SkyLight.hasOverlappingWindowsAbove(
                     windowId,
                     among: candidates,
-                    landingFrame: frame.map { self.windowServerRect($0, monitor: monitor) },
-                    in: rows
-                )
+                    landingFrame: frame.map { self.windowServerRect($0, monitor: monitor) }
+                ) { OnScreenWindow.visit(rows, $0) }
             }
             XCTAssertTrue(manager.confirmManagedFocus(
                 source,
@@ -426,7 +425,7 @@ final class NiriKeyboardFocusTests: XCTestCase {
                     modifiersRawValue: controller.settings.gestures.scrollModifierKey.cgEventFlag.rawValue
                 ))
             case .edge:
-                XCTAssertTrue(controller.niriLayoutHandler.focusAdjacentColumn(
+                XCTAssertTrue(controller.niriLayoutHandler.focusColumnBeyondView(
                     step: 1, in: fixture.workspaceId, on: monitor
                 ))
             }
@@ -482,6 +481,8 @@ final class NiriKeyboardFocusTests: XCTestCase {
     private func windowOrderInfo(id: UInt32, frame: CGRect, monitor: Monitor) -> [String: Any] {
         [
             kCGWindowNumber as String: id,
+            kCGWindowOwnerPID as String: pid_t(1),
+            kCGWindowLayer as String: Int32(0),
             kCGWindowBounds as String: windowServerRect(frame, monitor: monitor).dictionaryRepresentation
         ]
     }

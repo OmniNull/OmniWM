@@ -20,6 +20,7 @@ struct WindowRuleReevaluation {
     private var resolvedAnyTarget = false
     private var relayoutNeeded = false
     private var ruleRelayoutNeeded = false
+    private var cancelledDisplacedFocus = false
     private var evaluatedAnyWindow = false
     private var affectedWorkspaceIds: Set<WorkspaceDescriptor.ID> = []
 
@@ -119,27 +120,21 @@ struct WindowRuleReevaluation {
     ) -> RuleReevaluationWindow? {
         let existingEntry = controller.workspaceManager.entry(for: token)
         guard existingEntry?.target.hostedMetadata == nil else { return nil }
-        let axRef = liveWindowsByToken[token] ?? existingEntry?.axRef
-        guard let axRef else { return nil }
+        guard let axRef = liveWindowsByToken[token] ?? existingEntry?.axRef else { return nil }
         let isTracked = existingEntry?.token != nil
+        if !isTracked, controller.axEventHandler.isExternallyHeld(
+            token, axRef: axRef, frame: evidence?.windowInfo?.frame
+        ) { return nil }
         let createPlacementContext = isTracked
             ? nil : controller.axEventHandler.pendingCreatePlacementContext(for: token.windowId)
-        let placementOrigin: WorkspacePlacementOrigin = createPlacementContext == nil
-            ? .discovery
-            : .liveCreate
+        let placementOrigin: WorkspacePlacementOrigin = createPlacementContext == nil ? .discovery : .liveCreate
 
         evaluatedAnyWindow = true
         let (evaluation, scratchpadRelease) = evaluate(
             token, axRef: axRef, isTracked: isTracked,
             evidence: evidence, windowServerLookupAttempted: windowServerLookupAttempted
         )
-        let ruleEffects = evaluation.decision.disposition == .undecided
-            ? existingEntry?.ruleEffects ?? evaluation.decision.ruleEffects
-            : evaluation.decision.ruleEffects
-        let admissionHints = evaluation.decision.disposition == .undecided
-            ? existingEntry?.admissionHints ?? evaluation.decision.admissionHints
-            : evaluation.decision.admissionHints
-
+        let (ruleEffects, admissionHints) = retainedRuleState(evaluation, existingEntry: existingEntry)
         guard let decidedMode = controller.trackedModePreservingAutomaticFallbackState(
             decision: evaluation.decision,
             existingEntry: existingEntry,
@@ -163,6 +158,9 @@ struct WindowRuleReevaluation {
             )
             return nil
         }
+        if !isTracked, controller.axEventHandler.isExternallyHeld(
+            token, axRef: axRef, serverFrame: evidence?.windowInfo?.frame, admission: admission
+        ) { return nil }
         return RuleReevaluationWindow(
             token: token, axRef: axRef, existingEntry: existingEntry,
             evaluation: evaluation, ruleEffects: ruleEffects, admissionHints: admissionHints,
@@ -185,7 +183,9 @@ struct WindowRuleReevaluation {
             controller.axEventHandler.discardCreatePlacementContext(for: token.windowId)
         }
     }
+}
 
+extension WindowRuleReevaluation {
     private mutating func apply(_ window: RuleReevaluationWindow) {
         let candidate = ManagedReplacementCandidateFacts(
             bundleId: window.evaluation.facts.ax.bundleId,
@@ -252,7 +252,7 @@ struct WindowRuleReevaluation {
         ).workspaceId
     }
 
-    private func admitIfNeeded(_ window: RuleReevaluationWindow, workspaceId: WorkspaceDescriptor.ID) {
+    private mutating func admitIfNeeded(_ window: RuleReevaluationWindow, workspaceId: WorkspaceDescriptor.ID) {
         let shouldAdmit = window.existingEntry.map {
             LayoutRefreshController.shouldReadmitTrackedWindow(
                 entry: $0,
@@ -294,6 +294,7 @@ struct WindowRuleReevaluation {
             if let displacedFocusRequest,
                controller.intentLedger.cancelManagedRequest(requestId: displacedFocusRequest) != nil
             {
+                cancelledDisplacedFocus = true
                 controller.scratchpadStacking.abortScratchpadStacking(matching: displacedFocusRequest)
             }
         }
@@ -383,9 +384,7 @@ extension WindowRuleReevaluation {
     }
 
     private func finish() {
-        controller.workspaceManager.promoteLifetimeAuthorityForObservedTopLevelWindows(
-            topLevelInventoryTokens
-        )
+        controller.workspaceManager.promoteLifetimeAuthorityForObservedTopLevelWindows(topLevelInventoryTokens)
 
         let evaluatedPIDs = Set(tokensToReevaluate.map(\.pid))
         controller.axManager.bindManagedWindows(
@@ -397,6 +396,9 @@ extension WindowRuleReevaluation {
                 reason: .windowRuleReevaluation,
                 affectedWorkspaceIds: affectedWorkspaceIds
             )
+        }
+        if cancelledDisplacedFocus {
+            controller.layoutRefreshController.workspaceSwipe.retryDeferredFocusIfNeeded()
         }
     }
 
@@ -412,7 +414,9 @@ extension WindowRuleReevaluation {
             switch target {
             case let .window(token):
                 let existingEntry = controller.workspaceManager.entry(for: token)
-                if let axRef = resolveAXWindowRef(for: token) {
+                if let axRef = existingEntry?.axRef ?? controller.axEventHandler.ruleReevaluation
+                    .axWindowRefProvider(token)
+                {
                     resolvedAnyTarget = true
                     tokensToReevaluate.insert(token)
                     liveWindowsByToken[token] = axRef
@@ -487,10 +491,5 @@ extension WindowRuleReevaluation {
             }
             result[token] = Evidence(windowInfo: info)
         }
-    }
-
-    private func resolveAXWindowRef(for token: WindowToken) -> AXWindowRef? {
-        controller.workspaceManager.entry(for: token)?.axRef
-            ?? controller.axEventHandler.ruleReevaluation.axWindowRefProvider(token)
     }
 }

@@ -116,7 +116,7 @@ private struct WorkspaceBarRenameView: View {
 
     var body: some View {
         TextField(placeholder, text: $text)
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.bordered)
             .focused($isFocused)
             .onSubmit { onSubmit(text) }
             .onExitCommand(perform: onCancel)

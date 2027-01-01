@@ -41,6 +41,7 @@ extension MouseEventHandler {
         let phase = NSEvent.Phase(rawValue: snapshot.phaseRawValue)
         let activeTouchCount = Self.activeTouchCount(in: snapshot.touches)
         state.gestureSurfaceAspectRatio = snapshot.surfaceAspectRatio
+        state.gestureClockOffset = snapshot.clockOffset
 
         if phase == .ended || phase == .cancelled {
             retainConsumedTrackpadSession()
@@ -212,6 +213,9 @@ extension MouseEventHandler {
         MouseTrace.record("gesture: armed \(activeTouchCount) fingers at \(TraceFormat.point(location))")
         controller?.noteUserAction()
         state.lockedGestureContext = context
+        if context.columnScrollCandidate {
+            controller?.layoutRefreshController.slidePictures?.fingersArmed(on: context.monitorId.displayId)
+        }
         if context.workspaceAxis != nil {
             state.workspaceSwipeTracker.reset()
             state.workspaceSwipeTracker.push(delta: 0, timestamp: timestamp)
@@ -227,7 +231,8 @@ extension MouseEventHandler {
         }
         if let axis = context.workspaceAxis,
            controller?.layoutRefreshController.workspaceSwipe.prepare(
-               monitorId: context.monitorId, timestamp: timestamp, waitForDirection: context.columnScrollCandidate
+               monitorId: context.monitorId, timestamp: timestamp, waitForDirection: context.columnScrollCandidate,
+               clockOffset: state.gestureClockOffset
            ) == true
         {
             tapInputs.gesturePhase = .committed
@@ -310,7 +315,8 @@ extension MouseEventHandler {
         )
 
         if let axis = lockedContext.workspaceAxis,
-           tapInputs.gesturePhase == .armed || state.activeGestureMode == .workspaceSwitch(axis: axis)
+           tapInputs.gesturePhase == .armed ||
+           state.activeGestureMode == .workspaceSwitch(axis: axis) && !state.workspaceSwipeFired
         {
             state.workspaceSwipeTracker.push(
                 delta: Double(axis == .horizontal ? metrics.rawDeltaX : metrics.rawDeltaY),

@@ -7,7 +7,7 @@ import Observation
 extension CommandPaletteController {
     var emptyStateSymbol: String {
         switch selectedMode {
-        case .windows: "macwindow.on.rectangle"
+        case .windows: "interface.window.on.rectangle"
         case .menu: isMenuModeAvailable ? "text.magnifyingglass" : "menubar.rectangle"
         case .clipboard: "clipboard"
         case .commands: "command"
@@ -69,6 +69,10 @@ extension CommandPaletteController {
         data.expanded = isExpanded
         data.width = Double(size.width)
         data.height = Double(size.height)
+        if let applicationActions {
+            applicationActionRows(applicationActions, into: &data, limit: Float(size.height))
+            return data
+        }
         data.mode = selectedMode.rawValue
         data.query = searchText
         data.feedback = actionFeedbackText
@@ -181,6 +185,7 @@ extension CommandPaletteController {
                     row.hint = hint?.title
                     row.hintShortcut = hint?.shortcut
                 }
+                addWindowApplicationActionsHint(for: item.id, to: &row)
             }
             data.rows.append(row)
         }
@@ -367,6 +372,15 @@ extension CommandPaletteController {
         let words = command.split(separator: " ", maxSplits: 1).map(String.init)
         guard let verb = words.first else { return }
         let argument = words.count > 1 ? words[1] : ""
+        if applicationActions != nil {
+            switch verb {
+            case "back": toggleApplicationActions()
+            case "clear": updatePaletteQuery("")
+            case "activate": performApplicationAction(id: argument)
+            default: break
+            }
+            return
+        }
         switch verb {
         case "activate":
             activateShellRow(argument)
@@ -427,7 +441,7 @@ extension CommandPaletteController {
 extension CommandPaletteMode {
     var symbolName: String {
         switch self {
-        case .windows: "macwindow.on.rectangle"
+        case .windows: "interface.window.on.rectangle"
         case .menu: "menubar.rectangle"
         case .clipboard: "clipboard"
         case .commands: "command"

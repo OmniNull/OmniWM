@@ -5,13 +5,16 @@ import AppKit
 import ApplicationServices
 import Carbon
 import IOKit.pwr_mgt
-import ScreenCaptureKit
 
 @MainActor
 enum SystemAPIProbes {
     static func axProbes() -> [PrivateAPISelfTest] {
-        let trusted = AXIsProcessTrusted()
-        var tests = [PrivateAPISelfTest("AXIsProcessTrusted", trusted ? .works : .failed, "trusted=\(trusted)")]
+        let trusted = AccessibilityAccess.isGranted
+        var tests = [PrivateAPISelfTest(
+            "AXIsProcessTrustedWithOptions",
+            trusted ? .works : .failed,
+            "allApps=\(trusted) anyApp=\(AXIsProcessTrusted())"
+        )]
         let app = AXUIElementCreateApplication(getpid())
         var roleValue: CFTypeRef?
         let copyErr = AXUIElementCopyAttributeValue(app, kAXRoleAttribute as CFString, &roleValue)
@@ -98,22 +101,6 @@ enum SystemAPIProbes {
             tests.append(PrivateAPISelfTest("MTDeviceCreateList", .inconclusive, "binding unavailable"))
         }
         return tests
-    }
-
-    static func captureProbe() async -> PrivateAPISelfTest {
-        guard CGPreflightScreenCaptureAccess() else {
-            return PrivateAPISelfTest("SCShareableContent", .inconclusive, "Screen Recording not granted")
-        }
-        do {
-            let content = try await SCShareableContent.current
-            return PrivateAPISelfTest(
-                "SCShareableContent",
-                .works,
-                "windows=\(content.windows.count) displays=\(content.displays.count)"
-            )
-        } catch {
-            return PrivateAPISelfTest("SCShareableContent", .failed, "error=\(error.localizedDescription)")
-        }
     }
 
     static func monitorProbes() -> [PrivateAPISelfTest] {

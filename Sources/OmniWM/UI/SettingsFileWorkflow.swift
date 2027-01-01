@@ -3,6 +3,23 @@
 
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
+
+extension NSWorkspace {
+    func sourceEditor(for url: URL) -> URL? {
+        urlForApplication(toOpen: url) ?? urlForApplication(toOpen: .plainText)
+    }
+
+    func editSource(_ url: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: url.path),
+              let editor = sourceEditor(for: url) else { return false }
+        open([url], withApplicationAt: editor, configuration: OpenConfiguration()) { _, error in
+            guard let error else { return }
+            Task { @MainActor in NSApp.presentError(error) }
+        }
+        return true
+    }
+}
 
 enum SettingsFileAction {
     case reveal
@@ -14,7 +31,7 @@ enum SettingsFileWorkflow {
     static func perform(
         _ action: SettingsFileAction,
         settings: SettingsStore,
-        openFile: (URL) -> Bool = { NSWorkspace.shared.open($0) },
+        openFile: (URL) -> Bool = { NSWorkspace.shared.editSource($0) },
         revealFile: ([URL]) -> Void = { NSWorkspace.shared.activateFileViewerSelecting($0) }
     ) throws -> SettingsFileStatus {
         try settings.ensureSettingsFileAvailable()

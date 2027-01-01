@@ -7,21 +7,18 @@ extension ShellAppWindowManager {
     struct PendingSettingsWindow {
         weak var window: NSWindow?
         let workspace: WorkspaceDescriptor.ID?
-        let shouldClose: () -> Bool
     }
 
     @discardableResult
-    func showSettingsWindow(_ window: NSWindow, shouldClose: @escaping () -> Bool) -> Bool {
+    func showSettingsWindow(_ window: NSWindow) -> Bool {
         guard controller.hasStartedServices, !isShuttingDown else {
-            pendingSettingsWindow = PendingSettingsWindow(
-                window: window, workspace: controller.activeWorkspace()?.id, shouldClose: shouldClose
-            )
+            pendingSettingsWindow = PendingSettingsWindow(window: window, workspace: controller.activeWorkspace()?.id)
             return false
         }
         pendingSettingsWindow = nil
         let existing = WindowToken(ownWindow: window)
         if windows[existing] === window { return navigateToHostedWindow(existing) }
-        guard let token = admitSettingsWindow(window, shouldClose: shouldClose),
+        guard let token = admitSettingsWindow(window),
               let workspace = controller.workspaceManager.workspace(for: token) else { return false }
         focusAdmittedWindow(token, in: workspace)
         return true
@@ -34,7 +31,7 @@ extension ShellAppWindowManager {
               window.isVisible || window.isMiniaturized
         else { return }
         let workspace = pending.workspace.flatMap { controller.workspaceManager.descriptor(for: $0)?.id }
-        guard let token = admitSettingsWindow(window, to: workspace, shouldClose: pending.shouldClose),
+        guard let token = admitSettingsWindow(window, to: workspace),
               let admittedWorkspace = controller.workspaceManager.workspace(for: token) else { return }
         if window.isKeyWindow, navigateToHostedWindow(token) { return }
         controller.layoutRefreshController.requestRelayout(
@@ -43,17 +40,13 @@ extension ShellAppWindowManager {
     }
 
     @discardableResult
-    func admitSettingsWindow(
-        _ window: NSWindow,
-        to workspace: WorkspaceDescriptor.ID? = nil,
-        shouldClose: (() -> Bool)? = nil
-    ) -> WindowToken? {
+    func admitSettingsWindow(_ window: NSWindow, to workspace: WorkspaceDescriptor.ID? = nil) -> WindowToken? {
         let floats = !controller.settings.tileSettingsWindow
         guard let workspace = workspace ?? controller.activeWorkspace()?.id,
               let token = admit(
                   window, metadata: HostedWindowMetadata(
-                      appId: HostedWindowMetadata.settingsAppID, title: window.title, minimumSize: window.minSize,
-                      icon: HostedWindowMetadata.settingsIcon, admitsFloating: floats
+                      appId: HostedWindowMetadata.settingsAppID, title: HostedWindowMetadata.settingsTitle,
+                      minimumSize: window.minSize, icon: HostedWindowMetadata.settingsIcon, admitsFloating: floats
                   ),
                   to: workspace
               ) else { return nil }
@@ -62,8 +55,14 @@ extension ShellAppWindowManager {
         }
         controller.workspaceManager.setWindowMinimized(window.isMiniaturized, token: token, source: .service)
         controller.ownedWindowRegistry.setManagedFocusRecoverySuppressed(false, for: window)
-        closeGuards[token] = shouldClose
         return token
+    }
+
+    var tiledSettingsWindow: NSWindow? {
+        windows.first { token, window in
+            controller.ownedWindowRegistry.contains(window: window)
+                && controller.workspaceManager.windowMode(for: token) == .tiling
+        }?.value
     }
 
     func isManagedOwnedFocusTarget(activeRequest: ManagedFocusRequest?) -> Bool {

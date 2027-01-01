@@ -33,7 +33,7 @@ extension MouseEventHandler {
         return controller.focusFollowsMouseEnabled
             || controller.workspaceBarManager.needsAutoHideMouseMoves
             || controller.workspaceBarManager.needsShellEdgeMouseMoves
-            || (controller.settings.pointer.enabled && controller.workspaceManager.monitors.count > 1
+            || (controller.warpsPointer && controller.workspaceManager.monitors.count > 1
                 && !controller.pointerEdgeBarrier.ownsCrossings)
     }
 
@@ -59,11 +59,10 @@ extension MouseEventHandler {
     }
 
     func cancelDisabledModifierInteractions() {
-        if controller?.settings.gestures.mouseMoveModifier == .off {
-            if state.isMoving, state.activeInteractionSource == .mouse(.left) {
-                cancelActiveMouseInteraction()
-            }
-            destroyModifierDropPanel()
+        if controller?.settings.gestures.mouseMoveModifier == .off,
+           state.isMoving, state.activeInteractionSource == .mouse(.left)
+        {
+            cancelActiveMouseInteraction()
         }
         if controller?.settings.gestures.mouseResizeModifier == .off {
             cancelModifierMouseResize()
@@ -190,6 +189,7 @@ extension MouseEventHandler {
                 let tapRunLoop = inputTapThread.startAndGetRunLoop()
                 state.eventTapRunLoop = tapRunLoop
                 inputTapThread.sessionTap = tap
+                inputTapThread.windowConnection = SkyLight.shared.inputConnection()
                 CFRunLoopAddSource(tapRunLoop, source, .commonModes)
                 CGEvent.tapEnable(tap: tap, enable: true)
             } else {

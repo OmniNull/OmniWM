@@ -9,11 +9,12 @@ struct MonitorArrangementCanvas: View {
     var selected: Monitor.ID?
     var onSelect: ((Monitor.ID) -> Void)?
     var height: CGFloat = 170
+    var showsNumbers = false
 
     var body: some View {
         GeometryReader { proxy in
             let rects = MonitorArrangementGeometry.canvasRects(
-                forFramesYUp: monitors.map(\.frame),
+                forFramesYUp: monitors.map(\.deskFrame),
                 in: proxy.size,
                 padding: 12
             )
@@ -24,7 +25,8 @@ struct MonitorArrangementCanvas: View {
                             displayLabel: displayLabels[monitor.id],
                             fallbackName: monitor.name,
                             isMain: monitor.isMain,
-                            isSelected: monitor.id == selected
+                            isSelected: monitor.id == selected,
+                            identifierNumber: showsNumbers ? index + 1 : nil
                         )
                         .frame(width: rects[index].width, height: rects[index].height)
                         .offset(x: rects[index].minX, y: rects[index].minY)
@@ -246,41 +248,5 @@ struct RoutingArrangementCanvas: View {
                 dragTranslation = .zero
                 onPlace(tile.id, minColumn + column, minRow + row)
             }
-    }
-}
-
-struct RoutingAccessibleEditor: View {
-    struct Row: Identifiable {
-        let id: Monitor.ID
-        let name: String
-    }
-
-    let rows: [Row]
-    let onMove: (Monitor.ID, Direction) -> Void
-
-    var body: some View {
-        ForEach(rows) { row in
-            LabeledContent(row.name) {
-                HStack(spacing: 6) {
-                    moveButton(row, .left, symbol: "arrow.left", label: "left")
-                    moveButton(row, .up, symbol: "arrow.up", label: "up")
-                    moveButton(row, .down, symbol: "arrow.down", label: "down")
-                    moveButton(row, .right, symbol: "arrow.right", label: "right")
-                }
-                .environment(\.layoutDirection, .leftToRight)
-            }
-        }
-    }
-
-    private func moveButton(_ row: Row, _ direction: Direction, symbol: String, label: String) -> some View {
-        Button {
-            onMove(row.id, direction)
-        } label: {
-            Label("Move \(row.name) \(label)", systemImage: symbol)
-                .labelStyle(.iconOnly)
-                .frame(width: 28, height: 28)
-        }
-        .buttonStyle(.bordered)
-        .accessibilityLabel("Move \(row.name) \(label)")
     }
 }

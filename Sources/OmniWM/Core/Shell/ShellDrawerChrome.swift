@@ -70,7 +70,7 @@ final class ShellDrawerChrome {
         register(interactive: true)
         panel.orderFrontRegardless()
         onKeyboardFocus?(true)
-        drawer.setVisible(true, edge: placement.attachment.edge, motion: motion.snapshot(), duration: duration)
+        drawer.setVisible(true, edge: placement.attachment.edge, motion: motion.interfaceSnapshot(), duration: duration)
     }
 
     var isShown: Bool {
@@ -111,7 +111,7 @@ final class ShellDrawerChrome {
         drawer.setVisible(
             false,
             edge: placement.attachment.edge,
-            motion: animated ? motion.snapshot() : .disabled,
+            motion: animated ? motion.interfaceSnapshot() : .disabled,
             duration: animated ? duration : nil,
             completion: finish
         )

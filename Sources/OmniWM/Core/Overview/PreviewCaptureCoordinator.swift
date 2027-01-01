@@ -4,11 +4,10 @@
 import Dispatch
 import Foundation
 import IOSurface
-import ScreenCaptureKit
 
 @MainActor
 final class PreviewCaptureCoordinator {
-    static let shared = PreviewCaptureCoordinator()
+    static let shared = PreviewCaptureCoordinator(permission: .shared)
     static let workspaceSwipeBudget = 512 * 1_024 * 1_024
 
     struct SharedPreview {
@@ -21,19 +20,6 @@ final class PreviewCaptureCoordinator {
 
         init(_ capture: OverviewThumbnailCapture) {
             self.capture = capture
-        }
-    }
-
-    @MainActor
-    private final class DiscoveryRace {
-        var continuation: CheckedContinuation<Void, Never>?
-        var outcome: Result<[SCWindow], any Error>?
-
-        func finish(_ outcome: Result<[SCWindow], any Error>?) {
-            guard let continuation else { return }
-            self.outcome = outcome
-            self.continuation = nil
-            continuation.resume()
         }
     }
 
@@ -143,17 +129,9 @@ final class PreviewCaptureCoordinator {
         var usedUpperBound: Int
     }
 
-    typealias WindowDiscovery = @MainActor () async throws -> [SCWindow]
-
-    private static let discoveryTimeout: Duration = .seconds(3)
-
     private let ownedWindowRegistry: OwnedWindowRegistry
-    private let discoverWindows: WindowDiscovery
-    private let sleep: @MainActor (Duration) async throws -> Void
     private let memoryPressure: any DispatchSourceMemoryPressure
     private var captures: [WeakCapture] = []
-    private var windowsByToken: [WindowToken: SCWindow] = [:]
-    private var discoveryTask: Task<Int?, Never>?
     private var clock: UInt64 = 0
     private var pins: [UInt32: Pin] = [:]
     private var reservedBytes = 0
@@ -161,17 +139,12 @@ final class PreviewCaptureCoordinator {
     private var swipeOwners = 0
     private var memoryPressureObservers: [UUID: @MainActor (Bool) -> Void] = [:]
     private(set) var isUnderMemoryPressure = false
+    private let permission: ScreenCapturePermissionMonitor?
+    private var permissionObserver: UUID?
 
-    init(
-        ownedWindowRegistry: OwnedWindowRegistry = .shared,
-        sleep: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
-        discoverWindows: @escaping WindowDiscovery = {
-            try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false).windows
-        }
-    ) {
+    init(ownedWindowRegistry: OwnedWindowRegistry = .shared, permission: ScreenCapturePermissionMonitor? = nil) {
         self.ownedWindowRegistry = ownedWindowRegistry
-        self.sleep = sleep
-        self.discoverWindows = discoverWindows
+        self.permission = permission
         memoryPressure = DispatchSource.makeMemoryPressureSource(
             eventMask: [.normal, .warning, .critical],
             queue: .main
@@ -182,10 +155,15 @@ final class PreviewCaptureCoordinator {
             }
         }
         memoryPressure.activate()
+        permissionObserver = permission?.addChangeObserver { [weak self] granted in
+            guard !granted, let self else { return }
+            for capture in liveCaptures() { capture.withdrawAccess() }
+        }
     }
 
     isolated deinit {
         memoryPressure.cancel()
+        if let permissionObserver { permission?.removeChangeObserver(permissionObserver) }
     }
 
     func register(_ capture: OverviewThumbnailCapture) {
@@ -230,61 +208,8 @@ final class PreviewCaptureCoordinator {
         return clock
     }
 
-    func window(for token: WindowToken) async -> (window: SCWindow?, discoveredCount: Int?) {
-        if let window = windowsByToken[token] { return (window, nil) }
-        if let discoveryTask {
-            _ = await discoveryTask.value
-            return (windowsByToken[token], nil)
-        }
-        let task = Task { @MainActor [weak self] () -> Int? in
-            guard let self else { return nil }
-            do {
-                guard let windows = try await discoverWindowsWithinTimeout() else {
-                    FallbackFiringRecorder.shared.note(.capture, "overviewContentTimeout")
-                    return nil
-                }
-                windowsByToken = Dictionary(uniqueKeysWithValues: windows.compactMap { window in
-                    guard let app = window.owningApplication,
-                          ownedWindowRegistry.isCaptureEligible(windowNumber: Int(window.windowID))
-                    else { return nil }
-                    return (WindowToken(pid: app.processID, windowId: Int(window.windowID)), window)
-                })
-                return windowsByToken.count
-            } catch {
-                ScreenCapturePermissionMonitor.shared.noteCaptureFailure(error)
-                FallbackFiringRecorder.shared.note(.capture, "overviewContentException")
-                return nil
-            }
-        }
-        discoveryTask = task
-        let discoveredCount = await task.value
-        discoveryTask = nil
-        return (windowsByToken[token], discoveredCount)
-    }
-
-    private func discoverWindowsWithinTimeout() async throws -> [SCWindow]? {
-        let race = DiscoveryRace()
-        await withCheckedContinuation { continuation in
-            race.continuation = continuation
-            let timeout = Task { @MainActor [sleep] in
-                do {
-                    try await sleep(Self.discoveryTimeout)
-                } catch {
-                    return
-                }
-                race.finish(nil)
-            }
-            Task { @MainActor [discoverWindows] in
-                do {
-                    let windows = try await discoverWindows()
-                    race.finish(.success(windows))
-                } catch {
-                    race.finish(.failure(error))
-                }
-                timeout.cancel()
-            }
-        }
-        return try race.outcome?.get()
+    func isCaptureEligible(_ token: WindowToken) -> Bool {
+        ownedWindowRegistry.isCaptureEligible(windowNumber: token.windowId)
     }
 
     func sharedPreview(
@@ -341,16 +266,19 @@ extension PreviewCaptureCoordinator {
         prioritizingPresentation: Bool
     ) -> Bool {
         let bytes = frame.surface.allocationSize
-        if let accounting, bytes <= accounting.budget - accounting.usedUpperBound {
-            self.accounting?.usedUpperBound += bytes
-            return true
-        }
+        if chargeWithinEstimate(bytes) { return true }
         return makeRoom(
             reserving: 0,
             pinning: [frame.surface.surfaceID: bytes],
             replacing: (capture, handle),
             prioritizingPresentation: prioritizingPresentation
         )
+    }
+
+    private func chargeWithinEstimate(_ bytes: Int) -> Bool {
+        guard let accounting, bytes <= accounting.budget - accounting.usedUpperBound else { return false }
+        self.accounting?.usedUpperBound += bytes
+        return true
     }
 
     private func resizeReservation(from previous: Int, to bytes: Int, prioritizingPresentation: Bool) -> Bool {
@@ -360,7 +288,8 @@ extension PreviewCaptureCoordinator {
             return true
         }
         let additional = bytes - previous
-        guard makeRoom(reserving: additional, prioritizingPresentation: prioritizingPresentation) else { return false }
+        guard chargeWithinEstimate(additional)
+            || makeRoom(reserving: additional, prioritizingPresentation: prioritizingPresentation) else { return false }
         reservedBytes += additional
         return true
     }
@@ -480,7 +409,6 @@ extension PreviewCaptureCoordinator {
     }
 
     func windowRemoved(_ token: WindowToken) {
-        windowsByToken[token] = nil
         for capture in liveCaptures() {
             capture.remove(token: token)
         }

@@ -38,8 +38,9 @@ extension NiriLayoutEngine {
         in workspaceId: WorkspaceDescriptor.ID,
         motion: MotionSnapshot
     ) {
+        let contentInset = tabHeightInset(for: column)
         if let target = column.targetHeight {
-            let clampedTarget = column.clampedToHeightBounds(target)
+            let clampedTarget = column.clampedToHeightBounds(target, contentInset: contentInset)
             if clampedTarget != target {
                 column.animateHeightTo(
                     newHeight: clampedTarget,
@@ -50,7 +51,7 @@ extension NiriLayoutEngine {
                 )
             }
         } else if column.cachedHeight > 0 {
-            column.cachedHeight = column.clampedToHeightBounds(column.cachedHeight)
+            column.cachedHeight = column.clampedToHeightBounds(column.cachedHeight, contentInset: contentInset)
         }
     }
 

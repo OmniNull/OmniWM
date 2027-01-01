@@ -215,6 +215,7 @@ final class EventInterpreter: EventIntakeSink {
         switch event {
         case let .activated(pid):
             AppAXContextRegistry.contexts[pid]?.restoreEnhancedUIIfIdle()
+            if WindowAdmissionTrace.shared.isActive { controller.axEventHandler.traceFrontmostApplication(pid: pid) }
             controller.axEventHandler.handleAppActivation(
                 pid: pid,
                 source: .workspaceDidActivateApplication

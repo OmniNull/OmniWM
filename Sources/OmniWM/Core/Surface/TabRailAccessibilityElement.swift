@@ -74,8 +74,11 @@ final class TabRailAccessibilityElement: NSAccessibilityElement {
         self.screenFrame = screenFrame
     }
 
-    func updateScreenFrame(_ screenFrame: CGRect) {
+    @discardableResult
+    func updateScreenFrame(_ screenFrame: CGRect) -> Bool {
+        guard self.screenFrame != screenFrame else { return false }
         self.screenFrame = screenFrame
+        return true
     }
 
     func updateSelected(_ selected: Bool, postNotification: Bool) {
@@ -83,6 +86,17 @@ final class TabRailAccessibilityElement: NSAccessibilityElement {
         isSelected = selected
         if postNotification {
             NSAccessibility.post(element: self, notification: .valueChanged)
+        }
+    }
+}
+
+extension TabRailTabInfo {
+    static func haveSameAccessibilityMetadata(_ lhs: [TabRailTabInfo], _ rhs: [TabRailTabInfo]) -> Bool {
+        lhs.count == rhs.count && zip(lhs, rhs).allSatisfy { left, right in
+            left.visualIndex == right.visualIndex
+                && left.windowId == right.windowId
+                && left.appName == right.appName
+                && left.title == right.title
         }
     }
 }

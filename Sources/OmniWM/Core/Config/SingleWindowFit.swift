@@ -7,42 +7,39 @@ import Foundation
 struct SingleWindowFit: Equatable {
     enum Mode: String, CaseIterable, Identifiable, Equatable {
         case fill
+        case widthPercent
         case custom
         case containerPrimarySpan
 
         var id: String {
             rawValue
         }
-
-        var displayName: String {
-            switch self {
-            case .fill: "Full Screen"
-            case .custom: "Custom (W:H)"
-            case .containerPrimarySpan: "Container Primary Span"
-            }
-        }
     }
 
     var mode: Mode
     var width: Double
     var height: Double
+    var widthPercent: Int
 
     init(
         mode: Mode = .fill,
         width: Double = SingleWindowFit.defaultWidth,
-        height: Double = SingleWindowFit.defaultHeight
+        height: Double = SingleWindowFit.defaultHeight,
+        widthPercent: Int = 75
     ) {
         self.mode = mode
         self.width = width
         self.height = height
+        self.widthPercent = widthPercent.clamped(to: Self.widthPercentRange)
     }
 
     static let defaultWidth: Double = 1920
     static let defaultHeight: Double = 1080
+    static let widthPercentRange = 5 ... 100
     static let fullScreen = SingleWindowFit(mode: .fill)
 
-    static let dwindleModes: [Mode] = [.fill, .custom]
-    static let niriModes: [Mode] = [.fill, .custom, .containerPrimarySpan]
+    static let dwindleModes: [Mode] = [.fill, .widthPercent, .custom]
+    static let niriModes: [Mode] = dwindleModes + [.containerPrimarySpan]
 
     var hasValidCustomSize: Bool {
         width > 0 && height > 0 && width.isFinite && height.isFinite
@@ -57,6 +54,8 @@ struct SingleWindowFit: Equatable {
         case .fill,
              .containerPrimarySpan:
             return workingFrame
+        case .widthPercent:
+            return workingFrame.insetBy(dx: workingFrame.width * CGFloat(100 - widthPercent) / 200, dy: 0)
         case .custom:
             guard hasValidCustomSize else { return workingFrame }
             let fittedWidth = min(CGFloat(width), workingFrame.width)
@@ -76,6 +75,7 @@ extension SingleWindowFit {
         switch mode {
         case .fill: "fill"
         case .containerPrimarySpan: "container_primary_span"
+        case .widthPercent: "\(widthPercent)%"
         case .custom: hasValidCustomSize ? "\(Self.format(width))x\(Self.format(height))" : "fill"
         }
     }
@@ -87,6 +87,11 @@ extension SingleWindowFit {
             self = .fullScreen
         case "container_primary_span":
             self = SingleWindowFit(mode: .containerPrimarySpan)
+        case _ where token.hasSuffix("%"):
+            let digits = token.dropLast()
+            guard digits.allSatisfy(\.isNumber), let percent = Int(digits),
+                  Self.widthPercentRange.contains(percent) else { return nil }
+            self = SingleWindowFit(mode: .widthPercent, widthPercent: percent)
         default:
             guard token.contains("x"), let fit = Self.parseCustom(token) else { return nil }
             self = fit

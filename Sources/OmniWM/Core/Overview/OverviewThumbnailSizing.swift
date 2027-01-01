@@ -38,8 +38,8 @@ enum OverviewThumbnailSizing {
                 for window in section.windows {
                     guard window.isDisplayed,
                           window.overviewFrame.size.hasFinitePositiveDimensions(),
-                          section.clipFrame(for: window).isEmpty || section.clipFrame(for: window)
-                              .intersects(window.overviewFrame),
+                          !window.isCompact(projection.layout.metrics),
+                          section.contentFrame.intersects(window.overviewFrame),
                           OverviewRenderGeometry.shouldRender(
                               frame: window.overviewFrame,
                               visibleContentRect: visibleContent

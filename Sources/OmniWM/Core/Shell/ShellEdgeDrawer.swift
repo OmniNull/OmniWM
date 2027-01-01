@@ -69,6 +69,9 @@ final class ShellEdgeDrawer {
             stack.addSubview(section.surface.view)
         }
         panel = ShellPopoutPanel(content: stack)
+        for section in sections {
+            section.surface.updateColorSpace(screen.colorSpace?.cgColorSpace)
+        }
         dismissal.start(
             panels: [panel], isExemptWindow: { _ in false },
             shouldHandleEscape: { [weak self] in self?.sections.contains { $0.surface.hasFocusedTextInput } != true },
@@ -106,7 +109,10 @@ final class ShellEdgeDrawer {
     }
 
     func reset(widget: String, text: ShellTextStore) {
-        sections.filter { $0.widget == widget }.forEach { $0.surface.reset(text: text) }
+        for section in sections where section.widget == widget {
+            section.surface.scene.holdCommits()
+            section.surface.reset(text: text)
+        }
     }
 
     @discardableResult
@@ -119,6 +125,7 @@ final class ShellEdgeDrawer {
         for section in sections {
             section.surface.blurDeclaredFocus()
             section.surface.cancelInput()
+            section.surface.hideTooltip()
             let timing = section.surface.timing
             let closing = ShellShaderTransition.closing(
                 from: section.surface.transition.progress(at: now),
@@ -260,6 +267,7 @@ final class ShellEdgeDrawer {
             return
         }
         let padding = chrome ? Self.padding : 0
+        fit(visible)
         let content = visible.map(\.surface.size.width).max() ?? 0
         var y = padding
         for section in sections {
@@ -305,6 +313,35 @@ final class ShellEdgeDrawer {
 
     private func fadeDuration(_ duration: TimeInterval) -> TimeInterval? {
         resources.motion.animationsEnabled ? duration / resources.motion.animationSpeed : nil
+    }
+}
+
+extension ShellEdgeDrawer {
+    private func fit(_ visible: [Section]) {
+        let inset = chrome ? Self.margin + Self.padding : 0
+        let room = (chrome ? screen.visibleFrame : area).insetBy(dx: inset, dy: inset)
+        let limit = Self.heightLimit(
+            of: visible.map(\.surface.naturalSize.height),
+            in: room.height - Self.spacing * CGFloat(visible.count - 1)
+        )
+        for section in visible {
+            let natural = section.surface.naturalSize
+            section.surface.setRootLimit(CGSize(
+                width: natural.width > room.width ? room.width : .infinity,
+                height: natural.height > limit ? limit.rounded(.down) : .infinity
+            ))
+            section.surface.view.layer?.masksToBounds = section.surface.size != natural
+        }
+    }
+
+    private static func heightLimit(of heights: [CGFloat], in room: CGFloat) -> CGFloat {
+        var room = room
+        for (index, height) in heights.sorted().enumerated() {
+            let share = room / CGFloat(heights.count - index)
+            guard height <= share else { return share }
+            room -= height
+        }
+        return .infinity
     }
 }
 

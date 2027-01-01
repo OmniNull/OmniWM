@@ -143,7 +143,7 @@ extension ShellVitreusMenusTests {
             XCTAssertEqual(Double(try paint(widget, "bar-\(name)-icon").opacity), floatStored(rest), name)
         }
         let apple = try picture(widget, "apple")
-        XCTAssertEqual(widget.text.string(apple.text), "applelogo")
+        XCTAssertEqual(widget.text.string(apple.text), "apple.logo")
         XCTAssertEqual(apple.color.role & 0xFF, UInt16(ShellRole.foreground.rawValue + 1))
         let app = try picture(widget, "app")
         XCTAssertEqual(app.iconSource, .bundle)

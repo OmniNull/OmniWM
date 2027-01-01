@@ -19,7 +19,7 @@ final class WindowActionHandler {
 
     @ObservationIgnored
     private var overviewControllerStorage: OverviewController?
-    private var overviewController: OverviewController {
+    var overviewController: OverviewController {
         if let overviewControllerStorage {
             return overviewControllerStorage
         }
@@ -28,7 +28,11 @@ final class WindowActionHandler {
         oc.onVisibilityChanged = { [weak self] in
             guard let controller = self?.controller else { return }
             controller.niriEdgePictures.reconcileLiveStreams()
+            controller.layoutRefreshController.slidePictures?.endAll()
             controller.surfaceReconciler.noteOverviewVisibilityChanged(isOpen: controller.isOverviewOpen())
+        }
+        oc.onPresentationChanged = {
+            NotificationCenter.default.post(name: .omniwmOverviewVisibilityChanged, object: nil)
         }
         oc.onPrepareActivation = { [weak self] handle, workspaceId in
             self?.prepareOverviewSelection(handle: handle, workspaceId: workspaceId)

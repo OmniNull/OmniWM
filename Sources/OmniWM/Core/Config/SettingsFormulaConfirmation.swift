@@ -15,6 +15,7 @@ final class SettingsFormulaConfirmation {
     private(set) var question: Question?
     @ObservationIgnored var canPresent: (() -> Bool)?
     @ObservationIgnored private var respond: ((Bool) -> Void)?
+    @ObservationIgnored private var waiters: [CheckedContinuation<Void, Never>] = []
 
     func present(_ message: String, replace: @escaping () -> Void) {
         discard()
@@ -37,6 +38,16 @@ final class SettingsFormulaConfirmation {
         question = nil
         respond = nil
         action?(shouldReplace)
+        guard question == nil else { return }
+        let resumed = waiters
+        waiters = []
+        for waiter in resumed {
+            waiter.resume()
+        }
+    }
+
+    func answered() async {
+        if question != nil { await withCheckedContinuation { waiters.append($0) } }
     }
 
     func discard() {

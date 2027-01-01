@@ -73,13 +73,19 @@ struct RuntimeState: Codable, Equatable, Sendable {
     var quakeTerminalUseCustomFrame: Bool?
     var quakeTerminalCustomFrame: RuntimeQuakeTerminalFrame?
     var welcomePresented: Bool?
-    var screenRecordingPromptDeclined: Bool?
+    var welcomePlan: WelcomePlan?
+    var featureAccessPlace: FeatureAccessPlace?
+    var welcomeSetupChange: WelcomeSetupChange?
+    var previewsOfferDeclined: Bool?
     var monitorSetupStatus: MonitorSetupStatus?
+    var answeredDisplayArrangements: [String]?
     var launchOverlayPlayedVersion: String?
+    var greetedYear: Int?
     var appVolumes: [String: AppVolumeSetting]?
     var menuBarHideHold: MenuBarHideHold?
     var statusItemDisplay: CGDirectDisplayID?
     var inactiveDimmingRecords: [InactiveDimmingRecord]?
+    var settingsPins: SavedSettingsPins?
 }
 
 @MainActor
@@ -190,29 +196,28 @@ final class RuntimeStateStore {
 
     var communityLastCheckedAt: Date? {
         get { state.communityLastCheckedAt }
-        set {
-            guard state.communityLastCheckedAt != newValue else { return }
-            state.communityLastCheckedAt = newValue
-            scheduleSave()
-        }
+        set { update(\.communityLastCheckedAt, to: newValue) }
     }
 
     var communityUpdates: RuntimeCommunityUpdates? {
         get { state.communityUpdates }
-        set {
-            guard state.communityUpdates != newValue else { return }
-            state.communityUpdates = newValue
-            scheduleSave()
-        }
+        set { update(\.communityUpdates, to: newValue) }
     }
 
     var updaterSkippedReleaseTag: String? {
         get { state.updaterSkippedReleaseTag }
-        set {
-            guard state.updaterSkippedReleaseTag != newValue else { return }
-            state.updaterSkippedReleaseTag = newValue
-            scheduleSave()
-        }
+        set { update(\.updaterSkippedReleaseTag, to: newValue) }
+    }
+
+    var settingsPins: SavedSettingsPins? {
+        get { state.settingsPins }
+        set { update(\.settingsPins, to: newValue) }
+    }
+
+    private func update<Value: Equatable>(_ path: WritableKeyPath<RuntimeState, Value>, to value: Value) {
+        guard state[keyPath: path] != value else { return }
+        state[keyPath: path] = value
+        scheduleSave()
     }
 
     var commandPaletteLastMode: CommandPaletteMode {
@@ -282,12 +287,7 @@ final class RuntimeStateStore {
 
     var launcherHiddenSuggestions: Set<String> {
         get { Set(state.launcherHiddenSuggestions ?? []) }
-        set {
-            let values = newValue.sorted()
-            guard state.launcherHiddenSuggestions != values else { return }
-            state.launcherHiddenSuggestions = values
-            scheduleSave()
-        }
+        set { keep(newValue.sorted(), in: \.launcherHiddenSuggestions) }
     }
 
     var quakeTerminalUseCustomFrame: Bool {
@@ -317,48 +317,58 @@ final class RuntimeStateStore {
 
     var welcomePresented: Bool {
         get { state.welcomePresented ?? false }
-        set {
-            guard welcomePresented != newValue else { return }
-            state.welcomePresented = newValue
-            scheduleSave()
-        }
+        set { keep(newValue, in: \.welcomePresented) }
+    }
+
+    var welcomePlan: WelcomePlan? {
+        get { state.welcomePlan }
+        set { keep(newValue, in: \.welcomePlan) }
+    }
+
+    var featureAccessPlace: FeatureAccessPlace? {
+        get { state.featureAccessPlace }
+        set { keep(newValue, in: \.featureAccessPlace) }
+    }
+
+    var welcomeSetupChange: WelcomeSetupChange? {
+        get { state.welcomeSetupChange }
+        set { keep(newValue, in: \.welcomeSetupChange) }
+    }
+
+    var previewsOfferDeclined: Bool {
+        get { state.previewsOfferDeclined ?? false }
+        set { keep(newValue, in: \.previewsOfferDeclined) }
+    }
+
+    private func keep<Value: Equatable>(_ value: Value?, in path: WritableKeyPath<RuntimeState, Value?>) {
+        guard state[keyPath: path] != value else { return }
+        state[keyPath: path] = value
+        scheduleSave()
     }
 
     var monitorSetupStatus: MonitorSetupStatus {
         get { state.monitorSetupStatus ?? Self.defaultMonitorSetupStatus }
-        set {
-            guard monitorSetupStatus != newValue else { return }
-            state.monitorSetupStatus = newValue
-            scheduleSave()
-        }
+        set { keep(newValue, in: \.monitorSetupStatus) }
     }
 
     var menuBarHideHold: MenuBarHideHold? {
         get { state.menuBarHideHold }
-        set {
-            guard menuBarHideHold != newValue else { return }
-            state.menuBarHideHold = newValue
-            scheduleSave()
-        }
+        set { keep(newValue, in: \.menuBarHideHold) }
     }
 
     var launchOverlayPlayedVersion: String? {
         get { state.launchOverlayPlayedVersion }
-        set {
-            guard state.launchOverlayPlayedVersion != newValue else { return }
-            state.launchOverlayPlayedVersion = newValue
-            scheduleSave()
-        }
+        set { keep(newValue, in: \.launchOverlayPlayedVersion) }
+    }
+
+    var greetedYear: Int? {
+        get { state.greetedYear }
+        set { keep(newValue, in: \.greetedYear) }
     }
 
     var appVolumes: [String: AppVolumeSetting] {
         get { state.appVolumes ?? [:] }
-        set {
-            let stored = newValue.isEmpty ? nil : newValue
-            guard state.appVolumes != stored else { return }
-            state.appVolumes = stored
-            scheduleSave()
-        }
+        set { keep(newValue.isEmpty ? nil : newValue, in: \.appVolumes) }
     }
 
     nonisolated static func writeState(_ state: RuntimeState, to fileURL: URL) throws {
@@ -434,30 +444,12 @@ extension RuntimeStateStore {
 
     var statusItemDisplay: CGDirectDisplayID? {
         get { state.statusItemDisplay }
-        set {
-            guard state.statusItemDisplay != newValue else { return }
-            state.statusItemDisplay = newValue
-            scheduleSave()
-        }
+        set { keep(newValue, in: \.statusItemDisplay) }
     }
 
     var inactiveDimmingRecords: [InactiveDimmingRecord] {
         get { state.inactiveDimmingRecords ?? [] }
-        set {
-            let stored = newValue.isEmpty ? nil : newValue
-            guard state.inactiveDimmingRecords != stored else { return }
-            state.inactiveDimmingRecords = stored
-            scheduleSave()
-        }
-    }
-
-    var screenRecordingPromptDeclined: Bool {
-        get { state.screenRecordingPromptDeclined ?? false }
-        set {
-            guard screenRecordingPromptDeclined != newValue else { return }
-            state.screenRecordingPromptDeclined = newValue
-            scheduleSave()
-        }
+        set { keep(newValue.isEmpty ? nil : newValue, in: \.inactiveDimmingRecords) }
     }
 
     func recordUnifiedSearchPick(query: String, key: UnifiedSearchPickKey, date: Date = Date()) {
@@ -476,6 +468,21 @@ extension RuntimeStateStore {
     func clearUnifiedSearchPickHistory() {
         guard state.unifiedSearchPickHistory != nil else { return }
         state.unifiedSearchPickHistory = nil
+        scheduleSave()
+    }
+}
+
+extension RuntimeStateStore {
+    nonisolated static let answeredDisplayArrangementLimit = 50
+
+    func hasAnsweredDisplayArrangement(_ desk: String) -> Bool {
+        state.answeredDisplayArrangements?.contains(desk) == true
+    }
+
+    func answerDisplayArrangement(_ desk: String) {
+        guard !hasAnsweredDisplayArrangement(desk) else { return }
+        let answered = (state.answeredDisplayArrangements ?? []) + [desk]
+        state.answeredDisplayArrangements = answered.suffix(Self.answeredDisplayArrangementLimit)
         scheduleSave()
     }
 }

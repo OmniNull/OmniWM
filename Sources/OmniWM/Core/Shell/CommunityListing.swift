@@ -4,7 +4,7 @@
 import Foundation
 import OmniWMCatalog
 
-struct CommunityStyleOffer: Equatable, Sendable {
+struct CommunityStyleOffer: Equatable, Identifiable, Sendable {
     let listing: ShellStyleListing
     let provider: any ShellStyleSource
     let repositoryName: String
@@ -132,6 +132,17 @@ enum CommunityListing: Identifiable, Equatable, Sendable {
     }
 
     var previews: [URL] {
+        pictures.filter { CatalogBlockPicture(rawValue: $0.lastPathComponent) == nil }
+    }
+
+    var blockPicture: (size: CatalogBlockPicture, url: URL)? {
+        for url in pictures {
+            if let size = CatalogBlockPicture(rawValue: url.lastPathComponent) { return (size, url) }
+        }
+        return nil
+    }
+
+    private var pictures: [URL] {
         switch self {
         case let .catalog(package): package.previews
         case let .style(offer): offer.listing.previews
@@ -164,20 +175,34 @@ enum CommunityListing: Identifiable, Equatable, Sendable {
         }
     }
 
+    var owner: String? {
+        repositoryName.flatMap { $0.split(separator: "/").first.map(String.init) }
+    }
+
     var isOfficial: Bool {
         if case let .style(offer) = self { return offer.official }
         return false
     }
 
-    var capabilityLines: [String] {
+    var capabilities: CatalogCapabilities {
         switch self {
-        case let .catalog(package): package.capabilityLines
-        case .style: CatalogPackage.capabilityLines(kind: .style, capabilities: .init())
-        case let .installed(copy):
-            CatalogPackage.capabilityLines(kind: .style, capabilities: copy.receipt.capabilities ?? .init())
-        case let .recipe(local):
-            CatalogPackage.capabilityLines(kind: .flex, capabilities: local.receipt?.capabilities ?? .init())
+        case let .catalog(package): package.capabilities
+        case .style: .init()
+        case let .installed(copy): copy.receipt.capabilities ?? .init()
+        case let .recipe(local): local.receipt?.capabilities ?? .init()
         }
+    }
+
+    var abilityLines: [String] {
+        CatalogPackage.abilityLines(
+            kind: kind, capabilities: capabilities, isPlainWidget: package?.isPlainWidget == true
+        )
+    }
+
+    var capabilityLines: [String] {
+        CatalogPackage.capabilityLines(
+            kind: kind, capabilities: capabilities, isPlainWidget: package?.isPlainWidget == true
+        )
     }
 
     var programs: [String]? {

@@ -6,7 +6,6 @@ import Foundation
 enum DefaultFloatingApps {
     static let bundleIds: Set<String> = [
         "com.apple.systempreferences",
-        "com.apple.SystemPreferences",
         "com.apple.iphonesimulator",
         "com.apple.PhotoBooth",
         "com.apple.calculator",

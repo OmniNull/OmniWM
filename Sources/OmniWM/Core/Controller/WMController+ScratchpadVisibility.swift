@@ -73,11 +73,12 @@ extension WMController {
         _ entries: [WindowState],
         fallbackMonitor: Monitor,
         captureGeometry: Bool = true,
-        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic
+        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic,
+        beforeReveal: Bool = false
     ) {
-        let focusedEntry = workspaceManager.selectedManagedToken.flatMap { focusedToken in
-            entries.first { $0.token == focusedToken }
-        }
+        let pendingToken = workspaceManager.pendingFocusedToken
+        let selectedToken = workspaceManager.selectedManagedToken
+        let focusedEntry = entries.first { $0.token == pendingToken } ?? entries.first { $0.token == selectedToken }
         for entry in entries {
             _ = parkScratchpadWindow(
                 entry,
@@ -86,14 +87,18 @@ extension WMController {
             )
         }
         requestWorkspaceBarRefresh()
-        if let focusedEntry {
-            recoverFocusAfterScratchpadHide(
-                in: workspaceManager.workspace(for: focusedEntry.token) ?? focusedEntry.workspaceId,
-                excluding: Set(entries.map(\.token)),
-                on: (workspaceManager.monitor(for: focusedEntry.workspaceId) ?? fallbackMonitor).id,
-                focusOrigin: focusOrigin
-            )
-        }
+        guard let focusedEntry, workspaceManager.hiddenState(for: focusedEntry.token)?.isScratchpad == true
+        else { return }
+        let hiddenTokens = Set(entries.lazy.map(\.token).filter {
+            self.workspaceManager.hiddenState(for: $0)?.isScratchpad == true
+        })
+        recoverFocusAfterScratchpadHide(
+            in: workspaceManager.workspace(for: focusedEntry.token) ?? focusedEntry.workspaceId,
+            excluding: hiddenTokens,
+            on: (workspaceManager.monitor(for: focusedEntry.workspaceId) ?? fallbackMonitor).id,
+            focusOrigin: focusOrigin,
+            takesKeyboard: !beforeReveal && hasKeyboard(hiddenTokens)
+        )
     }
 
     @discardableResult
@@ -194,7 +199,8 @@ extension WMController {
         on workspaceId: WorkspaceDescriptor.ID,
         monitor: Monitor,
         preferring preferredToken: WindowToken? = nil,
-        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic
+        focusOrigin: ManagedFocusOrigin = .keyboardOrProgrammatic,
+        onFailure: (() -> Void)? = nil
     ) -> Bool {
         for entry in scratchpadEntries(in: index) where entry.workspaceId != workspaceId {
             reassignManagedWindow(entry.token, to: workspaceId)
@@ -219,6 +225,7 @@ extension WMController {
             }
             guard !survivors.isEmpty else {
                 self.layoutRefreshController.reconcileRevealedScratchpadAfterGroupDiscard(index)
+                onFailure?()
                 return
             }
             self.scratchpadStacking
@@ -253,7 +260,9 @@ extension WMController {
                 || workspaceManager.isWindowSuppressedByMacOS(entry.token)
                 || isManagedWindowSuspendedForNativeFullscreen(entry.token)
         }
-        hideScratchpadMembers(entries, fallbackMonitor: fallbackMonitor, focusOrigin: focusOrigin)
+        hideScratchpadMembers(
+            entries, fallbackMonitor: fallbackMonitor, focusOrigin: focusOrigin, beforeReveal: true
+        )
         workspaceManager.setRevealedScratchpad(nil)
     }
 }

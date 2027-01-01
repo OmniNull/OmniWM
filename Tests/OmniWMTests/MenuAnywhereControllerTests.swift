@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Carbon
 @testable import OmniWM
 import Synchronization
 import XCTest
@@ -172,6 +173,41 @@ final class MenuAnywhereControllerTests: XCTestCase {
         XCTAssertNil(item.representedObject)
         XCTAssertNil(item.target)
         XCTAssertNil(item.action)
+    }
+
+    func testResultChordsAreRewrittenOnlyWhileTheMenuTracks() throws {
+        let shortcut = KeyBinding(keyCode: UInt32(kVK_ANSI_J), modifiers: UInt32(controlKey))
+        var port: CFMachPort?
+        var wasTracking = false
+        let controller = MenuAnywhereController(
+            menuLoader: { _, _, _, _ in .loaded([NSMenuItem(title: "Action", action: nil, keyEquivalent: "")]) },
+            menuPresenter: { _, _ in
+                guard let port, let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
+                else { return XCTFail("Expected an active menu event source") }
+                let mode = CFRunLoopMode(rawValue: RunLoop.Mode.eventTracking.rawValue as CFString)
+                XCTAssertTrue(CFMachPortIsValid(port))
+                XCTAssertTrue(CFRunLoopContainsSource(CFRunLoopGetMain(), source, mode))
+                XCTAssertFalse(CFRunLoopContainsSource(CFRunLoopGetMain(), source, .defaultMode))
+                wasTracking = true
+            },
+            createNavigationTap: { pid, placement, options, mask, _, context in
+                XCTAssertNil(port)
+                XCTAssertEqual(pid, getpid())
+                XCTAssertEqual(placement, .tailAppendEventTap)
+                XCTAssertEqual(options, .defaultTap)
+                XCTAssertEqual(mask, CGEventMask(1) << CGEventType.keyDown.rawValue)
+                XCTAssertNotNil(context)
+                port = CFMachPortCreate(kCFAllocatorDefault, nil, nil, nil)
+                return port
+            },
+            submenuLoader: { _, _, _, _ in .unavailable }
+        )
+        controller.navigationKeys = { MenuNavigationKeys(next: shortcut) }
+        controller.showNativeMenu(
+            for: .current, content: .application, anchor: .zero, edge: .below, visibleFrame: .zero
+        )
+        XCTAssertTrue(wasTracking)
+        XCTAssertFalse(CFMachPortIsValid(try XCTUnwrap(port)))
     }
 
     func testApplicationMenuOpensNativeSubmenuAfterTrackingEnds() {

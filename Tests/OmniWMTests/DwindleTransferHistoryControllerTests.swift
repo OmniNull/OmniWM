@@ -62,7 +62,7 @@ extension CrossDisplayDragTests {
         assertDwindleTransferHistoryWorkspace(fixture, index: 0, groups: [[tokens[0]], [peer]], ratio: 1)
         focusDwindleTransferHistoryToken(tokens[0], index: 0, fixture)
         stepDwindleTransferHistoryCommand(.dwindle(.resizeAlongAxis(.horizontal, true)), fixture)
-        let laterRatio = 1 + fixture.dwindle.settings.resizeStep
+        let laterRatio = 1 + fixture.controller.settings.dwindle.resizeStepRatio
         assertDwindleTransferHistoryWorkspace(fixture, index: 0, groups: [[tokens[0]], [peer]], ratio: laterRatio)
         focusDwindleTransferHistoryToken(tokens[2], index: 1, fixture)
 
@@ -214,7 +214,8 @@ extension CrossDisplayDragTests {
         focusDwindleTransferHistoryToken(tokens[1], index: 0, fixture)
         stepDwindleTransferHistoryCommand(.dwindle(.resizeAlongAxis(.horizontal, true)), fixture)
         assertDwindleTransferHistoryWorkspace(
-            fixture, index: 0, groups: [[tokens[1]], [closing]], ratio: 1 + fixture.dwindle.settings.resizeStep
+            fixture, index: 0, groups: [[tokens[1]], [closing]],
+            ratio: 1 + fixture.controller.settings.dwindle.resizeStepRatio
         )
         focusDwindleTransferHistoryToken(closing, index: 0, fixture)
         stepDwindleTransferHistoryCommand(.workspace(.moveTo(1)), fixture)

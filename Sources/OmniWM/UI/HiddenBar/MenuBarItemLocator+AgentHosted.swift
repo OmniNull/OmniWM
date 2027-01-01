@@ -151,11 +151,18 @@ extension MenuBarItemLocator {
         return ref as? [AXUIElement] ?? []
     }
 
-    private static func liveHostedTree() -> HostedTree<AXUIElement>? {
-        guard let agent = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.MenuBarAgent")
+    static var menuBarAgent: pid_t? {
+        NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.MenuBarAgent")
             .first?.processIdentifier
-        else { return nil }
-        let root = AXUIElementCreateApplication(agent)
+    }
+
+    static func receivesClick(_ app: pid_t, in menuBarAgent: pid_t, receivers: some Sequence<pid_t?>) -> Bool {
+        receivers.prefix(2).elementsEqual([app, menuBarAgent])
+    }
+
+    private static func liveHostedTree() -> HostedTree<AXUIElement>? {
+        guard let menuBarAgent else { return nil }
+        let root = AXUIElementCreateApplication(menuBarAgent)
         return HostedTree(
             windows: { axChildren(root, kAXWindowsAttribute) },
             children: { axChildren($0) },

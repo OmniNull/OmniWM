@@ -1,6 +1,7 @@
 -- SPDX-License-Identifier: GPL-2.0-only
 -- Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+local privacy = require("../privacy")
 local palette = require("./palette")
 local units = require("./units")
 local menus = require("./bar/menus")
@@ -260,14 +261,11 @@ end
 local function geometry(ctx, island)
     local settings = ctx.data.settings or {}
     local k = units.of(island, settings.size)
-    local style = ctx.data.bar and ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local layout = if frame.framed(settings) then settings.layout else "island"
     local names = table.clone(order(settings.pieces))
-    if style and not table.find(names, "tray") then
-        local privacy = ctx.data.privacy
-        if privacy and (privacy.microphone or privacy.camera) then
-            table.insert(names, table.find(names, "search") or table.find(names, "omniwm") or #names + 1, "privacy")
-        end
+    if style and not table.find(names, "tray") and #privacy.active(ctx) > 0 then
+        table.insert(names, table.find(names, "search") or table.find(names, "omniwm") or #names + 1, "privacy")
     end
     local widths = {}
     local islandLayout = layout == "island"

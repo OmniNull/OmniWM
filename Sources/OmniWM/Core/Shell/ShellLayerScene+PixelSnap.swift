@@ -85,6 +85,7 @@ extension ShellLayerScene {
     }
 
     private func place(_ slot: Int32, _ layer: CALayer, at frame: CGRect) {
+        if let asked = radii[slot] { round(layer, by: asked, to: frame.size, animation: nil) }
         layer.position = frame.origin
         guard layer.bounds.size != frame.size else { return }
         layer.bounds.size = frame.size

@@ -92,6 +92,47 @@ final class ShellMarqueeSceneTests: XCTestCase {
         }
     }
 
+    func testATitleAsksForItsOwnFrameRate() throws {
+        let widget = try widget()
+        let handles = try handles(widget)
+        try ShellLayerScene.engineQueue.sync {
+            let layer = try XCTUnwrap(widget.surface.scene.layers[handles.label.slot])
+            try assertRepeatsForever(layer.animation(forKey: ShellMarquee.animationKey))
+        }
+    }
+
+    func testARunningTitleRestsWhileMotionIsOffOrPowerIsSaved() throws {
+        ShellWidgetSurface.savesPowerOverride = false
+        defer { ShellWidgetSurface.savesPowerOverride = nil }
+        let widget = try widget()
+        let handles = try handles(widget)
+        let surface = widget.surface
+        func assertRuns(_ runs: Bool, line: UInt = #line) throws {
+            try ShellLayerScene.engineQueue.sync {
+                let label = try XCTUnwrap(surface.scene.layers[handles.label.slot])
+                XCTAssertEqual(label.animation(forKey: ShellMarquee.animationKey) != nil, runs, line: line)
+                XCTAssertEqual(label.sublayers?.isEmpty == false, runs, line: line)
+                XCTAssertEqual(surface.scene.marquees[handles.viewport.slot] != nil, runs, line: line)
+                XCTAssertTrue(CATransform3DIsIdentity(label.transform), line: line)
+                XCTAssertEqual(label.position.x, 0, line: line)
+            }
+        }
+        try assertRuns(true)
+        for hold in [
+            { widget.resources.motion.animationsEnabled = !$0 },
+            { ShellWidgetSurface.savesPowerOverride = $0 }
+        ] as [(Bool) -> Void] {
+            hold(true)
+            surface.refreshShaders()
+            try assertRuns(false)
+            widget.render(ShellBarData())
+            try assertRuns(false)
+            hold(false)
+            surface.refreshShaders()
+            try assertRuns(true)
+        }
+    }
+
     func testReplacementFittingAndRemovalUpdateTheNativeTicker() throws {
         let widget = try widget()
         let handles = try handles(widget)

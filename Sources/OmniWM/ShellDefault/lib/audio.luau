@@ -7,11 +7,11 @@ local audio = {}
 local PRECISE_POINTS_PER_STEP = 12
 local TRANSPORT = {
     builtin = "laptopcomputer", usb = "cable.connector", bluetooth = "headphones", hdmi = "display",
-    displayport = "display", airplay = "airplayaudio", thunderbolt = "bolt.horizontal",
+    displayport = "display", airplay = "airplay.audio", thunderbolt = "bolt.horizontal",
 }
 local DEVICE = {
-    airpods = "airpods", airpodspro = "airpodspro", airpodsmax = "airpodsmax", beats = "beats.headphones",
-    headphones = "headphones", speaker = "hifispeaker", display = "tv", airplay = "airplayaudio",
+    airpods = "airpods", airpodspro = "airpods.pro", airpodsmax = "airpods.max", beats = "beats.headphones",
+    headphones = "headphones", speaker = "hifispeaker", display = "tv", airplay = "airplay.audio",
 }
 
 function audio.symbol(volume: number?, muted: boolean?, kind: string?): string
@@ -80,9 +80,14 @@ function audio.model(ctx)
         end
     end
     local apps = ctx.data.audioApps
-    m.permission = if apps and apps.access == "denied" then "volume permission" else nil
     m.apps = {}
-    for _, entry in if apps then apps.apps else {} do
+    if not apps then return m end
+    if apps.access == "denied" or apps.access == "unknown" then
+        m.permission = "volume permission"
+        m.permissionText = "Set Up App Volume with System Audio Recording…"
+        return m
+    end
+    for _, entry in apps.apps do
         if entry.playing or entry.muted or entry.volume < 100 then
             local id = entry.id
             m.apps[#m.apps + 1] = { id = id, name = entry.name, playing = entry.playing, muted = entry.muted,
@@ -138,7 +143,7 @@ function audio.content(ctx, width: number?, m)
         rows[#rows + 1] = look.group{ w = width, hover = look.hover, onClick = m.permission,
             ui.row{ w = inner, gap = 8,
                 look.glyph{ name = "lock.fill", w = 16, h = 16, color = "secondaryForeground" },
-                look.text{ text = "Allow System Audio Recording to set app volumes", size = 13,
+                look.text{ text = m.permissionText, size = 13,
                     maxWidth = inner - 24, lines = 2 } } }
     end
     local mixer = { w = width, look.heading("Applications") }

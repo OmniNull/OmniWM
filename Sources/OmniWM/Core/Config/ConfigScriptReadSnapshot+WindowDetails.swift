@@ -19,7 +19,6 @@ struct ConfigScriptReadScratch {
 
     mutating func beginListDetails() {
         geometries.removeAll(keepingCapacity: true)
-        viewport.recollectPlacementMonitors()
     }
 }
 

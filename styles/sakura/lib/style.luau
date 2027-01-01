@@ -26,11 +26,11 @@ function style.batterySymbol(level: number, charging: boolean?): string
 end
 
 function style.scale(ctx): number
-    return ctx.data.bar.style.height / 40
+    return ctx.select("bar", "style", "height") / 40
 end
 
 function style.bar(ctx, props)
-    local bar = ctx.data.bar.style
+    local bar = ctx.select("bar", "style")
     local scale = style.scale(ctx)
     props.gap = props.gap or 5 * scale
     props.pad = props.pad or 4 * scale
@@ -87,12 +87,14 @@ end
 
 function style.button(name: string, action, props)
     props = props or {}
+    local color = props.color
+    props.color = nil
     props.w = props.w or 28
     props.h = props.h or 28
     props.radius = props.radius or 10
     props.hover = style.hover
     props.onClick = action
-    props[#props + 1] = ui.symbol{ name = name, size = 14, weight = "medium", color = props.color or "foreground" }
+    props[#props + 1] = ui.symbol{ name = name, size = 14, weight = "medium", color = color or "foreground" }
     return ui.stack(props)
 end
 

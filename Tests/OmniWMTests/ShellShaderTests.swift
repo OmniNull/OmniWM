@@ -119,6 +119,101 @@ final class ShellShaderTests: XCTestCase {
         XCTAssertEqual(pixel, 0xFFFF_0000)
     }
 
+    func testAnOversizedShaderIsStretchedFromThePixelLimitAndKnowsItsRealSize() async throws {
+        executionTimeAllowance = failureBound
+        let program = try await compiled("oversized.metal", """
+        float4 shade(float2 uv, constant OmniShader& shader) {
+            float length = max(shader.size.x, shader.size.y);
+            float along = shader.values.w > 0 ? uv.x : uv.y;
+            return float4(length == shader.values.x ? 1 : 0, length == shader.values.y ? 1 : 0,
+                abs(length * shader.scale - shader.values.z) < 1 ? 1 : 0, along > 0.5 ? 1 : 0);
+        }
+        """)
+        let backingScale: CGFloat = 2
+        let limit = CGFloat(ShellShaderDrawer.maximumPixels)
+        let first = limit / backingScale * 1.25
+        let second = first + 1
+        let short: CGFloat = 30
+        for wide in [true, false] {
+            let container = CALayer()
+            let scene = ShellLayerScene(container: container, scale: backingScale)
+            func frame(_ length: CGFloat) -> ShellLayerCommand {
+                .frame(slot: 0, rect: CGRect(
+                    x: 0, y: 0, width: wide ? length : short, height: wide ? short : length
+                ), animation: nil)
+            }
+            scene.submit([
+                .insert(slot: 0, parent: -1, kind: .shader, after: -1),
+                frame(first),
+                .shader(slot: 0, program: program, input: ShellShaderInput(
+                    values: SIMD4(Float(first), Float(second), Float(limit), wide ? 1 : 0),
+                    rate: 0, colors: .init(repeating: .zero)
+                ))
+            ], animated: false)
+            for (length, color) in [(first, 0xFFFF_00FF), (second, 0xFF00_FFFF)] as [(CGFloat, UInt32)] {
+                scene.submit([frame(length)], animated: false)
+                await waitForFrames(in: scene) {
+                    ShellLayerScene.engineQueue.sync { Self.lastPixel(scene.layers[0]?.contents) } == color
+                }
+                try ShellLayerScene.engineQueue.sync {
+                    let drawn = try XCTUnwrap(scene.layers[0]?.contents as? IOSurface)
+                    XCTAssertEqual(max(drawn.width, drawn.height), ShellShaderDrawer.maximumPixels)
+                    XCTAssertEqual(min(drawn.width, drawn.height), Int((short * limit / length).rounded(.up)))
+                    for (offset, alpha) in [(-1, 0), (1, 1)] as [(CGFloat, Float)] {
+                        let along = length / 2 + offset
+                        XCTAssertEqual(scene.shaders?.alpha(0, at: CGPoint(
+                            x: wide ? along : short / 2, y: wide ? short / 2 : along
+                        )), alpha)
+                    }
+                }
+            }
+        }
+    }
+
+    func testPointerLookupsReadTheRowThatIsDrawnUnderThePointer() async throws {
+        executionTimeAllowance = failureBound
+        let backingScale: CGFloat = 2
+        let limit = ShellShaderDrawer.maximumPixels
+        let size = CGSize(width: limit - 1, height: 31)
+        let scale = ShellShaderDrawer.scale(for: size, backingScale: backingScale)
+        let rows = ShellShaderDrawer.pixels(of: size, scale: scale).1
+        let row = rows - 2
+        let program = try await compiled("rows.metal", """
+        float4 shade(float2 uv, constant OmniShader& shader) {
+            return float4(0, 0, 1, int(uv.y * shader.values.x) == int(shader.values.y) ? 1 : 0);
+        }
+        """)
+        let container = CALayer()
+        let scene = ShellLayerScene(container: container, scale: backingScale)
+        scene.submit([
+            .insert(slot: 0, parent: -1, kind: .shader, after: -1),
+            .frame(slot: 0, rect: CGRect(origin: .zero, size: size), animation: nil),
+            .shader(slot: 0, program: program, input: ShellShaderInput(
+                values: SIMD4(Float(rows), Float(row), 0, 0), rate: 0, colors: .init(repeating: .zero)
+            ))
+        ], animated: false)
+        await waitForFrames(in: scene) {
+            ShellLayerScene.engineQueue.sync { scene.layers[0]?.contents != nil }
+        }
+        let height = size.height / CGFloat(rows)
+        ShellLayerScene.engineQueue.sync {
+            for (offset, alpha) in [(-1, 0), (0, 1), (1, 0)] as [(Int, Float)] {
+                for edge in [0.01, 0.99] {
+                    let y = (CGFloat(row + offset) + edge) * height
+                    XCTAssertEqual(scene.shaders?.alpha(0, at: CGPoint(x: size.width / 2, y: y)), alpha, "\(y)")
+                }
+            }
+        }
+    }
+
+    private nonisolated static func lastPixel(_ contents: Any?) -> UInt32? {
+        guard let surface = contents as? IOSurface else { return nil }
+        surface.lock(options: .readOnly, seed: nil)
+        defer { surface.unlock(options: .readOnly, seed: nil) }
+        let offset = (surface.height - 1) * surface.bytesPerRow + (surface.width - 1) * MemoryLayout<UInt32>.size
+        return surface.baseAddress.load(fromByteOffset: offset, as: UInt32.self)
+    }
+
     func testAMaskShadersFramesShapeItsStackAndAFailureUnmasksIt() async throws {
         executionTimeAllowance = failureBound
         let program = try await compiled("half.metal", """

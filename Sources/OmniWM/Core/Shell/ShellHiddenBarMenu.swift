@@ -88,7 +88,7 @@ final class ShellHiddenBarMenu {
         self.package = package
         let mailbox = startWorker(package, source: source)
         update(page: page)
-        mailbox.yield(.bars([key: ShellBarData()]))
+        mailbox.yield(.bars([key: ShellBarData(scale: screen.backingScaleFactor)]))
         mailbox.yield(.popout(key, true))
         parent?.setCompanion(popout)
         installKeyboardForwarding()
@@ -125,6 +125,12 @@ final class ShellHiddenBarMenu {
 
     isolated deinit {
         close()
+    }
+
+    func updateDisplayContext(scale: CGFloat) {
+        guard !closed, popout.surface.scale != scale else { return }
+        popout.surface.updateDisplayContext(scale: scale)
+        mailbox?.yield(.bars([popout.key: ShellBarData(scale: popout.surface.scale)]))
     }
 
     func update(page: HiddenBarMenuPage) {
@@ -217,12 +223,15 @@ final class ShellHiddenBarMenu {
             popout.surface.acknowledgeGesture(through: acknowledgement)
             return
         }
+        let scene = popout.surface.scene
+        defer { scene.releaseCommits() }
         if epoch != delivery.epoch {
             epoch = delivery.epoch
             text = ShellTextStore()
+            scene.holdCommits()
             popout.surface.reset(text: text)
         }
-        text.ingest(delivery.strings, count: delivery.stringCount)
+        text.ingest(delivery.strings, count: delivery.stringCount, shaped: delivery.shaped)
         if let tree = delivery.trees[key] {
             popout.surface.sequence = tree.sequence
             if !popout.apply(tree.nodes, text: text, gestureAcknowledgement: acknowledgement) { fail() }

@@ -63,6 +63,42 @@ final class DwindleWindowCloseFocusRecoveryTests: XCTestCase {
         let remoteToken: WindowToken
     }
 
+    func testClosingFloatingPopupKeepsImmediateFocusOnSelectedDwindleTile() async throws {
+        let fixture = try Self.makeFixture(layouts: .dwindleToDwindle)
+        defer { Self.stop(fixture) }
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let workspace = fixture.localWorkspaceId
+        let tile = fixture.closingToken
+        let popup = WindowToken(pid: tile.pid, windowId: 952_205)
+        let tileRef = try XCTUnwrap(manager.entry(for: tile)?.axRef)
+        XCTAssertEqual(controller.dwindleEngine?.activeToken(in: workspace), tile)
+        manager.addWindow(
+            WindowAdmissionTestSupport.axRef(for: popup), pid: popup.pid, windowId: popup.windowId,
+            to: workspace, mode: .floating
+        )
+        XCTAssertTrue(manager.setManagedFocus(popup, in: workspace))
+        controller.factResolver.factProvider = { pid in
+            guard pid == tile.pid else { return nil }
+            return FocusedWindowFact(axRef: tileRef, isFullscreen: false, isSystemModalSurface: false)
+        }
+
+        let handler = controller.axEventHandler
+        handler.handleCGSEvent(.closed(windowId: UInt32(popup.windowId)))
+        XCTAssertTrue(handler.handleAppActivation(pid: tile.pid, source: .focusedWindowChanged))
+        controller.eventIntake.drainNow()
+
+        XCTAssertTrue(handler.hasPendingLifecycleDestruction(popup))
+        XCTAssertEqual(manager.selectedManagedToken, tile)
+        XCTAssertNil(controller.intentLedger.openSameAppCloseProbe())
+        await handler.lifecycleQueries.task?.value
+        await Self.settleClose(fixture, confirmRecovery: false)
+        XCTAssertNil(manager.entry(for: popup))
+        XCTAssertEqual(manager.selectedManagedToken, tile)
+        XCTAssertNil(controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(manager.invariantViolationCountsDump(), "clean")
+    }
+
     func testDwindleCloseHoldsDwindleFocusForBothEventOrders() async throws {
         try await Self.verifyCloseRecovery(layouts: .dwindleToDwindle)
     }

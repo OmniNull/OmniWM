@@ -3,6 +3,7 @@
 
 import Foundation
 import OmniWMCatalog
+import OmniWMMetadata
 
 struct CatalogRelease: Codable, Equatable {
     let id: String
@@ -37,6 +38,7 @@ struct CatalogLedger: Codable {
         var latest: CatalogPackage
         var versions: [CatalogRelease]
         var firstListedAt: Date?
+        var iconChecked: Bool?
     }
 
     var format = 1
@@ -53,12 +55,36 @@ struct CatalogLedger: Codable {
     mutating func pin(_ release: CatalogRelease, package: CatalogPackage, at date: Date) {
         let key = CatalogVerification.pathKey(package.id)
         let published = package.published(
-            asset: release.asset, firstListedAt: packages[key]?.firstListedAt ?? date, lastPublishedAt: date
+            asset: release.asset, firstListedAt: packages[key]?.firstListedAt ?? date, lastPublishedAt: date,
+            icon: package.icon, sponsor: nil
         )
         var entry = packages[key] ?? Entry(latest: published, versions: [])
         entry.latest = published
+        entry.iconChecked = package.kind == .widget || package.kind == .app ? true : nil
         entry.versions.append(release)
         packages[key] = entry
+    }
+
+    mutating func pinned(
+        _ id: String, from repository: Int64, using github: CatalogGitHubClient
+    ) async throws -> CatalogPackage? {
+        let key = CatalogVerification.pathKey(id)
+        guard var entry = packages[key], entry.latest.repository.id == repository else { return nil }
+        let package = entry.latest
+        guard entry.iconChecked != true, package.kind == .widget || package.kind == .app else { return package }
+        do {
+            let icon = try await github.pinnedIcon(for: package)
+            entry.latest = package.published(
+                asset: package.asset, firstListedAt: package.firstListedAt, lastPublishedAt: package.lastPublishedAt,
+                icon: icon, sponsor: nil
+            )
+            entry.iconChecked = true
+            packages[key] = entry
+            return entry.latest
+        } catch {
+            try Task.checkCancellation()
+            return package
+        }
     }
 
     mutating func recordListings(in index: CatalogIndex, at date: Date? = nil) -> CatalogIndex {
@@ -79,7 +105,8 @@ struct CatalogLedger: Codable {
         }
         guard changed else { return index }
         return CatalogIndex(
-            generatedAt: date ?? index.generatedAt, packages: updated, removed: index.removed, skipped: index.skipped
+            generatedAt: date ?? index.generatedAt, packages: updated, removed: index.removed, skipped: index.skipped,
+            styleSponsors: index.styleSponsors
         )
     }
 }
@@ -120,24 +147,53 @@ struct CatalogPublication: Codable {
 }
 
 extension CatalogPackage {
-    func listing(stars: Int? = nil, firstListedAt: Date? = nil) -> Self {
+    func listing(firstListedAt: Date) -> Self {
+        published(
+            asset: asset, firstListedAt: firstListedAt, lastPublishedAt: lastPublishedAt,
+            icon: icon, sponsor: sponsor
+        )
+    }
+
+    func listing(stars: Int, sponsor: String?) -> Self {
         published(
             asset: asset,
-            firstListedAt: firstListedAt ?? self.firstListedAt,
+            firstListedAt: firstListedAt,
             lastPublishedAt: lastPublishedAt,
-            stars: stars
+            icon: icon, sponsor: sponsor, stars: stars
         )
     }
 
     fileprivate func published(
-        asset: CatalogAsset, firstListedAt: Date, lastPublishedAt: Date, stars: Int? = nil
+        asset: CatalogAsset, firstListedAt: Date, lastPublishedAt: Date, icon: String?, sponsor: String?,
+        stars: Int? = nil
     ) -> Self {
         Self(
             id: id, kind: kind, name: name, version: version, title: title, summary: summary, description: description,
             category: category, tags: tags, author: author, license: license, repository: repository, path: path,
             commit: commit, tree: tree, minOmniWM: minOmniWM, api: api, stars: stars ?? self.stars,
             firstListedAt: firstListedAt,
-            lastPublishedAt: lastPublishedAt, capabilities: capabilities, previews: previews, files: files, asset: asset
+            lastPublishedAt: lastPublishedAt, capabilities: capabilities, previews: previews, icon: icon,
+            sponsor: sponsor, files: files, asset: asset
         )
+    }
+}
+
+extension CatalogGitHubClient {
+    fileprivate func pinnedIcon(for package: CatalogPackage) async throws -> String? {
+        let path = CatalogManifest.widgetFile
+        guard let file = package.files.first(where: { $0.path == path }),
+              file.size <= CatalogLimits.luauSourceBytes,
+              CatalogGitHubSource.validRepository(package.repository.fullName),
+              CatalogGitHubSource.validSHA(package.commit),
+              package.path.isEmpty || CatalogVerification.isRelativePath(package.path)
+        else { throw CatalogToolFailure("Missing pinned manifest for \(package.id)") }
+        let url = Self.raw.appending(path: "\(package.repository.fullName)/\(package.commit)")
+            .appending(path: package.path).appending(path: path)
+        let bytes = try await read(url, limit: file.size)
+        guard bytes.count == file.size, CatalogVerification.sha256(bytes) == file.sha256 else {
+            throw CatalogToolFailure("The manifest for \(package.id) changed")
+        }
+        let document = try LuauLiteralMetadata.json(bytes, filename: path)
+        return try CatalogManifest.decode(document, path: path, kind: package.kind).icon
     }
 }

@@ -92,12 +92,10 @@ function calendar.model(ctx, compact: boolean?)
                 end
             end
         end
-    elseif data.access == "notDetermined" then
-        m.action = { symbol = "calendar.badge.plus", text = "Allow Calendar Access",
-            command = "calendar authorize" }
     else
-        m.action = { symbol = "lock.fill", text = "Open Calendar Privacy Settings",
-            command = "calendar settings" }
+        local first = data.access == "notDetermined"
+        m.action = { symbol = if first then "calendar.badge.plus" else "lock.fill",
+            text = "Set Up Calendar Events…", command = if first then "calendar authorize" else "calendar settings" }
     end
     return m
 end

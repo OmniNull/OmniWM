@@ -4,6 +4,11 @@
 import AppKit
 import Foundation
 
+struct ExternalDisplayBounds: Equatable, Sendable {
+    let appKit: CGRect
+    let windowServer: CGRect
+}
+
 @MainActor
 final class MouseWarpHandler: NSObject {
     struct State {
@@ -17,6 +22,8 @@ final class MouseWarpHandler: NSObject {
 
     weak var controller: WMController?
     var state = State()
+    private var externalDisplays: [ExternalDisplayBounds] = []
+    private var hasClaimedDisplays = false
     var activeDisplayBounds: (CGDirectDisplayID) -> CGRect? = { displayId in
         guard CGDisplayIsActive(displayId) == 1 else { return nil }
         let bounds = CGDisplayBounds(displayId)
@@ -69,11 +76,19 @@ final class MouseWarpHandler: NSObject {
         state.lastSampleAt = nil
     }
 
+    func publishExternalDisplays(_ bounds: [ExternalDisplayBounds], claimed: Bool) {
+        guard externalDisplays != bounds || hasClaimedDisplays != claimed else { return }
+        externalDisplays = bounds
+        hasClaimedDisplays = claimed
+        resetTransientState()
+        controller?.pointerEdgeBarrier.publishExternalDisplays(bounds, claimed: claimed)
+    }
+
     func handleMouseWarpMoved(at location: CGPoint) {
         guard let controller else { return }
         guard !state.isWarping else { return }
         guard controller.isEnabled else { return }
-        guard controller.settings.pointer.enabled else { return }
+        guard controller.warpsPointer else { return }
 
         let monitors = controller.workspaceManager.monitors
         guard monitors.count > 1 else { return }
@@ -97,6 +112,11 @@ final class MouseWarpHandler: NSObject {
             return
         }
 
+        if externalDisplays.contains(where: { $0.appKit.contains(location) }) {
+            state.lastMonitorId = nil
+            state.lastSampleAt = nil
+            return
+        }
         guard let lastMonitorId = state.lastMonitorId,
               let lastMonitor = controller.workspaceManager.monitor(byId: lastMonitorId)
         else { return }
@@ -314,7 +334,7 @@ final class MouseWarpHandler: NSObject {
         state.isWarping = false
         guard let controller else { return }
         guard controller.isEnabled else { return }
-        guard controller.settings.pointer.enabled else { return }
+        guard controller.warpsPointer else { return }
         let monitors = controller.workspaceManager.monitors
         guard monitors.count > 1 else { return }
         let margin = CGFloat(controller.settings.pointer.margin)

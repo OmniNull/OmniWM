@@ -33,12 +33,14 @@ struct WorkspaceBarZoneLayout: Layout {
         var length: CGFloat
     }
 
+    static let edgeInset: CGFloat = 4
+    static let slotSpacing: CGFloat = 8
+    static let tightSpacing: CGFloat = 4
+
     let zones: WorkspaceBarZones
     let vertical: Bool
-    var spacing: CGFloat = 8
-    var inset: CGFloat = 4
-
-    static let tightSpacing: CGFloat = 4
+    var spacing = Self.slotSpacing
+    var inset = Self.edgeInset
 
     static func spans(
         of items: [Item],
@@ -68,8 +70,8 @@ struct WorkspaceBarZoneLayout: Layout {
         among items: [Item],
         length: CGFloat,
         zones: WorkspaceBarZones,
-        spacing: CGFloat = 8,
-        inset: CGFloat = 4
+        spacing: CGFloat = slotSpacing,
+        inset: CGFloat = edgeInset
     ) -> CGFloat {
         Bar(
             items: items,

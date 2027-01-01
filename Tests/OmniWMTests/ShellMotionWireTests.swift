@@ -16,7 +16,7 @@ final class ShellMotionWireTests: XCTestCase {
                 .Script("function render(ctx) return ui.box{ animate = { \(properties) } } end")
             XCTAssertEqual(script.render().status, OMNI_OK, script.message)
             let (node, strings) = try first(script)
-            XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 448)
+            XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 464)
             XCTAssertNotEqual(node.motion, 0)
             XCTAssertEqual(node.motion_curve, UInt8(OMNI_CURVE_CUSTOM))
             XCTAssertEqual(strings.string(node.motion_curve_ref), expected)

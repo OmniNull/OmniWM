@@ -72,16 +72,14 @@ extension AXEventHandler {
         let token = identity.token
         let axRef = identity.axRef
         let windowId = UInt32(token.windowId)
-        #if OMNIWM_SCRIPT_ARC_AUDIT
-            script_arc_placement_external_begin(0)
-        #endif
-        let axPid = AXWindowService.processIdentifier(axRef)
-        #if OMNIWM_SCRIPT_ARC_AUDIT
-            script_arc_placement_external_end()
-        #endif
+        let axPid = createAXPid(axRef)
         recordCreatePIDMismatch(axPid, token: token, windowId: windowId)
-        if isAdmissionQuarantined(windowId: Int(windowId), axRef: axRef) {
-            return .ignored(token: token, reason: .quarantined)
+        if let reason = admissionExclusion(
+            for: token,
+            axRef: axRef,
+            frame: windowInfo?.frame
+        ) {
+            return .ignored(token: token, reason: reason)
         }
 
         let bundleId = createBundleId(for: token.pid)
@@ -100,11 +98,7 @@ extension AXEventHandler {
 
         guard let decidedMode = evaluation.decision.trackedMode else {
             if evaluation.decision.disposition == .undecided {
-                return .pending(
-                    token: token,
-                    axRef: axRef,
-                    reason: evaluation.decision.admissionPendingReason
-                )
+                return .pending(token: token, axRef: axRef, reason: evaluation.decision.admissionPendingReason)
             }
             return .ignored(token: token, reason: evaluation.decision.admissionRejectionReason)
         }
@@ -115,6 +109,9 @@ extension AXEventHandler {
             requestedMode: scratchpadAdmission == nil ? decidedMode : .floating
         ) else {
             return .pending(token: token, axRef: axRef, reason: .degenerateGeometry)
+        }
+        if isExternallyHeld(token, axRef: axRef, serverFrame: windowInfo?.frame, admission: admission) {
+            return .ignored(token: token, reason: .externallyHeld)
         }
         return prepareClassifiedCreate(
             facts, admission: admission, scratchpadAdmission: scratchpadAdmission,
@@ -299,6 +296,17 @@ extension AXEventHandler {
     ) -> InitialPlacementContext? {
         guard ordinaryTiled, placement.origin == .liveCreate, placement.capturedContext != nil else { return nil }
         return InitialPlacementContext(resolution.rung, captured: placement.capturedContext!)
+    }
+
+    private func createAXPid(_ axRef: AXWindowRef) -> pid_t? {
+        #if OMNIWM_SCRIPT_ARC_AUDIT
+            script_arc_placement_external_begin(0)
+        #endif
+        let axPid = AXWindowService.processIdentifier(axRef)
+        #if OMNIWM_SCRIPT_ARC_AUDIT
+            script_arc_placement_external_end()
+        #endif
+        return axPid
     }
 
     private func createBundleId(for pid: pid_t) -> String? {

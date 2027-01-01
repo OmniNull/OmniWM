@@ -161,10 +161,14 @@ local function appList(ctx, p, m, listY)
         align = "topLeading", dx = 12 * cu, dy = (listY or 0) * cu, gap = 4 * cu, center = false }
     for _, app in m.apps do list[#list + 1] = appRow(ctx, p, app) end
     if #m.apps == 0 then
-        list[#list + 1] = ui.stack({ w = 288 * cu, h = 28 * cu,
-        kit.label(kit.canvas(288 * cu, 28 * cu, cu, p.rs), { key = "controls-apps-empty",
-            text = if m.access == "denied" then "Audio access denied" elseif m.access == "unknown" or m.access == nil then
-            "Waiting for audio access" else "No app is playing sound", size = 12.5, color = palette.roles.faint }),
+        local setup = m.access == "denied" or m.access == "unknown"
+        list[#list + 1] = ui.stack({ key = "controls-apps-empty", w = 288 * cu, h = 28 * cu,
+            onClick = if setup then "volume permission" else nil, cursor = if setup then "pointer" else nil,
+            hover = if setup then palette.alpha("mint", 0.2) else nil, radius = 10 * cu,
+            kit.label(kit.canvas(288 * cu, 28 * cu, cu, p.rs), {
+                text = if setup then "Set Up Volume for Each App…"
+                    elseif not m.access then "Loading apps…" else "No app is playing sound",
+                size = 12.5, color = if setup then palette.roles.mint else palette.roles.faint }),
         })
     end
     return ui.column(list)
@@ -187,7 +191,7 @@ local function content(ctx, p, data)
             level = m.brightness.value / 100, command = "brightness set", spring = f6 })
     end
     local mic = m.microphone
-    items[#items + 1] = row(ctx, c, { key = "controls-microphone", icon = if mic and mic.muted then "mic.slash" else "mic",
+    items[#items + 1] = row(ctx, c, { key = "controls-microphone", icon = if mic and mic.muted then "microphone.slash" else "microphone",
         y = 66 + offset, level = mic and mic.volume and mic.volume / 100, muted = mic and mic.muted,
         mute = if mic and mic.muted ~= nil then "microphone mute" else nil, command = "microphone set", spring = f6 })
     items[#items + 1] = row(ctx, c, { key = "controls-volume", icon = if m.muted then "speaker.slash" else "speaker.wave.2",

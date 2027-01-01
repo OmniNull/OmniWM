@@ -7,6 +7,56 @@ import XCTest
 
 @MainActor
 final class ShellIslandPlacementTests: XCTestCase {
+    func testDrawerAndHeadlessPlaceholdersUseTheirOwnDisplaysScale() {
+        let host = makeHost()
+        let key = ShellBarKey(monitor: Monitor.ID(displayId: 92117))
+        let active = ShellBarKey(monitor: key.monitor, island: .active)
+        let widget = state("detail")
+        host.bars[active] = ShellBarData(scale: 2)
+        host.headless = (widget.name, key)
+        XCTAssertEqual(host.bars(for: widget)[key]?.scale, 2)
+        host.headless = nil
+        host.drawerKeys[widget.name] = key
+        XCTAssertEqual(host.bars(for: widget)[key]?.scale, 2)
+        host.bars[active]?.scale = 1
+        XCTAssertEqual(host.bars(for: widget)[key]?.scale, 1)
+    }
+
+    func testScaleOnlyChangesReachWidgetsWithoutABarOrIsland() async {
+        for headless in [true, false] {
+            let host = makeHost()
+            let widget = state("detail")
+            let (stream, mailbox) = AsyncStream.makeStream(of: ShellWidgetMessage.self)
+            widget.mailbox = mailbox
+            host.widgets[widget.name] = widget
+            let bare = monitor(92118, notch: false)
+            let retina = monitor(92118, notch: false, scale: 2)
+            let key = ShellBarKey(monitor: bare.id)
+            var revision: UInt64 = 0
+            host.updateDisplayScales([bare], revision: revision)
+            if headless {
+                host.headless = (widget.name, key)
+            } else {
+                host.drawerKeys[widget.name] = key
+            }
+            host.place(widget)
+            revision += 1
+            host.updateDisplayScales([retina], revision: revision)
+            host.updateDisplayScales([retina], revision: revision)
+            revision += 1
+            host.updateDisplayScales([retina, monitor(92119, notch: false)], revision: revision)
+            revision += 1
+            host.updateDisplayScales([bare], revision: revision)
+            mailbox.finish()
+            var scales: [Double] = []
+            for await message in stream {
+                guard case let .bars(placed) = message, let bar = placed[key] else { continue }
+                scales.append(bar.scale)
+            }
+            XCTAssertEqual(scales, [1, 2, 1])
+        }
+    }
+
     func testConnectingDisplayRestoresDisplacedIslandWithUnchangedGeometry() throws {
         let host = makeHost()
         let root = state("lake")
@@ -64,7 +114,7 @@ final class ShellIslandPlacementTests: XCTestCase {
 
     func testRootCanOccupyBothPlacementsWithoutLeakingIslandIntoBarSlots() throws {
         let host = makeHost()
-        let monitor = monitor(92103, notch: true)
+        let monitor = monitor(92103, notch: true, scale: 2)
         let bar = ShellBarKey(monitor: monitor.id)
         let island = ShellBarKey(monitor: monitor.id, placement: .island)
         let root = state("lake")
@@ -75,6 +125,7 @@ final class ShellIslandPlacementTests: XCTestCase {
         host.islandData = host.islandPlacements([DesiredIslandSurface(monitor: monitor, fullscreen: false)])
         host.widgets = [root.name: root, other.name: other]
         XCTAssertEqual(host.islandData[island]?.monitorId, "display:92103")
+        XCTAssertEqual(host.islandData[island]?.scale, 2)
         XCTAssertEqual(host.islandData[island]?.monitor, monitor.name)
 
         XCTAssertTrue(host.place(root))
@@ -123,16 +174,19 @@ final class ShellIslandPlacementTests: XCTestCase {
         let barInstance = ShellWidgetHost.InstanceState()
         let islandInstance = ShellWidgetHost.InstanceState()
         barInstance.deps = ShellDataKey.clock.bit
-        islandInstance.deps = ShellDataKey.media.bit
+        islandInstance.deps = ShellDataKey.media.bit | ShellDataKey.privacy.bit
         islandInstance.popoutDeps = ShellDataKey.spectrum.bit
         root.instances = [bar: barInstance, island: islandInstance]
         host.widgets = [root.name: root]
         host.config.island = ShellIslandConfig(root: root.name)
         host.islandData = host.islandPlacements([DesiredIslandSurface(monitor: monitor, fullscreen: false)])
-        XCTAssertEqual(host.dataDemand, ShellDataKey.clock.bit | ShellDataKey.media.bit | ShellDataKey.spectrum.bit)
+        XCTAssertEqual(
+            host.dataDemand,
+            ShellDataKey.clock.bit | ShellDataKey.media.bit | ShellDataKey.privacy.bit | ShellDataKey.spectrum.bit
+        )
 
         host.islandData = host.islandPlacements([DesiredIslandSurface(monitor: monitor, fullscreen: true)])
-        XCTAssertEqual(host.dataDemand, ShellDataKey.clock.bit)
+        XCTAssertEqual(host.dataDemand, ShellDataKey.clock.bit | ShellDataKey.privacy.bit)
         XCTAssertNotNil(host.surfaceView(widget: root.name, key: bar, scale: 1))
         XCTAssertNotNil(host.surfaceView(widget: root.name, key: island, scale: 1))
         let surface = try XCTUnwrap(islandInstance.surface)
@@ -291,13 +345,13 @@ final class ShellIslandPlacementTests: XCTestCase {
         )
     }
 
-    private func monitor(_ displayId: UInt32, notch: Bool, origin: CGPoint = .zero) -> Monitor {
+    private func monitor(_ displayId: UInt32, notch: Bool, origin: CGPoint = .zero, scale: CGFloat = 1) -> Monitor {
         Monitor(
             id: .init(displayId: displayId), displayId: displayId,
             frame: CGRect(origin: origin, size: CGSize(width: 1440, height: 900)),
             visibleFrame: CGRect(origin: origin, size: CGSize(width: 1440, height: 868)),
             hasNotch: notch, notchRange: notch ? (origin.x + 630) ... (origin.x + 810) : nil,
-            notchHeight: notch ? 32 : 0, name: "Display \(displayId)"
+            notchHeight: notch ? 32 : 0, backingScale: scale, name: "Display \(displayId)"
         )
     }
 

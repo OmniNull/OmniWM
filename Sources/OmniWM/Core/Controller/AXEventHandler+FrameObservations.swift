@@ -49,11 +49,13 @@ extension AXEventHandler {
     func handleFrameChanged(windowId: UInt32) {
         borderBoundsObservation.windowChanged(Int(windowId))
         guard let controller else { return }
-        guard !ownsFrameObservationWindow(Int(windowId), controller: controller) else {
+        if ownsFrameObservationWindow(Int(windowId), controller: controller) {
             noteOwnedBorderFrameChanged(windowId: windowId, controller: controller)
-            return
+            guard controller.mouseEventHandler.tracksNativeTitleBarDrag(windowId: Int(windowId)) else { return }
         }
-        controller.layoutRefreshController.workspaceSwipe.windowFrameChanged(windowId)
+        let refreshController = controller.layoutRefreshController
+        refreshController.workspaceSwipe.windowFrameChanged(windowId)
+        refreshController.slidePictures?.windowFrameChanged(windowId)
         let tracked = controller.workspaceManager.withEntry(forWindowId: Int(windowId)) {
             (mode: $0.mode, hiddenState: $0.hiddenState, workspaceId: $0.workspaceId)
         }
@@ -393,6 +395,8 @@ extension AXEventHandler {
             }
             return
         }
+
+        guard entry.axRef != nil else { return }
 
         if shouldSuppressFrameChangedRelayout(
             for: entry,

@@ -232,7 +232,7 @@ enum PersistedRestorePlanner {
         monitor: Monitor
     ) -> (namePenalty: Int, geometryDelta: CGFloat) {
         let namePenalty = fingerprint.name.localizedCaseInsensitiveCompare(monitor.name) == .orderedSame ? 0 : 1
-        let anchorDistance = fingerprint.anchorPoint.distanceSquared(to: monitor.workspaceAnchorPoint)
+        let anchorDistance = fingerprint.anchorPoint.distanceSquared(to: monitor.frame.topLeftCorner)
         let widthDelta = abs(fingerprint.frameSize.width - monitor.frame.width)
         let heightDelta = abs(fingerprint.frameSize.height - monitor.frame.height)
         return (namePenalty, anchorDistance + widthDelta + heightDelta)

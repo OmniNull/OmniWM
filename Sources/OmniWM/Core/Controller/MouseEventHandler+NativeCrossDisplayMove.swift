@@ -11,7 +11,9 @@ extension MouseEventHandler {
               let entry = controller.workspaceManager.entry(for: token),
               entry.mode == .tiling,
               !controller.axManager.isAwaitingFrameWrite(token.windowId),
-              let frame = controller.axManager.lastAppliedFrame(for: token.windowId)
+              let frame = entry.axRef == nil
+              ? controller.shellAppWindowManager.frame(for: token)
+              : controller.axManager.lastAppliedFrame(for: token.windowId)
         else {
             state.nativeCrossDisplayMove = nil
             return
@@ -36,15 +38,16 @@ extension MouseEventHandler {
             state.nativeCrossDisplayMove = nil
             return false
         }
-        if observedFrame == nil || observedFrame?.approximatelyEqual(
+        let isUnmoved = observedFrame == nil || observedFrame?.approximatelyEqual(
             to: move.startFrame, tolerance: FrameTolerance.screenMatch
-        ) == true {
+        ) == true
+        if isUnmoved, entry.axRef != nil {
             var drag = state.nativeTitleBarDrag ?? .init(token: entry.token)
             drag.phase = .awaitingFrameChange
             state.nativeTitleBarDrag = drag
             return true
         }
-        guard let observedFrame,
+        guard !isUnmoved, let observedFrame,
               abs(observedFrame.width - move.startFrame.width) <= FrameTolerance.screenMatch,
               abs(observedFrame.height - move.startFrame.height) <= FrameTolerance.screenMatch,
               !nativeWindowFrameMatchesManagedTarget(observedFrame, entry: entry),

@@ -186,6 +186,419 @@ final class ScratchpadRevealTests: XCTestCase {
         XCTAssertTrue(fixture.focusRecorder.focusedWindowIds.isEmpty)
     }
 
+    func testRequestForAHiddenWindowOpensItOnTheWorkspaceInUse() throws {
+        let fixture = try makeFixture()
+        let manager = fixture.controller.workspaceManager
+        let parked = addFloatingWindow(pid: 971_204, windowId: 971_304, to: fixture)
+        XCTAssertEqual(assign(parked, to: 1, in: fixture), .executed)
+        let otherWorkspaceId = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        _ = manager.focusWorkspace(named: "2")
+        let other = addTilingWindow(pid: 971_214, windowId: 971_314, to: fixture, workspaceId: otherWorkspaceId)
+        startIntake(in: fixture)
+        bringForward(other, in: fixture)
+
+        bringForward(parked, in: fixture)
+
+        XCTAssertEqual(manager.revealedScratchpadIndex(), 1)
+        XCTAssertEqual(manager.workspace(for: parked), otherWorkspaceId)
+        XCTAssertEqual(manager.activeWorkspace(on: fixture.monitor.id)?.id, otherWorkspaceId)
+        try completeReveal(parked, in: fixture)
+        XCTAssertNil(manager.hiddenState(for: parked))
+        XCTAssertEqual(fixture.focusRecorder.focusedWindowIds.last, UInt32(parked.windowId))
+    }
+
+    func testRequestInsideTheFrontAppOpensItsHiddenWindow() throws {
+        let fixture = try makeFixture()
+        let manager = fixture.controller.workspaceManager
+        let parked = addFloatingWindow(pid: 971_205, windowId: 971_305, to: fixture)
+        XCTAssertEqual(assign(parked, to: 1, in: fixture), .executed)
+        let sibling = addTilingWindow(pid: parked.pid, windowId: 971_315, to: fixture)
+        startIntake(in: fixture)
+        bringForward(sibling, in: fixture)
+
+        changeFocusedWindow(to: parked, in: fixture)
+
+        XCTAssertEqual(manager.revealedScratchpadIndex(), 1)
+    }
+
+    func testRequestOpensAHiddenWindowWhileAFloatingWindowHasFocus() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let parked = addFloatingWindow(pid: 971_209, windowId: 971_309, to: fixture)
+        XCTAssertEqual(assign(parked, to: 1, in: fixture), .executed)
+        let tiled = addTilingWindow(pid: 971_219, windowId: 971_319, to: fixture)
+        let floating = addFloatingWindow(pid: 971_229, windowId: 971_329, to: fixture)
+        startIntake(in: fixture)
+        bringForward(tiled, in: fixture)
+        bringForward(floating, in: fixture)
+
+        bringForward(parked, in: fixture)
+        let check = try XCTUnwrap(controller.intentLedger.openAppTerminationFocusRecovery()?.intent)
+        controller.deadlineWheel.cancel(intentId: check.id)
+        controller.axEventHandler.handleIntentExpired(check.id)
+        drainIntake(in: fixture)
+
+        XCTAssertEqual(controller.workspaceManager.revealedScratchpadIndex(), 1)
+    }
+
+    func testTwoSignalsForOneRequestOpenTheWindowOnce() throws {
+        let fixture = try makeFixture()
+        let manager = fixture.controller.workspaceManager
+        let parked = addFloatingWindow(pid: 971_210, windowId: 971_310, to: fixture)
+        XCTAssertEqual(assign(parked, to: 1, in: fixture), .executed)
+        let other = addTilingWindow(pid: 971_220, windowId: 971_320, to: fixture)
+        startIntake(in: fixture)
+        bringForward(other, in: fixture)
+
+        bringForward(parked, in: fixture)
+        changeFocusedWindow(to: parked, in: fixture)
+        try completeReveal(parked, in: fixture)
+
+        XCTAssertNil(manager.hiddenState(for: parked))
+        XCTAssertEqual(manager.revealedScratchpadIndex(), 1)
+        XCTAssertEqual(fixture.focusRecorder.focusedWindowIds, [UInt32(parked.windowId)])
+    }
+
+    func testRequestWhileItsSlotIsOpeningPutsThatWindowInFront() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let requested = addFloatingWindow(pid: 971_241, windowId: 971_341, to: fixture)
+        let usedLast = addFloatingWindow(pid: 971_242, windowId: 971_342, to: fixture)
+        for token in [requested, usedLast] {
+            XCTAssertEqual(assign(token, to: 1, in: fixture), .executed)
+        }
+        let other = addTilingWindow(pid: 971_243, windowId: 971_343, to: fixture)
+        startIntake(in: fixture)
+        bringForward(other, in: fixture)
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+
+        bringForward(requested, in: fixture)
+        try completeReveal(requested, in: fixture, completeFronting: false)
+        try completeReveal(usedLast, in: fixture)
+
+        XCTAssertEqual(fixture.focusRecorder.focusedWindowIds.last, UInt32(requested.windowId))
+    }
+
+    func testAppThatEndsAfterClosingItsLastWindowLeavesTheSlotHidden() throws {
+        let fixture = try makeFixture()
+        let manager = fixture.controller.workspaceManager
+        let parked = addFloatingWindow(pid: 971_244, windowId: 971_344, to: fixture)
+        XCTAssertEqual(assign(parked, to: 1, in: fixture), .executed)
+        let closed = addTilingWindow(pid: 971_245, windowId: 971_345, to: fixture)
+        startIntake(in: fixture)
+        bringForward(closed, in: fixture)
+        XCTAssertNotNil(manager.removeWindow(pid: closed.pid, windowId: closed.windowId))
+        fixture.focusRecorder.endedPIDs = [closed.pid]
+
+        bringForward(parked, in: fixture)
+
+        XCTAssertNil(manager.revealedScratchpadIndex())
+        XCTAssertEqual(manager.hiddenState(for: parked)?.isScratchpad, true)
+    }
+
+    func testHiddenWindowThatMacOSPickedStaysHiddenAndHandsFocusBack() throws {
+        for (offset, ended) in [false, true].enumerated() {
+            let fixture = try makeFixture()
+            let manager = fixture.controller.workspaceManager
+            let parked = addFloatingWindow(pid: pid_t(971_230 + offset), windowId: 971_330 + offset, to: fixture)
+            XCTAssertEqual(assign(parked, to: 1, in: fixture), .executed)
+            let otherWorkspaceId = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+            _ = manager.focusWorkspace(named: "2")
+            let visible = addTilingWindow(
+                pid: pid_t(971_240 + offset), windowId: 971_340 + offset, to: fixture, workspaceId: otherWorkspaceId
+            )
+            let leaving = addTilingWindow(
+                pid: pid_t(971_250 + offset), windowId: 971_350 + offset, to: fixture, workspaceId: otherWorkspaceId
+            )
+            let alsoLeaving = addTilingWindow(
+                pid: leaving.pid, windowId: 971_360 + offset, to: fixture, workspaceId: otherWorkspaceId
+            )
+            startIntake(in: fixture)
+            if ended { bringForward(visible, in: fixture) }
+            bringForward(alsoLeaving, in: fixture)
+            if !ended { bringForward(visible, in: fixture) }
+            bringForward(leaving, in: fixture)
+            fixture.focusRecorder.offScreenWindowIds = [leaving.windowId]
+            fixture.focusRecorder.endedPIDs = ended ? [leaving.pid] : []
+
+            for isRepeated in [false, true] {
+                bringForward(parked, in: fixture)
+                verifyQuitApp(in: fixture)
+
+                XCTAssertNil(manager.revealedScratchpadIndex())
+                XCTAssertEqual(manager.hiddenState(for: parked)?.isScratchpad, true)
+                XCTAssertEqual(manager.activeWorkspace(on: fixture.monitor.id)?.id, otherWorkspaceId)
+                XCTAssertEqual(fixture.controller.intentLedger.activeManagedRequest?.token, visible)
+                let keepsOpenRequest = ended && isRepeated
+                XCTAssertEqual(
+                    fixture.focusRecorder.focusedWindowIds, keepsOpenRequest ? [] : [UInt32(visible.windowId)]
+                )
+            }
+        }
+    }
+
+    func testHiddenWindowGivesUpTheKeyboardWhenNothingElseIsVisible() throws {
+        let fixture = try makeFixture()
+        let manager = fixture.controller.workspaceManager
+        let parked = addFloatingWindow(pid: 971_212, windowId: 971_312, to: fixture)
+        XCTAssertEqual(assign(parked, to: 1, in: fixture), .executed)
+        let leaving = addTilingWindow(pid: 971_222, windowId: 971_322, to: fixture)
+        let alsoLeaving = addTilingWindow(pid: leaving.pid, windowId: 971_332, to: fixture)
+        startIntake(in: fixture)
+        bringForward(alsoLeaving, in: fixture)
+        bringForward(leaving, in: fixture)
+        fixture.focusRecorder.offScreenWindowIds = [leaving.windowId, alsoLeaving.windowId]
+        fixture.focusRecorder.endedPIDs = [leaving.pid]
+        fixture.focusRecorder.omniWMActivations = 0
+
+        bringForward(parked, in: fixture)
+
+        XCTAssertNil(manager.revealedScratchpadIndex())
+        XCTAssertTrue(fixture.focusRecorder.focusedWindowIds.isEmpty)
+        XCTAssertEqual(fixture.focusRecorder.omniWMActivations, 1)
+        XCTAssertEqual(manager.nativeFocusOwner, .none)
+    }
+
+    func testClosedPanelOfTheAppLeavesItsHiddenWindowClosed() throws {
+        let fixture = try makeFixture()
+        let manager = fixture.controller.workspaceManager
+        let parked = addFloatingWindow(pid: 971_217, windowId: 971_318, to: fixture)
+        XCTAssertEqual(assign(parked, to: 1, in: fixture), .executed)
+        let panelWindowId = 971_328
+        startIntake(in: fixture)
+        fixture.controller.axEventHandler.noteNativeActivation(pid: parked.pid)
+        manager.recordExternalFocus(pid: parked.pid, windowId: panelWindowId)
+        fixture.focusRecorder.offScreenWindowIds = [panelWindowId]
+        fixture.focusRecorder.omniWMActivations = 0
+
+        changeFocusedWindow(to: parked, in: fixture)
+
+        XCTAssertNil(manager.revealedScratchpadIndex())
+        XCTAssertEqual(fixture.focusRecorder.omniWMActivations, 1)
+    }
+
+    func testHidingTheOnlyVisibleSlotMovesTheKeyboardToOmniWM() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let token = addFloatingWindow(pid: 971_213, windowId: 971_313, to: fixture)
+        XCTAssertEqual(assign(token, to: 1, in: fixture), .executed)
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+        try completeReveal(token, in: fixture)
+        fixture.focusRecorder.omniWMActivations = 0
+
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+
+        XCTAssertEqual(fixture.focusRecorder.omniWMActivations, 1)
+    }
+
+    func testHidingTheOnlyWindowOnAssignmentMovesTheKeyboardToOmniWM() throws {
+        let fixture = try makeFixture()
+        let token = addFloatingWindow(pid: 971_218, windowId: 971_319, to: fixture)
+
+        XCTAssertEqual(assign(token, to: 1, in: fixture), .executed)
+
+        XCTAssertEqual(fixture.focusRecorder.omniWMActivations, 1)
+    }
+
+    func testHidingASlotLeavesTheKeyboardWithAnotherAppsWindow() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let token = addFloatingWindow(pid: 971_215, windowId: 971_316, to: fixture)
+        XCTAssertEqual(assign(token, to: 1, in: fixture), .executed)
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+        try completeReveal(token, in: fixture)
+        controller.workspaceManager.recordExternalFocus(pid: 971_225, windowId: 971_326)
+        fixture.focusRecorder.omniWMActivations = 0
+
+        controller.parkRevealedScratchpad(controller.scratchpadEntries(in: 1), on: fixture.monitor)
+
+        XCTAssertEqual(fixture.focusRecorder.omniWMActivations, 0)
+    }
+
+    func testWindowThatCannotBeHiddenKeepsTheKeyboard() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let token = addFloatingWindow(pid: 971_251, windowId: 971_351, to: fixture)
+        XCTAssertEqual(assign(token, to: 1, in: fixture), .executed)
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+        try completeReveal(token, in: fixture)
+        controller.axManager.invalidateAppliedFrame(for: token.windowId)
+        controller.layoutRefreshController.fastFrameProvider = { _, _ in nil }
+        fixture.focusRecorder.omniWMActivations = 0
+        fixture.focusRecorder.reset()
+
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+
+        XCTAssertNil(controller.workspaceManager.hiddenState(for: token))
+        XCTAssertTrue(fixture.focusRecorder.focusedWindowIds.isEmpty)
+        XCTAssertEqual(controller.workspaceManager.nativeManagedFocusToken, token)
+        XCTAssertEqual(fixture.focusRecorder.omniWMActivations, 0)
+    }
+
+    func testSwitchingSlotsNeverActivatesOmniWMInBetween() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let first = addFloatingWindow(pid: 971_216, windowId: 971_317, to: fixture)
+        let second = addFloatingWindow(pid: 971_226, windowId: 971_327, to: fixture)
+        XCTAssertEqual(assign(first, to: 1, in: fixture), .executed)
+        XCTAssertEqual(assign(second, to: 2, in: fixture), .executed)
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+        try completeReveal(first, in: fixture)
+        fixture.focusRecorder.omniWMActivations = 0
+
+        XCTAssertEqual(controller.toggleScratchpad(2), .executed)
+
+        XCTAssertEqual(fixture.focusRecorder.omniWMActivations, 0)
+        XCTAssertEqual(controller.workspaceManager.revealedScratchpadIndex(), 2)
+    }
+
+    func testQuitShortcutNeedsAnOmniWMWindowInFront() throws {
+        let bootstrap = AppBootstrapState()
+        var quits = 0
+        bootstrap.quitFromShortcut { quits += 1 }
+        XCTAssertEqual(quits, 1)
+
+        bootstrap.controller = try makeFixture().controller
+        bootstrap.quitFromShortcut { quits += 1 }
+
+        XCTAssertEqual(quits, 1)
+    }
+
+    func testWindowHiddenAMomentAgoOpensAgainOnRequest() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let token = addFloatingWindow(pid: 971_246, windowId: 971_346, to: fixture)
+        XCTAssertEqual(assign(token, to: 1, in: fixture), .executed)
+        let other = addTilingWindow(pid: 971_247, windowId: 971_347, to: fixture)
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+        try completeReveal(token, in: fixture)
+        startIntake(in: fixture)
+        bringForward(other, in: fixture)
+        controller.parkRevealedScratchpad(controller.scratchpadEntries(in: 1), on: fixture.monitor)
+
+        bringForward(token, in: fixture)
+
+        XCTAssertEqual(controller.workspaceManager.revealedScratchpadIndex(), 1)
+    }
+
+    func testRequestedWindowThatCannotBeShownGivesTheKeyboardBack() throws {
+        let fixture = try makeFixture()
+        let parked = addFloatingWindow(pid: 971_248, windowId: 971_348, to: fixture)
+        XCTAssertEqual(assign(parked, to: 1, in: fixture), .executed)
+        let other = addTilingWindow(pid: 971_249, windowId: 971_349, to: fixture)
+        startIntake(in: fixture)
+        bringForward(other, in: fixture)
+        bringForward(parked, in: fixture)
+
+        try completeReveal(parked, in: fixture, failureReason: .contextUnavailable, completeFronting: false)
+
+        XCTAssertNil(fixture.controller.workspaceManager.revealedScratchpadIndex())
+        XCTAssertEqual(fixture.focusRecorder.focusedWindowIds, [UInt32(other.windowId)])
+    }
+
+    func testFailedRequestInsideTheFrontAppReturnsFocusToItsVisibleWindow() throws {
+        let fixture = try makeFixture()
+        let parked = addFloatingWindow(pid: 971_252, windowId: 971_352, to: fixture)
+        XCTAssertEqual(assign(parked, to: 1, in: fixture), .executed)
+        let sibling = addTilingWindow(pid: parked.pid, windowId: 971_353, to: fixture)
+        startIntake(in: fixture)
+        bringForward(sibling, in: fixture)
+        changeFocusedWindow(to: parked, in: fixture)
+
+        try completeReveal(parked, in: fixture, failureReason: .contextUnavailable, completeFronting: false)
+
+        XCTAssertEqual(fixture.focusRecorder.focusedWindowIds, [UInt32(sibling.windowId)])
+    }
+
+    func testFailedRequestLeavesNewerFocusAlone() throws {
+        let fixture = try makeFixture()
+        let parked = addFloatingWindow(pid: 971_254, windowId: 971_354, to: fixture)
+        XCTAssertEqual(assign(parked, to: 1, in: fixture), .executed)
+        let other = addTilingWindow(pid: 971_255, windowId: 971_355, to: fixture)
+        let newer = addTilingWindow(pid: 971_256, windowId: 971_356, to: fixture)
+        startIntake(in: fixture)
+        bringForward(other, in: fixture)
+        bringForward(parked, in: fixture)
+        bringForward(newer, in: fixture)
+
+        try completeReveal(parked, in: fixture, failureReason: .contextUnavailable, completeFronting: false)
+
+        XCTAssertTrue(fixture.focusRecorder.focusedWindowIds.isEmpty)
+        XCTAssertEqual(fixture.controller.workspaceManager.nativeManagedFocusToken, newer)
+    }
+
+    func testFailedShortcutRevealNeverActivatesOmniWM() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let token = addFloatingWindow(pid: 971_257, windowId: 971_357, to: fixture)
+        XCTAssertEqual(assign(token, to: 1, in: fixture), .executed)
+        controller.workspaceManager.clearNativeFocusOwner()
+        fixture.focusRecorder.omniWMActivations = 0
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+
+        try completeReveal(token, in: fixture, failureReason: .contextUnavailable, completeFronting: false)
+
+        XCTAssertEqual(fixture.focusRecorder.omniWMActivations, 0)
+    }
+
+    func testHidingBeforeTheRequestedFocusArrivesDropsThatFocus() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let token = addFloatingWindow(pid: 971_258, windowId: 971_358, to: fixture)
+        XCTAssertEqual(assign(token, to: 1, in: fixture), .executed)
+        startIntake(in: fixture)
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+        try completeReveal(token, in: fixture, completeFronting: false)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, token)
+        fixture.focusRecorder.omniWMActivations = 0
+
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+        fixture.focusRecorder.focusedTokenByPID[token.pid] = token
+        XCTAssertTrue(controller.axEventHandler.handleAppActivation(
+            pid: token.pid, source: .focusedWindowChanged, origin: .probe
+        ))
+        drainIntake(in: fixture)
+
+        XCTAssertEqual(manager.hiddenState(for: token)?.isScratchpad, true)
+        XCTAssertNil(controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(fixture.focusRecorder.omniWMActivations, 1)
+        XCTAssertNotEqual(manager.nativeManagedFocusToken, token)
+    }
+
+    func testLateAnswerToOwnFocusRequestLeavesTheWindowHidden() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let parked = addFloatingWindow(pid: 971_211, windowId: 971_311, to: fixture)
+        XCTAssertEqual(assign(parked, to: 1, in: fixture), .executed)
+        let otherWorkspaceId = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        _ = manager.focusWorkspace(named: "2")
+        let other = addTilingWindow(pid: 971_221, windowId: 971_321, to: fixture, workspaceId: otherWorkspaceId)
+        startIntake(in: fixture)
+        bringForward(other, in: fixture)
+        let request = controller.intentLedger.beginManagedRequest(token: parked, workspaceId: fixture.workspaceId)
+        XCTAssertTrue(manager.beginManagedFocusRequest(
+            parked, in: fixture.workspaceId, onMonitor: fixture.monitor.id, requestId: request.requestId
+        ))
+
+        changeFocusedWindow(to: parked, in: fixture)
+
+        XCTAssertNil(manager.revealedScratchpadIndex())
+        XCTAssertEqual(manager.activeWorkspace(on: fixture.monitor.id)?.id, otherWorkspaceId)
+    }
+
+    func testEndedProcessCountsAsTerminated() throws {
+        let isTerminated = WindowAdmissionTestSupport.controller().axEventHandler.applicationIsTerminatedProvider
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/true")
+        try process.run()
+        process.waitUntilExit()
+
+        XCTAssertTrue(isTerminated(process.processIdentifier))
+        XCTAssertFalse(isTerminated(getpid()))
+    }
+
     private func makeAutoHideFixture() throws -> (Fixture, WindowToken, WindowToken) {
         let fixture = try makeFixture()
         fixture.controller.settings.scratchpadAutoHide = true
@@ -1932,7 +2345,11 @@ final class ScratchpadRevealTests: XCTestCase {
     private final class FocusRecorder {
         var focusedWindowIds: [UInt32] = []
         var orderedWindowIds: [UInt32] = []
+        var omniWMActivations = 0
         var frontmostPID: pid_t?
+        var focusedTokenByPID: [pid_t: WindowToken] = [:]
+        var offScreenWindowIds: Set<Int> = []
+        var endedPIDs: Set<pid_t> = []
 
         func reset() {
             focusedWindowIds.removeAll()
@@ -1961,6 +2378,7 @@ final class ScratchpadRevealTests: XCTestCase {
             settings: settings,
             windowFocusOperations: WindowFocusOperations(
                 activateApp: { _ in },
+                activateOmniWM: { focusRecorder.omniWMActivations += 1 },
                 focusSpecificWindow: { pid, windowId, _ in
                     focusRecorder.frontmostPID = pid
                     focusRecorder.focusedWindowIds.append(windowId)
@@ -2025,15 +2443,68 @@ final class ScratchpadRevealTests: XCTestCase {
     private func addTilingWindow(
         pid: pid_t,
         windowId: Int,
-        to fixture: Fixture
+        to fixture: Fixture,
+        workspaceId: WorkspaceDescriptor.ID? = nil
     ) -> WindowToken {
         fixture.controller.workspaceManager.addWindow(
             AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId),
             pid: pid,
             windowId: windowId,
-            to: fixture.workspaceId,
+            to: workspaceId ?? fixture.workspaceId,
             mode: .tiling
         )
+    }
+
+    private func startIntake(in fixture: Fixture) {
+        let controller = fixture.controller
+        let recorder = fixture.focusRecorder
+        controller.factResolver.factProvider = { [weak controller] pid in
+            recorder.focusedTokenByPID[pid]
+                .flatMap { controller?.workspaceManager.entry(for: $0)?.axRef }
+                .map { FocusedWindowFact(axRef: $0, isFullscreen: false, isSystemModalSurface: false) }
+        }
+        controller.axEventHandler.windowIsOnScreenProvider = { !recorder.offScreenWindowIds.contains($0) }
+        controller.axEventHandler.applicationIsTerminatedProvider = { recorder.endedPIDs.contains($0) }
+        controller.hasStartedServices = true
+        controller.eventIntake.open(sink: controller.eventInterpreter)
+        addTeardownBlock { @MainActor in
+            controller.eventIntake.close()
+            controller.deadlineWheel.stop()
+            controller.layoutRefreshController.resetState()
+            controller.hasStartedServices = false
+        }
+    }
+
+    private func verifyQuitApp(in fixture: Fixture) {
+        guard let recovery = fixture.controller.intentLedger.openAppTerminationFocusRecovery(),
+              case .verifying = recovery.payload.phase
+        else { return }
+        fixture.controller.deadlineWheel.cancel(intentId: recovery.intent.id)
+        fixture.controller.axEventHandler.handleIntentExpired(recovery.intent.id)
+        fixture.controller.eventIntake.drainNow()
+    }
+
+    private func bringForward(_ token: WindowToken, in fixture: Fixture) {
+        fixture.focusRecorder.frontmostPID = token.pid
+        fixture.focusRecorder.focusedTokenByPID[token.pid] = token
+        fixture.focusRecorder.focusedWindowIds.removeAll()
+        XCTAssertTrue(fixture.controller.eventIntake.enqueue(.application(.activated(pid: token.pid))))
+        drainIntake(in: fixture)
+    }
+
+    private func changeFocusedWindow(to token: WindowToken, in fixture: Fixture) {
+        fixture.focusRecorder.frontmostPID = token.pid
+        fixture.focusRecorder.focusedTokenByPID[token.pid] = token
+        XCTAssertTrue(fixture.controller.eventIntake.enqueue(
+            .axWindow(.focusedWindowChanged(pid: token.pid, callbackGeneration: nil))
+        ))
+        drainIntake(in: fixture)
+    }
+
+    private func drainIntake(in fixture: Fixture) {
+        while fixture.controller.eventIntake.hasPendingEvents {
+            fixture.controller.eventIntake.drainNow()
+        }
     }
 
     private func blockLayoutRefresh(_ fixture: Fixture) throws -> Task<Void, Never> {

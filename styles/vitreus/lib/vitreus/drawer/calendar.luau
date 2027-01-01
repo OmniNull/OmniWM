@@ -302,6 +302,14 @@ local function reminders(ctx, c)
     }
     local rows = { key = "calendar-reminders", w = 154 * c.du, h = 106 * c.du,
         align = "topLeading", dx = 18 * c.du, dy = 213 * c.du, gap = 4 * c.rs, center = false, scroll = true }
+    if data and data.access ~= "full" then
+        rows[#rows + 1] = ui.box({ key = "calendar-events-setup", w = rows.w, pad = 6 * c.du,
+            radius = 8 * c.du, fill = palette.alpha("ink", 0.06), hover = palette.alpha("ink", 0.13),
+            cursor = "pointer", onClick = if data.access == "notDetermined" then "calendar authorize" else "calendar settings",
+            ui.text({ text = "Set Up Calendar Events…", font = kit.font, size = 13 * c.rs,
+                color = "accent", maxWidth = rows.w - 12 * c.du, lines = 2 }),
+        })
+    end
     if total == 0 then
         local text = if snapshot and snapshot.access == "full" then "Add one below" else "Reminders unavailable"
         rows[#rows + 1] = ui.text({ text = text, font = kit.font, size = 13 * c.rs,

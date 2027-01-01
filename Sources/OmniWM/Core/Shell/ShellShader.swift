@@ -96,7 +96,7 @@ struct ShellShaderInput: Sendable {
 final class ShellShaderProgram: Sendable {
     private enum State {
         case compiling
-        case ready(any MTLRenderPipelineState)
+        case ready(any MTLRenderPipelineState, broken: String? = nil)
         case failed(String)
     }
 
@@ -114,15 +114,25 @@ final class ShellShaderProgram: Sendable {
 
     var pipeline: (any MTLRenderPipelineState)? {
         state.withLock { state in
-            guard case let .ready(pipeline) = state else { return nil }
+            guard case let .ready(pipeline, _) = state else { return nil }
             return pipeline
         }
     }
 
     var failure: String? {
         state.withLock { state in
-            guard case let .failed(message) = state else { return nil }
-            return "\(name): \(message)"
+            switch state {
+            case .compiling: nil
+            case let .ready(_, broken): broken.map { "\(name): \($0)" }
+            case let .failed(message): "\(name): \(message)"
+            }
+        }
+    }
+
+    var hasFailed: Bool {
+        state.withLock { state in
+            guard case .failed = state else { return false }
+            return true
         }
     }
 
@@ -135,9 +145,18 @@ final class ShellShaderProgram: Sendable {
 
     func finish(_ pipeline: (any MTLRenderPipelineState)?, failure: String?) {
         state.withLock { state in
-            state = pipeline.map(State.ready) ?? .failed(failure ?? "the shader did not compile")
+            state = pipeline.map { .ready($0) } ?? .failed(failure ?? "the shader did not compile")
         }
         changed()
+    }
+
+    func keep(whileBroken message: String?) {
+        let noted = state.withLock { state in
+            guard case let .ready(pipeline, broken) = state, broken != message else { return false }
+            state = .ready(pipeline, broken: message)
+            return true
+        }
+        if noted { changed() }
     }
 
     func fail(_ message: String) {
@@ -269,12 +288,14 @@ final class ShellShaderLibrary {
                 }
                 assets[asset] = entry
                 if changed { entry.program.finish(prepared.pipeline, failure: nil) }
+                else { entry.program.keep(whileBroken: nil) }
             case let .failure(error):
                 assets[asset] = entry
                 if entry.revision == nil {
-                    entry.program.finish(nil, failure: String(describing: error))
+                    entry.program.finish(nil, failure: Self.message(error))
                 } else {
-                    Log.shell.error("\(asset.path): \(String(describing: error))")
+                    Log.shell.error("\(asset.path): \(Self.message(error))")
+                    entry.program.keep(whileBroken: Self.message(error))
                 }
             }
             if again { prepare(asset) }
@@ -317,6 +338,7 @@ final class ShellShaderLibrary {
 
     nonisolated static func message(_ error: (any Error)?) -> String {
         guard let error else { return "the shader did not compile" }
+        if let failure = error as? ShellAsset.Failure { return failure.description }
         let lines = error.localizedDescription
             .split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }

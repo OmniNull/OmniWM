@@ -178,10 +178,8 @@ final class WiFiMonitor: NSObject, ShellDeviceSource, CLLocationManagerDelegate 
     func authorize() {
         if location.authorizationStatus == .notDetermined {
             location.requestWhenInUseAuthorization()
-        } else if let url = URL(
-            string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_LocationServices"
-        ) {
-            NSWorkspace.shared.open(url)
+        } else {
+            PrivacyPage.location.open()
         }
     }
 

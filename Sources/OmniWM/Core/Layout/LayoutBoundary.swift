@@ -131,6 +131,7 @@ struct DwindleAnimationGeometryContext: Equatable {
     let scale: CGFloat
     let settings: ResolvedDwindleSettings
     let tabRailWidth: CGFloat
+    let tabRailEdge: TabRailPosition
 
     init(
         monitorId: Monitor.ID,
@@ -140,7 +141,8 @@ struct DwindleAnimationGeometryContext: Equatable {
         fullscreenLayoutFrame: CGRect,
         scale: CGFloat,
         settings: ResolvedDwindleSettings,
-        tabRailWidth: CGFloat
+        tabRailWidth: CGFloat,
+        tabRailEdge: TabRailPosition
     ) {
         self.monitorId = monitorId
         self.displayId = displayId
@@ -150,6 +152,7 @@ struct DwindleAnimationGeometryContext: Equatable {
         self.scale = scale
         self.settings = settings
         self.tabRailWidth = tabRailWidth
+        self.tabRailEdge = tabRailEdge
     }
 }
 

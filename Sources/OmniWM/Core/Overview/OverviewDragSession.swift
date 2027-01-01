@@ -8,22 +8,13 @@ import QuartzCore
 final class OverviewDragAutoScroll: NSObject {
     private var link: CADisplayLink?
     private(set) var monitorId: Monitor.ID?
-    var pointer: CGPoint = .zero
-    var velocity: CGFloat = 0
-    var horizontalVelocity: CGFloat = 0
-    var stripWorkspaceId: WorkspaceDescriptor.ID?
-    var onTick: ((Monitor.ID, CGFloat) -> Void)?
-    var onStripTick: ((Monitor.ID, WorkspaceDescriptor.ID, CGFloat) -> Void)?
+    private(set) var pointer: CGPoint = .zero
+    private(set) var velocity: CGVector = .zero
+    var onTick: ((Monitor.ID, CGVector) -> Void)?
 
-    func update(
-        monitorId: Monitor.ID,
-        pointer: CGPoint,
-        velocity: CGFloat,
-        horizontalVelocity: CGFloat = 0,
-        stripWorkspaceId: WorkspaceDescriptor.ID? = nil
-    ) {
+    func update(monitorId: Monitor.ID, pointer: CGPoint, velocity: CGVector) {
         self.pointer = pointer
-        guard velocity != 0 || horizontalVelocity != 0 else {
+        guard velocity != .zero else {
             stop()
             return
         }
@@ -36,17 +27,13 @@ final class OverviewDragAutoScroll: NSObject {
             self.monitorId = monitorId
         }
         self.velocity = velocity
-        self.horizontalVelocity = horizontalVelocity
-        self.stripWorkspaceId = stripWorkspaceId
     }
 
     func stop() {
         link?.invalidate()
         link = nil
         monitorId = nil
-        velocity = 0
-        horizontalVelocity = 0
-        stripWorkspaceId = nil
+        velocity = .zero
     }
 
     @objc private func tick(_ link: CADisplayLink) {
@@ -54,13 +41,8 @@ final class OverviewDragAutoScroll: NSObject {
     }
 
     func advance(by duration: CFTimeInterval) {
-        guard let monitorId, velocity != 0 || horizontalVelocity != 0 else { return }
-        if velocity != 0 {
-            onTick?(monitorId, velocity * CGFloat(duration))
-        }
-        if let stripWorkspaceId, horizontalVelocity != 0 {
-            onStripTick?(monitorId, stripWorkspaceId, horizontalVelocity * CGFloat(duration))
-        }
+        guard let monitorId, velocity != .zero else { return }
+        onTick?(monitorId, CGVector(dx: velocity.dx * CGFloat(duration), dy: velocity.dy * CGFloat(duration)))
     }
 }
 
@@ -72,7 +54,28 @@ final class OverviewDragSession {
     private let windowSession: OverviewWindowSession
     private let structuralActions: OverviewStructuralActions
     private let mutationSession: OverviewMutationSession
-    private var dragSession: OverviewStructuralActions.DragSession?
+    private struct Payload: ~Copyable {
+        var session: OverviewStructuralActions.DragSession?
+        var placements = OverviewPlacements()
+    }
+
+    private struct Hold {
+        let workspaceId: WorkspaceDescriptor.ID
+        let cancel: () -> Void
+        var isDone = false
+    }
+
+    private static let holdTime: TimeInterval = 0.55
+    private var payload = Payload()
+    private var hold: Hold?
+    private var viewBeforeHold: OverviewViewportProjection.View?
+    private var lastPointer = CGPoint.zero
+    var scheduleHold: (@escaping @MainActor () -> Void) -> () -> Void = { action in
+        let item = DispatchWorkItem { MainActor.assumeIsolated(action) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + holdTime, execute: item)
+        return { item.cancel() }
+    }
+
     let autoScroll = OverviewDragAutoScroll()
 
     private var state: OverviewState {
@@ -84,11 +87,11 @@ final class OverviewDragSession {
     }
 
     var isActive: Bool {
-        dragSession != nil
+        payload.session != nil
     }
 
     var draggedHandle: WindowHandle? {
-        dragSession?.handle
+        payload.session?.handle
     }
 
     init(
@@ -105,69 +108,40 @@ final class OverviewDragSession {
         self.mutationSession = mutationSession
     }
 
+    func layout(on id: Monitor.ID) -> OverviewLayout? {
+        projection.layoutsByMonitor[id]
+    }
+
     func connect(overview: OverviewController) {
         self.overview = overview
         autoScroll.onTick = { [weak self] monitorId, delta in
             self?.autoScrollStep(on: monitorId, by: delta)
         }
-        autoScroll.onStripTick = { [weak self] monitorId, workspaceId, delta in
-            self?.autoScrollStripStep(on: monitorId, workspaceId: workspaceId, by: delta)
-        }
     }
 
     func reset() {
         autoScroll.stop()
-        dragSession = nil
+        endHold()
+        viewBeforeHold = nil
+        payload = Payload()
         windowSession.endDragPreview()
-        NSCursor.arrow.set()
     }
 
-    private func autoScrollStep(on monitorId: Monitor.ID, by delta: CGFloat) {
-        guard dragSession != nil, case .open = state,
-              let before = projection.layoutsByMonitor[monitorId]?.scrollOffset
+    private func autoScrollStep(on monitorId: Monitor.ID, by delta: CGVector) {
+        guard payload.session != nil, case .open = state, projection.adjustScrollOffset(by: delta, on: monitorId)
         else {
             autoScroll.stop()
             return
         }
-        projection.adjustScrollOffset(by: delta, on: monitorId)
-        guard projection.layoutsByMonitor[monitorId]?.scrollOffset != before else {
-            autoScroll.velocity = 0
-            if autoScroll.horizontalVelocity == 0 {
-                autoScroll.stop()
-            }
-            return
-        }
-        updateAutoScrollDragResolution(on: monitorId)
-    }
-
-    private func autoScrollStripStep(
-        on monitorId: Monitor.ID,
-        workspaceId: WorkspaceDescriptor.ID,
-        by delta: CGFloat
-    ) {
-        guard dragSession != nil, case .open = state else {
-            autoScroll.stop()
-            return
-        }
-        let panned = projection.panStrip(workspaceId, by: -delta, on: monitorId, dragging: true)
-        guard panned else {
-            autoScroll.horizontalVelocity = 0
-            if autoScroll.velocity == 0 {
-                autoScroll.stop()
-            }
-            return
-        }
-        updateAutoScrollDragResolution(on: monitorId)
-    }
-
-    private func updateAutoScrollDragResolution(on monitorId: Monitor.ID) {
-        let stripScroll = stripAutoScrollParameters(at: autoScroll.pointer, on: monitorId)
-        autoScroll.horizontalVelocity = stripScroll.velocity
-        autoScroll.stripWorkspaceId = stripScroll.workspaceId
-        let resolution = resolveDragTarget(at: autoScroll.pointer, on: monitorId)
-        projection.setDragTarget(resolution.target, for: monitorId)
-        updateFeedback(resolution)
+        aim(at: autoScroll.pointer, on: monitorId)
         updateWindowDisplays()
+    }
+
+    private func aim(at point: CGPoint, on monitorId: Monitor.ID) {
+        let target = resolveDragTarget(at: point, on: monitorId)
+        guard layout(on: monitorId)?.dragTarget != target else { return }
+        updateFeedback(target)
+        projection.setDragTarget(target, for: monitorId)
     }
 
     private func updateWindowDisplays() {
@@ -184,70 +158,55 @@ final class OverviewDragSession {
               windowFacts.isStructurallyMutable(entry)
         else { return }
 
+        if entry.mode == .tiling, !structuralActions.movableTile(handle, in: entry.workspaceId) { return }
         projection.activeInteractionMonitorId = monitorId
-        dragSession = OverviewStructuralActions.DragSession(
-            handle: handle,
-            windowId: entry.windowId,
-            workspaceId: entry.workspaceId,
-            monitorId: monitorId,
-            startPoint: startPoint
-        )
+        payload.session = OverviewStructuralActions.DragSession(handle: handle, workspaceId: entry.workspaceId)
+        refreshPlacements()
 
-        if let frame = overviewSnapshot.windows[handle]?.frame {
+        if let data = overviewSnapshot.windows[handle] {
             windowSession.beginDragPreview(
                 for: handle,
-                originalFrame: frame,
+                data: data,
                 cursorLocation: projection.globalPoint(from: startPoint, on: monitorId)
             )
         }
-        updateDrag(on: monitorId, at: startPoint)
+        updateDrag(on: monitorId, at: startPoint, initial: true)
+        updateWindowDisplays()
     }
 
-    private func stripAutoScrollParameters(
-        at point: CGPoint,
-        on monitorId: Monitor.ID
-    ) -> (velocity: CGFloat, workspaceId: WorkspaceDescriptor.ID?) {
-        guard let layout = projection.layoutsByMonitor[monitorId],
-              let stripSection = layout.workspaceSection(at: point),
-              !stripSection.ribbonFrame.isEmpty
-        else { return (0, nil) }
-        let velocity = OverviewLayoutCalculator.dragStripAutoScrollVelocity(
-            pointer: CGPoint(x: point.x, y: point.y + layout.scrollOffset),
-            stripFrame: stripSection.ribbonFrame,
-            orientation: stripSection.orientation
-        )
-        return (velocity, stripSection.workspaceId)
-    }
-
-    func updateDrag(on originMonitorId: Monitor.ID, at originPoint: CGPoint) {
+    func updateDrag(on originMonitorId: Monitor.ID, at originPoint: CGPoint, initial: Bool = false) {
         guard case .open = state else {
             cancelDrag()
             return
         }
-        guard dragSession != nil else { return }
+        guard payload.session != nil else { return }
         let (monitorId, point) = projection.pointerLocation(from: originPoint, on: originMonitorId)
         let previousMonitorId = projection.activeInteractionMonitorId
         projection.activeInteractionMonitorId = monitorId
+        lastPointer = point
         windowSession.updateDragPreviewPosition(cursorLocation: projection.globalPoint(from: point, on: monitorId))
 
-        let resolution = resolveDragTarget(at: point, on: monitorId)
-        updateFeedback(resolution)
-        let currentTarget = projection.layoutsByMonitor[monitorId]?.dragTarget
-        if previousMonitorId != monitorId || resolution.target != currentTarget {
-            projection.setDragTarget(resolution.target, for: monitorId)
-            updateWindowDisplays()
+        let holds = updateHold(at: point, on: monitorId)
+        let target = resolveDragTarget(at: point, on: monitorId)
+        let currentTarget = layout(on: monitorId)?.dragTarget
+        let changed = previousMonitorId != monitorId || target != currentTarget
+        if initial || changed || holds { updateFeedback(target) }
+        if changed {
+            projection.setDragTarget(target, for: monitorId)
+            if !initial {
+                if previousMonitorId == monitorId {
+                    windowSession.updateDropTargets()
+                } else {
+                    updateWindowDisplays()
+                }
+            }
         }
-        let stripScroll = stripAutoScrollParameters(at: point, on: monitorId)
         autoScroll.update(
             monitorId: monitorId,
             pointer: point,
-            velocity: OverviewLayoutCalculator.dragAutoScrollVelocity(
-                pointerY: point.y,
-                viewportFrame: projection.viewportFrame(for: monitorId),
-                scale: projection.layoutsByMonitor[monitorId]?.scale ?? 1
-            ),
-            horizontalVelocity: stripScroll.velocity,
-            stripWorkspaceId: stripScroll.workspaceId
+            velocity: layout(on: monitorId).map {
+                OverviewLayoutCalculator.dragAutoScrollVelocity(pointer: point, layout: $0)
+            } ?? .zero
         )
     }
 
@@ -256,69 +215,99 @@ final class OverviewDragSession {
             cancelDrag()
             return
         }
-        guard let session = dragSession else { return }
+        guard let session = payload.session else { return }
         autoScroll.stop()
         let (monitorId, point) = projection.pointerLocation(from: originPoint, on: originMonitorId)
         projection.activeInteractionMonitorId = monitorId
         windowSession.updateDragPreviewPosition(cursorLocation: projection.globalPoint(from: point, on: monitorId))
 
-        let resolution = resolveDragTarget(at: point, on: monitorId)
-        projection.clearDragTargets()
-        dragSession = nil
-        windowSession.endDragPreview()
-        NSCursor.arrow.set()
-
-        guard let target = resolution.target else {
-            updateWindowDisplays()
+        let target = resolveDragTarget(at: point, on: monitorId)
+        finish()
+        guard let target, let mutation = mutationSession.place(session, at: target) else {
+            windowSession.updateWindowDisplays(state: state, update: .viewport)
             return
         }
+        overview?.announce(mutation)
+    }
 
-        let outcome = structuralActions.performDragAction(
-            session: session,
-            target: target
-        )
-        switch outcome {
-        case let .changed(mutation):
-            mutationSession.completeStructuralMutation(mutation)
-        case let .placedFloating(mutation, frame):
-            mutationSession.completeStructuralMutation(mutation, floatingPlacement: frame)
-        case let .awaitingAdmission(mutation, deferredTarget):
-            mutationSession.completeDeferredDragMutation(mutation, target: deferredTarget)
-        case .unchanged:
-            updateWindowDisplays()
-        }
+    private func finish() {
+        autoScroll.stop()
+        endHold()
+        projection.clearDragTargets()
+        payload = Payload()
+        windowSession.endDragPreview()
+        guard let viewBeforeHold else { return }
+        self.viewBeforeHold = nil
+        projection.restore(viewBeforeHold, keepingSelection: true)
     }
 
     func cancelDrag() {
-        autoScroll.stop()
-        projection.clearDragTargets()
-        dragSession = nil
-        windowSession.endDragPreview()
-        NSCursor.arrow.set()
+        finish()
         updateWindowDisplays()
     }
 
-    private func updateFeedback(_ resolution: OverviewDropResolution) {
-        let isValid = resolution.target != nil
-        windowSession.updateDragPreviewFeedback(resolution.label, isValid: isValid)
-        (isValid ? NSCursor.closedHand : NSCursor.operationNotAllowed).set()
+    private func updateHold(at point: CGPoint, on monitorId: Monitor.ID) -> Bool {
+        let workspaceId = layout(on: monitorId)?.workspaceToHoldOver(at: point)
+        guard workspaceId != hold?.workspaceId else { return false }
+        endHold()
+        guard let workspaceId else { return true }
+        hold = Hold(workspaceId: workspaceId, cancel: scheduleHold { [weak self] in
+            self?.comeCloser(to: workspaceId, on: monitorId)
+        })
+        return true
     }
 
-    private func resolveDragTarget(at point: CGPoint, on monitorId: Monitor.ID) -> OverviewDropResolution {
-        guard let session = dragSession,
-              let entry = windowFacts.visibleManagedEntry(for: session.handle),
+    private func endHold() {
+        hold?.cancel()
+        hold = nil
+    }
+
+    private func comeCloser(to workspaceId: WorkspaceDescriptor.ID, on monitorId: Monitor.ID) {
+        guard payload.session != nil, case .open = state, hold?.workspaceId == workspaceId else { return }
+        hold?.isDone = true
+        if viewBeforeHold == nil { viewBeforeHold = projection.view }
+        guard projection.visit(workspaceId, on: monitorId) else { return }
+        refreshPlacements()
+        aim(at: lastPointer, on: monitorId)
+        windowSession.updateWindowDisplays(state: state, update: .viewport)
+    }
+
+    private func updateFeedback(_ target: OverviewDragTarget?) {
+        let resolution = payload.placements.resolution(for: target)
+        let hint = resolution.target != nil && hold?.isDone == false ? " · hold to come closer" : ""
+        windowSession.updateDragPreviewFeedback(resolution.label + hint, isValid: resolution.target != nil)
+    }
+
+    private func resolveDragTarget(at point: CGPoint, on monitorId: Monitor.ID) -> OverviewDragTarget? {
+        resolveDragTarget(at: point, on: monitorId, using: payload)
+    }
+
+    private func resolveDragTarget(
+        at point: CGPoint, on monitorId: Monitor.ID, using payload: borrowing Payload
+    ) -> OverviewDragTarget? {
+        guard let session = payload.session,
+              let entry = structuralActions.windowFacts.visibleManagedEntry(for: session.handle),
               entry.workspaceId == session.workspaceId,
-              windowFacts.isStructurallyMutable(entry),
-              let monitor = structuralActions.wmController?.workspaceManager.monitor(byId: monitorId),
+              structuralActions.windowFacts.isStructurallyMutable(entry),
               let layout = projection.layoutsByMonitor[monitorId]
-        else { return .invalid }
-        let floatingSize = entry.mode == .floating
-            ? (windowFacts.floatingPreviewFrame(for: entry) ?? overviewSnapshot.windows[session.handle]?.frame)?.size
-            : nil
-        guard entry.mode != .floating || floatingSize != nil else { return .invalid }
-        return layout.resolveDrop(
-            at: point, draggedHandle: session.handle, sourceWorkspaceId: session.workspaceId,
-            floatingSize: floatingSize, monitor: monitor
-        )
+        else { return nil }
+        if entry.mode == .floating {
+            guard let monitor = structuralActions.wmController?.workspaceManager.monitor(byId: monitorId),
+                  let frame = structuralActions.windowFacts.floatingPreviewFrame(for: entry)
+                  ?? overviewSnapshot.windows[session.handle]?.frame else { return nil }
+            return layout.resolveFloatingDrop(at: point, size: frame.size, monitor: monitor)
+        }
+        return layout.resolveTiledDrop(at: point, draggedHandle: session.handle, placements: payload.placements)
+    }
+
+    func refreshPlacements() {
+        guard let session = payload.session else { return }
+        payload.placements = OverviewPlacements()
+        for layout in projection.layoutsByMonitor.values {
+            payload.placements.append(
+                layout: layout, draggedHandle: session.handle, sourceWorkspaceId: session.workspaceId,
+                actions: structuralActions
+            )
+        }
     }
 }

@@ -7,6 +7,19 @@ import Foundation
 import XCTest
 
 final class SettingsFileModelTests: XCTestCase {
+    func testAnimationFeelDefaultsToBalancedAndRoundTrips() throws {
+        var export = try SettingsLuauFixture.decode(Data("return {}".utf8))
+        XCTAssertEqual(export.animationFeel, .balanced)
+        for feel in MotionFeel.allCases {
+            export.animationFeel = feel
+            let data = try SettingsLuauDocument.initialSource(export)
+            XCTAssertTrue(String(decoding: data, as: UTF8.self).contains("animationFeel = \"\(feel.rawValue)\""))
+            XCTAssertEqual(try SettingsLuauFixture.decode(data), export)
+        }
+        let invalid = Data(#"return { general = { animationFeel = "unknown" } }"#.utf8)
+        XCTAssertThrowsError(try SettingsLuauFixture.decode(invalid))
+    }
+
     func testSettingsWindowFloatsByDefaultAndTilingRoundTrips() throws {
         var export = SettingsExport.defaults()
         XCTAssertFalse(export.tileSettingsWindow)
@@ -314,6 +327,43 @@ final class SettingsFileModelTests: XCTestCase {
                 $0.localizedDescription,
                 #"settings.luau:2: appearance.tabRailMode: Unsupported choice "overlayy". "#
                     + #"Expected one of "reserved", "overlay", "hidden"."#
+            )
+        }
+    }
+
+    func testTabRailPositionDefaultsAndRoundTrips() throws {
+        var export = SettingsExport.defaults()
+        XCTAssertEqual(export.tabRailPosition, .left)
+
+        for position in TabRailPosition.allCases {
+            export.tabRailPosition = position
+            let data = try SettingsLuauDocument.initialSource(export)
+            XCTAssertEqual(
+                try SettingsLuauFixture.fields(in: data)["appearance"]?["tabRailPosition"],
+                .string(position.rawValue)
+            )
+            XCTAssertEqual(try SettingsLuauFixture.decode(data), export)
+        }
+    }
+
+    func testMissingTabRailPositionDefaultsToLeft() throws {
+        let withoutKey = try canonicalDefaultLines { lines in
+            let index = try XCTUnwrap(lines.firstIndex { $0.contains("tabRailPosition = \"left\"") })
+            lines.remove(at: index)
+        }
+
+        let result = try SettingsLuauDocument(withoutKey)
+
+        XCTAssertEqual(result.export.tabRailPosition, .left)
+    }
+
+    func testUnknownTabRailPositionIsRejectedWithItsChoices() throws {
+        let source = ["return { appearance = {", "tabRailPosition = 'topp'", "} }"]
+        XCTAssertThrowsError(try SettingsLuauDocument(Data(source.joined(separator: "\n").utf8))) {
+            XCTAssertEqual(
+                $0.localizedDescription,
+                #"settings.luau:2: appearance.tabRailPosition: Unsupported choice "topp". "#
+                    + #"Expected one of "left", "top"."#
             )
         }
     }

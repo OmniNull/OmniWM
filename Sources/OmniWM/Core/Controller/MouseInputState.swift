@@ -68,7 +68,6 @@ struct MouseInputState {
     struct NativeTitleBarDrag: Equatable {
         let token: WindowToken
         var phase: NativeTitleBarDragPhase = .armed
-        var targetWasRejected = false
         var receivedFrameChange = false
         var pendingExcludedCorrection = false
         var issuedUnreadableCorrection = false
@@ -82,12 +81,22 @@ struct MouseInputState {
         var liveDrag = false
         var liveDragDeclined = false
         var liveDragHandedOver = false
+        var returnsOnRelease = false
+        var isRefused = false
         var canStartLiveNiriDrag = false
         var canStartLiveDwindleDrag = false
         var dwindleLiveDrag = false
         var pointerWasDragged = false
         var pressLocation: CGPoint?
         var releaseLocation: CGPoint?
+
+        var goesHome: Bool {
+            returnsOnRelease || isRefused
+        }
+
+        var movesWindow: Bool {
+            liveDrag || dwindleLiveDrag || goesHome
+        }
     }
 
     enum LiveEdge: Equatable {
@@ -195,7 +204,9 @@ struct MouseInputState {
     var resizeLayout: LayoutType?
     var modifierMouseResize: ModifierMouseResize?
     var moveLayout: LayoutType?
-    var modifierDropFrame: CGRect?
+    var crossingDrop: CrossDisplayDrop?
+    var crossingLanding: DragLanding?
+    var dragLeftHome = false
     var awaitsNativeTitleBarDragTarget = false
     var nativeTitleBarDragPressTimestamp: CGEventTimestamp?
     var nativeTitleBarDragFallbackToken: WindowToken?
@@ -221,13 +232,15 @@ struct MouseInputState {
     var gestureLastAverageX: CGFloat = 0.0
     var gestureLastAverageY: CGFloat = 0.0
     var gestureLastTimestamp: TimeInterval = 0
+    var gestureClockOffset: TimeInterval?
     var lockedGestureContext: LockedGestureContext?
     var activeGestureMode: TrackpadGestureMode?
     var gestureFingerCountMismatchSince: TimeInterval?
     var viewportGestureSessionID: AnimationDriver.GestureSessionID?
     var workspaceSwipeFired = false
     var workspaceSwipeSensitivity: CGFloat = 1
-    let workspaceSwipeTracker = SwipeTracker()
+    var workspaceSwipeCommitTravel: CGFloat = 0
+    let workspaceSwipeTracker = SwipeTracker(historyLimit: WorkspaceSwipeMotion.releaseHistory)
     var suppressGestureStartUntilAllTouchesLift = false {
         didSet { droppedGestureContext = nil }
     }
@@ -259,6 +272,7 @@ struct LiveDragSession {
     var edgeZoneHold: MouseInputState.LiveEdgeZoneHold?
     var hoverTimer: Timer?
     var followUp: Timer?
+    var showsPendingLanding = false
     var tracedView: LiveStripTrace?
 }
 

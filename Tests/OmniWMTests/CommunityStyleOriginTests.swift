@@ -9,8 +9,7 @@ import XCTest
 extension ShellDesktopEditorTests {
     func testCommunityAddedRepositoriesExcludeOfficialsAndKeepOtherReceipts() async throws {
         let context = try await originContext()
-        await context.catalog.requestInstall(context.listing)
-        await context.catalog.install(context.listing)
+        await context.catalog.installConfirmed(context.listing)
         XCTAssertNil(context.catalog.notice)
         let repository = try ShellGitHubStyleSource.Repository(context.remote.address)
         let name = context.listing.name + "-official"
@@ -30,12 +29,14 @@ extension ShellDesktopEditorTests {
         let context = try await originContext(program: true)
         let programs = context.remote.programs
         XCTAssertEqual(context.listing.programs, programs)
-        await context.catalog.requestInstall(context.listing)
-        XCTAssertEqual(context.catalog.confirmingInstall, context.listing)
-        XCTAssertEqual(context.catalog.programs(confirming: context.listing), programs)
-        await context.catalog.install(context.listing)
+        await context.catalog.requestReview([context.listing])
+        let review = try XCTUnwrap(context.catalog.review)
+        XCTAssertEqual(review.items.filter(\.needsApproval).map(\.listing), [context.listing])
+        XCTAssertEqual(review.items.first?.programs, programs)
+        let outcomes = await context.catalog.install(review, approved: [context.listing.id])
+        XCTAssertEqual(outcomes, [context.listing.id: .installed])
         XCTAssertNil(context.catalog.notice)
-        XCTAssertNil(context.catalog.prepared)
+        XCTAssertNil(context.catalog.review)
         for program in programs {
             XCTAssertTrue(FileManager.default.isExecutableFile(atPath: context.installed.appending(path: program).path))
         }
@@ -73,8 +74,7 @@ extension ShellDesktopEditorTests {
         XCTAssertTrue(context.catalog.addedRepositories.isEmpty)
 
         let sibling = context.listing.name + "-sibling"
-        await context.catalog.requestInstall(context.listing)
-        await context.catalog.install(context.listing)
+        await context.catalog.installConfirmed(context.listing)
         try await installCopy(context, named: sibling, source: source)
         XCTAssertEqual(context.catalog.addedRepositories, [repository])
 
@@ -93,9 +93,9 @@ extension ShellDesktopEditorTests {
 
         let other = try XCTUnwrap(reopened.results.first { $0.name == sibling })
         guard case .installed = other else { return XCTFail("Expected a fallback for the installed sibling") }
-        await reopened.remove(restored)
+        await reopened.takeOrNote(restored)
         XCTAssertEqual(reopened.addedRepositories, [repository])
-        await reopened.remove(other)
+        await reopened.takeOrNote(other)
         XCTAssertTrue(reopened.addedRepositories.isEmpty)
     }
 
@@ -126,6 +126,8 @@ extension ShellDesktopEditorTests {
         }
         try await installCopy(context, source: oldSource, files: oldFiles)
         XCTAssertEqual(context.catalog.status(of: context.listing), .otherCopy(from: oldRepository))
+        XCTAssertFalse(context.catalog.hasCopy(of: context.listing))
+        XCTAssertTrue(context.catalog.exists(context.listing))
         XCTAssertEqual(context.listing.repositoryName, "\(context.remote.owner)/\(context.remote.repository)")
         let newer = try await publishOffer(context, version: nextVersion(context.version)).listing
         XCTAssertEqual(context.catalog.status(of: newer), .otherCopy(from: oldRepository))
@@ -153,8 +155,7 @@ extension ShellDesktopEditorTests {
 
     func testCommunityTreatsAnUnreceiptedStyleAsALocalReplacement() async throws {
         let context = try await originContext()
-        await context.catalog.requestInstall(context.listing)
-        await context.catalog.install(context.listing)
+        await context.catalog.installConfirmed(context.listing)
         let receipt = context.installed.appending(path: ShellStyleInstaller.receiptName)
         try FileManager.default.removeItem(at: receipt)
         try await context.local.configuration.refresh()
@@ -172,8 +173,7 @@ extension ShellDesktopEditorTests {
 
     func testCommunityUpdatesGitHubStylesAndAsksBeforeBackingUpLocalEdits() async throws {
         let context = try await originContext()
-        await context.catalog.requestInstall(context.listing)
-        await context.catalog.install(context.listing)
+        await context.catalog.installConfirmed(context.listing)
         XCTAssertEqual(try ShellStyleInstaller.receipt(in: context.installed)?.origin, context.remote.styleOrigin)
         let next = try nextVersion(context.version)
         let newer = try await publishOffer(context, version: next).listing
@@ -221,8 +221,7 @@ extension ShellDesktopEditorTests {
 
     func testAFailedCommunityGitHubDownloadKeepsInstalledFilesAndTheReceiptUntouched() async throws {
         let context = try await originContext()
-        await context.catalog.requestInstall(context.listing)
-        await context.catalog.install(context.listing)
+        await context.catalog.installConfirmed(context.listing)
         let receipt = try XCTUnwrap(ShellStyleInstaller.receipt(in: context.installed))
         let newer = try await publishOffer(context, version: nextVersion(context.version))
         let missing = try XCTUnwrap(context.remote.files.last)
@@ -242,21 +241,15 @@ extension ShellDesktopEditorTests {
         )
     }
 
-    func testAnActiveCommunityGitHubUpdateKeepsProfileSettingsAndUnsavedEditorText() async throws {
+    func testAnActiveCommunityGitHubUpdateKeepsProfileSettings() async throws {
         let context = try await originContext()
-        context.local.editor.attach(SettingsNavigationModel())
-        await context.catalog.requestInstall(context.listing)
-        await context.catalog.install(context.listing)
+        await context.catalog.installConfirmed(context.listing)
         await context.catalog.use(context.listing)
-        let selected = await context.local.editor.selectStyle(context.listing.name)
-        XCTAssertTrue(selected)
+        await context.local.editor.follow()
+        XCTAssertEqual(context.local.editor.selectedStyle, context.listing.name)
         try await context.local.configuration.setWidgetValue(
             .string("#123456FF"), widget: "omniwm", key: "iconColor", profile: context.listing.name
         )
-        await context.local.editor.reload()
-        let draft = await dirtyText(context.local.editor, value: "#654321FF")
-        let draftBefore = context.local.editor.draft(draft)
-        XCTAssertTrue(context.local.editor.hasUnsavedChanges)
         let settings = context.local.shell.appending(path: "shell.luau")
         let saved = try Data(contentsOf: settings)
         let next = try nextVersion(context.version)
@@ -267,13 +260,10 @@ extension ShellDesktopEditorTests {
 
         XCTAssertEqual(context.local.configuration.config.profile, context.listing.name)
         XCTAssertEqual(context.local.editor.snapshot?.style.manifest?.version, next)
-        XCTAssertEqual(context.local.editor.draft(draft), draftBefore)
-        XCTAssertTrue(context.local.editor.hasUnsavedChanges)
         XCTAssertEqual(try Data(contentsOf: settings), saved)
-        await context.catalog.remove(newer)
-        XCTAssertNotNil(context.catalog.notice)
-        XCTAssertEqual(context.local.editor.pendingTransition, .style(ShellDefaults.profile))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: context.installed.path))
+        await context.catalog.takeOrNote(newer)
+        XCTAssertEqual(context.local.configuration.config.profile, ShellDefaults.profile)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: context.installed.path))
     }
 }
 

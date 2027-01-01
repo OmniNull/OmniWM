@@ -377,7 +377,8 @@ extension MultitouchGestureSource {
         location: CGPoint,
         terminalPhase: NSEvent.Phase = .ended,
         contactSession: MultitouchContactSession? = nil,
-        lastBelowThreshold: CGPoint? = nil
+        lastBelowThreshold: CGPoint? = nil,
+        clockOffset: TimeInterval? = nil
     ) {
         lastRawCallbackTimestamp = frame.timestamp
         lastRawCallbackGeneration = generation
@@ -394,6 +395,7 @@ extension MultitouchGestureSource {
         previousActiveCount = result.activeCount
         if var snapshot = result.snapshot {
             snapshot.lastBelowThreshold = lastBelowThreshold
+            snapshot.clockOffset = clockOffset
             snapshot.surfaceAspectRatio = contactSession.map { devices.surfaceAspectRatio(at: $0.slot) } ?? 1
             onSnapshot?(snapshot)
         }
@@ -462,7 +464,8 @@ extension MultitouchGestureSource {
                 location: cursorLocation,
                 terminalPhase: delivery.kind == .cancelled ? .cancelled : .ended,
                 contactSession: contactSession,
-                lastBelowThreshold: delivery.lastBelowThreshold
+                lastBelowThreshold: delivery.lastBelowThreshold,
+                clockOffset: delivery.clockOffset
             )
         }
     }

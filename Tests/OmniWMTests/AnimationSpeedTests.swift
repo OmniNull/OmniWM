@@ -6,6 +6,49 @@ import CoreGraphics
 import XCTest
 
 final class AnimationSpeedTests: XCTestCase {
+    func testFeelsPreserveRelativeSpringPaceAndApplySpeedOnce() {
+        let column = SpringConfig.niriHorizontalViewMovement
+        let workspace = WorkspaceSwipeMotion.springConfig
+        let speed = AnimationSpeed.range.upperBound
+        for feel in MotionFeel.allCases {
+            let motion = MotionSnapshot(animationsEnabled: true, animationSpeed: speed, animationFeel: feel)
+            for base in [column, workspace, .niriWindowMovement, .niriWindowResize] {
+                let spring = motion.scaled(base)
+                let frequency = (base.stiffness * feel.stiffnessScale).squareRoot()
+                XCTAssertEqual(spring.stiffness.squareRoot(), frequency * speed)
+                XCTAssertEqual(spring.dampingRatio, base.dampingRatio * feel.dampingScale)
+                XCTAssertEqual(spring.epsilon, base.epsilon)
+                XCTAssertEqual(spring.velocityEpsilon, base.velocityEpsilon)
+            }
+            let cubic = CubicConfig.hyprlandDwindle
+            let dwindle = motion.scaled(cubic)
+            let pace = (motion.scaled(column).stiffness / column.stiffness).squareRoot()
+            XCTAssertEqual(dwindle.duration * pace, cubic.duration, accuracy: cubic.duration.ulp)
+            XCTAssertEqual(dwindle.controlPoint1, cubic.controlPoint1)
+            XCTAssertEqual(dwindle.controlPoint2, cubic.controlPoint2)
+        }
+    }
+
+    func testLivelyChangesDampingOnlyAndQuickFeelsShortenDwindle() {
+        func spring(_ feel: MotionFeel) -> SpringConfig {
+            MotionSnapshot(animationsEnabled: true, animationFeel: feel).scaled(.niriWindowMovement)
+        }
+        let balanced = spring(.balanced)
+        XCTAssertEqual(balanced, .niriWindowMovement)
+        XCTAssertEqual(spring(.lively).stiffness, balanced.stiffness)
+        XCTAssertLessThan(spring(.lively).dampingRatio, balanced.dampingRatio)
+        XCTAssertEqual(spring(.snappy).dampingRatio, spring(.lively).dampingRatio)
+        XCTAssertEqual(spring(.crisp).dampingRatio, balanced.dampingRatio)
+        XCTAssertLessThan(spring(.gentle).dampingRatio, spring(.lively).dampingRatio)
+        func duration(_ feel: MotionFeel) -> TimeInterval {
+            MotionSnapshot(animationsEnabled: true, animationFeel: feel).scaled(.hyprlandDwindle).duration
+        }
+        XCTAssertGreaterThan(duration(.gentle), duration(.balanced))
+        XCTAssertEqual(duration(.balanced), duration(.lively))
+        XCTAssertGreaterThan(duration(.lively), duration(.snappy))
+        XCTAssertGreaterThan(duration(.snappy), duration(.crisp))
+    }
+
     func testDefaultSpeedPreservesOriginalCurves() {
         XCTAssertEqual(MotionSnapshot.enabled.scaled(SpringConfig.default), .default)
         let cubic = MotionSnapshot.enabled.scaled(CubicConfig.hyprlandDwindle)

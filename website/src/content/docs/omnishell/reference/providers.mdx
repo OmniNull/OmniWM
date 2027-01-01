@@ -27,7 +27,7 @@ return {
 }
 ```
 
-The first argument must name an executable inside the component folder. Give scripts an executable bit and a valid shebang. Every executable file in a package must be a program its provider declares, and no file may be setuid or setgid: Community refuses a package that breaks either rule, and the public catalog skips it. Arguments are passed directly, without a shell. Before an enabled instance launches an unapproved program, OmniWM automatically asks whether to trust it. You can also review a pending program under **Settings > Network & Permissions > Programs**. Installing a component or enabling its instance does not grant trust.
+The first argument must name an executable inside the component folder. Give scripts an executable bit and a valid shebang. Every executable file in a package must be a program its provider declares, and no file may be setuid or setgid: Community refuses a package that breaks either rule, and the public catalog skips it. Arguments are passed directly, without a shell. Before an enabled instance launches an unapproved program, OmniWM automatically asks whether to trust it. You can also review a pending program under **Settings > Permissions > Programs that come with widgets**. Installing a component or enabling its instance does not grant trust.
 
 For a component that appears only in a [bar lane](/omnishell/configuration/bars-drawers/#component-buttons), set `views = { "bar" }` in the manifest and implement `views.bar` in `component.luau`. This view displays the provider's `summary` topic when available and sends a `toggle` action on click.
 

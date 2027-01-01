@@ -57,7 +57,7 @@ extension NiriLayoutHandler {
     private func presentColumnMessage(_ pending: PendingColumnMessage, controller: WMController) {
         guard let engine = controller.niriEngine else { return }
         let workspaceId = pending.workspaceId
-        guard pending.userActionCount == controller.userActionCount else {
+        guard !controller.hasUserActed(since: pending.userActionCount, in: workspaceId) else {
             pendingColumnMessage = nil
             return
         }

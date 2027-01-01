@@ -95,12 +95,6 @@ actor ShellWidgetSourceLoader {
         var libraryPaths: [URL] {
             libraryDirectories.map { $0.appendingPathComponent("lib", isDirectory: true) }
         }
-
-        var libraries: [URL] {
-            libraryPaths.filter {
-                (try? $0.resolvingSymlinksInPath().resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
-            }
-        }
     }
 
     struct Prepared: Sendable {
@@ -110,17 +104,30 @@ actor ShellWidgetSourceLoader {
 
     static let sourceLimit = 1 << 20
     static let moduleLimit = 64
-    let queue = DispatchSerialQueue(label: "com.barut.OmniWM.shell.source", qos: .utility)
+    nonisolated let queue = DispatchSerialQueue(label: "com.barut.OmniWM.shell.source", qos: .userInitiated)
     nonisolated var unownedExecutor: UnownedSerialExecutor {
         queue.asUnownedSerialExecutor()
     }
 
     func prepare(_ input: Input) throws -> Prepared {
-        let source = try Self.build(input)
-        return Prepared(source: source, fingerprint: Self.fingerprint(input, components: source.componentDescriptors))
+        var listing = ShellSourceListing()
+        let source = try Self.build(input, sharing: &listing)
+        return Prepared(
+            source: source,
+            fingerprint: Self.fingerprint(input, components: source.componentDescriptors, sharing: &listing)
+        )
+    }
+
+    func scan(_ request: ShellSourceScan.Request) -> ShellSourceScan {
+        ShellSourceScan(request)
     }
 
     static func build(_ input: Input) throws -> ShellWidgetSource {
+        var listing = ShellSourceListing()
+        return try build(input, sharing: &listing)
+    }
+
+    static func build(_ input: Input, sharing listing: inout ShellSourceListing) throws -> ShellWidgetSource {
         var preparation = ShellConsentIdentity.Preparation(shellDirectory: input.shellDirectory)
         let principal = input.principal
         let identities = try preparation.identities(for: input.sourceURL, principal: principal)
@@ -137,7 +144,7 @@ actor ShellWidgetSourceLoader {
         }
         let resolution = try input.resolveComponents()
         let descriptors = try bindConsent(to: resolution?.descriptors ?? [], using: &preparation)
-        let files = packageFiles(input, components: descriptors)
+        let files = packageFiles(input, components: descriptors, sharing: &listing)
         let limit = resolution == nil ? moduleLimit : ShellComponentCatalog.rootModuleLimit
         guard files.count <= limit else {
             throw ShellScriptFailure(
@@ -145,9 +152,10 @@ actor ShellWidgetSourceLoader {
                 message: "\(input.name) has \(files.count) Luau files; the limit is \(limit)"
             )
         }
+        let entry = input.sourceURL.standardizedFileURL
         let modules = try files
-            .filter { input.isBarComponent || $0.url.standardizedFileURL != input.sourceURL.standardizedFileURL }
-            .map { ShellWidgetSource.Module(path: $0.path, source: try read($0.url)) }
+            .filter { input.isBarComponent || $0.file.url.standardizedFileURL != entry }
+            .map { ShellWidgetSource.Module(path: $0.path, source: try listing.source(at: $0.file.url)) }
         var source = ShellWidgetSource(chunk: "@" + input.relativePath(input.sourceURL), main: main, modules: modules)
         setRootMetadata(input, principal: principal, identities: identities, on: &source)
         source.moduleLimit = limit
@@ -189,57 +197,51 @@ actor ShellWidgetSourceLoader {
         return descriptors
     }
 
-    static func packageFiles(_ input: Input, components: [ShellComponentDescriptor] = []) -> [(
-        url: URL,
-        path: String
-    )] {
-        guard input.contained else { return [(input.sourceURL, input.sourceURL.lastPathComponent)] }
-        let own = entries(in: input.sourceURL.deletingLastPathComponent(), directories: false)
-            .map { ($0, input.relativePath($0)) }
+    static func packageFiles(
+        _ input: Input, components: [ShellComponentDescriptor] = [], sharing listing: inout ShellSourceListing
+    ) -> [(file: ShellSourceListing.File, path: String)] {
+        guard input.contained else { return [(listing.file(at: input.sourceURL), input.sourceURL.lastPathComponent)] }
+        let folder = input.sourceURL.deletingLastPathComponent()
         let layer = input.layer
-        let prefix = layer.isEmpty ? "lib/" : layer + "/lib/"
-        var shared: Set<String> = []
-        let library = input.libraries.flatMap { library in
-            entries(in: library, directories: false, sharedLibrary: true).compactMap { file -> (URL, String)? in
-                let name = String(file.standardizedFileURL.path.dropFirst(library.standardizedFileURL.path.count + 1))
-                return shared.insert(name).inserted ? (file, prefix + name) : nil
-            }
-        }
-        let componentFiles = components.flatMap { component in
-            let prefix = (layer.isEmpty ? "" : layer + "/") + "widgets/" + component.widget + "/"
-            return entries(in: component.folder, directories: false).map { file in
-                let name = String(
-                    file.standardizedFileURL.path
-                        .dropFirst(component.folder.standardizedFileURL.path.count + 1)
-                )
-                return (file, prefix + name)
-            }
-        }
+        let prefix = layer.isEmpty ? "" : layer + "/"
+        var sources = [(listing.folder(folder), input.relativePath(folder) + "/", false)]
+        sources += input.libraryPaths.map { (listing.folder($0), prefix + "lib/", true) }
+        sources += components.map { (listing.folder($0.folder), prefix + "widgets/" + $0.widget + "/", false) }
         var paths: Set<String> = []
-        return (own + library + componentFiles).filter { paths.insert($0.1).inserted }
-    }
-
-    static func packageDirectories(_ input: Input, components: [ShellComponentDescriptor] = []) -> [URL] {
-        guard input.contained else { return [] }
-        return entries(in: input.sourceURL.deletingLastPathComponent(), directories: true)
-            + input.libraryPaths.flatMap { [$0] + entries(in: $0, directories: true) }
-            + components.flatMap { [$0.folder] + entries(in: $0.folder, directories: true) }
+        return sources.flatMap { folder, prefix, isLibrary in
+            folder.files.compactMap { file in
+                guard isLibrary || !file.isMetadata, paths.insert(prefix + file.name).inserted else { return nil }
+                return (file, prefix + file.name)
+            }
+        }
     }
 
     static func fingerprint(
-        _ input: Input,
-        components: [ShellComponentDescriptor] = []
+        _ input: Input, components: [ShellComponentDescriptor] = []
+    ) -> [String: SettingsFileAccess.Fingerprint] {
+        var listing = ShellSourceListing()
+        return fingerprint(input, components: components, sharing: &listing)
+    }
+
+    static func fingerprint(
+        _ input: Input, sharing listing: inout ShellSourceListing
+    ) -> [String: SettingsFileAccess.Fingerprint] {
+        fingerprint(input, components: (try? input.resolveComponents())?.descriptors ?? [], sharing: &listing)
+    }
+
+    static func fingerprint(
+        _ input: Input, components: [ShellComponentDescriptor], sharing listing: inout ShellSourceListing
     ) -> [String: SettingsFileAccess.Fingerprint] {
         var result: [String: SettingsFileAccess.Fingerprint] = [:]
-        for file in packageFiles(input, components: components) {
-            result[file.path] = SettingsFileAccess.currentFingerprint(at: file.url)
+        for (file, path) in packageFiles(input, components: components, sharing: &listing) {
+            result[path] = file.fingerprint
         }
         if input.contained {
             let url = input.sourceURL.deletingLastPathComponent().appendingPathComponent(ShellRootSettings.fileName)
             result[url.path] = SettingsFileAccess.currentFingerprint(at: url)
         }
-        for url in ShellFontLibrary.folders(input.directories).flatMap(ShellFontLibrary.files(in:)) {
-            result[url.path] = SettingsFileAccess.currentFingerprint(at: url)
+        for folder in ShellFontLibrary.folders(input.directories) {
+            for font in listing.fonts(in: folder) { result[font.url.path] = font.fingerprint }
         }
         if let instances = input.componentInstances {
             let names = Set(instances.map(\.widget) + components.map(\.widget))
@@ -269,30 +271,9 @@ actor ShellWidgetSourceLoader {
     }
 
     static func entries(in folder: URL, directories: Bool, sharedLibrary: Bool = false) -> [URL] {
-        let resolved = folder.resolvingSymlinksInPath().standardizedFileURL
-        let prefixLength = resolved.path.count + 1
-        return FileManager.default.enumerator(
-            at: resolved,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        )?.compactMap { entry in
-            guard let url = entry as? URL else { return nil }
-            let relative = url.standardizedFileURL.path.dropFirst(prefixLength)
-            if directories {
-                guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { return nil }
-            } else {
-                guard url.pathExtension == "luau", sharedLibrary || !isMetadata(relative) else { return nil }
-            }
-            return folder.appendingPathComponent(String(relative), isDirectory: directories)
-        } ?? []
-    }
-
-    private static func isMetadata(_ relative: Substring) -> Bool {
-        let components = relative.split(separator: "/")
-        let path = components.first == "widgets" && components.count > 2 ? components.dropFirst(2) : components[...]
-        guard path.count == 1, let name = path.first else { return false }
-        return name == ShellComponentCatalog.manifestName || name == ShellRootSettings.fileName ||
-            name == ShellStyleManifest.fileName
+        let listed = ShellSourceListing.Folder(at: folder)
+        return directories ? listed.directories
+            : listed.files.filter { sharedLibrary || !$0.isMetadata }.map(\.url)
     }
 
     static func read(_ url: URL) throws -> String {

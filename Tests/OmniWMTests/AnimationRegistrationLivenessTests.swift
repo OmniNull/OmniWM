@@ -857,7 +857,8 @@ final class AnimationRegistrationLivenessTests: XCTestCase {
                 fullscreenLayoutFrame: monitorSnapshot.fullscreenLayoutFrame,
                 scale: monitorSnapshot.scale,
                 settings: controller.resolvedDwindleSettings(for: monitor),
-                tabRailWidth: TabRailStyle.compact.reservedWidth
+                tabRailWidth: TabRailStyle.compact.reservedWidth,
+                tabRailEdge: TabRailStyle.compact.edge
             ),
             targetFrames: targetFrames
         )

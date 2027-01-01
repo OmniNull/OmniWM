@@ -13,79 +13,6 @@ import XCTest
 
     @MainActor
     final class OverviewLayerCompositorLiveTests: XCTestCase {
-        func testCompositorKeepsExpandedWallpaperBehindRibbonCards() async throws {
-            guard CGPreflightScreenCaptureAccess()
-            else { throw MissingTestPrerequisite("Screen Recording permission is required") }
-            _ = NSApplication.shared
-            let screen = try XCTUnwrap(NSScreen.main)
-            let panel = NSPanel(
-                contentRect: CGRect(x: screen.frame.midX - 400, y: screen.frame.midY - 180, width: 800, height: 360),
-                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
-            )
-            panel.isReleasedWhenClosed = false
-            panel.isOpaque = false
-            panel.backgroundColor = .clear
-            panel.hasShadow = false
-            panel.ignoresMouseEvents = true
-            let view = OverviewView(frame: CGRect(x: 0, y: 0, width: 800, height: 360))
-            panel.contentView = view
-            defer { panel.close() }
-            let context = try XCTUnwrap(CGContext(
-                data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            ))
-            context.setFillColor(CGColor(red: 0, green: 0, blue: 1, alpha: 1))
-            context.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
-            let wallpaper = try XCTUnwrap(context.makeImage())
-            view.layerRenderer.wallpaperForDisplay = { _, _ in wallpaper }
-            let workspaceId = UUID()
-            let cards = [50.0, 630.0].enumerated().map { index, x in
-                var item = OverviewWindowItem(
-                    handle: WindowHandle(id: WindowToken(pid: getpid(), windowId: index + 1)),
-                    windowId: index + 1, workspaceId: workspaceId, title: "Window \(index + 1)",
-                    appName: "App", appIcon: nil, originalFrame: .zero,
-                    overviewFrame: CGRect(x: x, y: 100, width: 100, height: 130), matchesSearch: true
-                )
-                item.isTiled = true
-                return item
-            }
-            var layout = OverviewLayout()
-            layout.replaceWorkspaceSections([OverviewWorkspaceSection(
-                workspaceId: workspaceId, name: "Workspace", windows: cards,
-                sectionFrame: CGRect(x: 0, y: 60, width: 800, height: 240), labelFrame: .zero, gridFrame: .zero,
-                isActive: true, displayId: screen.displayId,
-                visibleFrame: CGRect(x: 180, y: 60, width: 300, height: 220),
-                ribbonFrame: CGRect(x: 20, y: 60, width: 760, height: 220)
-            )])
-            view.updateLayout(layout, state: .open, searchQuery: "", selectedWindowHandle: nil)
-            view.updateLayer()
-            panel.orderBack(nil)
-            panel.displayIfNeeded()
-            CATransaction.flush()
-            let content = try await SCShareableContent.currentProcess
-            let window = try XCTUnwrap(content.windows.first { Int($0.windowID) == panel.windowNumber })
-            let config = SCStreamConfiguration()
-            config.width = 800
-            config.height = 360
-            config.showsCursor = false
-            config.ignoreShadowsSingleWindow = true
-            config.shouldBeOpaque = false
-            let image = try await SCScreenshotManager.captureImage(
-                contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: config
-            )
-            let bitmap = try Bitmap(image: image)
-            XCTAssertEqual(bitmap.color(at: CGPoint(x: 70, y: 80)), .blue)
-            XCTAssertEqual(bitmap.color(at: CGPoint(x: 710, y: 80)), .blue)
-            XCTAssertFalse(panel.isKeyWindow)
-            if let path = ProcessInfo.processInfo.environment["OMNIWM_OVERVIEW_TEST_CAPTURE_PATH"] {
-                let destination = try XCTUnwrap(CGImageDestinationCreateWithURL(
-                    URL(fileURLWithPath: path) as CFURL, "public.png" as CFString, 1, nil
-                ))
-                CGImageDestinationAddImage(destination, image, nil)
-                XCTAssertTrue(CGImageDestinationFinalize(destination))
-            }
-        }
-
         func testCompositorPreservesPreviewCropOrientationAndTransparentBackdrop() async throws {
             guard CGPreflightScreenCaptureAccess()
             else { throw MissingTestPrerequisite("Screen Recording permission is required") }
@@ -116,9 +43,9 @@ import XCTest
                 hoveredBorderColor: SettingsColor(red: 1, green: 1, blue: 1, alpha: 1),
                 selectedBorderColor: SettingsColor(red: 1, green: 1, blue: 1, alpha: 1)
             )
+            view.updatePalette(palette)
             view.updateLayout(
-                layout, state: .open, searchQuery: "", selectedWindowHandle: nil,
-                palette: palette, animationsEnabled: false
+                layout, state: .open, searchQuery: "", selectedWindowHandle: nil, animationsEnabled: false
             )
             view.updatePreview(try makeQuadrantPreview(), for: handle)
             let card = try XCTUnwrap(view.layerRenderer.windowLayers[handle])
@@ -140,8 +67,9 @@ import XCTest
                 contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: config
             )
             let bitmap = try Bitmap(image: image)
-            let preview = OverviewRenderGeometry.aspectFitRect(
-                contentSize: CGSize(width: 320, height: 200), in: cardFrame.insetBy(dx: 1, dy: 1)
+            let previewHeight = cardFrame.width * 200 / 320
+            let preview = CGRect(
+                x: cardFrame.minX, y: cardFrame.maxY - previewHeight, width: cardFrame.width, height: previewHeight
             )
             XCTAssertEqual(
                 bitmap.color(at: CGPoint(
@@ -172,11 +100,11 @@ import XCTest
                 .yellow
             )
             XCTAssertEqual(bitmap.pixel(at: CGPoint(x: 20, y: 20)).3, 0)
-            XCTAssertTrue(bitmap.hasWhitePixel(in: CGRect(
-                x: cardFrame.minX + 38,
-                y: cardFrame.minY + 18,
-                width: 120,
-                height: 16
+            let caption = CGRect(origin: cardFrame.origin, size: CGSize(
+                width: cardFrame.width, height: layout.metrics.caption
+            ))
+            XCTAssertTrue(bitmap.hasWhitePixel(in: caption.insetBy(
+                dx: layout.metrics.padding / 2, dy: layout.metrics.padding / 2
             )))
             XCTAssertFalse(panel.isKeyWindow)
             XCTAssertFalse(panel.isMainWindow)
@@ -232,7 +160,8 @@ import XCTest
                 hoveredBorderColor: white,
                 selectedBorderColor: white
             )
-            view.updateLayout(layout, state: .opening, searchQuery: "", selectedWindowHandle: nil, palette: palette)
+            view.updatePalette(palette)
+            view.updateLayout(layout, state: .opening, searchQuery: "", selectedWindowHandle: nil)
             view.updatePreview(try makeQuadrantPreview(), for: handle)
             view.updateLayer()
             panel.orderBack(nil)
@@ -296,8 +225,8 @@ import XCTest
                 originalFrame: originalFrame ?? cardFrame, overviewFrame: cardFrame, matchesSearch: true
             )
             let section = OverviewWorkspaceSection(
-                workspaceId: workspaceId, name: "Workspace", windows: [item],
-                sectionFrame: cardFrame, labelFrame: .zero, gridFrame: cardFrame, isActive: true
+                workspaceId: workspaceId, number: "1", name: "Workspace", windows: [item],
+                sectionFrame: cardFrame, labelFrame: .zero, contentFrame: cardFrame, isActive: true
             )
             var layout = OverviewLayout()
             layout.replaceWorkspaceSections([section])
@@ -333,10 +262,11 @@ import XCTest
                     }
                 }
             }
-            return try XCTUnwrap(OverviewPreviewFrame(
-                pixelBuffer: pixelBuffer,
-                contentRect: CGRect(x: 40, y: 20, width: 320, height: 200)
-            ))
+            let surface = try XCTUnwrap(CVPixelBufferGetIOSurface(pixelBuffer)?.takeUnretainedValue())
+            return OverviewPreviewFrame(
+                surface: surface,
+                contentsRect: CGRect(x: 40.0 / 400, y: 20.0 / 240, width: 320.0 / 400, height: 200.0 / 240)
+            )
         }
 
         private enum Color {

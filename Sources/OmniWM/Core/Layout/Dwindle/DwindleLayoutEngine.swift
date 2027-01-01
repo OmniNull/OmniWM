@@ -29,6 +29,7 @@ final class DwindleLayoutEngine {
 
     var settings: DwindleSettings = DwindleSettings()
     var tabRailWidth: CGFloat = 12
+    var tabRailEdge: TabRailPosition = .left
     var animationClock: AnimationClock?
     var onFullscreenChange: ((WindowToken, Bool) -> Void)?
     var isMutationSanctioned = true
@@ -57,6 +58,23 @@ final class DwindleLayoutEngine {
 
     func existingState(for workspaceId: WorkspaceDescriptor.ID) -> DwindleWorkspaceState? {
         states[workspaceId]
+    }
+
+    func withLiveMoveSource<Result>(
+        _ body: (borrowing DwindleNode, borrowing DwindleWorkspaceState) -> Result
+    ) -> Result? {
+        guard let move = interactiveMove,
+              liveMoveWorkspaceId == move.workspaceId,
+              liveMoveToken == move.token,
+              let state = states[move.workspaceId],
+              let source = state.leafByToken[move.token],
+              !state.excludedTokens.contains(move.token),
+              let tile = source.tile
+        else { return nil }
+        let member = move.startFrame == nil
+            ? tile.member(for: move.token) : visibleMember(in: tile, excluding: state.excludedTokens)
+        guard let member, member.token == move.token, !member.isFullscreen else { return nil }
+        return body(source, state)
     }
 
     func root(for workspaceId: WorkspaceDescriptor.ID) -> DwindleNode? {

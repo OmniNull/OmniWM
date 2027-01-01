@@ -32,7 +32,7 @@ struct FillLeftOfNotchWidthRows: View {
                             format: .number
                         )
                         .labelsHidden()
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.bordered)
                         .frame(width: 64)
                         .multilineTextAlignment(.trailing)
                         .onSubmit(commit)

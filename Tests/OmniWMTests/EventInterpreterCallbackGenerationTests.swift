@@ -133,7 +133,7 @@ final class EventInterpreterCallbackGenerationTests: XCTestCase {
         ))))
         XCTAssertEqual(windowServerQueries, 0)
 
-        controller.axEventHandler.handleWindowTitleChanged(windowId: UInt32(windowId))
+        controller.axEventHandler.handleWindowTitleChanged(windowId: UInt32(windowId), pid: pid + 1)
         XCTAssertEqual(windowServerQueries, 1)
     }
 

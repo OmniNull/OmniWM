@@ -51,23 +51,36 @@ extension CommunityCatalog {
     }
 
     func receipt(for package: CommunityListing) -> ShellStyleInstaller.Receipt? {
-        switch package.kind {
-        case .style: configuration.styles.first { $0.name == package.name }?.receipt
-        case .widget: installed.widgetReceipts[package.name]
-        case .palette: installed.paletteReceipts[package.name]
-        case .app: installed.appReceipts[package.name]
-        case .flex: flexRecipes?.recipes.first { $0.name == package.name }?.receipt
+        receipt(package.kind, package.name)
+    }
+
+    func receipt(_ kind: CatalogKind, _ name: String) -> ShellStyleInstaller.Receipt? {
+        switch kind {
+        case .style: configuration.styles.first { $0.name == name }?.receipt
+        case .widget: installed.widgetReceipts[name]
+        case .palette: installed.paletteReceipts[name]
+        case .app: installed.appReceipts[name]
+        case .flex: flexRecipes?.recipes.first { $0.name == name }?.receipt
         }
     }
 
     func exists(_ package: CommunityListing) -> Bool {
-        switch package.kind {
-        case .style: configuration.styles.contains { $0.name == package.name }
-        case .widget: installed.widgetNames.contains(package.name)
-        case .palette: installed.paletteNames.contains(package.name)
-        case .app: installed.appNames.contains(package.name)
-        case .flex: flexRecipes?.recipes.contains { $0.name == package.name } == true
+        exists(package.kind, package.name)
+    }
+
+    func exists(_ kind: CatalogKind, _ name: String) -> Bool {
+        switch kind {
+        case .style: configuration.styles.contains { $0.name == name }
+        case .widget: installed.widgetNames.contains(name)
+        case .palette: installed.paletteNames.contains(name)
+        case .app: installed.appNames.contains(name)
+        case .flex: flexRecipes?.recipes.contains { $0.name == name } == true
         }
+    }
+
+    func hasCopy(of listing: CommunityListing) -> Bool {
+        guard let receipt = receipt(for: listing) else { return false }
+        return listing.owns(receipt)
     }
 
     func location(of package: CommunityListing) -> URL {

@@ -31,6 +31,18 @@ enum MonitorOverrideTarget: Identifiable {
         }
     }
 
+    var output: OutputId {
+        switch self {
+        case let .connected(monitor): OutputId(from: monitor)
+        case let .saved(output, _): output
+        }
+    }
+
+    var isIdentified: Bool {
+        if case .saved(_, .row) = self { return false }
+        return true
+    }
+
     var savedIdentifier: String? {
         guard case let .saved(output, id) = self else { return nil }
         if case let .row(uuid) = id { return uuid.uuidString }
@@ -65,6 +77,13 @@ enum MonitorOverrideTarget: Identifiable {
         }
     }
 
+    func newRow<Row: MonitorSettingsType>(_ make: (String) -> Row) -> Row {
+        var row = make(name)
+        row.monitorDisplayUUID = output.displayUUID
+        row.monitorDisplayId = output.displayId
+        return row
+    }
+
     func store<Row: MonitorSettingsType>(_ value: Row?, in rows: inout [Row]) where Row.ID == UUID {
         if let monitor {
             if let value { MonitorSettingsStore.update(value, for: monitor, in: &rows) }
@@ -72,6 +91,24 @@ enum MonitorOverrideTarget: Identifiable {
         } else if let existing = settings(in: rows), let index = rows.firstIndex(of: existing) {
             if let value { rows[index] = value }
             else { rows.remove(at: index) }
+        }
+    }
+
+    func rows<Row: MonitorSettingsType>(in rows: [Row]) -> [Row] where Row.ID == UUID {
+        rows.filter(owns)
+    }
+
+    func replaceRows<Row: MonitorSettingsType>(in rows: inout [Row], with values: [Row]) where Row.ID == UUID {
+        let index = rows.firstIndex(where: owns) ?? rows.endIndex
+        rows.removeAll(where: owns)
+        rows.insert(contentsOf: values, at: index)
+    }
+
+    private func owns<Row: MonitorSettingsType>(_ row: Row) -> Bool where Row.ID == UUID {
+        switch self {
+        case let .connected(monitor): MonitorSettingsStore.belongs(row, to: monitor)
+        case let .saved(output, .row(id)): row.id == id && OutputId(override: row) == output
+        case let .saved(_, .output(identity)): OutputId(override: row).selectionIdentity == identity
         }
     }
 }
@@ -85,7 +122,7 @@ extension OutputId {
         )
     }
 
-    fileprivate var selectionIdentity: Self {
+    var selectionIdentity: Self {
         guard displayUUID == nil else { return self }
         return Self(displayId: displayId, name: name.folding(options: .caseInsensitive, locale: nil))
     }

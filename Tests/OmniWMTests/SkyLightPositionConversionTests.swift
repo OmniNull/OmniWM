@@ -15,24 +15,6 @@ final class SkyLightPositionConversionTests: XCTestCase {
         assertRect(roundTrippedFrame, frame)
     }
 
-    func testSkyLightPositionUsesConvertedRectangleOrigin() throws {
-        let frame = try Self.testFrame()
-        let positions = AXManager.windowServerPositions([
-            SkyLightPositionTarget(token: WindowToken(pid: 7, windowId: 42), frame: frame)
-        ])
-        let position = try XCTUnwrap(positions.first)
-        let convertedFrame = ScreenCoordinateSpace.toWindowServer(rect: frame)
-        let pointConvertedOrigin = ScreenCoordinateSpace.toWindowServer(point: frame.origin)
-
-        XCTAssertEqual(position.windowId, 42)
-        assertPoint(position.origin, convertedFrame.origin)
-        XCTAssertEqual(
-            pointConvertedOrigin.y - position.origin.y,
-            convertedFrame.height
-        )
-        XCTAssertNotEqual(position.origin.y, pointConvertedOrigin.y)
-    }
-
     private static func testFrame() throws -> CGRect {
         let screen = try XCTUnwrap(NSScreen.screens.first)
         return CGRect(

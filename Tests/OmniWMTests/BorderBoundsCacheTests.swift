@@ -447,7 +447,7 @@ final class BorderBoundsCacheTests: XCTestCase {
             borderWindowOperations: BorderWindow.Operations(
                 createLayerPanel: { frame in
                     _ = NSApplication.shared
-                    return UnshownBorderPanel(frame: frame, prefersNativeRim: false)
+                    return UnshownBorderPanel(frame: frame)
                 },
                 excludeFromScreencaptureSelection: { _ in },
                 queryWindowInfoDeferred: { _ in nil },

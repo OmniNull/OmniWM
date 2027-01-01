@@ -17,11 +17,13 @@ struct AppWindowCornerSettings: View {
         if hasExternalConfiguration {
             externalConfigurationEditor
         } else {
-            Picker("System-wide Window Corners", selection: selectionBinding) {
-                Text("macOS Default").tag(Selection.systemDefault)
-                Text("Custom").tag(Selection.custom)
+            HStack {
+                Text("Corners of all Mac windows")
+                Spacer(minLength: 12)
+                choice("As macOS does", .systemDefault)
+                choice("Your own", .custom)
             }
-            .disabled(!preferences.isSupported || preferences.isManaged)
+            .disabled(preferences.isManaged)
 
             if selection == .custom {
                 cornerEditor(commitsChanges: true)
@@ -31,19 +33,18 @@ struct AppWindowCornerSettings: View {
         statusContent
 
         SettingsCaption(
-            "Changes standard Mac app windows system-wide, including windows OmniWM doesn’t manage. Apps that draw their own window chrome may ignore it."
+            "Also for windows OmniWM leaves alone. Quit and reopen an app to see it. Apps that draw their own frame may ignore it."
         )
-        SettingsCaption("Changes take effect after each affected app is fully quit and reopened.")
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                preferences.refresh()
-            }
-            .onDisappear {
-                preferences.cancelSliderEditing()
-            }
-            .onChange(of: preferences.errorMessage) { _, message in
-                guard let message else { return }
-                AccessibilityNotification.Announcement(message).post()
-            }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            preferences.refresh()
+        }
+        .onDisappear {
+            preferences.cancelSliderEditing()
+        }
+        .onChange(of: preferences.errorMessage) { _, message in
+            guard let message else { return }
+            AccessibilityNotification.Announcement(message).post()
+        }
     }
 
     private var selection: Selection {
@@ -59,18 +60,13 @@ struct AppWindowCornerSettings: View {
         }
     }
 
-    private var selectionBinding: Binding<Selection> {
-        Binding(
-            get: { selection },
-            set: { selection in
-                switch selection {
-                case .systemDefault:
-                    preferences.chooseSystemDefault()
-                case .custom:
-                    preferences.chooseCustom()
-                }
-            }
-        )
+    private func choice(_ title: String, _ choice: Selection) -> some View {
+        Button {
+            if choice == .custom { preferences.chooseCustom() } else { preferences.chooseSystemDefault() }
+        } label: {
+            SettingsChip(title: title, isSelected: selection == choice)
+        }
+        .buttonStyle(.plain)
     }
 
     private var radiusText: String {
@@ -91,26 +87,24 @@ struct AppWindowCornerSettings: View {
 
     private var externalConfigurationEditor: some View {
         Group {
-            LabeledContent("System-wide Window Corners") {
-                Text("Existing macOS Configuration")
-                    .foregroundStyle(.secondary)
+            HStack {
+                Text("Corners of all Mac windows")
+                Spacer(minLength: 12)
+                Text("Set somewhere else").foregroundStyle(.secondary)
             }
-
-            Text(externalConfigurationReason)
-                .font(.caption)
-                .foregroundStyle(.orange)
+            Text(externalConfigurationReason).font(.callout).foregroundStyle(.orange)
 
             cornerEditor(commitsChanges: false)
 
             HStack {
-                Button("Use macOS Default") {
+                Button("As macOS Does") {
                     preferences.chooseSystemDefault()
                 }
-                Button("Apply Custom") {
+                Button("Use These") {
                     preferences.chooseCustom()
                 }
             }
-            .disabled(!preferences.isSupported || preferences.isManaged)
+            .disabled(preferences.isManaged)
         }
     }
 
@@ -130,29 +124,30 @@ struct AppWindowCornerSettings: View {
 
     private func cornerEditor(commitsChanges: Bool) -> some View {
         Group {
-            LabeledContent("Preview") {
+            HStack {
+                Text("How it looks")
+                Spacer(minLength: 12)
                 AppWindowCornerPreview(radius: preferences.draftRadius)
             }
-
-            LabeledContent("Corner Radius") {
+            HStack {
+                Text("Radius")
+                Spacer(minLength: 12)
                 HStack {
                     Slider(
                         value: radiusBinding(commitsChanges: commitsChanges),
                         in: GlobalWindowCornerPreferences.radiusRange,
-                        step: 0.5,
-                        onEditingChanged: { editing in
-                            if editing {
-                                preferences.beginSliderEditing()
-                            } else if commitsChanges {
-                                preferences.endSliderEditing()
-                            } else {
-                                preferences.cancelSliderEditing()
-                            }
-                        },
-                        label: {
-                            Text("Corner Radius")
+                        step: 0.5
+                    ) {
+                        Text("Corner Radius")
+                    } onEditingChanged: { editing in
+                        if editing {
+                            preferences.beginSliderEditing()
+                        } else if commitsChanges {
+                            preferences.endSliderEditing()
+                        } else {
+                            preferences.cancelSliderEditing()
                         }
-                    )
+                    }
                     .labelsHidden()
                     .accessibilityLabel("System-wide window corner radius")
                     .accessibilityValue(radiusText)
@@ -163,7 +158,7 @@ struct AppWindowCornerSettings: View {
                     SettingsValueText(text: radiusText, width: 72)
                 }
             }
-            .disabled(!preferences.isSupported || preferences.isManaged)
+            .disabled(preferences.isManaged)
         }
     }
 
@@ -182,14 +177,8 @@ struct AppWindowCornerSettings: View {
 
     @ViewBuilder
     private var statusContent: some View {
-        if !preferences.isSupported {
-            Text("App window corner controls require macOS 26.4 or later.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        } else if preferences.isManaged {
-            Label("This setting is managed by your organization.", systemImage: "lock.fill")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        if preferences.isManaged {
+            ManagedSettingLabel()
         }
 
         if let errorMessage = preferences.errorMessage {

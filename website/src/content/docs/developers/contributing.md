@@ -13,9 +13,9 @@ Documentation-only contributions do not require building the app. For website ch
 
 ### 1. Install Xcode
 
-Building OmniWM requires an **Apple Silicon Mac running macOS 27**, **Xcode 27** for the macOS SDK and signing tools, and the **Swift toolchain pinned in `.swift-version`**. The released OmniWM app still supports macOS 26.0 or later.
+Building OmniWM requires an **Apple Silicon Mac running macOS 27 or later**, **Xcode 27 or later** for the macOS SDK and signing tools, and the **Swift toolchain pinned in `.swift-version`**.
 
-Install Xcode from [Apple Developer Downloads](https://developer.apple.com/download/all/), open it, and finish its first-launch setup. In **Xcode → Settings → Locations → Command Line Tools**, select Xcode 27. The standalone Command Line Tools package is not a substitute for this Xcode installation.
+Install Xcode from [Apple Developer Downloads](https://developer.apple.com/download/all/), open it, and finish its first-launch setup. In **Xcode → Settings → Locations → Command Line Tools**, select Xcode 27 or later. The standalone Command Line Tools package is not a substitute for this Xcode installation.
 
 Install [swiftly](https://www.swift.org/install/macos/) to manage the pinned Swift toolchain.
 
@@ -70,7 +70,7 @@ make run
 
 This builds your checked-out code, packages and signs **OmniWM Dev.app**, installs it at `~/Applications/OmniWM Dev.app`, and opens it. It builds before quitting the running OmniWM copy; if that copy cannot quit, installation stops with an error. Your normal OmniWM app remains installed. Only one copy runs at a time.
 
-On first launch, grant **Accessibility** and **Input Monitoring** to **OmniWM Dev** in the permissions window. **Screen Recording** is optional for capture-derived visuals such as Overview thumbnails. Dev has its own permissions, separate from your normal app. Follow any restart prompt after granting permissions, then return to the permissions window and click **Start OmniWM** or **Continue Without Screen Recording**.
+**OmniWM Dev** has its own permissions. Follow the [first-launch steps](/guides/install/#first-launch-setup) for **OmniWM Dev**. Give it control of all apps, then click **Arrange My Windows**. Window pictures and the other extras are optional.
 
 Edit code in your preferred editor, then run `make run` again to rebuild. You can also launch the installed Dev app from Finder.
 
@@ -207,7 +207,7 @@ In **OmniWM CI**, **Changes** selects the Swift test groups. **Tooling** checks 
 | PR whose remaining changes after those exclusions are Swift files directly in `Tests/OmniWMTests/` or `Tests/OmniWMCatalogTests/` | **Tests (selected N)** runs the affected suites. The planner falls back to the full suite if it cannot safely determine coverage or selects more than half the suites. |
 | Other PRs, pushes that trigger CI and manual runs | Four shards run the full suite on macOS 27. |
 
-When Swift tests are selected, **Verify** builds and uploads one shared test bundle and separately compiles the opt-in live checks. The shards reuse that bundle with `swift test --skip-build`. If the plan includes `StatusMenuPanelTests` or `ShellSurfaceDesktopTests`, **Tests (unlocked desktop)** repeats five focus-sensitive cases on macOS 26. A locked desktop or a missing pass fails that job. The aggregate **Tests** check requires **Changes**, **Verify**, **Script ARC audit** and all selected groups to pass.
+When Swift tests are selected, **Verify** builds and uploads one shared test bundle and separately compiles the opt-in live checks. The shards reuse that bundle with `swift test --skip-build`. If the plan includes `StatusMenuPanelTests` or `ShellSurfaceDesktopTests`, **Tests (unlocked desktop)** repeats five focus-sensitive cases on a GitHub-hosted macOS 27 runner. A locked desktop or a missing pass fails that job. The aggregate **Tests** check requires **Changes**, **Verify**, **Script ARC audit** and all selected groups to pass.
 
 #### Maintaining the test plan
 
@@ -217,7 +217,9 @@ When Swift tests are selected, **Verify** builds and uploads one shared test bun
 
 ### Trying a Style
 
-A binary launched from the checkout’s `.build/` directory reads the local `styles/` folders. `make run` installs OmniWM Dev in `~/Applications/`, so it uses the regular catalog. In **Community**, install, update or replace the style, then choose **Use Style**. To publish your own style, follow the [style folder guide](https://github.com/OmniNull/OmniWM/tree/main/styles).
+A binary launched from the checkout’s `.build/` directory reads the local `styles/` folders. `make run` installs OmniWM Dev in `~/Applications/`, so it uses the regular catalog. In **Community > Styles**, click **+** on the style to preview it, then **Use It** to switch. If an older copy is there, look under **Installed** for an update. Use **Replace…** to switch sources.
+
+For styles in this repository, follow the [style folder guide](https://github.com/OmniNull/OmniWM/tree/main/styles). For a style in your own repository, see [how to choose a block picture](/omnishell/guides/publish/#your-block). Community checks GitHub Sponsors automatically.
 
 ## Troubleshooting
 
@@ -275,7 +277,7 @@ The **Main branch protection** ruleset blocks branch deletion and force-pushes. 
 
 See [What runs on GitHub](#what-runs-on-github) for the paths and events that trigger **OmniWM CI** and **Website**.
 
-GitHub Actions schedules both workflows on Blacksmith. Mac jobs use 12-vCPU macOS 27 runners except for the unlocked desktop check, which uses a 12-vCPU macOS 26 runner. Only that test command loads the pinned Swift runtime because the system runtime on macOS 26 lacks a concurrency symbol the test bundle needs. Linux jobs use 4-vCPU Ubuntu 26.04 runners. To run these workflows in your own fork, configure Blacksmith there or change the runner labels in your fork.
+GitHub Actions schedules both workflows on Blacksmith. Mac jobs use 12-vCPU macOS 27 runners. The unlocked desktop check runs on GitHub's `xcode-27` runner instead, because Blacksmith's macOS 27 desktop stays locked. Linux jobs use 4-vCPU Ubuntu 26.04 runners. To run these workflows in your own fork, configure Blacksmith there or change the runner labels in your fork.
 
 The **Main approval with BarutSRB-only bypass** and **Owner or three maintainers on other branches** rulesets require pull request approval. The **CI approval** status check has been removed from both rulesets.
 
@@ -283,7 +285,7 @@ For an open, mergeable PR, use **Actions → OmniWM CI → Run workflow** and en
 
 ## Trace Files
 
-Include a trace file when useful, especially for bug reports. Open **Settings → Troubleshooting**, click **Start Recording**, reproduce the bug, then click **Stop & Save Recording** and attach the saved `.log` file.
+Include a trace file when useful, especially for bug reports. Open **Settings → Troubleshooting**, click **Start Recording**, reproduce the bug, then click **Stop and Save** and attach the saved `.log` file.
 
 Before attaching a diagnostic, review it: the file can contain OmniWM settings, application and window titles, and title-based App Rule matchers.
 

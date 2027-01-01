@@ -87,7 +87,6 @@ enum TrackpadGestureIntent {
     }
 
     static let workspaceSwipeTriggerUnits: CGFloat = 140.0
-    static let workspaceSwipeReleaseVelocityFloor: Double = 800.0
 
     static func effectiveWorkspaceSwipeAxis(
         _ config: Config,
@@ -285,13 +284,5 @@ enum TrackpadGestureIntent {
         case .vertical:
             return naturalDirection ? displacement > 0 : displacement < 0
         }
-    }
-
-    static func releaseFlickDisplacement(cumulativeAxisUnits: CGFloat, velocity: Double) -> CGFloat? {
-        guard abs(velocity) >= workspaceSwipeReleaseVelocityFloor else { return nil }
-        if cumulativeAxisUnits != 0, (velocity > 0) != (cumulativeAxisUnits > 0) {
-            return nil
-        }
-        return CGFloat(velocity)
     }
 }

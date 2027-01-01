@@ -168,6 +168,23 @@ final class HiddenWindowRevealTests: XCTestCase {
         XCTAssertFalse(frame.intersection(own.frame).isEmpty, "\(frame)")
     }
 
+    func testClaimedDisplayBlocksTheRequestedEdgeWithoutBecomingAnOuterParkingHost() {
+        let row = makeHorizontalRow()
+        let size = CGSize(width: row.middle.frame.width / 2, height: row.middle.frame.height)
+        let obstacle = ExternalDisplayBounds(
+            appKit: row.right.frame, windowServer: row.right.frame.offsetBy(dx: 0, dy: row.right.frame.height * 2)
+        )
+        let parked = HiddenWindowPlacementResolver(
+            monitor: row.middle, monitors: [row.left, row.middle], obstacles: [obstacle]
+        ).placement(
+            for: size, requestedEdge: .maximum, orthogonalOrigin: row.middle.frame.minY,
+            baseReveal: baseReveal, orientation: .horizontal
+        ).frame(for: size)
+        XCTAssertEqual(parked.maxX, row.left.visibleFrame.minX + reveal)
+        XCTAssertFalse(parked.intersects(row.middle.frame))
+        XCTAssertFalse(parked.intersects(row.right.frame))
+    }
+
     func testMiddleMonitorParksAgainstRequestedOuterEdgeWhenBothEdgesBorderDisplays() {
         let row = makeHorizontalRow()
         let size = CGSize(width: 743, height: 940)

@@ -12,14 +12,15 @@ final class NiriEdgePictureStreamTests: XCTestCase {
         let presenter = driver.presenter()
         defer { driver.finish(presenter) }
         _ = try driver.mount(presenter)
-        let preparation = try XCTUnwrap(driver.preparations.first)
-        XCTAssertEqual(preparation.request.pixelWidth, Int(driver.display.width * driver.scale))
-        XCTAssertEqual(preparation.request.pixelHeight, Int(driver.display.height * driver.scale))
+        let connection = try XCTUnwrap(driver.connections.first)
+        XCTAssertEqual(connection.request.pixelWidth, Int(driver.display.width * driver.scale))
+        XCTAssertEqual(connection.request.pixelHeight, Int(driver.display.height * driver.scale))
         let control = try await driver.running(presenter)
         let captures = driver.captures.count
+        let connections = driver.connections.count
         presenter.reconcile(driver.plan())
         presenter.reconcileLiveStreams()
-        XCTAssertEqual(driver.preparations.count, driver.controls.count)
+        XCTAssertEqual(driver.connections.count, connections)
         XCTAssertEqual(driver.captures.count, captures)
         XCTAssertEqual(control.stops, 0)
     }
@@ -35,10 +36,10 @@ final class NiriEdgePictureStreamTests: XCTestCase {
         surface.visible(false)
         XCTAssertEqual(first.stops, 1)
         XCTAssertTrue(surface.content?.image === still)
-        let before = driver.preparations.count
+        let before = driver.connections.count
         surface.visible(true)
         surface.visible(true)
-        XCTAssertEqual(driver.preparations.count, before + 1)
+        XCTAssertEqual(driver.connections.count, before + 1)
         _ = try await driver.running(presenter)
     }
 
@@ -72,18 +73,21 @@ final class NiriEdgePictureStreamTests: XCTestCase {
         XCTAssertTrue(surface.content?.preview === newest)
     }
 
-    func testDiscoveryCompletionDuringMotionDoesNotConstructOrStartUntilSettled() async throws {
+    func testMotionBeforeAScheduledStartRunsDefersItUntilSettled() async throws {
         let driver = NiriPictureStreamTestDriver()
         let presenter = driver.presenter()
         defer { driver.finish(presenter) }
         _ = try driver.mount(presenter)
+        let control = try XCTUnwrap(driver.controls.last)
+        let scheduled = try XCTUnwrap(presenter.pictures[driver.token]?.stream?.startTask)
         presenter.reconcile(driver.plan(settled: false))
-        let control = try driver.prepared()
-        XCTAssertTrue(driver.controls.isEmpty)
+        await scheduled.value
+        XCTAssertEqual(control.starts, 0)
         presenter.reconcile(driver.plan())
         await driver.started(control)
         control.finish()
         await presenter.pictures[driver.token]?.stream?.startTask?.value
+        XCTAssertEqual(control.starts, 1)
     }
 
     func testSizeChangeReplacesStreamOnlyAtSettlement() async throws {
@@ -92,14 +96,14 @@ final class NiriEdgePictureStreamTests: XCTestCase {
         defer { driver.finish(presenter) }
         _ = try driver.mount(presenter)
         let first = try await driver.running(presenter)
-        let preparations = driver.preparations.count
+        let connections = driver.connections.count
         let size = CGSize(width: driver.display.width, height: driver.display.height / 2)
         presenter.reconcile(driver.plan(settled: false, size: size))
-        XCTAssertEqual(driver.preparations.count, preparations)
+        XCTAssertEqual(driver.connections.count, connections)
         XCTAssertEqual(first.stops, 0)
         presenter.reconcile(driver.plan(size: size))
         XCTAssertEqual(first.stops, 1)
-        let request = try XCTUnwrap(driver.preparations.last?.request)
+        let request = try XCTUnwrap(driver.connections.last?.request)
         XCTAssertEqual(request.pixelHeight, Int(size.height * driver.scale))
         _ = try await driver.running(presenter)
     }
@@ -109,15 +113,15 @@ final class NiriEdgePictureStreamTests: XCTestCase {
         let presenter = driver.presenter()
         defer { driver.finish(presenter) }
         let still = try driver.mount(presenter)
-        let control = try driver.prepared()
+        let control = try XCTUnwrap(driver.controls.last)
         await driver.started(control)
         let task = presenter.pictures[driver.token]?.stream?.startTask
         control.finish(NiriPictureStreamTestDriver.Failure.requested)
         await task?.value
-        let preparations = driver.preparations.count
+        let connections = driver.connections.count
         presenter.reconcile(driver.plan())
         presenter.reconcileLiveStreams()
-        XCTAssertEqual(driver.preparations.count, preparations)
+        XCTAssertEqual(driver.connections.count, connections)
         XCTAssertTrue(driver.surfaces.first?.content?.image === still)
         XCTAssertEqual(control.stops, 1)
     }
@@ -133,24 +137,21 @@ final class NiriEdgePictureStreamTests: XCTestCase {
         let preview = try makeOverviewPreviewFrame()
         session.output?.offer(preview)
         presenter.deliverStreamFrame(session, picture: picture)
+        let connections = driver.connections.count
         presenter.streamFailed(session, picture: picture)
         session.output?.offer(try makeOverviewPreviewFrame())
         presenter.reconcile(driver.plan())
         XCTAssertTrue(picture.content?.preview === preview)
-        XCTAssertEqual(driver.preparations.count, driver.controls.count)
+        XCTAssertEqual(driver.connections.count, connections)
         XCTAssertEqual(control.stops, 1)
     }
 
-    func testRetirementRejectsLateDiscoveryAndLateSuccessfulStart() async throws {
+    func testRetirementRejectsLateSuccessfulStart() async throws {
         let driver = NiriPictureStreamTestDriver()
         let presenter = driver.presenter()
         defer { driver.finish(presenter) }
         _ = try driver.mount(presenter)
-        presenter.reconcile(driver.plan(pictured: false))
-        _ = try driver.prepared()
-        XCTAssertTrue(driver.controls.isEmpty)
-        _ = try driver.mount(presenter)
-        let control = try driver.prepared()
+        let control = try XCTUnwrap(driver.controls.last)
         await driver.started(control)
         let start = presenter.pictures[driver.token]?.stream?.startTask
         presenter.reconcile(driver.plan(pictured: false))
@@ -218,31 +219,17 @@ final class NiriEdgePictureStreamTests: XCTestCase {
         XCTAssertTrue(picture.content?.preview === preview)
     }
 
-    func testDiscoveryFailureStaysLatchedAcrossSettledPlans() throws {
+    func testRefusedStreamStaysLatchedAcrossSettledPlans() throws {
         let driver = NiriPictureStreamTestDriver()
+        driver.refusesStreams = true
         let presenter = driver.presenter()
         defer { driver.finish(presenter) }
         let still = try driver.mount(presenter)
-        try XCTUnwrap(driver.preparations.last).complete(nil)
-        let preparations = driver.preparations.count
+        let connections = driver.connections.count
+        XCTAssertGreaterThan(connections, 0)
         presenter.reconcile(driver.plan())
         presenter.reconcileLiveStreams()
-        XCTAssertEqual(driver.preparations.count, preparations)
-        XCTAssertTrue(driver.controls.isEmpty)
-        XCTAssertTrue(driver.surfaces.first?.content?.image === still)
-    }
-
-    func testConstructionFailureStaysLatchedAcrossSettledPlans() async throws {
-        let driver = NiriPictureStreamTestDriver()
-        let presenter = driver.presenter()
-        defer { driver.finish(presenter) }
-        let still = try driver.mount(presenter)
-        try XCTUnwrap(driver.preparations.last).complete { throw NiriPictureStreamTestDriver.Failure.requested }
-        await presenter.pictures[driver.token]?.stream?.startTask?.value
-        let preparations = driver.preparations.count
-        presenter.reconcile(driver.plan())
-        presenter.reconcileLiveStreams()
-        XCTAssertEqual(driver.preparations.count, preparations)
+        XCTAssertEqual(driver.connections.count, connections)
         XCTAssertTrue(driver.controls.isEmpty)
         XCTAssertTrue(driver.surfaces.first?.content?.image === still)
     }
@@ -253,13 +240,13 @@ final class NiriEdgePictureStreamTests: XCTestCase {
         defer { driver.finish(presenter) }
         let still = try driver.mount(presenter)
         let control = try await driver.running(presenter)
-        let previous = try XCTUnwrap(driver.preparations.last)
+        let previous = try XCTUnwrap(driver.connections.last)
         driver.scale *= 2
         presenter.reconcile(driver.plan())
         XCTAssertEqual(control.stops, 1)
         previous.output.offer(try makeOverviewPreviewFrame())
         try XCTUnwrap(driver.captures.last)(still)
-        let request = try XCTUnwrap(driver.preparations.last?.request)
+        let request = try XCTUnwrap(driver.connections.last?.request)
         XCTAssertEqual(request.pixelWidth, Int(driver.display.width * driver.scale))
         XCTAssertEqual(request.pixelHeight, Int(driver.display.height * driver.scale))
         XCTAssertNil(presenter.pictures[driver.token]?.content?.preview)

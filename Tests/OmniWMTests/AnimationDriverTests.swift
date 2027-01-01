@@ -161,6 +161,98 @@ final class AnimationDriverTests: XCTestCase {
         XCTAssertEqual(driver.liveViewOffset(in: workspaceId, semanticOffset: -20)!, 40)
     }
 
+    private func fingerScroll(
+        reports: [Double], interval: TimeInterval
+    ) -> (driver: AnimationDriver, last: TimeInterval) {
+        let driver = AnimationDriver()
+        for (index, delta) in reports.enumerated() {
+            let now = 1 + Double(index) * interval
+            driver.gestureLivenessNow = { now }
+            if index == 0 { driver.beginGesture(in: workspaceId, isTrackpad: true, timestamp: now) }
+            driver.updateGesture(
+                in: workspaceId, delta: delta, timestamp: now, isTrackpad: true,
+                viewportWidth: AnimationDriver.gestureWorkingAreaMovement, clockOffset: 0
+            )
+        }
+        return (driver, 1 + Double(reports.count - 1) * interval)
+    }
+
+    func testColumnsMoveOnARefreshBetweenTwoFingerReports() throws {
+        let interval = 0.015, travel = 30.0
+        let (driver, last) = fingerScroll(reports: [0, travel, travel], interval: interval)
+        let raw = travel * 2
+        let caughtUp = last + interval * SwipeTracker.trailingShare
+        var layout: AnimationDriver.TrackpadLayout?
+        for refresh in [caughtUp - interval / 3, caughtUp, caughtUp + interval / 3] {
+            XCTAssertTrue(driver.tickResult(in: workspaceId, at: refresh, trackpad: &layout).isRunning)
+            XCTAssertEqual(layout?.needsLayout, true)
+            XCTAssertEqual(
+                Double(try XCTUnwrap(driver.liveViewOffset(in: workspaceId, semanticOffset: 0))),
+                raw + travel * (refresh - caughtUp) / interval, accuracy: 1e-6
+            )
+        }
+        let farthest = caughtUp + interval
+        _ = driver.tickResult(in: workspaceId, at: farthest, trackpad: &layout)
+        _ = driver.tickResult(in: workspaceId, at: farthest + interval, trackpad: &layout)
+        XCTAssertEqual(layout?.needsLayout, false)
+    }
+
+    func testASmallStepBackWaitsForTheNextRefreshAndALargeOneDoesNot() throws {
+        let interval = 0.015, travel = 30.0
+        let farthest = interval * (SwipeTracker.trailingShare + SwipeTracker.reachShare)
+        for (keptSpeed, waits) in [(0.75, true), (0.25, false)] {
+            let (driver, last) = fingerScroll(reports: [0, travel, travel], interval: interval)
+            _ = driver.tick(in: workspaceId, at: last + farthest)
+            let ahead = try XCTUnwrap(driver.liveViewOffset(in: workspaceId, semanticOffset: 0))
+            driver.gestureLivenessNow = { last + interval }
+            XCTAssertEqual(driver.updateGesture(
+                in: workspaceId, delta: travel * keptSpeed, timestamp: last + interval, isTrackpad: true,
+                viewportWidth: AnimationDriver.gestureWorkingAreaMovement, clockOffset: 0
+            ), !waits)
+            let shown = try XCTUnwrap(driver.liveViewOffset(in: workspaceId, semanticOffset: 0))
+            if waits { XCTAssertEqual(shown, ahead) } else { XCTAssertLessThan(shown, ahead) }
+            _ = driver.tick(in: workspaceId, at: last + farthest + interval / 2)
+            XCTAssertGreaterThan(try XCTUnwrap(driver.liveViewOffset(in: workspaceId, semanticOffset: 0)), shown)
+        }
+    }
+
+    func testAFingerThatGoesSilentSettlesAtItsNewestReport() {
+        let interval = 0.015, travel = 30.0
+        let (driver, last) = fingerScroll(reports: [0, travel, travel], interval: interval)
+        _ = driver.tick(in: workspaceId, at: last + interval)
+        let silent = last + AnimationDriver.gestureLivenessInterval
+        driver.gestureLivenessNow = { silent }
+        guard case let .expiredGesture(relativeOffset, _) = driver.tickResult(in: workspaceId, at: silent) else {
+            return XCTFail("A silent gesture has to end")
+        }
+        XCTAssertEqual(relativeOffset, travel * 2)
+    }
+
+    func testLiftingKeepsTheRawTargetAndStartsWhereTheColumnsAre() throws {
+        let interval = 0.015, travel = 30.0
+        for decelerates in [false, true] {
+            let (driver, last) = fingerScroll(reports: [0, travel, travel, travel], interval: interval)
+            let refresh = last + interval / 2
+            _ = driver.tick(in: workspaceId, at: refresh)
+            let shown = try XCTUnwrap(driver.liveViewOffset(in: workspaceId, semanticOffset: 0))
+            let sample = try XCTUnwrap(driver.sampleGestureEnd(
+                in: workspaceId, isTrackpad: true, viewportWidth: AnimationDriver.gestureWorkingAreaMovement,
+                timestamp: last
+            ))
+            XCTAssertEqual(sample.relativeOffset, travel * 3)
+            XCTAssertLessThan(Double(shown), sample.relativeOffset)
+            _ = commit(driver, previous: 0, at: last) {
+                decelerates ? $0.decelerateOffset(to: CGFloat(sample.relativeProjectedOffset)) : $0
+                    .springOffset(to: 500)
+            }
+            let live = try XCTUnwrap(driver.liveViewOffset(in: workspaceId, semanticOffset: 0, at: refresh))
+            XCTAssertEqual(live, shown, accuracy: 1e-6)
+            guard decelerates else { continue }
+            let rest = try XCTUnwrap(driver.liveViewOffset(in: workspaceId, semanticOffset: 0, at: .infinity))
+            XCTAssertEqual(Double(rest), sample.relativeProjectedOffset, accuracy: 1e-6)
+        }
+    }
+
     func testSpringCommitConvertsGestureWithPositionContinuity() {
         let driver = AnimationDriver()
         driver.beginGesture(in: workspaceId, isTrackpad: true)

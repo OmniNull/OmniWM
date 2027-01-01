@@ -5,10 +5,11 @@ import SwiftUI
 
 struct SettingsFormulaSheet: ViewModifier {
     let settings: SettingsStore
+    var confirmation: SettingsFormulaConfirmation?
     @State private var openError: String?
 
     func body(content: Content) -> some View {
-        let confirmation = settings.formulaConfirmation
+        let confirmation = confirmation ?? settings.formulaConfirmation
         let presented = confirmation.question?.id
         content.sheet(item: Binding(
             get: { confirmation.question },
@@ -27,7 +28,7 @@ struct SettingsFormulaSheet: ViewModifier {
                     Button("Edit Settings File") {
                         do {
                             if let url = question.fileURL {
-                                guard NSWorkspace.shared.open(url) else { throw CocoaError(.fileNoSuchFile) }
+                                guard NSWorkspace.shared.editSource(url) else { throw CocoaError(.fileNoSuchFile) }
                             } else {
                                 _ = try SettingsFileWorkflow.perform(.open, settings: settings)
                             }

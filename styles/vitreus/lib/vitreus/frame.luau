@@ -19,7 +19,7 @@ local function geometry(ctx, k, size, names, widths, place, metrics)
     local seg = settings.layout == "seg"
     local edge = if seg then "ftop" else settings.layout
     local vertical = edge == "left" or edge == "right"
-    local enabled = ctx.data.bar and ctx.data.bar.style ~= nil
+    local enabled = ctx.select("bar", "style") ~= nil
     local thin, width = 8 * k.u, if enabled then 46 * k.bu else 8 * k.u
     local strip = if vertical then
         { x = if edge == "right" then size.w - width else 0, y = 0, w = width, h = size.h }

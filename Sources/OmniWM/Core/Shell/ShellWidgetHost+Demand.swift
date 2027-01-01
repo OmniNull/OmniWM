@@ -64,9 +64,11 @@ extension ShellWidgetHost {
         var shown: UInt64 = state.package == nil ? 0 : state.backgroundDemand
         var hidden: UInt64 = 0
         var active = false
-        for (key, instance) in state.instances
-            where key.placement != .island || islandData[key]?.surface?.visible == true
-        {
+        for (key, instance) in state.instances {
+            guard key.placement != .island || islandData[key]?.surface?.visible == true else {
+                hidden |= instance.deps & ShellDataKey.privacy.bit
+                continue
+            }
             active = true
             shown |= instance.popoutDeps
             if hiding, key.placement == .bar, hiddenBars.contains(key.monitor) {
@@ -75,7 +77,7 @@ extension ShellWidgetHost {
                 shown |= instance.deps
             }
         }
-        if active, state.package != nil, state.failures > 0 {
+        if active, state.package != nil {
             shown |= state.failedDeps
         }
         return (shown | hidden, shown | hidden & ~ShellDataFeed.statsDetailDemand)

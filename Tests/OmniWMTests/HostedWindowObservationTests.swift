@@ -108,7 +108,9 @@ final class HostedWindowObservationTests: XCTestCase {
             let token: WindowToken
             if hosted {
                 token = try admit(window, controller: controller)
-                controller.shellAppWindowManager.liveResizeStarts[token] = window.frame
+                controller.shellAppWindowManager.liveResizeStarts[token] = LiveResizeStart(
+                    frame: window.frame, followsMouse: true
+                )
             } else {
                 token = WindowToken(pid: getpid(), windowId: window.windowNumber)
                 _ = WindowAdmissionTestSupport.track(token, in: workspace, controller: controller)
@@ -186,7 +188,7 @@ final class HostedWindowObservationTests: XCTestCase {
         XCTAssertEqual(controller.workspaceManager.worldSeq, sequence)
     }
 
-    func testOnlyExternalTargetsEnterTheAXNativeTitleBarDragObserver() throws {
+    func testTiledExternalAndHostedWindowsEnterTheNativeTitleBarDragObserver() throws {
         let controller = makeController()
         defer { controller.layoutRefreshController.resetState()
             controller.axManager.cleanup()
@@ -201,14 +203,13 @@ final class HostedWindowObservationTests: XCTestCase {
         let externalToken = WindowToken(pid: getpid(), windowId: external.windowNumber)
         _ = WindowAdmissionTestSupport.track(externalToken, in: workspace, controller: controller)
 
-        XCTAssertNil(controller.mouseEventHandler.nativeTitleBarDragCandidate(
-            windowIdUnderPointer: hostedToken.windowId
-        ))
-        let candidate = try XCTUnwrap(controller.mouseEventHandler.nativeTitleBarDragCandidate(
-            windowIdUnderPointer: externalToken.windowId
-        ))
-        XCTAssertEqual(candidate.token, externalToken)
-        XCTAssertEqual(candidate.workspaceId, workspace)
+        for token in [hostedToken, externalToken] {
+            let candidate = try XCTUnwrap(controller.mouseEventHandler.nativeTitleBarDragCandidate(
+                windowIdUnderPointer: token.windowId
+            ))
+            XCTAssertEqual(candidate.token, token)
+            XCTAssertEqual(candidate.workspaceId, workspace)
+        }
     }
 
     private func makeController(operations: @escaping (String) -> Void = { _ in }) -> WMController {

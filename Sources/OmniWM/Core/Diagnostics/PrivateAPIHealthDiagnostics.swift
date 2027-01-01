@@ -66,7 +66,6 @@ final class PrivateAPIProbeStore {
 struct PrivateAPIHealthSnapshot: Sendable {
     let connectionId: Int32
     let symbols: [String]
-    let displayUUIDResolved: Bool
     let multitouchSymbols: [(name: String, resolved: Bool)]
     let cgsRegistration: String
     let cgsWindowSubscription: String
@@ -79,7 +78,6 @@ struct PrivateAPIHealthSnapshot: Sendable {
         var lines = [
             "skylightConnection=\(connectionId)\(connectionId == 0 ? " (UNAVAILABLE)" : "")",
             "skylightSymbols=\(symbols.count) resolved",
-            "displayUUID=\(displayUUIDResolved ? "resolved" : "MISSING")",
             "multitouchSymbols: \(trackpad)",
             "cgsEventRegistration=\(cgsRegistration)",
             "cgsWindowSubscription=\(cgsWindowSubscription)",
@@ -124,7 +122,6 @@ enum PrivateAPIHealthDiagnostics {
         PrivateAPIHealthSnapshot(
             connectionId: SkyLight.shared.getMainConnectionID(),
             symbols: SkyLight.shared.capabilityReport(),
-            displayUUIDResolved: SkyLight.displayUUIDResolved,
             multitouchSymbols: MultitouchBinding.resolvedSymbols(),
             cgsRegistration: CGSEventObserver.shared.lastRegistrationSummary,
             cgsWindowSubscription: CGSEventObserver.shared.lastWindowSubscriptionSummary,
@@ -142,7 +139,6 @@ enum PrivateAPIHealthDiagnostics {
         tests.append(contentsOf: SystemAPIProbes.axProbes())
         tests.append(contentsOf: SystemAPIProbes.inputProbes())
         tests.append(contentsOf: SystemAPIProbes.multitouchProbes())
-        tests.append(await SystemAPIProbes.captureProbe())
         tests.append(contentsOf: SystemAPIProbes.monitorProbes())
         tests.append(contentsOf: SystemAPIProbes.systemProbes())
         let visibleWindows = SkyLight.shared.queryAllVisibleWindows()
@@ -200,6 +196,7 @@ enum PrivateAPIHealthDiagnostics {
         }
         tests.append(await skylightTransactionMoveTest(wid))
         tests.append(contentsOf: skylightMutationTests(wid))
+        tests.append(await windowPictureTest(wid))
         tests.append(contentsOf: spaceTests())
         return tests
     }
@@ -282,7 +279,12 @@ enum PrivateAPIHealthDiagnostics {
             ),
             PrivateAPISelfTest("SLSSetWindowTags", tagsOk ? .works : .failed, "applied=\(tagsOk)"),
             PrivateAPISelfTest("SLSFlushWindowContentRegion", flushOk ? .works : .failed, "applied=\(flushOk)"),
-            screencaptureSelectionExclusionTest(wid)
+            screencaptureSelectionExclusionTest(wid),
+            PrivateAPISelfTest(
+                "SLSHWCaptureStreamCreateWithWindow",
+                sky.windowStreamFunctions == nil ? .failed : .works,
+                "resolved=\(sky.windowStreamFunctions != nil)"
+            )
         ]
     }
 
@@ -400,6 +402,18 @@ extension PrivateAPIHealthDiagnostics {
         return PrivateAPISelfTest(api, .works, "applied=true readback=true")
     }
 
+    private static func windowPictureTest(_ wid: UInt32) async -> PrivateAPISelfTest {
+        let api = "SLSHWCaptureWindowList"
+        guard PrivacyAccess.allowsScreenCapture else {
+            return PrivateAPISelfTest(api, .inconclusive, "Screen Recording not granted")
+        }
+        let surface = WindowToken(pid: getpid(), windowId: Int(wid))
+        guard let picture = try? await SkyLight.shared.windowPictureDeferred(for: surface) else {
+            return PrivateAPISelfTest(api, .failed, "no picture of the test surface")
+        }
+        return PrivateAPISelfTest(api, .works, "picture=\(picture.width)x\(picture.height)")
+    }
+
     private static func isEligibleForeignWindow(_ info: WindowServerInfo) -> Bool {
         info.pid != getpid() && info.frame.width > 1 && info.frame.height > 1
     }
@@ -407,11 +421,14 @@ extension PrivateAPIHealthDiagnostics {
 
 @MainActor
 extension WMController {
+    func permitsForeignWindowProbe(_ info: WindowServerInfo) -> Bool {
+        workspaceManager.entry(forWindowId: Int(info.id)) == nil
+            && axEventHandler.externalAdmission?.holdsWindow(id: info.id, ownerPID: info.pid) != true
+    }
+
     @discardableResult
     func runPrivateAPIProbe() async -> PrivateAPIProbeReport {
-        let report = await PrivateAPIHealthDiagnostics.runProbe {
-            workspaceManager.entry(forWindowId: Int($0.id)) == nil
-        }
+        let report = await PrivateAPIHealthDiagnostics.runProbe(foreignWindowEligibility: permitsForeignWindowProbe)
         if let wid = report.foreign?.targetWid,
            let entry = workspaceManager.entry(forWindowId: Int(wid))
         {

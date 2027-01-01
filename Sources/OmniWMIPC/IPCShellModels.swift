@@ -13,6 +13,7 @@ public enum IPCShellActionName: String, Codable, CaseIterable, Equatable, Sendab
     case eject
     case initialize = "init"
     case trigger
+    case render
 }
 
 public enum IPCShellRequest: Equatable, Sendable {
@@ -24,6 +25,7 @@ public enum IPCShellRequest: Equatable, Sendable {
     case eject(widget: String)
     case initialize(widget: String)
     case trigger(widget: String, name: String, value: String?)
+    case render(widget: String, path: String, popout: Bool)
 
     public var name: IPCShellActionName {
         switch self {
@@ -35,6 +37,7 @@ public enum IPCShellRequest: Equatable, Sendable {
         case .eject: .eject
         case .initialize: .initialize
         case .trigger: .trigger
+        case .render: .render
         }
     }
 
@@ -47,7 +50,8 @@ public enum IPCShellRequest: Equatable, Sendable {
              let .theme(key, _),
              let .eject(key),
              let .initialize(key),
-             let .trigger(_, key, _): key
+             let .trigger(_, key, _),
+             let .render(key, _, _): key
         }
     }
 
@@ -60,7 +64,8 @@ public enum IPCShellRequest: Equatable, Sendable {
         case .profile,
              .theme,
              .eject,
-             .initialize: nil
+             .initialize,
+             .render: nil
         }
     }
 
@@ -87,7 +92,13 @@ public enum IPCShellRequest: Equatable, Sendable {
             return ShellRuntimeLimits.isTarget(name) && name.unicodeScalars.allSatisfy {
                 $0.isASCII && (CharacterSet.alphanumerics.contains($0) || $0 == "_" || $0 == "-")
             }
+        case let .render(widget, path, _):
+            return ShellRuntimeLimits.isTarget(widget) && path.hasPrefix("/") && Self.isPicture(path)
         }
+    }
+
+    public static func isPicture(_ path: String) -> Bool {
+        URL(fileURLWithPath: path).pathExtension.lowercased() == "png"
     }
 }
 
@@ -97,6 +108,8 @@ extension IPCShellRequest: Codable {
         case key
         case value
         case widget
+        case path
+        case popout
     }
 
     public init(from decoder: Decoder) throws {
@@ -113,6 +126,12 @@ extension IPCShellRequest: Codable {
                 widget: container.decode(String.self, forKey: .widget),
                 name: container.decode(String.self, forKey: .key),
                 value: container.decodeIfPresent(String.self, forKey: .value)
+            )
+        case .render:
+            self = try .render(
+                widget: container.decode(String.self, forKey: .widget),
+                path: container.decode(String.self, forKey: .path),
+                popout: container.decodeIfPresent(Bool.self, forKey: .popout) ?? false
             )
         case .profile:
             self = try .profile(name: container.decode(String.self, forKey: .key))
@@ -165,6 +184,10 @@ extension IPCShellRequest: Codable {
             try container.encode(widget, forKey: .widget)
             try container.encode(name, forKey: .key)
             try container.encodeIfPresent(value, forKey: .value)
+        case let .render(widget, path, popout):
+            try container.encode(widget, forKey: .widget)
+            try container.encode(path, forKey: .path)
+            try container.encode(popout, forKey: .popout)
         }
     }
 }
@@ -188,13 +211,17 @@ public struct IPCShellWidget: Codable, Equatable, Sendable {
     public let source: String
     public let state: String
     public let error: String?
+    public let problems: [String]
     public let placements: [String]
 
-    public init(name: String, source: String, state: String, error: String?, placements: [String]) {
+    public init(
+        name: String, source: String, state: String, error: String?, problems: [String] = [], placements: [String]
+    ) {
         self.name = name
         self.source = source
         self.state = state
         self.error = error
+        self.problems = problems
         self.placements = placements
     }
 }
@@ -207,6 +234,27 @@ public struct IPCShellWidgetsQueryResult: Codable, Equatable, Sendable {
     public init(profile: String, widgets: [IPCShellWidget], problems: [String] = []) {
         self.profile = profile
         self.widgets = widgets
+        self.problems = problems
+    }
+}
+
+public struct IPCShellRenderResult: Codable, Equatable, Sendable {
+    public let error: String?
+    public let points: IPCSize?
+    public let pixels: IPCSize?
+    public let problems: [String]
+
+    public init(error: String, problems: [String] = []) {
+        self.error = error
+        points = nil
+        pixels = nil
+        self.problems = problems
+    }
+
+    public init(points: IPCSize, pixels: IPCSize, problems: [String]) {
+        error = nil
+        self.points = points
+        self.pixels = pixels
         self.problems = problems
     }
 }

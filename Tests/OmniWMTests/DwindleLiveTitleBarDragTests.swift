@@ -323,6 +323,33 @@ final class DwindleLiveTitleBarDragTests: NiriInteractionTestCase {
         fixture.assertHistory(undo: 1, redo: 0)
     }
 
+    func testDraggingOverOmniWMsOwnSurfacesKeepsTheDrag() throws {
+        let fixture = try makeFixture()
+        let order = fixture.order()
+        try fixture.begin()
+        let target = try XCTUnwrap(fixture.expectedFrames(swapped: false)[fixture.neighbor])
+        let surfaceId = "live-split-drag-surface"
+        fixture.controller.ownedWindowRegistry.registerWindowNumber(
+            surfaceId: surfaceId,
+            policy: SurfacePolicy(
+                kind: .utility, hitTestPolicy: .interactive, capturePolicy: .excluded,
+                suppressesManagedFocusRecovery: false
+            ),
+            windowNumber: fixture.tokens.map(\.windowId).reduce(0, +), frameProvider: { target },
+            visibilityProvider: { true }
+        )
+        defer { fixture.controller.ownedWindowRegistry.unregister(surfaceId: surfaceId) }
+        XCTAssertTrue(fixture.handler.shouldBlockOwnWindowInput(at: target.center))
+
+        fixture.move(to: target.center)
+        fixture.handler.dispatchQueuedMouseDragged(at: target.center, button: .left)
+
+        XCTAssertEqual(fixture.engine.liveMoveToken, fixture.dragged)
+        try fixture.release(at: target.center, swapped: true)
+        XCTAssertNil(fixture.engine.liveMoveToken)
+        XCTAssertNotEqual(fixture.order(), order)
+    }
+
     func testCancellingNativeGroupedTitleBarSwapRestoresWithoutHistory() throws {
         let fixture = try makeFixture()
         fixture.assertLayout(swapped: false)

@@ -504,19 +504,81 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
             backgroundOpacity: 1, barHeight: 24, shellWidgets: []
         ), 8))
         for (snapshot, expectedWidth) in cases {
-            let measurement = NSHostingView(rootView: WorkspaceBarMeasurementView(snapshot: snapshot))
             let narrow = NSHostingView(rootView: NarrowWidthLayout(width: 40) {
                 WorkspaceBarView(
                     model: WorkspaceBarModel(snapshot: snapshot),
                     motionPolicy: MotionPolicy(animationsEnabled: false)
                 )
             })
-            measurement.layoutSubtreeIfNeeded()
             narrow.layoutSubtreeIfNeeded()
-            XCTAssertEqual(measurement.fittingSize.width, expectedWidth)
-            XCTAssertEqual(narrow.fittingSize.width, measurement.fittingSize.width)
+            XCTAssertEqual(WorkspaceBarContent(snapshot, scale: 1).length(of: .all), expectedWidth)
+            XCTAssertEqual(narrow.fittingSize.width, expectedWidth)
             XCTAssertEqual(narrow.fittingSize.height, 24)
         }
+    }
+
+    func testTheSummedLengthIsTheLengthOfTheDrawnBar() {
+        let failures = ["one", "two"].map {
+            ShellWidgetFailure(widget: $0, message: "Broken", source: URL(fileURLWithPath: "/"))
+        }
+        var widgets: [WorkspaceBarShellWidget] = []
+        for slice in WorkspaceBarIslandSlice.allCases {
+            for (index, lane) in ShellLane.allCases.enumerated() {
+                let name = "\(slice)-\(lane)"
+                let size = CGSize(width: 40.25 + CGFloat(index), height: 18.5)
+                if lane == .trailing {
+                    widgets.append(.init(
+                        id: ShellFailureBadge.slot, size: ShellFailureBadge.size, lane: lane, island: slice
+                    ))
+                }
+                widgets += ["", "-second"].map { .init(id: name + $0, size: size, lane: lane, island: slice) }
+            }
+        }
+        for count in 0 ... widgets.count {
+            for (solidBlack, listed) in [(false, 1), (true, failures.count)] {
+                var snapshot = WorkspaceBarSnapshot(
+                    projection: WorkspaceBarProjection(items: [], scratchpads: []), backgroundOpacity: 1,
+                    solidBlackBackground: solidBlack, barHeight: 24, shellWidgets: Array(widgets.prefix(count))
+                )
+                snapshot.shellFailures = Array(failures.prefix(listed))
+                let model = WorkspaceBarModel(snapshot: snapshot)
+                for slice in WorkspaceBarIslandSlice.allCases {
+                    let drawn = NSHostingView(rootView: WorkspaceBarView(
+                        model: model, slice: slice, motionPolicy: MotionPolicy(animationsEnabled: false)
+                    ).fixedSize(horizontal: true, vertical: false))
+                    XCTAssertEqual(model.content.length(of: slice), drawn.fittingSize.width, "\(count) \(slice)")
+                }
+            }
+        }
+    }
+
+    func testTheSummedLengthOfAVerticalBarEndsBelowItsLastSlot() throws {
+        var snapshot = WorkspaceBarSnapshot(
+            projection: WorkspaceBarProjection(items: [], scratchpads: []), backgroundOpacity: 1, barHeight: 32,
+            orientation: .vertical,
+            shellWidgets: [
+                .init(id: "menu", size: CGSize(width: 28, height: 20), lane: .leading),
+                .init(id: ShellFailureBadge.slot, size: ShellFailureBadge.size, lane: .trailing),
+                .init(id: "clock", size: CGSize(width: 28, height: 44), lane: .trailing)
+            ]
+        )
+        snapshot.shellFailures = [
+            ShellWidgetFailure(widget: "one", message: "Broken", source: URL(fileURLWithPath: "/"))
+        ]
+        let model = WorkspaceBarModel(snapshot: snapshot)
+        let host = NSHostingView(rootView: WorkspaceBarView(
+            model: model, motionPolicy: MotionPolicy(animationsEnabled: false)
+        ))
+        host.sizingOptions = []
+        host.frame = CGRect(x: 0, y: 0, width: 32, height: 400)
+        host.layoutSubtreeIfNeeded()
+        func clips(in view: NSView) -> [ShellWidgetClipView] {
+            view.subviews.flatMap { child in (child as? ShellWidgetClipView).map { [$0] } ?? clips(in: child) }
+        }
+        let frames = clips(in: host).map { host.convert($0.bounds, from: $0) }
+        XCTAssertEqual(frames.count, 2)
+        let slots = try XCTUnwrap(frames.dropFirst().reduce(frames.first) { $0?.union($1) })
+        XCTAssertEqual(model.content.length(of: .all), slots.height + 2 * WorkspaceBarZoneLayout.edgeInset)
     }
 
     func testLongRevealedScratchpadFallsBackToAllCompactWithinSplitSegment() throws {

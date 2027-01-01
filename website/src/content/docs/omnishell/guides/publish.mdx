@@ -5,7 +5,9 @@ sidebar:
   order: 6
 ---
 
-**Community** lists packages from public GitHub repositories. No one reviews packages before they're listed. Community labels each one **Not reviewed** and shows what it can do before anyone installs it.
+**Community** lists styles, widgets, recipes, palettes and apps from public GitHub repositories. The catalog checks files automatically. A listing doesn’t mean OmniWM has reviewed your work.
+
+**Unreleased**. The [new Community window](/help/community/#styles-widgets-and-recipes) is available when you build from `main`. It identifies the GitHub owner of the repository. Use `author` to credit the maker.
 
 ## Publish a package
 
@@ -32,10 +34,46 @@ Manifests are literal Luau tables: plain values only, no code.
 - **Palettes and recipes** also need `format = 1`, `api` and `name`.
 - **Widgets and apps** can leave out `name`. At the root of a repository, they then use the repository's name.
 - **Names:** in a collection, the package's folder is its name, and a `name` must match it.
-- **Shown in Community:** `title`, `summary`, `description`, `author`, `tags`, `category` and `previews`.
+- Give people a `title` and a short `summary`. Pictures are optional. Use `description` for details and `category` and `tags` to help people find it.
 - **Compatibility:** `minOmniWM` and `api`.
 
-Widgets and apps add the same fields to their `component.manifest.luau`.
+Widgets and apps put these fields in `component.manifest.luau`.
+
+**Pair a widget with a recipe.** Give them the same name in one repository, such as `widgets/brew/` and `flex/brew/`. **Everything** shows the widget once. Adding it offers the recipe too. People approve each part separately and decide when to turn the recipe on.
+
+**Mark a side bar.** If the bar stands at the side of the display, include `"vertical"` in the style’s `tags` so Community gives it a tall block unless you choose a picture size below.
+
+## Your block
+
+**Unreleased**. Build from `main` to see the new blocks.
+
+You don’t need to draw anything. Widgets and apps can name an SF Symbol in `icon`, such as `"clock.fill"`. If it’s missing or unavailable, Community picks a symbol. Recipes get one automatically. To choose a color, add a color word to `tags`. The first matching word wins.
+
+Available colors are `red`, `orange`, `yellow`, `green`, `mint`, `teal`, `cyan`, `blue`, `indigo`, `purple`, `pink`, `brown` and `gray`.
+
+To use your own picture, put **one** still PNG in `previews/` and list its exact name in your manifest.
+
+| Size | Filename | Pixels |
+| --- | --- | --- |
+| Small | `block-small.png` | 360 × 180 |
+| Medium | `block-medium.png` | 760 × 180 |
+| Large | `block-large.png` | 760 × 500 |
+
+Here’s how to pair a medium block with a screenshot in a widget manifest.
+
+```luau
+icon = "clock.fill",
+tags = { "green" },
+previews = { "block-medium.png", "clock.png" },
+```
+
+Community puts the name and controls above the picture. It takes the header color from the top edge. A transparent edge keeps the block’s usual color. The edges can get cropped as the window changes size. Keep important details in the middle 80% across and 90% down.
+
+Save screenshots with other names, such as `clock.png`. The prefixes `block-` and `block.` are reserved. Screenshots appear when someone opens the block. A style without a block picture can show its first screenshot on the shelf. If the catalog rejects a block picture, fix it and try the same version again. For changes to an already published version, raise `version`.
+
+## GitHub Sponsors
+
+The hourly catalog check looks for a public GitHub Sponsors page for the repository owner. The **Sponsor** button appears automatically when GitHub confirms the page. The `author` field credits the maker. It can’t redirect sponsorships. No payment link or new version is needed.
 
 ## Categories
 
@@ -67,8 +105,8 @@ Widgets and apps add the same fields to their `component.manifest.luau`.
   - 32 MiB of files, and 48 MiB once packaged;
   - 1 MiB for each Luau file.
 - **Recipes** carry only Luau files, `README.md`, a licence file and `previews/`.
-- **Programs.** A package that ships a program is listed with a **Contains a program** warning. Users are asked again for every version. Each program must be declared under `provider` and be a regular file in the package. Packages with programs need OmniWM 0.9.5 or later.
+- **Programs.** Community warns people about programs before they add your work and asks again for each update that includes one. Each program must be declared under `provider` and be a regular file in the package. Packages with programs need OmniWM 0.9.5 or later.
 
 ## Reports and removals
 
-Users can choose **Report…** on any package in Community. Their report opens as an issue in [OmniWM-Community](https://github.com/OmniNull/OmniWM-Community/issues). A package, repository or owner that breaks the rules is added to the catalog's blocklist. Its listing then disappears, and Community warns everyone who installed it.
+Right-click a block in the catalog and choose **More Info > Report…** to start a report on [OmniWM-Community](https://github.com/OmniNull/OmniWM-Community/issues). A package, repository or owner that breaks the rules is added to the catalog's blocklist. Its listing then disappears, and Community warns everyone who installed it.

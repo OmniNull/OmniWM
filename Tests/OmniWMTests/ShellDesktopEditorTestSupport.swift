@@ -45,9 +45,8 @@ extension ShellDesktopEditorTests {
         )
         let controller = WMController(settings: settings)
         let editor = ShellDesktopEditor(configuration: configuration, settings: settings, controller: controller)
-        let selected = await editor.selectStyle(style)
-        XCTAssertTrue(selected)
-        await editor.reload()
+        if style != configuration.config.profile { _ = try await configuration.selectProfile(style) }
+        await editor.follow()
         XCTAssertEqual(editor.snapshot?.config.profile, style)
         let saves = Events()
         configuration.onSave = { _ in saves.record() }
@@ -58,13 +57,17 @@ extension ShellDesktopEditorTests {
         try ShellLuauFixture.table(at: fixture.shell.appendingPathComponent("shell.luau"))
     }
 
-    func outsideLake(_ document: [String: SettingsLuauValue]) -> [String: SettingsLuauValue] {
-        var document = document
+    func others(than style: String, in fixture: Fixture) throws -> [String: SettingsLuauValue] {
+        var document = try document(fixture)
         if case var .record(profiles)? = document["profiles"] {
-            profiles["lake"] = nil
+            profiles[style] = nil
             document["profiles"] = .record(profiles)
         }
         return document
+    }
+
+    func source(_ fixture: Fixture) throws -> Data {
+        try Data(contentsOf: fixture.shell.appendingPathComponent("shell.luau"))
     }
 
     func display() -> Monitor {
@@ -75,30 +78,10 @@ extension ShellDesktopEditorTests {
         )
     }
 
-    func dirtyText(_ editor: ShellDesktopEditor, value: String = "#123456FF") async -> ShellEditorDraft.Key {
-        _ = await editor.selectWidget("omniwm")
-        editor.beginTextDraft(widget: "omniwm", key: "iconColor")
-        let key = ShellEditorDraft.Key(widget: "omniwm", option: "iconColor")
-        editor.updateDraft(key, .text(value))
-        return key
-    }
-
     func waitForSaving(_ configuration: ShellConfigurationCoordinator) async {
         guard !configuration.isSaving else { return }
         await withCheckedContinuation { continuation in
             withObservationTracking { _ = configuration.isSaving } onChange: { continuation.resume() }
-        }
-    }
-
-    func observeRoute(_ navigation: SettingsNavigationModel, changed: Events) {
-        withObservationTracking { _ = navigation.route } onChange: {
-            Task { @MainActor in changed.record() }
-        }
-    }
-
-    func observeProblem(_ editor: ShellDesktopEditor, changed: Events) {
-        withObservationTracking { _ = editor.problem } onChange: {
-            Task { @MainActor in changed.record() }
         }
     }
 
@@ -174,5 +157,22 @@ extension ShellDesktopEditorTests {
             if failing { current?.resume(throwing: CocoaError(.fileWriteNoPermission)) }
             else { current?.resume() }
         }
+    }
+}
+
+@MainActor
+extension ShellDesktopEditor {
+    func flush() async {
+        repeat {
+            _ = await writes.drain()
+            await saves.flush()
+        } while writes.isSaving
+    }
+}
+
+@MainActor
+extension BarEditor {
+    func flush() async {
+        await desktop.flush()
     }
 }

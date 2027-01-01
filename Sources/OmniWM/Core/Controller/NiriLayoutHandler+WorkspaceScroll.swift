@@ -54,7 +54,7 @@ extension NiriLayoutHandler {
         let refresh = controller.layoutRefreshController
         let driver = controller.workspaceManager.animationDriver
         guard !mouse.isInteractiveGestureActive, !mouse.isTrackpadSwipeSessionActive,
-              mouse.liveDragSession?.carriedWindow == nil, mouse.state.nativeTitleBarDrag == nil,
+              mouse.liveDragSession?.carriedWindow == nil, !mouse.isNativeTitleBarDragUnsettled,
               refresh.workspaceSwipe.flights[request.monitor.id] == nil, !driver.hasGesture(in: workspaceId),
               engine.interactiveResize?.workspaceId != workspaceId, engine.interactiveMove?.workspaceId != workspaceId,
               !engine.isLiveStackDropPending(in: workspaceId)

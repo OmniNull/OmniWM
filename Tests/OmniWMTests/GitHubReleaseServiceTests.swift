@@ -11,6 +11,7 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
         struct Response: Sendable {
             let data: Data
             var status = 200
+            var headers: [String: String] = [:]
         }
 
         static let responses = Mutex<[URL: Response]>([:])
@@ -34,7 +35,7 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
                 url: url,
                 statusCode: response.status,
                 httpVersion: nil,
-                headerFields: nil
+                headerFields: response.headers
             )!
             client?.urlProtocol(self, didReceive: httpResponse, cacheStoragePolicy: .notAllowed)
             client?.urlProtocol(self, didLoad: response.data)
@@ -71,8 +72,8 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
                 "digest": "sha256:" + String(repeating: "b", count: 64)
             ],
             [
-                "name": "OmniWM-v0.7.7.zip",
-                "browser_download_url": download + "OmniWM-v0.7.7.zip",
+                "name": "OmniWM-v0.7.7-macos.zip",
+                "browser_download_url": download + "OmniWM-v0.7.7-macos.zip",
                 "digest": "sha256:" + String(repeating: "A", count: 64)
             ]
         ]
@@ -80,7 +81,7 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
 
         let release = try await service.fetchLatestRelease(forCanary: false)
 
-        XCTAssertEqual(release?.archive?.url.absoluteString, download + "OmniWM-v0.7.7.zip")
+        XCTAssertEqual(release?.archive?.url.absoluteString, download + "OmniWM-v0.7.7-macos.zip")
         XCTAssertEqual(release?.archive?.sha256, String(repeating: "a", count: 64))
     }
 
@@ -167,6 +168,29 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
         }
     }
 
+    func testRateLimitReportsItsResetAndTheNextCheckStillReachesGitHub() async throws {
+        let service = service()
+        defer { service.session.invalidateAndCancel() }
+        let reset = Date.distantFuture
+        let headers = ["X-RateLimit-Remaining": "0", "X-RateLimit-Reset": String(Int(reset.timeIntervalSince1970))]
+        for status in [403, 429] {
+            for (canary, path) in [(false, "releases/latest"), (true, "git/matching-refs/tags/canary-")] {
+                try respond(to: path, in: service, with: [:], status: status, headers: headers)
+                do {
+                    _ = try await service.fetchLatestRelease(forCanary: canary)
+                    XCTFail("Expected a rate limit error")
+                } catch let error as CommunityGitHubBudget.Throttled {
+                    XCTAssertEqual(error.until, reset)
+                }
+            }
+        }
+
+        try respond(to: "releases/latest", in: service, with: payload("v0.7.7"))
+        let release = try await service.fetchLatestRelease(forCanary: false)
+
+        XCTAssertEqual(release?.tagName, "v0.7.7")
+    }
+
     private func service() -> GitHubReleaseService {
         let base = URL(string: "https://\(UUID().uuidString.lowercased()).example/repos/OmniNull/OmniWM")!
         let configuration = URLSessionConfiguration.ephemeral
@@ -185,10 +209,13 @@ final class GitHubReleaseServiceTests: XCTestCase, @unchecked Sendable {
         ProtocolStub.requests.withLock { $0.filter { $0.url?.host == service.repositoryURL.host } }
     }
 
-    private func respond(to path: String, in service: GitHubReleaseService, with json: Any, status: Int = 200) throws {
+    private func respond(
+        to path: String, in service: GitHubReleaseService, with json: Any, status: Int = 200,
+        headers: [String: String] = [:]
+    ) throws {
         let data = try JSONSerialization.data(withJSONObject: json)
         ProtocolStub.responses.withLock {
-            $0[service.repositoryURL.appendingPathComponent(path)] = .init(data: data, status: status)
+            $0[service.repositoryURL.appendingPathComponent(path)] = .init(data: data, status: status, headers: headers)
         }
     }
 

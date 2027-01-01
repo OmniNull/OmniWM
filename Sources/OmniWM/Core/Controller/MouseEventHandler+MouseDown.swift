@@ -41,9 +41,6 @@ extension MouseEventHandler {
         guard let controller else { return false }
         guard canHandleManagedMouseInteraction(controller: controller) else { return false }
 
-        if shouldBlockOwnWindowInput(at: location) {
-            return false
-        }
         guard !state.isMoving, !state.isResizing else { return false }
 
         guard var strip = strip ?? pressedStrip(at: location) else { return false }

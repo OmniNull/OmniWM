@@ -266,7 +266,9 @@ final class UpdateCoordinator: AppUpdateCoordinating {
             handleFetchedRelease(release, currentVersion: currentVersion, source: source)
         } catch {
             if source == .automatic {
-                runtimeState.updaterLastCheckedAt = checkStartedAt
+                if !(error is CommunityGitHubBudget.Throttled) {
+                    runtimeState.updaterLastCheckedAt = checkStartedAt
+                }
                 return
             }
 
@@ -411,7 +413,7 @@ final class UpdateCoordinator: AppUpdateCoordinating {
 
     private func validatedReleasePageURL(for release: GitHubRelease) -> URL {
         let url = release.releasePageURL
-        guard let host = url.host,
+        guard let host = url.host(percentEncoded: false),
               host.caseInsensitiveCompare("github.com") == .orderedSame,
               url.path.hasPrefix("/OmniNull/OmniWM/releases")
         else {

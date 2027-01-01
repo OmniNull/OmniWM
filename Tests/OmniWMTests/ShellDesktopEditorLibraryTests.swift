@@ -7,9 +7,8 @@ import XCTest
 
 @MainActor
 extension ShellDesktopEditorTests {
-    func testLibraryEntriesFollowTheirSelectedStyleAndTarget() async throws {
-        let fixture = try await drawerFixture()
-        let editor = fixture.editor
+    func testLibraryEntriesFollowTheirTarget() async throws {
+        let editor = try await drawerFixture().editor
         let bar = editor.libraryEntries(.bar)
         XCTAssertEqual(bar.map(\.name), editor.layout?.addable.map(\.name))
         XCTAssertTrue(bar.contains { $0.name == "status" && $0.available })
@@ -18,11 +17,19 @@ extension ShellDesktopEditorTests {
         XCTAssertEqual(drawer.map(\.name), editor.drawerCandidates("dashboard"))
         XCTAssertFalse(drawer.contains { $0.name == "dashboard" })
         XCTAssertTrue(drawer.contains { $0.name == "clock" })
-        let selected = await editor.selectStyle("lake")
-        XCTAssertTrue(selected)
-        XCTAssertEqual(editor.libraryEntries(.island).map(\.name), editor.islandEntries.map(\.widget))
-        XCTAssertTrue(editor.libraryEntries(.island).contains { $0.name == "world-clock" && $0.available })
-        XCTAssertEqual(fixture.configuration.config.profile, "default")
+        let island = try await fixture().editor
+        XCTAssertEqual(island.libraryEntries(.island).map(\.name), island.islandEntries.map(\.widget))
+        XCTAssertTrue(island.libraryEntries(.island).contains { $0.name == "world-clock" && $0.available })
+    }
+
+    func testAWidgetWithoutAPanelCannotGoIntoADrawer() {
+        let entry = ShellDesktopEditor.LibraryEntry(name: "a", title: "A", icon: "a", summary: "")
+        XCTAssertTrue(entry.checked(.available).available)
+        XCTAssertNil(entry.checked(.available).problem)
+        XCTAssertFalse(entry.checked(nil).available)
+        XCTAssertFalse(entry.checked(.missing).available)
+        XCTAssertNotNil(entry.checked(.missing).problem)
+        XCTAssertEqual(entry.checked(.failed("It broke")).problem, "It broke")
     }
 
     func testIslandLibraryKeepsInvalidEntriesWithTheirActualError() async throws {
@@ -37,83 +44,6 @@ extension ShellDesktopEditorTests {
         XCTAssertNotNil(entry.problem)
         XCTAssertEqual(entry.problem, fixture.editor.islandEntries.first { $0.widget == "broken-entry" }?.error)
         XCTAssertTrue(fixture.editor.libraryEntries(.island).contains { $0.name == "world-clock" && $0.available })
-    }
-
-    func testOptionsOpensAnUnplacedCelestialWidgetWithoutWritingOrAddingIt() async throws {
-        let fixture = try await drawerFixture()
-        let editor = fixture.editor
-        let before = try document(fixture)
-        XCTAssertNil(editor.layout?.lane(of: "status"))
-        XCTAssertNotNil(editor.schema(for: "status")?.options["network"])
-        let opened = await editor.showOptions("status")
-        XCTAssertTrue(opened)
-        XCTAssertEqual(editor.surface, .bar)
-        XCTAssertEqual(editor.selectedWidget, "status")
-        XCTAssertNil(editor.layout?.lane(of: "status"))
-        XCTAssertEqual(try document(fixture), before)
-        XCTAssertEqual(fixture.saves.count, 0)
-        await editor.reload()
-        XCTAssertEqual(editor.selectedWidget, "status")
-    }
-
-    func testOptionsCancellingADirtyDraftRetainsTheWholePriorContext() async throws {
-        let fixture = try await drawerFixture()
-        let editor = fixture.editor
-        let key = await dirtyText(editor)
-        XCTAssertTrue(editor.draft(key)?.dirty == true)
-        let previous = editor.destination
-        let before = try document(fixture)
-        let opened = await editor.showOptions("status")
-        XCTAssertFalse(opened)
-        XCTAssertNotNil(editor.pendingTransition)
-        XCTAssertEqual(editor.destination, previous)
-        await editor.resolve(.cancel)
-        XCTAssertEqual(editor.destination, previous)
-        XCTAssertTrue(editor.draft(key)?.dirty == true)
-        XCTAssertEqual(try document(fixture), before)
-        XCTAssertNil(editor.layout?.lane(of: "status"))
-    }
-
-    func testLibraryAddUsesTheChosenBarLaneAndSelectedDrawer() async throws {
-        let fixture = try await drawerFixture()
-        let editor = fixture.editor
-        let barAdded = await editor.libraryAdd("status", to: .bar, lane: .center)
-        XCTAssertTrue(barAdded)
-        XCTAssertEqual(editor.layout?.lane(of: "status"), .center)
-        XCTAssertEqual(editor.selectedWidget, "status")
-        let memberAdded = await editor.libraryAdd("clock", to: .drawer("dashboard"))
-        XCTAssertTrue(memberAdded)
-        XCTAssertEqual(editor.drawerMembers("dashboard"), ["dashboard", "clock"])
-        XCTAssertFalse(editor.libraryEntries(.drawer("dashboard")).contains { $0.name == "clock" })
-        XCTAssertEqual(fixture.configuration.config.profile, "default")
-    }
-
-    func testFailedBarAndDrawerLibraryAddsKeepConfigurationSelectionAndMembers() async throws {
-        let fixture = try await drawerFixture()
-        let editor = fixture.editor
-        let selected = await editor.selectWidget("clock")
-        XCTAssertTrue(selected)
-        let destination = editor.destination
-        let members = editor.drawerMembers("dashboard")
-        let file = fixture.shell.appendingPathComponent("shell.luau")
-        let original = try Data(contentsOf: file)
-        try Data("[invalid".utf8).write(to: file)
-        let invalid = try Data(contentsOf: file)
-        for (name, target) in [
-            ("status", ShellDesktopEditor.LibraryTarget.bar),
-            ("clock", .drawer("dashboard"))
-        ] {
-            editor.problem = nil
-            let added = await editor.libraryAdd(name, to: target, lane: .center)
-            XCTAssertFalse(added)
-            XCTAssertNotNil(editor.problem)
-            XCTAssertEqual(try Data(contentsOf: file), invalid)
-            XCTAssertEqual(editor.destination, destination)
-            XCTAssertEqual(editor.drawerMembers("dashboard"), members)
-            XCTAssertNil(editor.layout?.lane(of: "status"))
-        }
-        try original.write(to: file)
-        XCTAssertEqual(try Data(contentsOf: file), original)
     }
 
     func testLibraryMetadataAndRuntimeStatesBelongOnlyToTheActiveStyle() async throws {
@@ -132,19 +62,19 @@ extension ShellDesktopEditorTests {
         defer { editor.controller.workspaceBarManager.shellHost = nil
             host.stop()
         }
-        XCTAssertEqual(editor.status(for: "clock")?.state, "loading")
+        XCTAssertEqual(editor.status(for: "clock")?.problems, [])
+        let mistakes = ["ui.box: \"width\" is not a property."]
+        host.widgets["clock"]?.problems.script = mistakes
+        XCTAssertEqual(editor.status(for: "clock")?.problems, mistakes)
+        XCTAssertNil(editor.status(for: "gone"))
+        host.missingWidgets = ["gone"]
+        XCTAssertEqual(editor.status(for: "gone")?.error, ShellWidgetHost.missingWidget("gone"))
         let file = fixture.shell.appendingPathComponent("default/widgets/clock/settings.luau")
         try Data("return { options =".utf8).write(to: file)
         try await fixture.configuration.refresh()
         await editor.reload()
         XCTAssertNotNil(fixture.configuration.metadataError)
         XCTAssertEqual(editor.metadataProblem, fixture.configuration.metadataError)
-        let selected = await editor.selectStyle("celestial")
-        XCTAssertTrue(selected)
-        XCTAssertNil(editor.status(for: "clock"))
-        XCTAssertNil(editor.metadataProblem)
-        let returned = await editor.selectStyle("default")
-        XCTAssertTrue(returned)
         host.config.profile = "lake"
         XCTAssertNil(editor.status(for: "clock"))
     }

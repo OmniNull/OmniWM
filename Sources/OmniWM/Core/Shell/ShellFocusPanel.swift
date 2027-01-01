@@ -5,25 +5,11 @@ import AppKit
 
 @MainActor
 class ShellFocusPanel: NSPanel {
-    private var mousePassThroughCount = 0
-    private var ignoresMouseEventsWhenInteractive = false
-    private var alphaBeforeMousePassThrough: CGFloat?
-    var usesAlphaForMousePassThrough: Bool {
-        false
-    }
-
+    private var openSpots: [CGPoint] = []
     var acceptsDeclaredFocus = false
     private(set) var isResigningKey = false
     var onBlur: (() -> Void)?
     var hasOwnedChildPresentation: (() -> Bool)?
-
-    override var ignoresMouseEvents: Bool {
-        get { super.ignoresMouseEvents }
-        set {
-            ignoresMouseEventsWhenInteractive = newValue
-            super.ignoresMouseEvents = newValue || (mousePassThroughCount > 0 && !usesAlphaForMousePassThrough)
-        }
-    }
 
     override var canBecomeKey: Bool {
         acceptsDeclaredFocus
@@ -33,55 +19,42 @@ class ShellFocusPanel: NSPanel {
         false
     }
 
-    func paintsContent(at _: CGPoint) -> Bool {
-        true
+    override func setFrame(_ frameRect: NSRect, display flag: Bool) {
+        super.setFrame(frameRect, display: flag)
+        clickableRegionsDidChange()
     }
 
-    static func beginMousePassThrough(
-        at quartzPoint: CGPoint,
-        includingTransparentContent: Bool = false,
-        excluding held: [ShellFocusPanel] = []
-    ) -> [ShellFocusPanel] {
-        let point = ScreenCoordinateSpace.toAppKit(point: quartzPoint)
-        var panels: [ShellFocusPanel] = []
-        for case let panel as ShellFocusPanel in NSApp?.windows ?? [] {
-            guard panel.isVisible, panel.frame.contains(point), !held.contains(where: { $0 === panel }),
-                  includingTransparentContent || panel.paintsContent(at: point) else { continue }
-            panels.append(panel)
-        }
-        panels.forEach { $0.beginMousePassThrough() }
-        return panels
+    var clickableRegions: [CGRect] {
+        [frame]
     }
 
-    func beginMousePassThrough() {
-        mousePassThroughCount += 1
-        MouseTrace.record(
-            "pass.begin method=\(usesAlphaForMousePassThrough ? "alpha" : "ignore") depth=\(mousePassThroughCount) win=\(windowNumber)"
-        )
-        guard mousePassThroughCount == 1 else { return }
-        if usesAlphaForMousePassThrough {
-            alphaBeforeMousePassThrough = alphaValue
-            alphaValue = 0
-        } else {
-            super.ignoresMouseEvents = true
-        }
+    func clickableRegionsDidChange() {
+        if !openSpots.isEmpty { updateEventShape() }
     }
 
-    func endMousePassThrough() {
-        mousePassThroughCount -= 1
-        defer {
-            MouseTrace.record(
-                "pass.end method=\(usesAlphaForMousePassThrough ? "alpha" : "ignore") depth=\(mousePassThroughCount) "
-                    + "restored=\(mousePassThroughCount == 0) win=\(windowNumber)"
-            )
-        }
-        guard mousePassThroughCount == 0 else { return }
-        if let alpha = alphaBeforeMousePassThrough {
-            alphaValue = alpha
-            alphaBeforeMousePassThrough = nil
-        } else {
-            super.ignoresMouseEvents = ignoresMouseEventsWhenInteractive
-        }
+    func openSpot(at point: CGPoint) {
+        openSpots.append(point)
+        updateEventShape()
+    }
+
+    func closeSpot(at point: CGPoint) {
+        guard let index = openSpots.firstIndex(of: point) else { return }
+        openSpots.remove(at: index)
+        updateEventShape()
+    }
+
+    var eventShape: [CGRect]? {
+        guard !openSpots.isEmpty else { return nil }
+        let frame = frame
+        return openSpots.reduce(clickableRegions) { regions, spot in
+            regions.flatMap { $0.cuttingOut(MousePassThrough.spot(at: spot)) }
+        }.map { CGRect(x: $0.minX - frame.minX, y: frame.maxY - $0.maxY, width: $0.width, height: $0.height) }
+    }
+
+    private func updateEventShape() {
+        guard let window = UInt32(exactly: windowNumber), window != 0 else { return }
+        let applied = SkyLight.shared.setWindowEventShape(window, eventShape)
+        MouseTrace.record("pass.shape spots=\(openSpots.count) applied=\(applied) win=\(windowNumber)")
     }
 
     override func resignKey() {

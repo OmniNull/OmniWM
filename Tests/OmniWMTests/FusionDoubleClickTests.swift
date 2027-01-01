@@ -1177,7 +1177,7 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
         let point = CGPoint(x: 100, y: 100)
         let tiled = window(1, layer: 0)
         let topmost = { (windows: [[String: Any]]) in
-            MouseEventHandler.topmostWindowId(in: windows, at: point, ownPid: 99)
+            MouseEventHandler.topmostWindowId(in: windows, at: point, ownPid: 99) { $0 == 10 }
         }
 
         XCTAssertEqual(topmost([window(2, layer: 3), tiled]), 2)
@@ -1185,6 +1185,7 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
         XCTAssertEqual(topmost([window(4, layer: 20), window(5, layer: 24), window(6, layer: 25), tiled]), 1)
         XCTAssertEqual(topmost([window(7, layer: 3, pid: 99), window(8, layer: 3, alpha: 0), tiled]), 1)
         XCTAssertNil(topmost([window(9, layer: 3, frame: CGRect(x: 500, y: 500, width: 10, height: 10))]))
+        XCTAssertEqual(topmost([window(10, layer: 0, pid: 99), tiled]), 10)
     }
 
     func testATitleBarDoubleClickOnAControlIsLeftToTheApp() throws {

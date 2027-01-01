@@ -6,6 +6,25 @@ import Carbon
 
 @MainActor
 extension CommandPaletteController {
+    static let processNotification: UInt = 21
+    static let keyboardLoss: Int16 = 0x4000
+    static let localEvents: NSEvent.EventTypeMask = [
+        .keyDown, .flagsChanged, NSEvent.EventTypeMask(rawValue: 1 << UInt64(processNotification))
+    ]
+
+    func consumesLocalEvent(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .keyDown:
+            return handlesLocalKey(event) && handleKeyDown(event)
+        case .flagsChanged:
+            syncLauncherPaths(event.modifierFlags)
+            return false
+        default:
+            return event.type.rawValue == Self.processNotification && event.subtype.rawValue == Self.keyboardLoss
+                && event.timestamp < keyboardTakenAt
+        }
+    }
+
     func handleKeyDown(_ event: NSEvent) -> Bool {
         guard sessionModesEnabled else { return true }
         let modifiers = event.modifierFlags.intersection([.shift, .command, .control, .option])
@@ -17,6 +36,14 @@ extension CommandPaletteController {
            inputClient.hasMarkedText()
         {
             return false
+        }
+        if event.isARepeat,
+           action == .applicationActions || (modifiers.isEmpty && event.keyCode == UInt16(kVK_Escape))
+        {
+            return true
+        }
+        if applicationActions != nil {
+            return handleApplicationActionKey(event, action: action, modifiers: modifiers)
         }
         if !isUnifiedSearch, handleLauncherScopeKey(event, modifiers: modifiers) { return true }
         if let action, handlePaletteShortcut(action) { return true }
@@ -42,8 +69,33 @@ extension CommandPaletteController {
         }
     }
 
+    private func handleApplicationActionKey(
+        _ event: NSEvent, action: PaletteShortcut?, modifiers: NSEvent.ModifierFlags
+    ) -> Bool {
+        if action == .applicationActions || (modifiers.isEmpty && event.keyCode == UInt16(kVK_Escape)) {
+            toggleApplicationActions()
+        } else if action == .nextResult || (modifiers.isEmpty && event.keyCode == UInt16(kVK_DownArrow)) {
+            guard let count = applicationActions?.filtered.count, count > 1 else { return true }
+            applicationActions?.move(by: 1)
+            selectionScrollRequest &+= 1
+        } else if action == .previousResult || (modifiers.isEmpty && event.keyCode == UInt16(kVK_UpArrow)) {
+            guard let count = applicationActions?.filtered.count, count > 1 else { return true }
+            applicationActions?.move(by: -1)
+            selectionScrollRequest &+= 1
+        } else if modifiers.isEmpty,
+                  event.keyCode == UInt16(kVK_Return) || event.keyCode == UInt16(kVK_ANSI_KeypadEnter)
+        {
+            performApplicationAction()
+        } else {
+            return action != nil
+        }
+        return true
+    }
+
     private func handlePaletteShortcut(_ action: PaletteShortcut) -> Bool {
         switch action {
+        case .applicationActions:
+            toggleApplicationActions()
         case .nextResult,
              .previousResult:
             moveKeySelection(by: action == .nextResult ? 1 : -1)

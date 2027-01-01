@@ -115,6 +115,7 @@ local function skin(look)
         props.joined = nil
         if capsule and props.w and props.w == props.h then
             props.pad = 0
+            props.gap = nil
             return ui.stack(props)
         end
         if vertical then

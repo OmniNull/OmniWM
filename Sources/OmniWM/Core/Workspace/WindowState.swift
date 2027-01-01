@@ -182,6 +182,7 @@ struct HostedWindowMetadata: Equatable, Sendable {
 extension HostedWindowMetadata {
     static let settingsAppID = Bundle.main.bundleIdentifier ?? "com.barut.OmniWM"
     static let settingsIcon = "gearshape"
+    static let settingsTitle = "OmniWM Settings"
 }
 
 enum WindowTarget: Equatable, Sendable {

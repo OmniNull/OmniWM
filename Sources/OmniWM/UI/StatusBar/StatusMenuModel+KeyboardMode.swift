@@ -8,14 +8,19 @@ extension StatusMenuModel {
         controller?.keyboardModeKind ?? .normal
     }
 
-    var leaveKeyboardModeTitle: String? {
+    var keyboardModeNotice: StatusMenuNotice? {
+        let (title, button): (String, String)
         switch keyboardModeKind {
-        case .normal: nil
-        case .paused: "Resume Shortcuts"
-        case .prefix: "Cancel Prefix"
-        case .window: "Leave Window Mode"
-        case .named: "Leave \(controller?.keyboardModeName ?? "Key") Mode"
+        case .normal: return nil
+        case .paused: (title, button) = ("Shortcuts are paused", "Resume")
+        case .prefix: (title, button) = ("Waiting for the next key", "Cancel")
+        case .window: (title, button) = ("Window Mode is on", "Leave")
+        case .named: (title, button) = ("\(controller?.keyboardModeName ?? "Key") Mode is on", "Leave")
         }
+        return StatusMenuNotice(
+            title: title, icon: keyboardModeKind == .paused ? "pause.fill" : "keyboard", button: button,
+            tint: keyboardModeKind == .paused ? .orange : .mint, action: leaveKeyboardMode
+        )
     }
 
     func leaveKeyboardMode() {

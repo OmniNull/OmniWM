@@ -59,7 +59,7 @@ extension ShellLayerScene {
         layer.masksToBounds = clip != nil
         layer.borderWidth = clip?.outline == nil ? 0 : 1 / scale
         layer.borderColor = clip?.outline
-        layer.cornerRadius = content.cornerRadius
+        layer.cornerRadius = Self.cut(radii[slot] ?? 0, to: layer.bounds.size)
         layer.zPosition = state.zPosition
         gestureLayers[slot] = state
         updateGestureCenter(slot)

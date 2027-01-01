@@ -19,10 +19,13 @@ final class NiriLayoutEngine {
     private static let presetMatchTolerance: CGFloat = 0.001
 
     var monitors: [Monitor.ID: NiriMonitor] = [:]
+    var withheldDisplays: [ExternalDisplayBounds] = []
+    var placementContexts: [HiddenPlacementMonitorContext] = []
 
     var states: [WorkspaceDescriptor.ID: NiriWorkspaceState] = [:]
 
     var layoutPool = LayoutResult(frames: [:], hiddenHandles: [:])
+    var preparedColumnPool: [NiriPreparedLayoutColumn] = []
 
     private(set) var axisSolveConfigurationRevision: UInt64 = 0
 

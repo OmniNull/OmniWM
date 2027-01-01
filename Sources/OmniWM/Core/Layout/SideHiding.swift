@@ -46,10 +46,20 @@ struct HiddenPlacementMonitorContext {
     let frame: CGRect
     let visibleFrame: CGRect
 
+    var canHostParkedWindows: Bool {
+        id.displayId != kCGNullDirectDisplay
+    }
+
     init(id: Monitor.ID, frame: CGRect, visibleFrame: CGRect) {
         self.id = id
         self.frame = frame
         self.visibleFrame = visibleFrame
+    }
+
+    init(withheld display: ExternalDisplayBounds) {
+        self.init(
+            id: Monitor.ID(displayId: kCGNullDirectDisplay), frame: display.appKit, visibleFrame: display.appKit
+        )
     }
 
     init(_ monitor: Monitor) {
@@ -82,9 +92,15 @@ struct HiddenWindowPlacementResolver {
     private let monitor: HiddenPlacementMonitorContext
     private let monitors: [HiddenPlacementMonitorContext]
 
-    init(monitor: HiddenPlacementMonitorContext, monitors: [HiddenPlacementMonitorContext]) {
+    private let obstacles: [ExternalDisplayBounds]
+
+    init(
+        monitor: HiddenPlacementMonitorContext, monitors: [HiddenPlacementMonitorContext],
+        obstacles: [ExternalDisplayBounds] = []
+    ) {
         self.monitor = monitor
         self.monitors = monitors
+        self.obstacles = obstacles
     }
 
     static func effectiveReveal(baseReveal: CGFloat) -> CGFloat {
@@ -170,7 +186,7 @@ struct HiddenWindowPlacementResolver {
         let orthogonalOrigin = request.orientation == .horizontal ? fallbackOrigin.y : fallbackOrigin.x
         var best: (placement: HiddenWindowPlacement, rank: (CGFloat, Int))?
 
-        for host in monitors where host.id != monitor.id {
+        for host in monitors where host.id != monitor.id && host.canHostParkedWindows {
             for edge in [request.requestedEdge, request.requestedEdge.opposite] {
                 let candidateOrigin = origin(
                     for: edge,
@@ -248,6 +264,11 @@ struct HiddenWindowPlacementResolver {
         var area: CGFloat = 0
         for other in monitors where other.id != excludedId {
             let intersection = rect.intersection(other.frame)
+            if intersection.isNull { continue }
+            area += intersection.width * intersection.height
+        }
+        for obstacle in obstacles {
+            let intersection = rect.intersection(obstacle.appKit)
             if intersection.isNull { continue }
             area += intersection.width * intersection.height
         }

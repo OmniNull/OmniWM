@@ -23,7 +23,7 @@ extension CommandPaletteController {
                    parent: window, child: child, appActive: NSApp.isActive
                )
             {
-                window.makeKey()
+                takeKeyboard(window)
             }
         }
     }

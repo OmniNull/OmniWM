@@ -22,16 +22,22 @@ extension NiriLayoutEngine {
             )
             return
         }
-        let exclusionsChanged = projectionExclusions(in: workspaceId) != excludedTokens
+        let previous = projectionExclusions(in: workspaceId)
         if excludedTokens.isEmpty {
             excludedTokensByWorkspace.removeValue(forKey: workspaceId)
         } else {
             excludedTokensByWorkspace[workspaceId] = excludedTokens
         }
         guard let root = root(for: workspaceId) else { return }
-        if exclusionsChanged {
+        if previous != excludedTokens {
             for column in root.columns {
                 column.invalidateAxisSolveInputs()
+                if renderStyle.tabIndicatorEdge == .top, column.isTabbed, column.windowNodeCount > 1,
+                   hasMultipleProjectedWindows(column, in: workspaceId, excluding: previous)
+                   != hasMultipleProjectedWindows(column, in: workspaceId, excluding: excludedTokens)
+                {
+                    column.invalidateCachedPrimarySpan(orientation: .vertical)
+                }
             }
         }
         for window in root.allWindows where excludedTokens.contains(window.token) {
@@ -264,7 +270,7 @@ extension NiriLayoutEngine {
 
     func projectedPrimarySpan(
         of column: borrowing NiriContainer, windows: borrowing Span<NiriWindow>, geometry: NiriSizingGeometry,
-        fullMembership: Bool? = nil
+        fullMembership: Bool? = nil, settled: Bool = false
     ) -> CGFloat {
         let orientation = geometry.orientation
         if let liveSlot = column.liveSlotSpan, liveSlot.orientation == orientation {
@@ -273,19 +279,14 @@ extension NiriLayoutEngine {
         let usesFittedSpan = orientation == .horizontal
             ? column.fittedWidth != nil
             : column.fittedHeight != nil
-        if usesFittedSpan {
-            return orientation == .horizontal ? column.cachedWidth : column.cachedHeight
+        if !usesFittedSpan {
+            let complete = if let fullMembership { fullMembership } else { windows.count == column.windowNodeCount }
+            if !complete || column.isTabbed && windows.count <= 1 {
+                return rawProjectedPrimarySpan(of: column, windows: windows, geometry: geometry)
+            }
         }
-        let includesAllWindows = if let fullMembership {
-            fullMembership
-        } else {
-            windows.count == column.windowNodes.count
-        }
-        if includesAllWindows, !column.isTabbed || windows.count > 1 {
-            return orientation == .horizontal ? column.cachedWidth : column.cachedHeight
-        }
-
-        return rawProjectedPrimarySpan(of: column, windows: windows, geometry: geometry)
+        if settled { return orientation == .horizontal ? column.settledWidth : column.settledHeight }
+        return orientation == .horizontal ? column.cachedWidth : column.cachedHeight
     }
 
     func ensureProjectedSelectionVisible(

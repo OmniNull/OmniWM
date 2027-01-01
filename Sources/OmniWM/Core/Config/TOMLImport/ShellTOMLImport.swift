@@ -51,7 +51,7 @@ enum ShellTOMLImport {
                !exists(folder.appendingPathComponent(ShellStyleManifest.fileName))
             {
                 found.append(
-                    "Style \(name) still has only TOML files. Update it in Settings > Styles & Widgets if it is an official style, or convert it to Luau."
+                    "Style \(name) still has only TOML files. Update it in Community if it is an official style, or convert it to Luau."
                 )
             }
         }

@@ -219,7 +219,8 @@ final class ShellAnimationTests: XCTestCase {
         }
         let rotate = try XCTUnwrap(state.0)
         XCTAssertTrue(rotate.isAdditive)
-        XCTAssertEqual(rotate.repeatCount, .infinity)
+        try assertRepeatsForever(rotate)
+        try assertRepeatsForever(state.1)
         XCTAssertEqual(rotate.duration, 20)
         XCTAssertEqual(rotate.values?.count, 73)
         let half = try XCTUnwrap(rotate.values?[36] as? NSValue).caTransform3DValue

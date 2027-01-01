@@ -22,10 +22,10 @@ The palette has six modes with these default shortcuts.
 
 ## Unified search
 
-Unified search runs one query across several modes at once, the way Alfred and Spotlight do. Turn on **Enable Unified Search** in **Settings > Command Palette**, or set `commandPalette.unifiedSearch = true` in `settings.luau`. Open Command Palette (`Control + Option + Space`) then shows unified search, with no mode tabs. The per-mode actions, **Command Palette: Windows** through **Command Palette: Files**, still open one mode with its previews, chips and pin and delete actions. That is true whether they come from a shortcut, IPC, an OmniShell launcher widget, or Commands mode.
+Unified search runs one query across several modes at once, the way Alfred and Spotlight do. Turn on **Search everything at once** in **Settings > Palette**, or set `commandPalette.unifiedSearch = true` in `settings.luau`. Open Command Palette (`Control + Option + Space`) then shows unified search, with no mode tabs. The per-mode actions, **Command Palette: Windows** through **Command Palette: Files**, still open one mode with its previews, chips and pin and delete actions. That is true whether they come from a shortcut, IPC, an OmniShell launcher widget, or Commands mode.
 
 - **Searched modes** decide which modes unified search covers and the order of their groups. The defaults are Windows, Launcher, Commands, and Files. Menu reads the frontmost app's menus each time the palette opens. Clipboard needs clipboard history turned on.
-- Before you type, unified search lists windows in focus-history order, as Windows mode does. When Windows is not a searched mode, the palette stays collapsed until you type, even with **Show Results on Open** on.
+- Before you type, unified search lists windows in focus-history order, as Windows mode does. When Windows is not a searched mode, the palette stays collapsed until you type, even with **Show results right away** on.
 - Results appear as up to three **Top Hits**, followed by one group per searched mode. Each group shows at most five rows. A **Show all in …** row opens that mode with the same query when it has more results. A top hit does not appear again in its group.
 - Top hits learn from what you pick. Picking a result after typing a query remembers it for that query, and it then ranks first whenever you type the start of that query again. Results you picked more often come first, then the most recent pick. A learned result only appears while its mode still returns it. Any remaining slots go to the closest title matches, with ties broken by your mode order. A remembered window stands for its app and brings back that app's most recently focused window. Apps and files learn from the Launcher's launch history, so a launch from Launcher or Files mode counts too. Clipboard picks are never remembered. **Clear Pick History** in Settings forgets the windows, commands, and menu items unified search learned; Launcher keeps its launch history.
 - `Enter`, `Shift + Enter`, and `Cmd + Enter` do what they do in the selected row's own mode. `Cmd + 1`, `Cmd + 2`, and `Cmd + 3` open the first, second, and third top hit. The window mark chords work only while a window row is selected. `Up` / `Down` move through every row and wrap around, and `Tab` / `Shift + Tab` jump to the next or previous group.
@@ -33,13 +33,13 @@ Unified search runs one query across several modes at once, the way Alfred and S
 
 ## Palette shortcuts
 
-Edit or clear these shortcuts in **Settings > Keyboard Shortcuts > Command Palette**. The keys shown here are the defaults. These rows control the open palette. Its global opening shortcuts have separate rows.
+Edit or clear these shortcuts in **Settings > Shortcuts > Command Palette**. The keys shown here are the defaults. These rows control the open palette. Its global opening shortcuts have separate rows.
 
 The palette reserves its configured chords while open. If a global shortcut shares a chord, Settings shows a note and the global shortcut resumes when the palette closes. Mode selection and Unified Search top hits can share chords because they apply in different views. Recording a new chord replaces the action’s default and its aliases. Reset restores both.
 
 ## Navigating results
 
-The palette opens with only its search field, except in Launcher and Files. Typing shows the results. To see them as soon as the palette opens in every mode, turn on **Show Results on Open** in **Settings > Command Palette**, or set `commandPalette.openExpanded = true` in `settings.luau`.
+The palette opens with only its search field, except in Launcher and Files. Typing shows the results. To see them as soon as the palette opens in every mode, turn on **Show results right away** in **Settings > Palette**, or set `commandPalette.openExpanded = true` in `settings.luau`.
 
 - `Up` / `Down` move the selection. `Control + P` / `Control + N` do the same in every mode, including unified search. In Launcher and Files grids they move between rows, and `Left` / `Right` move within a row once results are focused.
 - `Enter` activates the selected result.
@@ -49,17 +49,19 @@ The palette opens with only its search field, except in Launcher and Files. Typi
 - In Files, `Cmd + Y` toggles the selected file's preview. `Space` opens or closes Quick Look once results are focused, for example after pressing `Down`.
 - `Escape` closes an open file preview first, or dismisses the palette when no preview is open.
 
+When the palette opens or expands under the pointer, the cursor and hover highlight stay hidden until you move the pointer. Return activates the keyboard selection. You can still click a row without moving first.
+
 Windows from macOS-hidden apps remain searchable and carry a **Hidden** badge; selecting one unhides its app and focuses that exact window. In Menu mode, results always show keyboard shortcuts when available.
 
 ## Window marks
 
-In Windows mode, **Mark selected window** (`Control + Option + Shift + M`) names the selected result, and **Remove mark** (`Control + Option + Shift + R`) removes one of its marks. Marks appear beside windows and match searches by name. Names are unique across windows and last until the window closes or OmniWM quits. Separate global set/remove actions default to **Unassigned** in [Settings > Keyboard Shortcuts](/guides/keyboard-shortcuts/#focus).
+In Windows mode, **Mark selected window** (`Control + Option + Shift + M`) names the selected result, and **Remove mark** (`Control + Option + Shift + R`) removes one of its marks. Marks appear beside windows and match searches by name. Names are unique across windows and last until the window closes or OmniWM quits. Separate global set/remove actions default to **Unassigned** in [Settings > Shortcuts](/guides/keyboard-shortcuts/#focus).
 
 ## OmniWM commands
 
 Commands mode lists OmniWM actions by category, including actions without a shortcut. Each row shows the layout it supports and its current shortcut, or **Unassigned** / **No shortcut** when none is available. Type to search across command names, related terms, and shortcuts; results then appear in relevance order without category headings.
 
-You can skip letters or words in a command name. For example, `center column` finds **Center Focused Column**. These matches appear after direct matches for the text you typed.
+You can skip letters or words in a command name. For example, `center row` finds **Center Column or Row**. These matches appear after direct matches for the text you typed.
 
 **Rename Workspace** renames the active workspace when it's one of your configured workspaces: it opens the workspace bar's rename field, or a small dialog when no bar is shown. Workspaces Overview creates on the fly can't be renamed.
 
@@ -82,6 +84,16 @@ App discovery combines macOS's registered app catalog with standard app folders,
 `Enter` opens an app or runs a saved entry. A running app focuses its recent managed window. Saved entries offer Edit and Remove in their context menu. The existing `applications` IPC mode name still opens Launcher.
 
 For declarative entries and execution defaults, see the [Launcher settings reference](/config/settings-reference/#launcher).
+
+### Application actions
+
+Select an app in Launcher or unified search and press `Cmd + K`. In unified search, you can also select an open window and press `Cmd + K` for its app's actions. `Return` on the window itself still focuses that window.
+
+Type to filter actions, move with the result keys, then press `Return` or click an action. `Escape` or `Cmd + K` takes you back to the same search and selection.
+
+You can open the app, show it in Finder, copy the app itself, or copy its path, name or bundle identifier when available. Running apps also offer **Hide**, **Quit** and **Restart**. OmniWM excludes itself and protected system apps from these controls. Restart asks the app to quit normally. OmniWM reopens it when macOS reports that the selected app has exited. If it stays open for 30 seconds, the restart request expires.
+
+To change the shortcut, edit **Application Actions** in **Settings > Shortcuts > Command Palette**.
 
 ## Files
 
@@ -107,4 +119,4 @@ History is deduplicated — copying identical content again updates the existing
 
 ## Menu Anywhere
 
-`Control + Option + M` opens the frontmost app's menus at your cursor. Available items depend on what the app exposes through macOS Accessibility.
+`Control + Option + M` opens the frontmost app's menus at your cursor. Available items depend on what the app exposes through macOS Accessibility. Use `Up` and `Down` to move through the items. Menu Anywhere also uses your [palette shortcuts](#palette-shortcuts) for **Next result** and **Previous result**. Changing either shortcut affects both menus and the palette. The native arrow keys still work if you clear these shortcuts.

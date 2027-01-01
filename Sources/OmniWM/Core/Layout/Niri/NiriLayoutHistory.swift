@@ -283,16 +283,18 @@ extension NiriLayoutEngine {
         }
     }
 
+    @discardableResult
     func recordLayoutChange(
         in workspaceId: WorkspaceDescriptor.ID,
         since before: NiriLayoutSnapshot?,
         timing: NiriLayoutStepTiming? = nil
-    ) {
+    ) -> Bool {
         guard let before,
               let after = layoutSnapshot(in: workspaceId, focused: nil),
               !after.hasSameLayout(as: before)
-        else { return }
+        else { return false }
         ensureState(for: workspaceId).layoutHistory.record(before, after: after, timing: timing)
+        return true
     }
 
     func forgetLastRedo(in workspaceId: WorkspaceDescriptor.ID) {

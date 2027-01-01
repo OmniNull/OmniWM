@@ -330,10 +330,11 @@ final class WorldStore {
     }
 
     private func applyWindowRemovalAfterPlan(_ event: WMEvent, monitors: [Monitor]) {
-        guard case let .windowRemoved(token, _, _) = event else { return }
+        guard case let .windowRemoved(token, workspaceId, source) = event else { return }
         model.removeWindow(key: token)
         spaceTopology.windowSpace.removeValue(forKey: token.windowId)
         reconcileNiriMembership(for: token, keeping: nil, monitors: monitors)
+        if source == .externalTransfer, let workspaceId { dwindleEngine?.removeWindow(token: token, from: workspaceId) }
     }
 }
 

@@ -8,7 +8,8 @@ import XCTest
 
 final class DwindleResizeDirectionTests: XCTestCase {
     private let screen = CGRect(x: 0, y: 0, width: 1600, height: 800)
-    private let step = DwindleSettings().resizeStep
+    private let step = DwindleSettings.physicalRatios
+        .upperBound * CGFloat(BuiltInSettingsDefaults.dwindleResizeStepPercent) / 100
     private let start = DwindleSettings().defaultSplitRatio
 
     private struct Fixture {

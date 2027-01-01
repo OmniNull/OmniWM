@@ -49,13 +49,22 @@ extension HotkeyCenter {
         }
     }
 
-    nonisolated static func inputMonitoringAccessGranted() -> Bool {
-        IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
+    nonisolated static var inputMonitoringAccess: PrivacyAccess {
+        inputMonitoringAccess(
+            remembered: IOHIDCheckAccess(kIOHIDRequestTypeListenEvent),
+            isCovered: { AccessibilityAccess.isGranted },
+            ask: { IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) }
+        )
     }
 
-    @discardableResult
-    nonisolated static func requestInputMonitoringAccess() -> Bool {
-        IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
+    nonisolated static func inputMonitoringAccess(
+        remembered: IOHIDAccessType, isCovered: () -> Bool, ask: () -> Bool
+    ) -> PrivacyAccess {
+        switch remembered {
+        case kIOHIDAccessTypeGranted: .granted
+        case kIOHIDAccessTypeDenied: .denied
+        default: isCovered() ? ask() ? .granted : .denied : .unknown
+        }
     }
 
     nonisolated static func registrationPlan(for bindings: [HotkeyBinding]) -> HotkeyRegistrationPlan {

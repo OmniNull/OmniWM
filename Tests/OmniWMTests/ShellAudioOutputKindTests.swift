@@ -108,13 +108,13 @@ final class ShellAudioOutputKindTests: XCTestCase {
     func testTheVolumeBarShowsTheDefaultOutputDevice() throws {
         let cases: [(kind: String, symbol: String)] = [
             ("airpods", "airpods"),
-            ("airpodspro", "airpodspro"),
-            ("airpodsmax", "airpodsmax"),
+            ("airpodspro", "airpods.pro"),
+            ("airpodsmax", "airpods.max"),
             ("beats", "beats.headphones"),
             ("headphones", "headphones"),
             ("speaker", "hifispeaker"),
             ("display", "tv"),
-            ("airplay", "airplayaudio")
+            ("airplay", "airplay.audio")
         ]
         for entry in cases {
             let symbols = try renderVolumeBar(volume: 40, muted: false, outputs: [
@@ -130,7 +130,7 @@ final class ShellAudioOutputKindTests: XCTestCase {
         let symbols = try renderVolumeBar(volume: 40, muted: false, outputs: [
             OutputFixture(id: 3, name: "AirPods Pro", transport: "bluetooth", kind: "airpodspro", isDefault: true)
         ])
-        XCTAssertTrue(symbols.contains("airpodspro"), "\(symbols)")
+        XCTAssertTrue(symbols.contains("airpods.pro"), "\(symbols)")
         XCTAssertFalse(symbols.contains { $0.hasPrefix("speaker.") }, "\(symbols)")
     }
 
@@ -149,7 +149,7 @@ final class ShellAudioOutputKindTests: XCTestCase {
             OutputFixture(id: 3, name: "AirPods Pro", transport: "bluetooth", kind: "airpodspro", isDefault: true)
         ])
         XCTAssertTrue(symbols.contains("speaker.slash.fill"), "\(symbols)")
-        XCTAssertFalse(symbols.contains("airpodspro"), "\(symbols)")
+        XCTAssertFalse(symbols.contains("airpods.pro"), "\(symbols)")
     }
 
     func testBuiltInOtherAndMissingOutputsKeepTheLevelSpeaker() throws {

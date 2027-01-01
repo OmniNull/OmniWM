@@ -19,6 +19,25 @@ extension WorldStore {
         return restoreIntent
     }
 
+    func carryStoredFloatingFrames(from previousMonitors: [Monitor], to monitors: [Monitor]) {
+        for monitor in monitors {
+            guard let previous = previousMonitors.first(where: { $0.id == monitor.id }),
+                  previous.frame.size == monitor.frame.size, previous.frame.origin != monitor.frame.origin
+            else { continue }
+            let dx = monitor.frame.minX - previous.frame.minX
+            let dy = monitor.frame.minY - previous.frame.minY
+            for entry in windows.allEntries() where entry.mode == .tiling || entry.hiddenState != nil {
+                guard var floatingState = entry.floatingState, floatingState.referenceMonitorId == monitor.id
+                else { continue }
+                floatingState.lastFrame = floatingState.lastFrame.offsetBy(dx: dx, dy: dy)
+                setFloatingState(floatingState, for: entry.token)
+                var desiredState = entry.desiredState
+                desiredState.floatingFrame = desiredState.floatingFrame?.offsetBy(dx: dx, dy: dy)
+                setDesiredState(desiredState, for: entry.token)
+            }
+        }
+    }
+
     func refreshRestoreIntents(monitors: [Monitor]) {
         for entry in windows.allEntries() {
             setRestoreIntent(StateReducer.restoreIntent(for: entry, monitors: monitors), for: entry.token)

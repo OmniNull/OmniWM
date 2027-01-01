@@ -54,7 +54,7 @@ function render(ctx)
             align = "top", dx = if primary then 0 else geometry.secondaryX,
             fill = if preferences.value(ctx, "appearance") == "solid" then preferences.color(ctx, "backgroundColor") else nil,
             material = if preferences.value(ctx, "appearance") == "translucent" then "ultraThin" else nil,
-            radius = if primary and expanded then preferences.value(ctx, "radius") else 16, color = "#ffffff",
+            radius = if primary and expanded then preferences.value(ctx, "radius") else 16,
             accepts = if primary and #accepts > 0 then accepts else nil,
             onDropHover = if primary and #accepts > 0 then function() end else nil,
             animate = if ctx.state.motion == "promotion" then motion.promotion

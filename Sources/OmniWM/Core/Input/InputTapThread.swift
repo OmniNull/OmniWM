@@ -4,6 +4,7 @@
 import CoreGraphics
 import Foundation
 import os
+import Synchronization
 
 private struct TouchCountProviderBox: Sendable {
     var provider: (@Sendable () -> Int)?
@@ -13,11 +14,13 @@ final class InputTapThread: @unchecked Sendable {
     private var thread: Thread?
     private var runLoopRef: CFRunLoop?
     private var sessionTapRef: CFMachPort?
+    private var windowConnectionRef: SkyLight.WindowInfoConnection?
     private let condition = NSCondition()
     private var started = false
 
     private let filterLock = OSAllocatedUnfairLock(initialState: TapFilterSnapshot())
     private let touchCountLock = OSAllocatedUnfairLock(initialState: TouchCountProviderBox())
+    let swallowedCoasting = Atomic<UInt64>(0)
 
     var touchCountProvider: (@Sendable () -> Int)? {
         get { touchCountLock.withLock { $0.provider } }
@@ -33,6 +36,11 @@ final class InputTapThread: @unchecked Sendable {
     var sessionTap: CFMachPort? {
         get { condition.withLock { sessionTapRef } }
         set { condition.withLock { sessionTapRef = newValue } }
+    }
+
+    var windowConnection: SkyLight.WindowInfoConnection? {
+        get { condition.withLock { windowConnectionRef } }
+        set { condition.withLock { windowConnectionRef = newValue } }
     }
 
     var filterSnapshot: TapFilterSnapshot {
@@ -92,6 +100,7 @@ final class InputTapThread: @unchecked Sendable {
         started = false
         runLoopRef = nil
         sessionTapRef = nil
+        windowConnectionRef = nil
         thread = nil
         condition.unlock()
 
@@ -290,6 +299,10 @@ extension InputTapThread {
         snap: TapFilterSnapshot
     ) -> CGEvent? {
         let momentumPhase = UInt32(event.getIntegerValueField(.scrollWheelEventMomentumPhase))
+        if momentumPhase != 0, snap.claimsCoasting {
+            swallowCoasting(event)
+            return nil
+        }
         let phase = UInt32(event.getIntegerValueField(.scrollWheelEventScrollPhase))
         let isTrackpad = momentumPhase != 0 || phase != 0
         let location = ScreenCoordinateSpace.toAppKit(point: event.location)
@@ -310,8 +323,8 @@ extension InputTapThread {
             return suppress ? nil : event
         }
 
-        let touches = touchCountProvider?() ?? 0
-        let isGestureCandidate = snap.gestureActiveOrLatched || touches >= snap.minGestureFingers
+        let isGestureCandidate = snap.gestureActiveOrLatched
+            || (touchCountProvider?() ?? 0) >= snap.minGestureFingers
         guard isGestureCandidate else {
             return event
         }
@@ -386,19 +399,19 @@ extension InputTapThread {
         )))
     }
 
-    private nonisolated static func captureWindowFrames() -> [WindowToken: CGRect] {
-        guard let windows = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
-        ) as? [[String: Any]] else { return [:] }
-        var frames: [WindowToken: CGRect] = [:]
-        frames.reserveCapacity(windows.count)
-        for window in windows {
-            guard let windowId = window[kCGWindowNumber as String] as? Int,
-                  let pid = window[kCGWindowOwnerPID as String] as? pid_t,
-                  let bounds = window[kCGWindowBounds as String] as? [String: Any],
-                  let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
-            else { continue }
-            frames[WindowToken(pid: pid, windowId: windowId)] = frame
+    nonisolated func captureWindowFrames() -> [WindowToken: CGRect] {
+        Self.windowFrames { SkyLight.visitOnScreenWindows(on: windowConnection, $0) }
+    }
+
+    nonisolated static func windowFrames(
+        visiting visitWindows: ((OnScreenWindow) -> Bool) -> Bool
+    ) -> [WindowToken: CGRect] {
+        var frames = [WindowToken: CGRect](minimumCapacity: 32)
+        _ = visitWindows { window in
+            if !window.isDesktopElement {
+                frames[WindowToken(pid: window.pid, windowId: Int(window.id))] = window.frame
+            }
+            return true
         }
         return frames
     }
@@ -446,7 +459,7 @@ extension InputTapThread {
             clickCount: clickCount,
             snapshot: snap,
             scriptGeometryWindowID: scriptGeometryWindowID,
-            captureWindowFrames: Self.captureWindowFrames
+            captureWindowFrames: captureWindowFrames
         )
         return event
     }

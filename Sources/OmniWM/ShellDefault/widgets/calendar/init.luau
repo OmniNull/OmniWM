@@ -15,7 +15,7 @@ function render(ctx)
     local button = look.calendarBar and look.calendarBar(ctx, state)
     if not button then
         local scale = look.scale(ctx)
-        local vertical = ctx.data.bar.style.vertical
+        local vertical = ctx.select("bar", "style", "vertical")
         local props = table.clone(behaviour)
         props[1] = look.barGlyph(ctx, { name = "calendar", size = 14 * scale })
         local event = state.event

@@ -7,16 +7,26 @@ import QuartzCore
 @MainActor
 final class WindowSwitcherPanel: NSPanel {
     struct Content {
+        var look = WindowSwitcherLook.picture
         let items: [WindowSwitcherItem]
         let selected: WindowToken?
         let scope: WindowSwitcherScope
+        var current: WindowHandle?
         let hasCaptureAccess: Bool
         var showsFooter = true
+
+        func differsOnlyInSelection(from other: Self) -> Bool {
+            look == other.look && scope == other.scope && current === other.current
+                && hasCaptureAccess == other.hasCaptureAccess && showsFooter == other.showsFooter && items == other
+                .items
+        }
     }
 
     private static let surfaceId = "window-switcher"
-    private static let backgroundMask: NSImage = {
-        let radius: CGFloat = 22
+    private static let headerBadgeHeight: CGFloat = 18
+    private static let masks = [WindowSwitcherLook.picture: mask(33), .name: mask(26), .place: mask(30)]
+
+    private static func mask(_ radius: CGFloat) -> NSImage {
         let size = NSSize(width: radius * 2 + 1, height: radius * 2 + 1)
         let image = NSImage(size: size, flipped: false) { rect in
             NSColor.black.setFill()
@@ -26,21 +36,38 @@ final class WindowSwitcherPanel: NSPanel {
         image.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
         image.resizingMode = .stretch
         return image
-    }()
+    }
+
+    private struct Badge: Hashable {
+        let workspace: WindowSwitcherWorkspace
+        let height: CGFloat
+    }
 
     private let ownedWindowRegistry: OwnedWindowRegistry
     private let effectView = NSVisualEffectView()
-    private var tiles: [WindowSwitcherTile] = []
+    let header = WindowSwitcherHeader()
+    let footer = WindowSwitcherFooter()
+    let scopeButton = WindowSwitcherScopeButton()
+    private let message = NSTextField(wrappingLabelWithString: "No windows in this workspace")
     private let scrollView = NSScrollView()
-    private let gridView = WindowSwitcherGridView()
-    private var items: [WindowSwitcherItem] = []
+    private let grid = WindowSwitcherGrid()
+    private(set) var tiles: [WindowSwitcherTile] = []
+    private var style: WindowSwitcherStyle?
+    private var styleAppearance: NSAppearance.Name?
+    private var badges: [Badge: NSImage] = [:]
     private var selected: WindowToken?
+    private var shown: (content: Content, screenFrame: CGRect)?
+    private weak var hovered: WindowSwitcherTile?
     private var isLayingOut = false
-    private(set) var columns = 1
+    private(set) var layout: WindowSwitcherLayout?
     var onSelect: (WindowToken) -> Void = { _ in }
     var onClose: (WindowToken) -> Void = { _ in }
     var onVisibleItemsChanged: ([WindowSwitcherItem]) -> Void = { _ in }
     var onCycleScope: () -> Void = {}
+
+    var columns: Int {
+        layout?.columns ?? 1
+    }
 
     init(ownedWindowRegistry: OwnedWindowRegistry) {
         self.ownedWindowRegistry = ownedWindowRegistry
@@ -54,6 +81,7 @@ final class WindowSwitcherPanel: NSPanel {
         backgroundColor = .clear
         hasShadow = true
         hidesOnDeactivate = false
+        allowsToolTipsWhenApplicationIsInactive = true
         isFloatingPanel = true
         level = .popUpMenu
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
@@ -61,17 +89,27 @@ final class WindowSwitcherPanel: NSPanel {
         animationBehavior = .none
         effectView.state = .active
         effectView.wantsLayer = true
-        effectView.maskImage = Self.backgroundMask
         contentView = effectView
+        message.alignment = .center
+        message.textColor = .secondaryLabelColor
         scrollView.drawsBackground = false
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.scrollerStyle = .overlay
-        scrollView.documentView = gridView
+        scrollView.documentView = grid
         scrollView.contentView.postsBoundsChangedNotifications = true
+        for part in [header, scrollView, message, footer, scopeButton] { effectView.addSubview(part) }
+        scopeButton.onCycleScope = { [weak self] in self?.onCycleScope() }
+        grid.onPointer = { [weak self] in self?.updateHover(at: $0) }
         NotificationCenter.default.addObserver(
             self, selector: #selector(didScroll), name: NSView.boundsDidChangeNotification,
             object: scrollView.contentView
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(forgetStyle), name: NSColor.systemColorsDidChangeNotification, object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(forgetStyle), name: NSWindow.didChangeBackingPropertiesNotification, object: self
         )
         setAccessibilityLabel("Window Switcher")
     }
@@ -84,10 +122,13 @@ final class WindowSwitcherPanel: NSPanel {
         false
     }
 
-    func prepare(
-        content: Content,
-        screenFrame: CGRect
-    ) {
+    func prepare(content: Content, screenFrame: CGRect) {
+        if let shown, style != nil, styleAppearance == effectiveAppearance.name, shown.screenFrame == screenFrame,
+           content.differsOnlyInSelection(from: shown.content)
+        {
+            select(content.selected)
+            return
+        }
         updateContent(content, screenFrame: screenFrame)
         registerSurface()
         reportVisibleItems()
@@ -96,60 +137,24 @@ final class WindowSwitcherPanel: NSPanel {
     func present() {
         guard !isVisible else { return }
         orderFrontRegardless()
-        tiles.forEach { $0.refreshHover() }
+        refreshHover()
     }
 
-    func updateContent(_ content: Content, screenFrame: CGRect) {
-        isLayingOut = true
-        let oldOrigin = scrollView.contentView.bounds.origin
-        let revealSelection = !isVisible || selected != content.selected || items.map(\.handle.id) != content.items
-            .map(\.handle.id)
-        items = content.items
-        selected = content.selected
-        let maximumWidth = max(240, screenFrame.width - 64)
-        let tileWidth = min(220, maximumWidth - 32)
-        columns = max(1, min(content.items.count, Int((maximumWidth - 20) / (tileWidth + 12))))
-        let selectedIndex = content.selected
-            .flatMap { token in content.items.firstIndex { $0.handle.id == token } } ?? 0
-        let width = content.items.isEmpty ? min(360, maximumWidth) : 20 + CGFloat(columns) * (tileWidth + 12)
-        let footerHeight: CGFloat = content.showsFooter ? 28 : 0
-        let tileHeight: CGFloat = 207
-        let rows = max(1, (content.items.count + columns - 1) / columns)
-        let documentHeight = CGFloat(rows) * (tileHeight + 12) - 12
-        let viewportHeight = min(documentHeight, max(80, screenFrame.height - 80 - footerHeight))
-        let height = viewportHeight + 32 + footerHeight
-        updateMaterial()
-        effectView.subviews.filter { $0 !== scrollView }.forEach { $0.removeFromSuperview() }
-        scrollView.frame = CGRect(x: 16, y: 16 + footerHeight, width: width - 32, height: viewportHeight)
-        gridView.frame = CGRect(x: 0, y: 0, width: width - 32, height: documentHeight)
-        if scrollView.superview == nil { effectView.addSubview(scrollView) }
-        layoutTiles(
-            content.items,
-            content: content,
-            size: CGSize(width: tileWidth, height: tileHeight)
-        )
-        if content.showsFooter {
-            layoutFooter(content: content, selectedIndex: selectedIndex, width: width)
-        } else if content.items.isEmpty {
-            layoutEmptyState(size: CGSize(width: width, height: height))
+    func hide() {
+        orderOut(nil)
+        ownedWindowRegistry.unregister(surfaceId: Self.surfaceId)
+        for tile in tiles {
+            tile.updatePreview(nil)
+            tile.removeFromSuperview()
         }
-        setFrame(
-            CGRect(x: screenFrame.midX - width / 2, y: screenFrame.midY - height / 2, width: width, height: height),
-            display: true
-        )
-        scrollView.contentView.scroll(to: CGPoint(x: 0, y: min(oldOrigin.y, max(0, documentHeight - viewportHeight))))
-        if revealSelection, !tiles.isEmpty {
-            gridView.scrollToVisible(tiles[selectedIndex].frame)
-        }
-        scrollView.reflectScrolledClipView(scrollView.contentView)
-        isLayingOut = false
-        tiles.forEach { $0.refreshHover() }
+        tiles.removeAll()
+        selected = nil
+        layout = nil
+        shown = nil
     }
 
-    private func updateMaterial() {
-        let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-        effectView.material = reduceTransparency ? .windowBackground : .hudWindow
-        effectView.blendingMode = reduceTransparency ? .withinWindow : .behindWindow
+    @objc private func forgetStyle() {
+        style = nil
     }
 
     private func registerSurface() {
@@ -164,120 +169,235 @@ final class WindowSwitcherPanel: NSPanel {
             )
         )
     }
+}
 
-    private func layoutTiles(
-        _ items: [WindowSwitcherItem],
-        content: Content,
-        size: CGSize
-    ) {
-        var previous = Dictionary(uniqueKeysWithValues: tiles.map { ($0.handle.id, $0) })
-        tiles = items.enumerated().map { index, item in
-            let old = previous.removeValue(forKey: item.handle.id)
-            let tile: WindowSwitcherTile
-            if let old, old.matches(item, size: size, content: content) {
-                tile = old
-                tile.setSelected(item.handle.id == content.selected)
-            } else {
-                old?.updatePreview(nil)
-                old?.removeFromSuperview()
-                tile = WindowSwitcherTile(
-                    item: item,
-                    size: size,
-                    selected: item.handle.id == content.selected,
-                    content: content
+extension WindowSwitcherPanel {
+    func updateContent(_ content: Content, screenFrame: CGRect) {
+        isLayingOut = true
+        defer { isLayingOut = false }
+        let style = currentStyle(on: screenFrame)
+        let oldOrigin = scrollView.contentView.bounds.origin
+        let layout = WindowSwitcherLayout(
+            look: content.look, count: content.items.count, screen: screenFrame.size,
+            hasPictures: content.hasCaptureAccess, showsFooter: content.showsFooter
+        )
+        let reveals = !isVisible || self.layout != layout || selected != content.selected
+            || tiles.map(\.handle.id) != content.items.map(\.handle.id)
+        self.layout = layout
+        shown = (content, screenFrame)
+        selected = content.selected
+        layoutChrome(content, layout: layout, style: style)
+        layoutTiles(content, layout: layout, style: style)
+        showSelection(style)
+        setFrame(CGRect(origin: layout.origin(on: screenFrame), size: layout.size), display: false)
+        scrollView.contentView.scroll(to: CGPoint(
+            x: min(oldOrigin.x, layout.content.width - layout.viewport.width),
+            y: min(oldOrigin.y, layout.content.height - layout.viewport.height)
+        ))
+        if reveals, let tile = tile(for: selected) { reveal(tile) }
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        refreshHover()
+    }
+
+    private func layoutChrome(_ content: Content, layout: WindowSwitcherLayout, style: WindowSwitcherStyle) {
+        let size = layout.size, headerHeight = layout.shape.header, isStrip = content.look == .place
+        effectView.maskImage = Self.masks[content.look]
+        header.isHidden = content.look != .picture
+        header.frame = CGRect(x: 0, y: size.height - headerHeight, width: size.width, height: headerHeight)
+        footer.isHidden = isStrip || !content.showsFooter
+        footer.frame = CGRect(x: 0, y: 0, width: size.width, height: WindowSwitcherFooter.height)
+        scrollView.frame = CGRect(
+            x: layout.viewport.minX, y: size.height - layout.viewport.maxY,
+            width: layout.viewport.width, height: layout.viewport.height
+        )
+        scrollView.hasVerticalScroller = !isStrip
+        grid.frame = CGRect(origin: .zero, size: layout.content)
+        message.isHidden = !content.items.isEmpty
+        message.frame = CGRect(x: 16, y: scrollView.frame.midY - 10, width: size.width - 32, height: 20)
+        scopeButton.show(content.scope, style: style)
+        scopeButton.isHidden = content.look != .picture && footer.isHidden
+        let button = scopeButton.frame.size
+        scopeButton.setFrameOrigin(
+            content.look == .picture
+                ? CGPoint(
+                    x: size.width - WindowSwitcherFooter.edge(for: .picture) - button.width,
+                    y: size.height - 48 - button.height / 2
                 )
+                : CGPoint(x: 18, y: WindowSwitcherFooter.middle - button.height / 2)
+        )
+    }
+
+    private func currentStyle(on screenFrame: CGRect) -> WindowSwitcherStyle {
+        let scale = NSScreen.screens.first { $0.frame.intersects(screenFrame) }?.backingScaleFactor ?? 2
+        let appearance = effectiveAppearance
+        if let style, style.scale == scale, styleAppearance == appearance.name { return style }
+        let made = WindowSwitcherStyle(appearance: appearance, scale: scale)
+        style = made
+        styleAppearance = appearance.name
+        badges.removeAll()
+        header.forgetStyle()
+        footer.forgetStyle()
+        let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+        effectView.material = reduceTransparency ? .windowBackground : .hudWindow
+        effectView.blendingMode = reduceTransparency ? .withinWindow : .behindWindow
+        return made
+    }
+
+    private func layoutTiles(_ content: Content, layout: WindowSwitcherLayout, style: WindowSwitcherStyle) {
+        let names = WindowSwitcherTitle.names(of: content.items.map { ($0.appName, $0.title) })
+        var previous = Dictionary(uniqueKeysWithValues: tiles.map { (ObjectIdentifier($0.handle), $0) })
+        tiles = content.items.enumerated().map { index, item in
+            let tile: WindowSwitcherTile
+            if let old = previous.removeValue(forKey: ObjectIdentifier(item.handle)),
+               old.matches(item, look: content.look, hasPicture: content.hasCaptureAccess)
+            {
+                tile = old
+            } else {
+                tile = .make(content.look, item: item, name: names[index], hasPicture: content.hasCaptureAccess)
+                tile.onSelect = { [weak self, handle = item.handle] in self?.onSelect(handle.id) }
+                tile.onClose = { [weak self, handle = item.handle] in self?.onClose(handle.id) }
             }
-            tile.frame.origin = CGPoint(
-                x: CGFloat(index % columns) * (size.width + 12),
-                y: CGFloat(index / columns) * (size.height + 12)
+            tile.frame = layout.frame(at: index)
+            tile.isSelected = item.token == content.selected
+            tile.show(
+                item, name: names[index], isCurrent: item.handle === content.current,
+                badge: badge(item.workspace, height: content.look == .place ? 17 : 22, style: style), style: style
             )
-            tile.onSelect = { [weak self] in self?.onSelect(item.handle.id) }
-            tile.onClose = { [weak self] in self?.onClose(item.handle.id) }
-            if tile.superview == nil { gridView.addSubview(tile) }
+            tile.select(tile.isSelected, style: style)
             return tile
         }
-        previous.values.forEach {
-            $0.updatePreview(nil)
-            $0.removeFromSuperview()
+        for tile in previous.values {
+            tile.updatePreview(nil)
+            tile.removeFromSuperview()
         }
+        for tile in grid.subviews where !tiles.contains(where: { $0 === tile }) { tile.removeFromSuperview() }
+        for tile in tiles where tile.superview == nil { grid.addSubview(tile) }
     }
 
-    private func layoutFooter(content: Content, selectedIndex: Int, width: CGFloat) {
-        let scopeTitle = switch content.scope {
-        case .activeWorkspace: "Active Workspace"
-        case .visibleWorkspaces: "Visible Workspaces"
-        case .allWorkspaces: "All Workspaces"
+    private func badge(_ workspace: WindowSwitcherWorkspace, height: CGFloat, style: WindowSwitcherStyle) -> NSImage {
+        let key = Badge(workspace: workspace, height: height)
+        if let image = badges[key] { return image }
+        let image = style.badge(workspace, height: height)
+        badges[key] = image
+        return image
+    }
+
+    func tile(for token: WindowToken?) -> WindowSwitcherTile? {
+        tiles.first { $0.handle.id == token }
+    }
+
+    func select(_ token: WindowToken?) {
+        guard token != selected, let style else { return }
+        let previous = tiles.firstIndex { $0.handle.id == selected }
+        previous.map { tiles[$0].select(false, style: style) }
+        selected = token
+        guard let tile = tile(for: token) else { return }
+        tile.select(true, style: style)
+        showSelection(style, previous: previous)
+        reveal(tile)
+    }
+
+    private func reveal(_ tile: WindowSwitcherTile) {
+        let isStrip = tile.look == .place
+        grid.scrollToVisible(tile.frame.insetBy(dx: isStrip ? -tile.frame.width : 0, dy: 0))
+    }
+
+    private func showSelection(_ style: WindowSwitcherStyle, previous: Int? = nil) {
+        guard let look = shown?.content.look else { return }
+        let index = tiles.firstIndex { $0.handle.id == selected }
+        let tile = index.map { tiles[$0] }
+        switch look {
+        case .picture:
+            header.show(
+                tile?.item, name: tile?.name,
+                badge: tile.map { badge($0.item.workspace, height: Self.headerBadgeHeight, style: style) },
+                trailing: scopeButton.frame.minX, style: style
+            )
+        case .name:
+            let changed = previous.map { [$0 - 1, $0] + (index.map { [$0 - 1, $0] } ?? []) } ?? Array(tiles.indices)
+            for position in changed where tiles.indices.contains(position) {
+                tiles[position].showLine(
+                    position != index && position + 1 != index && position + 1 < tiles.count
+                )
+            }
+        case .place: break
         }
-        let scopeButton = NSButton(title: scopeTitle, target: self, action: #selector(cycleScope))
-        scopeButton.bezelStyle = .rounded
-        scopeButton.toolTip = "Press S to change workspace scope"
-        effectView.addSubview(scopeButton)
-        let count = NSTextField(
-            labelWithString: content.items.isEmpty
-                ? "No windows in this workspace"
-                : "\(selectedIndex + 1) of \(content.items.count)"
-        )
-        count.alignment = .right
-        count.font = .systemFont(ofSize: 11)
-        count.textColor = .secondaryLabelColor
-        count.sizeToFit()
-        let scopeWidth = min(170, max(100, width - 44 - count.frame.width))
-        scopeButton.frame = CGRect(x: 16, y: 10, width: scopeWidth, height: 26)
-        count.frame = CGRect(x: scopeWidth + 28, y: 15, width: width - scopeWidth - 44, height: 16)
-        effectView.addSubview(count)
+        guard !footer.isHidden else { return }
+        footer.show(selected: index, of: tiles.count, look: look, style: style)
     }
+}
 
-    private func layoutEmptyState(size: CGSize) {
-        let message = NSTextField(wrappingLabelWithString: "No windows in this workspace")
-        message.alignment = .center
-        message.textColor = .secondaryLabelColor
-        message.frame = CGRect(x: 16, y: size.height / 2 - 20, width: size.width - 32, height: 40)
-        effectView.addSubview(message)
-    }
-
+extension WindowSwitcherPanel {
     func updatePreview(_ frame: OverviewPreviewFrame?, for handle: WindowHandle) {
         tiles.first { $0.handle === handle }?.updatePreview(frame)
     }
 
+    func forgetPictures() {
+        for tile in tiles { tile.updatePreview(nil) }
+    }
+
     func setCapturePending(_ pending: Bool) {
-        tiles.forEach { $0.setCapturePending(pending) }
-    }
-
-    func hide() {
-        orderOut(nil)
-        ownedWindowRegistry.unregister(surfaceId: Self.surfaceId)
-        tiles.forEach { $0.updatePreview(nil) }
-        tiles.removeAll()
-        items.removeAll()
-        selected = nil
-        gridView.subviews.forEach { $0.removeFromSuperview() }
-        effectView.subviews.forEach { $0.removeFromSuperview() }
-    }
-
-    @objc private func cycleScope() {
-        onCycleScope()
+        for tile in tiles { tile.setCapturePending(pending) }
     }
 
     @objc private func didScroll() {
         guard !isLayingOut, isVisible else { return }
-        tiles.forEach { $0.refreshHover() }
+        refreshHover()
         reportVisibleItems()
     }
 
     private func reportVisibleItems() {
         let visible = scrollView.documentVisibleRect
-        let displayed = zip(items, tiles).compactMap { item, tile -> WindowSwitcherItem? in
-            if tile.frame.intersects(visible) { return item }
+        onVisibleItemsChanged(tiles.compactMap { tile in
+            if tile.frame.intersects(visible) { return tile.item }
             tile.updatePreview(nil)
             return nil
-        }
-        onVisibleItemsChanged(displayed)
+        })
+    }
+
+    private func refreshHover() {
+        updateHover(at: mouseLocationOutsideOfEventStream)
+    }
+
+    func updateHover(at windowPoint: NSPoint?) {
+        let point = windowPoint.map { grid.convert($0, from: nil) }
+        let index = point.flatMap { scrollView.documentVisibleRect.contains($0) ? layout?.index(at: $0) : nil }
+        let tile = index.map { tiles[$0] }
+        guard tile !== hovered else { return }
+        hovered?.setHovered(false)
+        tile?.setHovered(true)
+        hovered = tile
     }
 }
 
 @MainActor
-private final class WindowSwitcherGridView: NSView {
+private final class WindowSwitcherGrid: NSView {
+    var onPointer: (NSPoint?) -> Void = { _ in }
+    private var pointerTracking: NSTrackingArea?
+
     override var isFlipped: Bool {
         true
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        guard pointerTracking == nil else { return }
+        let tracking = NSTrackingArea(
+            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self
+        )
+        addTrackingArea(tracking)
+        pointerTracking = tracking
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        onPointer(event.locationInWindow)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        onPointer(event.locationInWindow)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        onPointer(nil)
     }
 }

@@ -54,8 +54,7 @@ extension AXManager {
     func requestPermission() -> Bool {
         if AccessibilityPermissionMonitor.shared.isGranted { return true }
 
-        let options: NSDictionary = [axTrustedCheckOptionPrompt as NSString: true]
-        _ = AXIsProcessTrustedWithOptions(options)
+        AccessibilityAccess.request()
 
         return AccessibilityPermissionMonitor.shared.isGranted
     }

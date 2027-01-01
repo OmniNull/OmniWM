@@ -27,15 +27,15 @@ extension FocusNavigationAction {
     func actionDisplayName() -> String {
         switch self {
         case .previous: "Focus Previously Focused Window"
-        case .downOrLeft: "Traverse Backward"
-        case .upOrRight: "Traverse Forward"
-        case .columnFirst: "Focus First Column"
-        case .columnLast: "Focus Last Column"
-        case let .column(idx): "Focus Column \(idx + 1)"
-        case .alignColumn(.left): "Align Focused Column Left"
-        case .alignColumn(.center): "Center Focused Column"
-        case .alignColumn(.right): "Align Focused Column Right"
-        case .centerVisibleColumns: "Center Visible Columns"
+        case .downOrLeft: "Focus Down or Left"
+        case .upOrRight: "Focus Up or Right"
+        case .columnFirst: "Focus First Column or Row"
+        case .columnLast: "Focus Last Column or Row"
+        case let .column(idx): "Focus Column or Row \(idx + 1)"
+        case .alignColumn(.left): "Align Left or Bottom"
+        case .alignColumn(.center): "Center Column or Row"
+        case .alignColumn(.right): "Align Right or Top"
+        case .centerVisibleColumns: "Center Visible Columns or Rows"
         case .windowInColumn,
              .windowTop,
              .windowBottom,
@@ -49,9 +49,9 @@ extension FocusNavigationAction {
 
     private func windowTitle() -> String {
         switch self {
-        case let .windowInColumn(idx): "Focus Window \(idx) in Column"
-        case .windowTop: "Focus First Window in Column"
-        case .windowBottom: "Focus Last Window in Column"
+        case let .windowInColumn(idx): "Focus Window \(idx) in Stack"
+        case .windowTop: "Focus First Window in Stack"
+        case .windowBottom: "Focus Last Window in Stack"
         case .windowDownOrTop: "Focus Next Window (Wrap)"
         case .windowUpOrBottom: "Focus Previous Window (Wrap)"
         case .windowOrWorkspaceDown: "Focus Window or Workspace Down"

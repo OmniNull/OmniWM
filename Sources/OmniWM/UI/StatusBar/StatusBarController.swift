@@ -8,6 +8,8 @@ import QuartzCore
 final class StatusBarController: NSObject {
     private var statusItem: NSStatusItem?
     private var menuHost: StatusMenuHost?
+    private var scrollMonitor: Any?
+    private var wheel = StatusItemScroll()
     private var menuBarAppearanceObservation: NSKeyValueObservation?
     private var menuBarColorsObservation: NSObjectProtocol?
     private var displayedWorkspace: WMController.StatusBarWorkspaceSummary?
@@ -19,7 +21,7 @@ final class StatusBarController: NSObject {
     private let updateCoordinator: (any AppUpdateCoordinating)?
     private let statusItemDefaults: UserDefaults
     private let communityService: CommunityCatalogService
-    private let recordingPulseKey = "omniwm.recordingPulse"
+    let recordingPulseKey = "omniwm.recordingPulse"
     private weak var controller: WMController?
     private(set) var communityBadge = StatusBadgeCache<StatusIconKey>()
     private var communityUpdatesWaiting = false
@@ -202,7 +204,7 @@ final class StatusBarController: NSObject {
         updateButtonAccessibility(button, controller: controller, summary: summary, layout: icon.layout, pills: pills)
     }
 
-    private func applyRecordingPulse(to button: NSStatusBarButton, animationsEnabled: Bool) {
+    func applyRecordingPulse(to button: NSStatusBarButton, animationsEnabled: Bool) {
         guard animationsEnabled else {
             button.layer?.removeAnimation(forKey: recordingPulseKey)
             button.layer?.opacity = 1
@@ -214,7 +216,7 @@ final class StatusBarController: NSObject {
         pulse.toValue = 0.3
         pulse.duration = 0.7
         pulse.autoreverses = true
-        pulse.repeatCount = .infinity
+        pulse.repeatForever()
         pulse.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         button.layer?.add(pulse, forKey: recordingPulseKey)
     }
@@ -335,6 +337,14 @@ extension StatusBarController {
         button.target = self
         button.action = #selector(handleClick(_:))
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            guard let target = StatusItemScroll.target(for: event, over: button), let self, let controller,
+                  scrollWorkspace(
+                      by: target.delta, precise: event.hasPreciseScrollingDeltas, on: target.monitor, using: controller
+                  )
+            else { return event }
+            return nil
+        }
         button.setAccessibilityElement(true)
         menuBarAppearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
             Task { @MainActor in self?.updateMenuBarAppearance() }
@@ -352,7 +362,22 @@ extension StatusBarController {
         refreshWorkspaces()
     }
 
+    func scrollWorkspace(
+        by delta: CGFloat,
+        precise: Bool,
+        on monitor: Monitor.ID,
+        using controller: WMController
+    ) -> Bool {
+        guard menuHost?.isVisible == false,
+              let offset = wheel.offset(for: delta, precise: precise, on: monitor)
+        else { return false }
+        return controller.workspaceNavigationHandler.scrollStatusItem(by: offset, on: monitor)
+    }
+
     private func removeStatusItem() {
+        if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
+        scrollMonitor = nil
+        wheel = StatusItemScroll()
         menuBarAppearanceObservation = nil
         if let menuBarColorsObservation {
             NotificationCenter.default.removeObserver(menuBarColorsObservation)

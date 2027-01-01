@@ -180,6 +180,7 @@ struct DwindleGroupedTileGeometry {
     let activeToken: WindowToken
     let tileFrame: CGRect?
     let contentFrame: CGRect?
+    var isActiveFullscreen = false
 }
 
 enum DwindleWindowActivationOutcome: Equatable {

@@ -3,9 +3,19 @@
 
 import CoreGraphics
 
+enum TabBarMetrics {
+    static let height: CGFloat = 28
+    static let windowGap: CGFloat = 4
+    static let reservedHeight = height + windowGap
+    static let iconSize: CGFloat = 16
+    static let minimumTitledTabWidth: CGFloat = 120
+    static let cornerRadius: CGFloat = 8
+}
+
 enum TabRailStyle: Equatable {
     case compact
     case appIcons
+    case topBar
 
     static let iconSize: CGFloat = 20
     static let iconRowHeight: CGFloat = 28
@@ -14,10 +24,28 @@ enum TabRailStyle: Equatable {
         self = appIcons ? .appIcons : .compact
     }
 
+    init(appIcons: Bool, position: TabRailPosition) {
+        switch position {
+        case .left:
+            self.init(appIcons: appIcons)
+        case .top:
+            self = .topBar
+        }
+    }
+
+    var edge: TabRailPosition {
+        switch self {
+        case .compact,
+             .appIcons: .left
+        case .topBar: .top
+        }
+    }
+
     var reservedWidth: CGFloat {
         switch self {
         case .compact: TabRailMetrics.totalWidth
         case .appIcons: 28
+        case .topBar: TabBarMetrics.reservedHeight
         }
     }
 
@@ -29,6 +57,8 @@ enum TabRailStyle: Equatable {
         switch self {
         case .compact:
             TabRailLayout.fittedHeight(tabCount: tabCount, availableHeight: availableHeight)
+        case .topBar:
+            min(max(0, availableHeight), TabBarMetrics.height)
         case .appIcons:
             min(max(0, availableHeight), CGFloat(max(0, tabCount)) * Self.iconRowHeight)
         }

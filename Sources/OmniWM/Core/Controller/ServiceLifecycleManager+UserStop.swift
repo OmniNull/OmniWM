@@ -26,6 +26,8 @@ extension ServiceLifecycleManager {
         Task {
             await recoverStopWindows(targets, deadline: deadline)
             await updaterRestoration?.value
+            await claimsTransition?.value
+            if quitRequested { await displayArranger.leaveTheDeskSaved() }
             finishStopRestoration(deadline: deadline)
         }
     }

@@ -51,12 +51,11 @@ extension BorderEffectLayers {
         config: BorderConfig,
         baseColor: CGColor,
         scale: CGFloat,
-        cornerContour: WindowCornerContour? = nil,
-        drawsSolidStroke: Bool = false
+        cornerContour: WindowCornerContour? = nil
     ) {
         let gradient = config.gradient.flatMap { $0.enabled ? $0 : nil }
         let surfaceBounds = CGRect(origin: .zero, size: geometry.surfaceFrame.size)
-        if gradient != nil || cornerContour != nil || drawsSolidStroke {
+        if gradient != nil || cornerContour != nil {
             updateStroke(
                 gradient, geometry: geometry, cornerRadii: cornerRadii,
                 cornerContour: cornerContour, baseColor: baseColor

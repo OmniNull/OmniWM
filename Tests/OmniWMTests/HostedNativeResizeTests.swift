@@ -328,6 +328,7 @@ final class HostedNativeResizeTests: XCTestCase {
         let controller = WindowAdmissionTestSupport.controller(prefix: "HostedNativeResize")
         controller.hasStartedServices = true
         controller.shellAppWindowManager.activateApplication = {}
+        controller.mouseEventHandler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
         let display = CGDirectDisplayID.max
         let monitor = Monitor(
             id: .init(displayId: display), displayId: display, frame: displayFrame, visibleFrame: displayFrame,

@@ -5,7 +5,7 @@ import AppKit
 
 @MainActor
 enum OmniWMBrandMark {
-    private static let statusTemplateSource = resourceImage(named: "OmniWMStatusTemplate", isTemplate: true)
+    static let statusTemplateSource = resourceImage(named: "OmniWMStatusTemplate", isTemplate: true)
     private static let launchLockup = resourceImage(named: "OmniWMLaunchLockup", isTemplate: false)
     private static var statusTemplates: [CGFloat: NSImage] = [:]
 
@@ -29,12 +29,11 @@ enum OmniWMBrandMark {
         return image
     }
 
-    static func tintedStatusImage(pointSize: CGFloat, tint: NSColor) -> NSImage {
-        let template = statusItemImage(pointSize: pointSize)
-        return NSImage(size: template.size, flipped: false) { rect in
-            template.draw(in: rect)
-            tint.set()
-            rect.fill(using: .sourceAtop)
+    nonisolated static func lockedImage(template: NSImage, tint: CGColor) -> NSImage {
+        let color = NSColor(cgColor: tint.copy(alpha: 1) ?? tint) ?? .labelColor
+        let image = lockedImage(template: template, tint: color)
+        return NSImage(size: image.size, flipped: false) { @Sendable rect in
+            image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: tint.alpha)
             return true
         }
     }

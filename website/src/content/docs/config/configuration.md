@@ -61,22 +61,19 @@ Shortcuts, palette commands, events, timers and window rules go in the optional 
 
 ## Opening the file
 
-Click OmniWM's status bar icon and use:
-
-- **Reveal Settings File** — shows `settings.luau` in Finder.
-- **Edit Settings File** — opens it in your editor.
+Click OmniWM’s menu bar icon and choose **More**. Use **Reveal Settings File** to show `settings.luau` in Finder or **Edit Settings File** to open it in your editor.
 
 If you delete the file while OmniWM is running, it keeps the working values and asks you to restore the file. To start over instead, these commands can create a new file with defaults.
 
 ## Settings window
 
-The searchable Settings window groups controls by task. **Desktop** contains Styles & Widgets, Menu Bar and Network & Permissions; **Windows** contains Workspaces, Layouts, Displays, App Rules, and Overview. **Appearance** holds motion, borders, and system-wide window corners. **Layouts** has Spacing, Niri, and Dwindle tabs. App Rules now uses the same settings window, with Save/Revert and discard protection for drafts. Clipboard retention limits and scratchpad labels can be edited in the file; clipboard history can be enabled from the [Command Palette's Clipboard mode](/features/command-palette/#clipboard-history).
+The Settings window opens on two tabs. **Pinned** holds the controls you choose with **Edit Pins**: click one to add it, or drag it to its place. Pull a corner to resize a pin. Switches can shrink to icons. Click a pin’s arrow to open its page. **All Settings** has an icon for every page, such as **Windows**, **Shortcuts** and **App Rules**. The search in the toolbar finds settings by name. Changes apply at once. When **Undo** appears, click it or press `Command + Z`. Clipboard retention limits and scratchpad labels can be edited in the file; clipboard history can be enabled from the [Command Palette's Clipboard mode](/features/command-palette/#clipboard-history).
 
-Settings floats by default. To tile it, turn on **General > Tile Settings Window** and reopen Settings. It opens on the active workspace and appears in the window switcher, Overview and focus history, and it hides and returns with its workspace like other managed windows. Opening Settings again focuses the existing window. Other OmniWM windows, such as the Command Palette and the Welcome window, stay unmanaged.
+Settings floats by default. To tile it, turn on **General > Arrange this window like the others** and reopen Settings. It opens on the active workspace and appears in the window switcher, Overview and focus history, and it hides and returns with its workspace like other managed windows. Opening Settings again focuses the existing window. Other OmniWM windows, such as the Command Palette and the Welcome window, stay unmanaged.
 
-**Start at Login** is managed by macOS, and **System-wide Window Corners** changes a macOS preference. Neither is stored in `settings.luau`.
+**Start OmniWM at login** is managed by macOS, and **Window corners** changes a macOS preference. Neither is stored in `settings.luau`.
 
-**Settings > Appearance > App & Motion** carries a **System-wide Window Corners** control (macOS 26.4+). It writes the system-wide preference, so it changes standard Mac app windows everywhere — including windows OmniWM does not manage — and apps that draw their own window chrome may ignore it. Affected apps must be fully quit and reopened before the new radius applies.
+**Settings > Movement** carries a **Window corners** control. It writes the system-wide preference, so it changes standard Mac app windows everywhere — including windows OmniWM does not manage — and apps that draw their own window chrome may ignore it. Affected apps must be fully quit and reopened before the new radius applies.
 
 ## Live reload and recovery
 
@@ -95,7 +92,7 @@ The separate **OmniWM Dev** app uses `omniwm-dev` instead of `omniwm` for both i
 
 To carry your setup to another Mac, commit `settings.luau`, `init.luau`, `shell/`, `apps/` and `flex/` from your config folder. Ignore `.backups/`, `.install-*` and `omniwm-config.d.luau`; OmniWM rewrites the definitions file for the app you run.
 
-Some things stay on each Mac. Values your scripts save with `omniwm.store` live in the state folder. So does the record of which Community recipes you reviewed on that Mac, so on a new Mac each recipe that's on waits in Community for **Review…** before it runs. Saved Allows for Community programs, network hosts and links also ask again on another Mac. You can review them in **Settings > Network & Permissions**.
+Some things stay on each Mac. Values your scripts save with `omniwm.store` live in the state folder. So does the record of which Community recipes you reviewed on that Mac, so on a new Mac each recipe that's on waits in Community for **Review…** before it runs. Saved Allows for Community programs, network hosts and links also ask again on another Mac. You can review them in **Settings > Permissions**.
 
 
 ## What's in the file
@@ -106,9 +103,9 @@ The full schema is documented key by key in the [Settings Reference](/config/set
 | --- | --- |
 | [`general`](/config/settings-reference/#general) | Hotkeys master switch, Hyper key, default layout, updates, IPC, animations |
 | [`focus`](/config/settings-reference/#focus) | Focus-follows-mouse and monitor-edge focus behavior |
-| [`mouseWarp`](/config/settings-reference/#mousewarp) | Cursor warping between monitors |
-| [`routing`](/config/settings-reference/#routing) | macOS vs. custom routing and saved arrangements per connected display set |
-| [`monitors`](/config/settings-reference/#monitors) | Optional ranking that decides which connected display is Main, Secondary, and so on |
+| [`mouseWarp`](/config/settings-reference/#mousewarp) | Moving the cursor between monitors |
+| [`routing`](/config/settings-reference/#routing) | Directions that follow your desk or a custom map, saved per set of connected displays |
+| [`monitors`](/config/settings-reference/#monitors) | Optional automatic arranging, displays to leave alone, and ranking that decides which connected display is Main, Secondary, and so on |
 | [`gaps`](/config/settings-reference/#gaps) | Inner and outer gaps |
 | [`niri`](/config/settings-reference/#niri) | Scrolling (Niri) layout options |
 | [`dwindle`](/config/settings-reference/#dwindle) | Dwindle (BSP) layout options |
@@ -120,7 +117,7 @@ The full schema is documented key by key in the [Settings Reference](/config/set
 | [`island`](/config/settings-reference/#island) | Dynamic Island master switch |
 | [`gestures`](/config/settings-reference/#gestures) | Mouse and trackpad gestures |
 | [`statusBar`](/config/settings-reference/#statusbar) | Menu bar icon extras |
-| [`statusMenu`](/config/settings-reference/#statusmenu) | Status menu panel contents |
+| [`statusMenu`](/config/settings-reference/#statusmenu) | [Menu tiles](/features/hidden-bar/#choose-your-tiles), explanations and commands |
 | [`hiddenBar`](/config/settings-reference/#hiddenbar) | Menu bar icon concealment |
 | [`clipboard`](/config/settings-reference/#clipboard) | Clipboard history limits |
 | [`launcher`](/config/settings-reference/#launcher) | Saved applications, commands, scripts and CLI launches; execution defaults and discovery folders |

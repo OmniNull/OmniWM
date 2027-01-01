@@ -87,6 +87,28 @@ enum ShellVM {
         return vm
     }
 
+    static func triggerEvent(_ name: String, value: String?, source: String?) -> [UInt8] {
+        var writer = ShellValueWriter()
+        writer.map(source == nil ? 2 : 3)
+        writer.key("name")
+        writer.string(name)
+        writer.key("value")
+        value.map { writer.string($0) } ?? writer.null()
+        if let source {
+            writer.key("source")
+            writer.string(source)
+        }
+        return writer.bytes
+    }
+
+    static func problems(in vm: OpaquePointer) -> [String] {
+        (0 ..< omni_vm_problem_count(vm)).map { index in
+            var length = 0
+            let text = omni_vm_problem(vm, index, &length)
+            return String(decoding: UnsafeRawBufferPointer(start: text, count: length), as: UTF8.self)
+        }
+    }
+
     private static func setFonts(_ fonts: ShellFontSet, in vm: OpaquePointer) -> omni_status {
         let families = fonts.ids.sorted { $0.value < $1.value }
         var storage: [CChar] = []
@@ -104,9 +126,17 @@ enum ShellVM {
     }
 }
 
-struct ShellNetworkRate: Equatable, Sendable {
+struct ShellNetworkRate: Equatable, Sendable, ShellValueWritable {
     var down = 0.0
     var up = 0.0
+
+    func write(into writer: inout ShellValueWriter) {
+        writer.map(2)
+        writer.key("down")
+        writer.number(down)
+        writer.key("up")
+        writer.number(up)
+    }
 }
 
 struct ShellNetworkHistory: Equatable, Sendable, ShellValueWritable {

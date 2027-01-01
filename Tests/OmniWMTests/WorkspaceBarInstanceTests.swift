@@ -10,72 +10,58 @@ import XCTest
 
 @MainActor
 final class WorkspaceBarInstanceTests: XCTestCase {
-    private final class MeasurementView: NSHostingView<WorkspaceBarMeasurementView> {
-        var measurementCount = 0
-
-        override var fittingSize: NSSize {
-            measurementCount += 1
-            return NSSize(width: 120, height: 24)
-        }
-    }
-
     private struct Fixture {
         let instance: WorkspaceBarInstance
-        let measurementView: MeasurementView
     }
 
-    func testRepeatedSnapshotReusesMeasurementAndChangedSnapshotInvalidatesIt() {
-        let fixture = makeFixture()
-        let instance = fixture.instance
-        let snapshot = instance.model.snapshot
-        defer { instance.primary.panel.close() }
-
-        XCTAssertEqual(instance.measuredLength(for: snapshot, slice: .all), 120)
-        XCTAssertEqual(fixture.measurementView.measurementCount, 1)
-        instance.updateSnapshot(snapshot)
-        XCTAssertEqual(instance.measuredLength(for: snapshot, slice: .all), 120)
-        XCTAssertEqual(fixture.measurementView.measurementCount, 1)
-
-        let changed = WorkspaceBarSnapshot(
-            projection: WorkspaceBarProjection(items: snapshot.items, scratchpads: [
-                WorkspaceBarScratchpadItem(index: 1, label: "Terminal", windows: [], isVisible: false)
-            ]),
-            backgroundOpacity: snapshot.backgroundOpacity,
-            barHeight: snapshot.barHeight,
-            secureInputActive: true
-        )
-        XCTAssertEqual(changed.replacingShellWidgets([]), changed)
-        instance.updateSnapshot(changed)
-        XCTAssertEqual(instance.measuredLength(for: changed, slice: .all), 120)
-        XCTAssertEqual(fixture.measurementView.measurementCount, 2)
-        XCTAssertEqual(instance.model.snapshot, changed)
-    }
-
-    func testSnapshotObservationFiresOnlyForChangedInput() {
-        let fixture = makeFixture()
-        let instance = fixture.instance
-        let snapshot = instance.model.snapshot
+    func testOnlyDrawnChangesReachTheBarViewWhileTheSnapshotStaysCurrent() {
+        let instance = makeFixture().instance
+        let model = instance.model
+        let snapshot = model.snapshot
+        let scale = model.content.scale
         let changes = Mutex(0)
         defer { instance.primary.panel.close() }
-
         withObservationTracking {
-            _ = instance.model.snapshot
+            _ = model.content
         } onChange: {
             changes.withLock { $0 += 1 }
         }
 
-        instance.updateSnapshot(snapshot)
-        XCTAssertEqual(changes.withLock { $0 }, 0)
-
-        let changed = WorkspaceBarSnapshot(
-            projection: snapshot.projection,
+        let undrawn = WorkspaceBarSnapshot(
+            projection: WorkspaceBarProjection(items: snapshot.items, scratchpads: [
+                WorkspaceBarScratchpadItem(index: 1, label: "Terminal", windows: [], isVisible: false)
+            ]),
+            showLabels: !snapshot.showLabels,
             backgroundOpacity: snapshot.backgroundOpacity,
             barHeight: snapshot.barHeight,
-            secureInputActive: !snapshot.secureInputActive
+            secureInputActive: !snapshot.secureInputActive,
+            keyboardMode: .paused
         )
-        instance.updateSnapshot(changed)
+        model.update(undrawn, scale: scale)
+        XCTAssertEqual(changes.withLock { $0 }, 0)
+        XCTAssertEqual(model.snapshot, undrawn)
+
+        let drawn = undrawn.replacingShellWidgets([
+            WorkspaceBarShellWidget(id: "clock", size: CGSize(width: 40, height: 20), lane: .trailing)
+        ])
+        model.update(drawn, scale: scale)
         XCTAssertEqual(changes.withLock { $0 }, 1)
-        XCTAssertEqual(instance.model.snapshot, changed)
+        XCTAssertEqual(model.snapshot, drawn)
+        XCTAssertEqual(model.content.shellWidgets, drawn.shellWidgets)
+    }
+
+    func testADisplayScaleChangeRedrawsTheBar() {
+        let instance = makeFixture().instance
+        let model = instance.model
+        let changes = Mutex(0)
+        defer { instance.primary.panel.close() }
+        withObservationTracking {
+            _ = model.content
+        } onChange: {
+            changes.withLock { $0 += 1 }
+        }
+        model.update(model.snapshot, scale: model.content.scale / 2)
+        XCTAssertEqual(changes.withLock { $0 }, 1)
     }
 
     func testMissingScreenRejectsUpdateWithoutChangingExistingMonitorOrPanels() {
@@ -154,7 +140,7 @@ final class WorkspaceBarInstanceTests: XCTestCase {
             height: panelSize.height
         )
         island.applyFrame(frame) { $0.setFrame($1, display: true) }
-        instance.updateSnapshot(instance.model.snapshot.replacingShellWidgets([slot]))
+        instance.model.update(instance.model.snapshot.replacingShellWidgets([slot]), scale: screen.backingScaleFactor)
         island.applyFrame(frame, fittingWidth: slot.size.width + edgeInsets) { _, _ in
             XCTFail("The panel frame did not change")
         }
@@ -317,7 +303,6 @@ final class WorkspaceBarInstanceTests: XCTestCase {
             barHeight: barHeight
         )
         let model = WorkspaceBarModel(snapshot: snapshot)
-        let measurementView = MeasurementView(rootView: WorkspaceBarMeasurementView(snapshot: snapshot))
         let primary = WorkspaceBarIslandPanel(
             panel: WorkspaceBarPanel.defaultPanel(),
             rootView: WorkspaceBarView(
@@ -332,11 +317,9 @@ final class WorkspaceBarInstanceTests: XCTestCase {
             instance: WorkspaceBarInstance(
                 monitor: makeMonitor(),
                 primary: primary,
-                measurementView: measurementView,
                 model: model,
                 screenDisplayId: screenDisplayId
-            ),
-            measurementView: measurementView
+            )
         )
     }
 

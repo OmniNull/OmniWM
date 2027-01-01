@@ -228,9 +228,9 @@ final class HiddenBarClickForwarder {
             MouseTrace.record("menu.right unavailable pid=\(target.pid)")
             return false
         }
-        var panels = ShellFocusPanel.beginMousePassThrough(at: point)
-        defer { panels.forEach { $0.endMousePassThrough() } }
-        guard await isUncovered(target, at: point, holding: &panels), !Task.isCancelled,
+        let passThrough = MousePassThrough(at: point)
+        defer { passThrough.end() }
+        guard await itemService.isHitTarget(target, before: .now + .milliseconds(250)), !Task.isCancelled,
               itemService.isRunning, !CGEventSource.buttonState(.combinedSessionState, button: .left),
               !CGEventSource.buttonState(.combinedSessionState, button: .right)
         else {
@@ -258,31 +258,6 @@ final class HiddenBarClickForwarder {
         guard delivered else { return false }
         pointer.restore(previous, from: point, since: motionCounts)
         return true
-    }
-
-    private func isUncovered(
-        _ target: ResolvedMenuBarItem,
-        at point: CGPoint,
-        holding panels: inout [ShellFocusPanel]
-    ) async -> Bool {
-        let deadline = ContinuousClock.now.advanced(by: .milliseconds(250))
-        let hit = await itemService.isHitTarget(target, before: deadline, retrying: !panels.isEmpty)
-        MouseTrace.record("menu.right first hit=\(hit) panels=\(panels.count) pid=\(target.pid)")
-        if hit { return true }
-        guard !Task.isCancelled else { return false }
-        let framing = ShellFocusPanel.beginMousePassThrough(
-            at: point, includingTransparentContent: true, excluding: panels
-        )
-        panels += framing
-        guard !framing.isEmpty else {
-            MouseTrace.record("menu.right noMorePanels pid=\(target.pid)")
-            return false
-        }
-        let uncovered = await itemService.isHitTarget(
-            target, before: ContinuousClock.now.advanced(by: .milliseconds(250)), retrying: true
-        )
-        MouseTrace.record("menu.right expanded hit=\(uncovered) panels=\(panels.count) pid=\(target.pid)")
-        return uncovered
     }
 
     private func scheduleMenuOpenDiagnostic(bundleID: String) {

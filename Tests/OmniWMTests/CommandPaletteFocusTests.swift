@@ -1573,16 +1573,29 @@ final class CommandPaletteFocusTests: XCTestCase {
 }
 
 @MainActor
+final class PalettePointerProbe {
+    var location = NSScreen.screens.reduce(CGRect.null) { $0.union($1.frame) }.origin
+    var hideRequests = 0
+
+    func rest(over panel: NSPanel) {
+        location = CGPoint(x: panel.frame.midX, y: panel.frame.midY)
+    }
+}
+
+@MainActor
 final class CommandPaletteFocusFixture {
     let root = TestTemporaryDirectory.makeProcessScoped(prefix: "OmniWMPaletteFocusTests")
     let controller: WMController
     let palette: CommandPaletteController
+    let pointer = PalettePointerProbe()
     let registry = OwnedWindowRegistry(surfaceCoordinator: SurfaceCoordinator())
     private(set) var panel: NSPanel?
+    private var keyboardMonitor: Any?
 
     init(
         initialMode: CommandPaletteMode = .windows,
         animationsEnabled: Bool = false,
+        keepsKeyboard: Bool = true,
         configureEnvironment: ((inout CommandPaletteEnvironment) -> Void)? = nil
     ) {
         _ = NSApplication.shared
@@ -1631,17 +1644,31 @@ final class CommandPaletteFocusFixture {
         palette = CommandPaletteController(
             motionPolicy: MotionPolicy(animationsEnabled: animationsEnabled),
             environment: environment,
-            ownedWindowRegistry: registry
+            ownedWindowRegistry: registry,
+            pointer: .init(
+                location: { [pointer] in pointer.location },
+                hideUntilMoved: { [pointer] in pointer.hideRequests += 1 }
+            )
         )
+        if keepsKeyboard { keepKeyboardFromOtherProcesses() }
     }
 
     func show(mode: CommandPaletteMode? = nil) throws -> NSPanel {
         palette.show(wmController: controller, mode: mode)
         let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === palette } as? NSPanel)
         panel.isReleasedWhenClosed = false
+        panel.ignoresMouseEvents = true
         self.panel = panel
         layout()
         return panel
+    }
+
+    private func keepKeyboardFromOtherProcesses() {
+        keyboardMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: NSEvent.EventTypeMask(rawValue: 1 << UInt64(CommandPaletteController.processNotification))
+        ) { event in
+            event.subtype.rawValue == CommandPaletteController.keyboardLoss ? nil : event
+        }
     }
 
     func layout() {
@@ -1661,6 +1688,8 @@ final class CommandPaletteFocusFixture {
     }
 
     func cleanup() {
+        if let keyboardMonitor { NSEvent.removeMonitor(keyboardMonitor) }
+        keyboardMonitor = nil
         if palette.isVisible {
             palette.toggle(wmController: controller)
         }

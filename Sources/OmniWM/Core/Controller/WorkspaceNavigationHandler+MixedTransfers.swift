@@ -15,10 +15,12 @@ extension WorkspaceNavigationHandler {
         from source: WorkspaceDescriptor.ID,
         to target: WorkspaceDescriptor.ID,
         placement: NiriColumnPlacement?,
+        dwindlePlacement: DwindleTransferPlacement = .defaultPlacement,
         controller: WMController
     ) -> WindowTransferResult {
         let result = transferMixedWindows(
-            CollectionOfOne(token), from: source, to: target, placement: placement, controller: controller
+            CollectionOfOne(token), from: source, to: target, placement: placement,
+            dwindlePlacement: dwindlePlacement, controller: controller
         )
         return WindowTransferResult(succeeded: result.firstMoved != nil, newSourceFocusToken: result.sourceFocus)
     }
@@ -57,6 +59,7 @@ extension WorkspaceNavigationHandler {
         from source: WorkspaceDescriptor.ID,
         to target: WorkspaceDescriptor.ID,
         placement: NiriColumnPlacement? = nil,
+        dwindlePlacement: DwindleTransferPlacement = .defaultPlacement,
         controller: WMController
     ) -> MixedWindowTransferResult where Tokens.Element == WindowToken {
         guard let niri = controller.niriEngine, let dwindle = controller.dwindleEngine,
@@ -76,7 +79,8 @@ extension WorkspaceNavigationHandler {
                 guard let entry = manager.entry(for: token), entry.workspaceId == source, entry.mode == .tiling,
                       entry.target.hostedMetadata?.role.parent == nil, !manager.isWindowSuppressedByMacOS(token),
                       moveMixedToken(
-                          token, capture: capture, placement: placement, controller: controller, state: &state
+                          token, capture: capture, placement: (placement, dwindlePlacement),
+                          controller: controller, state: &state
                       )
                 else { continue }
                 if let bootstrap { calculateMixedDwindleTarget(bootstrap, in: target, engine: dwindle) }
@@ -99,7 +103,7 @@ extension WorkspaceNavigationHandler {
     private func moveMixedToken(
         _ token: WindowToken,
         capture: borrowing MixedLayoutHistoryCapture,
-        placement: NiriColumnPlacement?,
+        placement: (niri: NiriColumnPlacement?, dwindle: DwindleTransferPlacement),
         controller: WMController,
         state: inout ViewportState
     ) -> Bool {
@@ -114,7 +118,7 @@ extension WorkspaceNavigationHandler {
             let activeFrame = dwindle.selectedNode(in: dwindleId)?.cachedFrame
                 ?? dwindle.root(for: dwindleId)?.descendToFirstLeaf().cachedFrame
             dwindle.attachTransferredTile(
-                DwindleTransferredTile(token: token), placement: .defaultPlacement,
+                DwindleTransferredTile(token: token), placement: placement.dwindle,
                 in: dwindleId, activeWindowFrame: activeFrame
             )
         } else {
@@ -129,7 +133,7 @@ extension WorkspaceNavigationHandler {
                 token: token, to: niriId, afterSelection: state.selectedNodeId,
                 focusedToken: manager.lastFocusedToken(in: niriId),
                 containerSizingState: keptSizing ?? controller.admittedNiriContainerSizing(for: token),
-                placement: placement
+                placement: placement.niri
             )
             restoreMixedNiriWindowState(window, engine: niri, controller: controller)
             window.constraints = controller.layoutRefreshController.destinationConstraints(for: token, on: monitor)

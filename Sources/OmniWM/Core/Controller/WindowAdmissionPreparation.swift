@@ -13,7 +13,7 @@ extension AXEventHandler {
         let admissionHints: ManagedWindowAdmissionHints
         let appFullscreen: Bool
         var isMinimized: Bool?
-        let replacementMetadata: ManagedReplacementMetadata
+        var replacementMetadata: ManagedReplacementMetadata
         let structuralReplacementMatch: StructuralReplacementMatch?
         var observedFrame: CGRect?
         var scratchpadAdmission: ScratchpadAdmission?

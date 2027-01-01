@@ -11,14 +11,14 @@ final class SettingsConfigNoticeController {
     private let settings: SettingsStore
     private let ownedWindowRegistry: OwnedWindowRegistry
     private let openFile: (URL) -> Bool
-    private var surface: (panel: NSPanel, hostingView: NSHostingView<SettingsConfigNoticeView>)?
+    private var surface: (panel: NoticePanel, hostingView: NSHostingView<SettingsConfigNoticeView>)?
     private(set) var issue: DiagnosticsIssue?
     private(set) var fileStatus: SettingsFileStatus?
 
     init(
         settings: SettingsStore,
         ownedWindowRegistry: OwnedWindowRegistry = .shared,
-        openFile: @escaping (URL) -> Bool = { NSWorkspace.shared.open($0) }
+        openFile: @escaping (URL) -> Bool = { NSWorkspace.shared.editSource($0) }
     ) {
         self.settings = settings
         self.ownedWindowRegistry = ownedWindowRegistry
@@ -47,14 +47,7 @@ final class SettingsConfigNoticeController {
         }
         let (panel, _) = surface ?? makeSurface(issue: issue)
         render(issue)
-        let mouseLocation = NSEvent.mouseLocation
-        if let screen = NSScreen.screens.first(where: { $0.frame.contains(mouseLocation) }) ?? NSScreen.main {
-            panel.setFrameOrigin(CGPoint(
-                x: screen.visibleFrame.maxX - panel.frame.width - 20,
-                y: screen.visibleFrame.maxY - panel.frame.height - 20
-            ))
-        }
-        panel.orderFrontRegardless()
+        panel.showAtTopRight()
     }
 
     func dismiss() {
@@ -104,7 +97,7 @@ final class SettingsConfigNoticeController {
 
     private func makeSurface(
         issue: DiagnosticsIssue
-    ) -> (panel: NSPanel, hostingView: NSHostingView<SettingsConfigNoticeView>) {
+    ) -> (panel: NoticePanel, hostingView: NSHostingView<SettingsConfigNoticeView>) {
         let panel = NoticePanel(
             contentRect: CGRect(x: 0, y: 0, width: 440, height: 240),
             registry: ownedWindowRegistry,

@@ -10,7 +10,7 @@ extension MouseEventHandler {
     ) -> (token: WindowToken, workspaceId: WorkspaceDescriptor.ID)? {
         guard let windowIdUnderPointer,
               let entry = controller?.workspaceManager.entry(forWindowId: windowIdUnderPointer),
-              entry.mode == .tiling, entry.axRef != nil
+              entry.mode == .tiling
         else { return nil }
         return (entry.token, entry.workspaceId)
     }
@@ -133,15 +133,15 @@ extension MouseEventHandler {
             return
         }
         state.nativeResizeStart = nil
-        state.nativeTitleBarDrag = .init(token: releasedToken, phase: .awaitingFrameChange, targetWasRejected: true)
+        state.nativeTitleBarDrag = .init(token: releasedToken, phase: .awaitingFrameChange)
         _ = handleNativeTitleBarDragFrameChanged(for: entry)
     }
 
-    var nativeTitleBarDragBlocksOverview: Bool {
+    var isNativeTitleBarDragUnsettled: Bool {
         guard let drag = state.nativeTitleBarDrag else { return false }
-        guard drag.targetWasRejected, drag.phase == .awaitingFrameChange,
+        guard drag.phase == .awaitingFrameChange, state.nativeCrossDisplayMove == nil,
               let controller,
-              controller.axManager.pendingFrameWrite(for: drag.token.windowId) == nil,
+              !controller.axManager.isAwaitingFrameWrite(drag.token.windowId),
               let entry = controller.workspaceManager.entry(for: drag.token),
               let observedFrame = fastNativeWindowFrame(for: entry),
               nativeWindowFrameMatchesManagedTarget(observedFrame, entry: entry)
@@ -202,7 +202,9 @@ extension MouseEventHandler {
         state.nativeResizeCorrectionsByWindowId[drag.token.windowId] = nil
         let hadUnsettledFrameWrite = controller.axManager.isAwaitingFrameWrite(drag.token.windowId)
             || controller.axManager.hasInFlightFrameWrite(for: drag.token)
-        let startFrame = state.nativeResizeStart.flatMap { $0.token == drag.token ? $0.frame : nil }
+        let startFrame = dragged.axRef == nil
+            ? controller.shellAppWindowManager.frame(for: drag.token)
+            : state.nativeResizeStart.flatMap { $0.token == drag.token ? $0.frame : nil }
         let rejection = state.nativeResizeStartRejections[drag.token]
         state.nativeResizeStart = nil
         clearNativeResizeStartRejections()
@@ -329,10 +331,12 @@ extension MouseEventHandler {
         state.awaitsNativeTitleBarDragTarget = false
         state.nativeTitleBarDragFallbackToken = nil
         state.nativeTitleBarDragFallbackReleased = false
+        if state.nativeTitleBarDrag == nil { state.nativeCrossDisplayMove = nil }
         return state.nativeTitleBarDrag
     }
 
     func finishNativeTitleBarDragIfNeeded(button: MouseButton) {
+        if button == .left, state.nativeCrossDisplayMove?.wasDragged == false { state.nativeCrossDisplayMove = nil }
         guard button == .left, var drag = prepareNativeTitleBarDragForSettlement(button: button) else { return }
         switch drag.phase {
         case .armed,
@@ -347,6 +351,7 @@ extension MouseEventHandler {
         drag.pressLocation = state.leftPressLocation
         drag.releaseLocation = state.leftReleaseLocation
         completeNativeTitleBarRelease(drag)
+        showDragLanding(dragLanding)
     }
 
     private func completeNativeTitleBarRelease(_ drag: MouseInputState.NativeTitleBarDrag) {
@@ -381,12 +386,8 @@ extension MouseEventHandler {
         drag.pendingExcludedCorrection = excludedFrameWrite
         state.nativeTitleBarDrag = drag
         let observedFrame = terminalNativeWindowFrame(for: entry)
-        let lastAppliedFrame = controller.axManager.lastAppliedFrame(for: entry.windowId)
-        let observedDisplacement = Self.nativeTitleBarWasDisplaced(
-            observedFrame: observedFrame, lastAppliedFrame: lastAppliedFrame,
-            receivedFrameChange: drag.receivedFrameChange
-        )
-        let needsCorrection = finishedLiveDrag || excludedFrameWrite || observedDisplacement
+        let needsCorrection = finishedLiveDrag || excludedFrameWrite
+            || nativeTitleBarWasDisplaced(drag, entry: entry, observedFrame: observedFrame, controller: controller)
         if drag.pointerWasDragged,
            needsCorrection || drag.receivedFrameChange || drag.dwindleResizeWorkspaceId != nil
         {
@@ -408,10 +409,14 @@ extension MouseEventHandler {
         needsCorrection: Bool,
         controller: WMController
     ) {
+        if entry.axRef == nil, controller.shellAppWindowManager.liveResizeStarts[entry.token] != nil {
+            discardNativeTitleBarDragState()
+            return
+        }
         var drag = drag
         if settleNativeCrossDisplayMoveIfNeeded(entry, observedFrame: observedFrame) { return }
         guard needsCorrection || drag.dwindleResizeWorkspaceId != nil else {
-            if drag.receivedFrameChange {
+            if drag.receivedFrameChange || entry.axRef == nil {
                 state.nativeTitleBarDrag = nil
             } else {
                 drag.phase = .awaitingFrameChange
@@ -432,18 +437,13 @@ extension MouseEventHandler {
         requestNativeTitleBarDragCorrection(for: entry)
     }
 
-    private static func nativeTitleBarWasDisplaced(
-        observedFrame: CGRect?, lastAppliedFrame: CGRect?, receivedFrameChange: Bool
+    private func nativeTitleBarWasDisplaced(
+        _ drag: MouseInputState.NativeTitleBarDrag, entry: WindowState, observedFrame: CGRect?, controller: WMController
     ) -> Bool {
-        if let observedFrame, let lastAppliedFrame {
-            return !observedFrame.approximatelyEqual(
-                to: lastAppliedFrame,
-                tolerance: FrameTolerance.frameWrite
-            )
-        } else if observedFrame != nil {
-            return true
-        } else {
-            return receivedFrameChange
-        }
+        let isHosted = entry.axRef == nil
+        guard let observedFrame, !isHosted || !drag.receivedFrameChange else { return drag.receivedFrameChange }
+        let expectedFrame = isHosted
+            ? drag.adoptionStartFrame : controller.axManager.lastAppliedFrame(for: entry.windowId)
+        return expectedFrame?.approximatelyEqual(to: observedFrame, tolerance: FrameTolerance.frameWrite) != true
     }
 }

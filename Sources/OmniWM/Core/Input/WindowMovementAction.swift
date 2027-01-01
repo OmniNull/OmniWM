@@ -23,10 +23,10 @@ extension WindowMovementAction {
         case .up: "Move Window to Previous Position"
         case .downOrToWorkspaceDown: "Move Window Down or to Workspace Down"
         case .upOrToWorkspaceUp: "Move Window Up or to Workspace Up"
-        case .consumeOrExpelLeft: "Consume or Expel Window Left"
-        case .consumeOrExpelRight: "Consume or Expel Window Right"
-        case .consumeIntoColumn: "Pull Top Window from Next Column into Focused Column"
-        case .expelFromColumn: "Push Bottom Window from Focused Column into New Column"
+        case .consumeOrExpelLeft: "Stack or Unstack Left (Down in Rows)"
+        case .consumeOrExpelRight: "Stack or Unstack Right (Up in Rows)"
+        case .consumeIntoColumn: "Pull a Window from the Next Stack"
+        case .expelFromColumn: "Move a Window to a New Stack"
         }
     }
 

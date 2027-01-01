@@ -5,7 +5,7 @@ return {
     window = {
         width = 640,
         height = 420,
-        minWidth = 280,
+        minWidth = 420,
         minHeight = 240,
         children = {
             confirm = {

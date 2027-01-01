@@ -55,6 +55,11 @@ extension ShellLayerScene {
     static let revealTransformKey = "omni.reveal.transform"
     static let revealOpacityKey = "omni.reveal.opacity"
 
+    func planReveal(_ slot: Int32, token: UInt64, _ plan: ShellReveal) {
+        presence.revealPlans[slot] = (plan, token)
+        if plan.target != 0 { presence.dirtyReveals.insert(slot) }
+    }
+
     func flushReveals(animated: Bool) {
         let built = shapeTracks.generation
         flushShapeTracks()

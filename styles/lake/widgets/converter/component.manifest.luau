@@ -1,6 +1,6 @@
 return {
     title = "Image converter",
-    icon = "arrow.triangle.2.circlepath",
+    icon = "arrow.trianglehead.2.clockwise.rotate.90",
     views = { "compact", "peek", "expanded" },
     capabilities = {
         files = true,

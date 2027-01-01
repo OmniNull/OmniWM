@@ -12,7 +12,7 @@ A Caelestia-inspired 60 pt vertical bar with shaped workspaces, a status pill an
 
 ## Controls and commands
 
-Hover at the top centre to open the dashboard, with Dashboard, Media, Performance and Weather tabs. Use the bar buttons for the ordinary media, audio, calendar and system controls. Change placement, thickness and widget options in **Settings > Styles & Widgets**.
+Hover at the top centre to open the dashboard, with Dashboard, Media, Performance and Weather tabs. Use the bar buttons for the ordinary media, audio, calendar and system controls. Right-click the bar to change its widgets; place and thickness are under **Settings > Bar**.
 
 ## Credits and licences
 

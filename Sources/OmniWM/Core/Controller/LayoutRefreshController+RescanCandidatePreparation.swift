@@ -41,12 +41,18 @@ extension LayoutRefreshController {
         }
         let bundleId = controller.appInfoCache.bundleId(for: pid)
             ?? NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
-        guard isEligibleFullRescanCandidate(
-            candidate,
-            existingEntry: existingEntry,
-            bundleId: bundleId,
-            controller: controller
-        ) else { return nil }
+        if bundleId == LockScreenObserver.lockScreenAppBundleId { return nil }
+        if existingEntry == nil,
+           controller.axEventHandler.admissionExclusion(
+               for: token,
+               axRef: ax,
+               frame: candidate.windowServerInfo?.frame,
+               fallbackAppKitFrame: candidate.enumeratedWindow.admissionGeometry.frame
+           ) != nil
+        {
+            controller.axEventHandler.discardCreatePlacementContext(for: winId)
+            return nil
+        }
         return FullRescanCandidateIdentity(token: token, existingEntry: existingEntry, bundleId: bundleId)
     }
 
@@ -80,29 +86,6 @@ extension LayoutRefreshController {
             existingEntry = controller.workspaceManager.entry(for: entry.token)
         }
         return existingEntry
-    }
-
-    private func isEligibleFullRescanCandidate(
-        _ candidate: FullRescanWindowCandidate,
-        existingEntry: WindowState?,
-        bundleId: String?,
-        controller: WMController
-    ) -> Bool {
-        let winId = candidate.windowId
-        let ax = candidate.axRef
-        if let bundleId {
-            if bundleId == LockScreenObserver.lockScreenAppBundleId {
-                return false
-            }
-        }
-
-        if existingEntry == nil,
-           controller.axEventHandler.isAdmissionQuarantined(windowId: winId, axRef: ax)
-        {
-            controller.axEventHandler.discardCreatePlacementContext(for: winId)
-            return false
-        }
-        return true
     }
 
     func prepareFullRescanWindowDecision(

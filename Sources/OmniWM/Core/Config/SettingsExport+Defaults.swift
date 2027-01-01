@@ -40,16 +40,19 @@ extension SettingsExport {
             preventSleepEnabled: false,
             updateChecksEnabled: true,
             ipcEnabled: false,
+            externalClaimsEnabled: false,
             gestures: Gestures.defaults(),
             statusBar: StatusBar.defaults(),
             statusMenu: StatusMenu.defaults(),
             hiddenBar: HiddenBar.defaults(),
             animationsEnabled: true,
+            animationFeel: .balanced,
             animationSpeed: 1,
             clipboard: Clipboard.defaults(),
             quakeTerminal: QuakeTerminal.defaults(),
             tabRailAppIcons: false,
-            tabRailMode: .reserved
+            tabRailMode: .reserved,
+            tabRailPosition: .left
         )
     }
 }
@@ -134,7 +137,8 @@ extension SettingsExport.Niri {
             keepSizesOnDisplayMove: false,
             keepSizesOnSettingsChange: false,
             keepStripEndsOnScreen: false,
-            showSharedEdgePreviews: false
+            showSharedEdgePreviews: false,
+            picturesWhileSliding: false
         )
     }
 }
@@ -147,7 +151,8 @@ extension SettingsExport.Dwindle {
             splitWidthMultiplier: 1.0,
             singleWindowFit: .fullScreen,
             useGlobalGaps: true,
-            moveToRootStable: true
+            moveToRootStable: true,
+            resizeStepPercent: BuiltInSettingsDefaults.dwindleResizeStepPercent
         )
     }
 }

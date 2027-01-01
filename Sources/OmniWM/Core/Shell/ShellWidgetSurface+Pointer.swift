@@ -146,11 +146,8 @@ extension ShellWidgetSurface {
         outsidePressTargets.removeAll(keepingCapacity: true)
         var recipes: [UInt32: ShellGestureTrackRecipe] = [:]
         var resourceDrops = false
-        for handle in layout.core
-            .elements(matching: {
-                $0.hoverAction != 0 || $0.outsidePressAction != 0 || $0.gestureTrack != 0 || $0.resourceAccepts != 0
-            })
-        {
+        let declared = layout.core.inputCount > 0 ? layout.core.elements { $0.declaresInput } : []
+        for handle in declared {
             let content = layout.core.content(of: handle)
             hasHoverHandlers = hasHoverHandlers || content.hoverAction != 0
             resourceDrops = resourceDrops || content
@@ -169,7 +166,7 @@ extension ShellWidgetSurface {
         }
         gestureTrackRecipes = recipes
         manipulationTargets.removeAll(keepingCapacity: true)
-        for source in layout.core.elements(matching: { $0.gestureTrack != 0 }) {
+        for source in declared where layout.core.content(of: source).gestureTrack != 0 {
             let reference = layout.core.content(of: source).gestureTrack
             if let recipe = recipes[reference]?.manipulation, let target = manipulationTarget(
                 from: source,

@@ -23,16 +23,6 @@ extension WindowRuleLayoutAction {
     }
 }
 
-extension SingleWindowFit.Mode {
-    var localizedDisplayName: String {
-        switch self {
-        case .fill: "Full Screen"
-        case .custom: "Custom (W:H)"
-        case .containerPrimarySpan: "Container Primary Span"
-        }
-    }
-}
-
 extension CenterFocusedColumn {
     var localizedDisplayName: String {
         switch self {

@@ -22,7 +22,7 @@ return {
 
 - Rows in an explicit list must supply their required fields. A supplied `hotkeys` list can assign each action once. See [hotkeys](#hotkeys) for the behavior of omitted bindings.
 - **Colors** have `red`, `green`, `blue` and `alpha` values between `0` and `1`.
-- **`singleWindowFit`** accepts `"fill"`, a size such as `"1920x1080"`, and, in Niri, `"container_primary_span"`. The Settings window calls `"fill"` **Full Screen**. It follows `fullscreenUsesOuterGaps`.
+- **`singleWindowFit`** accepts `"fill"`, a width such as `"75%"` (**Unreleased**), a size such as `"1920x1080"`, and, in Niri, `"container_primary_span"`. The Settings window calls `"fill"` **Fills the screen**. It follows `fullscreenUsesOuterGaps`.
 - Enums accept the strings shown. An unknown key, wrong type, invalid enum or conflicting trackpad finger-count assignment rejects the edit. See [Configuration](/config/configuration/#live-reload-and-recovery) for recovery.
 
 ## general
@@ -37,19 +37,21 @@ Global switches: hotkeys, Hyper key, default layout, sleep, updates, IPC, animat
 | `defaultLayoutType` | string | `"niri"` | Layout used by workspaces whose own `layoutType` is `default`: `niri` or `dwindle`. |
 | `preventSleepEnabled` | boolean | `false` | Prevents idle display sleep while your user session is active. |
 | `updateChecksEnabled` | boolean | `true` | Automatic update checks. |
-| `tileSettingsWindow` *(optional)* | boolean | `false` | Tile the Settings window on the active workspace the next time it opens. Settings > General > Settings Window. |
+| `tileSettingsWindow` *(optional)* | boolean | `false` | Tile the Settings window on the active workspace the next time it opens. Settings > General > Arrange this window like the others. |
 | `ipcEnabled` | boolean | `false` | Enables the IPC server used by `omniwmctl`. |
+| `externalClaimsEnabled` | boolean | `false` | Allows local tools such as Agent Screen to claim displays and windows. Change it live in Settings → General → Let tools borrow windows and displays. Works independently of IPC. See [External Claims](/developers/external-claims/). |
 | `animationsEnabled` | boolean | `true` | Animates window layout changes and other OmniWM-authored motion. macOS Reduce Motion turns them off regardless of this key. |
-| `animationSpeed` *(optional)* | float | `1.0` | Tiling animation speed multiplier: `2.0` is twice as fast, `0.5` is half as fast. Applies to Niri focus, window/column movement and resizing, Dwindle layout changes, workspace swipe settling, and workspace switch slides. Values are clamped to `0.25`–`4.0`; nonfinite values use `1.0`. Changes apply to newly started transitions. Direct gesture tracking, inertial scrolling, Overview, and Quake terminal animations keep their own behavior. |
-| `slideWorkspaceSwitches` *(optional)* | boolean | `false` | Workspace switches from shortcuts, the command palette and `omniwmctl` slide between workspaces like a workspace swipe, in the direction set by `workspaceSlideDirection`, whether or not `workspaceSwipeEnabled` is on. Needs `animationsEnabled` and Screen Recording; without them, or while the destination workspace has no captured preview yet, the switch is instant. While on, OmniWM keeps previews of the neighboring workspaces captured in the background. Settings > Appearance > App & Motion. |
-| `workspaceSlideDirection` *(optional)* | string | `"swipe"` | Direction of the `slideWorkspaceSwitches` slide: `swipe` (the same direction as a workspace swipe), `horizontal` or `vertical`. Trackpad swipes are unaffected. Settings > Appearance > App & Motion. |
-| `focusBorderFadeIn` *(optional)* | boolean | `false` | Briefly fades in the destination window's focus border after an animated workspace switch or swipe. Enable Animations must be on and macOS Reduce Motion must be off. Settings > Appearance > Window Borders. |
-| `focusBorderFadeInDuration` *(optional)* | float | `0.12` | Seconds the `focusBorderFadeIn` fade takes. Values are clamped to `0.1`–`1.0`; nonfinite values use the default. Settings > Appearance > Window Borders. |
-| `pausePalettePasteDuringSecureInput` *(optional)* | boolean | `true` | While macOS Secure Input is on, command palette clipboard entries don't paste. Set to `false` when an app holds Secure Input in the background and you still want to paste from the palette. Keyboard modes don't start during Secure Input either way, and macOS still pauses Hyper and left/right-specific shortcuts, and those on letter, number or symbol keys without Control or Command. Settings > Keyboard Shortcuts > Controls. |
-| `showSecureInputExplanation` *(optional)* | boolean | `true` | Automatically opens the explanation after Secure Input has been on for 10 seconds. While Secure Input is indicated, you can also open the explanation from the OmniWM status menu. See [Secure Input](/guides/keyboard-shortcuts/#secure-input). Settings > Keyboard Shortcuts > Controls. |
-| `workspaceAutoBackAndForth` *(optional)* | boolean | `false` | When a workspace shortcut or command palette entry targets the workspace you are already on, switch to the previously active workspace instead, like i3's `workspace_auto_back_and_forth`. `omniwmctl` workspace commands are unaffected. Settings > Workspaces > Workspace Switching. |
-| `restoreReopenedAppWindows` *(optional)* | boolean | `false` | When an app quits and opens again, its windows go back to their workspace and Niri column width, even when an app rule names another workspace. While OmniWM keeps running, this works for two minutes after the app quits; a departure saved during that time can still restore after OmniWM or your Mac restarts. After a restart, an app's only window also comes back when its title changed. Settings > Workspaces > Reopened Apps. |
-| `workspaceSwitchWrapAround` *(optional)* | boolean | `true` | Set to `false` to stop Next and Previous Workspace commands at the ends of the current monitor's workspace order. Applies to shortcuts, the command palette, and `omniwmctl`. Settings > Workspaces > Workspace Switching. |
+| `animationFeel` *(optional)* | string | `"balanced"` | **Unreleased**. Choose `"gentle"`, `"balanced"`, `"lively"`, `"snappy"` or `"crisp"` for Niri focus, moves and resizes, workspace slides and the end of a swipe. Dwindle changes pace only, so Balanced and Lively are identical there. New motions use the new feel. Preview it in Settings → Movement. |
+| `animationSpeed` *(optional)* | float | `1.0` | **Speed** scales the selected feel (**Unreleased**) for new window and workspace transitions. `2.0` is twice as fast and `0.5` is half as fast. It also scales OmniShell widget animations, popouts and drawers, including the Hidden Bar drawer. Finger tracking, inertia, Overview and the Quake terminal keep their own timing. Values are clamped to `0.25`–`4.0`. Nonfinite values use `1.0`. |
+| `slideWorkspaceSwitches` *(optional)* | boolean | `false` | Workspace switches from shortcuts, the command palette and `omniwmctl` slide between workspaces like a workspace swipe, in the direction set by `workspaceSlideDirection`, whether or not `workspaceSwipeEnabled` is on. Needs `animationsEnabled` and Screen Recording; without them, or while the destination workspace has no captured preview yet, the switch is instant. While on, OmniWM keeps previews of the neighboring workspaces captured in the background. Settings > Movement. |
+| `workspaceSlideDirection` *(optional)* | string | `"swipe"` | Direction of the `slideWorkspaceSwitches` slide: `swipe` (the same direction as a workspace swipe), `horizontal` or `vertical`. Trackpad swipes are unaffected. Settings > Movement. |
+| `focusBorderFadeIn` *(optional)* | boolean | `false` | Briefly fades in the destination window's focus border after an animated workspace switch or swipe. Enable Animations must be on and macOS Reduce Motion must be off. Settings > Border. |
+| `focusBorderFadeInDuration` *(optional)* | float | `0.12` | Seconds the `focusBorderFadeIn` fade takes. Values are clamped to `0.1`–`1.0`; nonfinite values use the default. Settings > Border. |
+| `pausePalettePasteDuringSecureInput` *(optional)* | boolean | `true` | While macOS Secure Input is on, command palette clipboard entries don't paste. Set to `false` when an app holds Secure Input in the background and you still want to paste from the palette. Keyboard modes don't start during Secure Input either way, and macOS still pauses Hyper and left/right-specific shortcuts, and those on letter, number or symbol keys without Control or Command. Settings > Shortcuts. |
+| `showSecureInputExplanation` *(optional)* | boolean | `true` | Automatically opens the explanation after Secure Input has been on for 10 seconds. While Secure Input is on, click **Why?** in the OmniWM menu for the same explanation. See [Secure Input](/guides/keyboard-shortcuts/#secure-input). Settings > Shortcuts. |
+| `workspaceAutoBackAndForth` *(optional)* | boolean | `false` | When a workspace shortcut or command palette entry targets the workspace you are already on, switch to the previously active workspace instead, like i3's `workspace_auto_back_and_forth`. `omniwmctl` workspace commands are unaffected. Settings > Workspaces. |
+| `restoreReopenedAppWindows` *(optional)* | boolean | `false` | When an app quits and opens again, its windows go back to their workspace and Niri column width, even when an app rule names another workspace. While OmniWM keeps running, this works for two minutes after the app quits; a departure saved during that time can still restore after OmniWM or your Mac restarts. After a restart, an app's only window also comes back when its title changed. Settings > Workspaces. |
+| `workspaceSwitchWrapAround` *(optional)* | boolean | `true` | Set to `false` to stop Next and Previous Workspace commands at the ends of the current monitor's workspace order. Applies to shortcuts, the command palette, and `omniwmctl`. Settings > Workspaces. |
 
 ## focus
 
@@ -60,9 +62,9 @@ Pointer-driven focus and monitor-edge focus/move behavior.
 | `followsMouse` | boolean | `false` | Focuses a managed window when the pointer enters it, no click needed. |
 | `followsMouseOnlyFullyVisible` (optional) | boolean | `false` | Restricts Niri hover focus to tiled windows whose current WindowServer bounds fit inside their assigned monitor's screen bounds and contain the pointer. If those bounds are unavailable, hover leaves focus unchanged. Also disables hover navigation at Niri screen edges. Clicks, keyboard navigation, Dwindle, and floating windows are unaffected. Requires `followsMouse`. |
 | `clickFocusWithoutScrolling` (optional) | boolean | `false` | A left click without modifiers on a partially visible Niri window focuses it and leaves the viewport where it is. Keyboard navigation, gestures, Cmd-Tab, the Dock, and other activations still scroll the window into view. With `followsMouse`, hovering focuses and scrolls the window before you click. Enable `followsMouseOnlyFullyVisible` as well to avoid that. Has no effect when `centerFocusedColumn` is `always`. Dwindle and floating windows are unaffected. |
-| `parkingEdgeMasksEnabled` *(optional)* | boolean | `true` | Covers the one-point sliver of windows parked at a display edge. Turn off **Show Parking Edge Masks** in Settings > Mouse & Trackpad to show the sliver instead. Niri edge navigation keeps its own setting: while it is on, its edges stay clickable and hoverable without drawing the mask. |
-| `edgeNavigationEnabled` *(optional)* | boolean | `true` | Shows the Niri edge preview and enables pointer navigation between columns at the screen edge. Settings > Mouse & Trackpad > Mouse & Focus > Niri Edge Navigation. |
-| `edgeNavigationInterval` *(optional)* | float | `1.5` | Seconds before hovering at a Niri edge moves one column, and between further moves while the pointer stays on the edge or preview. Requires `edgeNavigationEnabled` and `followsMouse`. Moving away stops navigation. Values are clamped to `0.25`–`2.0` and rounded to the nearest `0.25`. Nonfinite values use `1.5`. |
+| `parkingEdgeMasksEnabled` *(optional)* | boolean | `true` | Covers the one-point sliver of windows parked at a display edge. Turn off **Hide the strips of parked windows** in Settings > Mouse to show the sliver instead. Niri edge navigation keeps its own setting: while it is on, its edges stay clickable and hoverable without drawing the mask. |
+| `edgeNavigationEnabled` *(optional)* | boolean | `true` | Shows an arrow at a Niri display edge while windows wait beyond it, names the next one, and brings it into view on a click. Settings > Mouse > Click the edge arrow to see the next window. |
+| `edgeNavigationInterval` *(optional)* | float | `1.5` | Seconds before hovering at a Niri edge brings in the next window, and between further ones while the pointer stays on the edge or the arrow. Requires `edgeNavigationEnabled` and `followsMouse`. Moving away stops navigation. Values are clamped to `0.25`–`2.0` and rounded to the nearest `0.25`. Nonfinite values use `1.5`. |
 | `raiseOnMouseFocus` | boolean | `false` | Also raises the window when focus-follows-mouse focuses it. A tiled window that a visible floating window overlaps from the front is focused without raising. |
 | `lockModifier` | string | `"off"` | Modifier that holds focus in place while pressed: `off`, `option`, `leftOption`, `rightOption`, `command`, `leftCommand`, `rightCommand`, `control`, `leftControl`, `rightControl`, `shift`, `leftShift`, `rightShift`. |
 | `moveMouseToFocusedWindow` | boolean | `false` | Moves the pointer to the window that gains focus. |
@@ -72,13 +74,13 @@ Pointer-driven focus and monitor-edge focus/move behavior.
 
 ## mouseWarp
 
-Cursor warping across the monitor arrangement (used with `routing.mode = "custom"`).
+Moves the cursor between monitors the way they stand on your desk, or along your custom map.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `margin` | integer | `1` | Edge margin in pixels used when warping the cursor between monitors. |
-| `enabled` | boolean | `true` | Enables cursor warping between monitors. At an edge showing a Niri parked-column fin, the pointer rests on the fin; keep pushing outward to cross. |
-| `constrainToArrangement` | boolean | `false` | Constrains the cursor to the configured monitor arrangement. |
+| `enabled` | boolean | `true` | Enables cursor warping between monitors. Always on while [`monitors.arrangeAutomatically`](#monitors) is on. At an edge showing a Niri parked-column fin, the pointer rests on the fin; keep pushing outward to cross. |
+| `constrainToArrangement` | boolean | `false` | Constrains the cursor to your custom map. |
 | `crossingAlignment` | string | `"proportional"` | Where the cursor lands on the next monitor: `proportional` keeps its relative position along the shared edge; `start`, `center` and `end` keep its real distance from the top or left edges, the centers, or the bottom or right edges, using each monitor's physical size (points when a monitor reports no size). |
 
 ## routing
@@ -87,14 +89,14 @@ How monitors are arranged for cross-monitor focus, move, and warp.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `mode` | string | `"macOS"` | `macOS` follows the system display arrangement; `custom` selects a saved arrangement for the connected displays. |
+| `mode` | string | `"macOS"` | `macOS` follows your desk, the arrangement in System Settings. `custom` uses a saved map for the connected displays, **Settings > Displays > Use your own map**. |
 | `arrangements` | array of tables | `{}` | Saved custom routing grids, written as `routing.arrangements` with nested `routing.arrangements.monitors` rows. |
 
 Each arrangement has a required `id` UUID and a required `monitors` array. Each monitor row requires `monitorName`, `gridColumn`, and `gridRow`; `monitorDisplayUUID` and `monitorDisplayId` are optional identity fields. Grid coordinates are integers. Settings records display UUIDs automatically; matching uses UUID first and the existing display-ID/name fallback for displays without UUIDs.
 
 OmniWM selects the first exact connected-set match. Otherwise, it selects the arrangement with the fewest total rows that contains every connected display; the first arrangement wins ties. It then uses only the connected displays' grid positions. An uncovered set or an invalid selected grid follows macOS. Resolution, enumeration order, and macOS placement do not affect selection.
 
-Editing, resetting, or finishing Monitor Setup saves exactly the connected set and retains an existing exact arrangement's ID. An edit to an inherited grid creates a separate arrangement without changing its larger source. Connecting displays or opening Settings does not create arrangements. Keep arrangement IDs stable when editing by hand so the same arrangement is recognized after a change.
+Editing or resetting a map saves exactly the connected set and retains an existing exact arrangement's ID. Finishing Monitor Setup sets `mode` to `macOS` and keeps your saved arrangements. An edit to an inherited grid creates a separate arrangement without changing its larger source. Connecting displays or opening Settings does not create arrangements. Keep arrangement IDs stable when editing by hand so the same arrangement is recognized after a change.
 
 ```lua
 return {
@@ -127,11 +129,13 @@ For no saved arrangements, use `arrangements = {}` inside `routing`. The example
 
 ## monitors
 
-Optional table that ranks displays for OmniWM's monitor roles. Omit it to keep the default roles: **Main** is the display with the macOS menu bar, and **Secondary** and **Tertiary** are the next displays in arrangement order.
+Optional table that arranges your displays while OmniWM runs, ranks them for OmniWM's monitor roles and lists displays OmniWM leaves alone. Without a `ranking`, OmniWM keeps the default roles: **Main** is the display with the macOS menu bar, and **Secondary** and **Tertiary** are the next displays in arrangement order.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
+| `arrangeAutomatically` | boolean | `false` | **Unreleased** (available when building from `main`). Keeps your displays corner to corner while OmniWM runs, so Niri windows can scroll past their edges. Directions and the cursor still follow your desk, and macOS puts the displays back when OmniWM quits. See [Automatic arranging](/guides/multi-monitor/#automatic-arranging). |
 | `ranking` | array of tables | unset | Displays in preference order, written as `monitors.ranking` rows. The highest-ranked connected display is Main, the next connected one is Secondary, the third is Tertiary, and unranked displays follow in the default order. |
+| `unmanaged` | array of tables | unset | **Unreleased** (available when building from `main`). Displays OmniWM leaves alone, written as `monitors.unmanaged` rows. See [Unmanaged displays](#unmanaged-displays). |
 
 Each row requires `name`; `displayUUID` and `displayId` are optional identity fields that Settings records automatically. A row with a `displayUUID` matches only that display. A row without one falls back to the display-ID/name pair, and then to a case-insensitive name match when it identifies exactly one connected display. A row whose display is disconnected is skipped, so a docked external display can outrank the built-in display while the built-in display becomes Main again when undocked.
 
@@ -153,6 +157,26 @@ return {
 ```
 
 Workspaces whose home is Main, Secondary, or Tertiary follow this ranking, and so does the Quake terminal's `mainMonitor` mode. The `is-main` field and selector in `omniwmctl` keep reporting the macOS main display.
+
+### Unmanaged displays
+
+OmniWM manages every connected display until you turn one off, for example a virtual display that an automation tool creates. Turn off **Manage this display** in **Settings > Displays**, or add a row to `unmanaged`:
+
+```lua
+return {
+    monitors = {
+        unmanaged = {
+            { name = "Agent Desktop" },
+        },
+    },
+}
+```
+
+- A display that is off gets no role, workspaces, bar or tiling, even if it is ranked or a workspace names it. Its workspaces and their windows move to your other displays, and they return when you turn it on again.
+- Rows use the same fields as `ranking`. A row with a `displayUUID` or `displayId` covers only that display. A row with only a `name` covers every display with that name, so it also works when a tool creates its display again or creates several. Settings records the display's UUID when it has one. Turning on one of several displays a name covers replaces that row with one for each of the others.
+- The display with the macOS menu bar is always managed.
+- Windows opened on a display that is off are left alone. OmniWM takes one over when you move it to a managed display and focus it, or at the next full scan of open windows. A window OmniWM already tiles is pulled back if something moves it there.
+- OmniWM parks hidden windows away from these displays where it can. With displays that are off on both sides of a managed one, a parked window can still cover part of one of them.
 
 ## gaps
 
@@ -176,26 +200,27 @@ Options for the scrolling (Niri) layout.
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `visibleContainerCount` | integer | `2` | How many containers (columns) share the viewport along the strip. When fewer containers are open, they expand proportionally to fill unused space while preserving their relative widths or heights. Manual resizing takes priority until the container count changes. This applies on both horizontal and vertical strips only while `fitToVisibleContainerCount` is `true`. |
-| `fitToVisibleContainerCount` *(optional)* | boolean | `false` | Visible Containers in Settings shows `false` as Off. On either strip orientation, `true` expands fewer containers than `visibleContainerCount` to fill the display, and an automatic default span is the display divided by that count. `false` leaves each column at its own width in a horizontal strip or height in a vertical strip, and an automatic default span is the first of `containerPrimarySpanPresets`. |
+| `fitToVisibleContainerCount` *(optional)* | boolean | `false` | Visible columns in Settings shows `false` as Off. On either strip orientation, `true` expands fewer containers than `visibleContainerCount` to fill the display, and an automatic default span is the display divided by that count. `false` leaves each column at its own width in a horizontal strip or height in a vertical strip, and an automatic default span is the first of `containerPrimarySpanPresets`. |
 | `infiniteLoop` | boolean | `false` | Treats the column strip as a loop instead of a bounded row. |
 | `centerFocusedColumn` | string | `"never"` | When to center the focused column: `never`, `always`, `onOverflow`. |
 | `alwaysCenterSingleColumn` | boolean | `false` | Centers the column when a workspace holds only one, and centers the whole strip when all its columns fit on the display. |
-| `showSharedEdgePreviews` *(optional)* | boolean | `false` | Shows the part of a parked window on this display at a shared edge of a horizontal Niri strip. Requires Screen Recording permission. Click the preview to select the window. |
+| `showSharedEdgePreviews` *(optional)* | boolean | `false` | Shows the part of a parked window on this display at a shared edge of a horizontal Niri strip. Requires Screen Recording permission. Click the preview to select the window. Not needed while [OmniWM arranges your displays](#monitors), because they share no edge then. |
+| `picturesWhileSliding` *(optional)* | boolean | `false` | **Unreleased**. Slides pictures over moving Niri windows to keep columns, gaps and borders together when an app is slow. Meanwhile their content updates up to five times a second, and a window that blurs what's behind it looks plain gray. Requires Screen Recording permission. If pictures aren't ready or a window changes size, OmniWM shows the real windows. Settings → Movement. |
 | `keepStripEndsOnScreen` *(optional)* | boolean | `false` | Focusing or closing the first or last column leaves no empty space past the end of the strip, unless the focused column is always centered. |
 | `allowOverscroll` *(optional)* | boolean | `false` | Allows trackpad scrolling past the first or last container to leave the desktop exposed after release. Applies to both snap and continuous scrolling, including single-window workspaces. Explicit focus navigation reveals the target normally. |
 | `overscrollVisibleStripPercent` *(optional)* | integer | `5` | Minimum visible strip at either overscroll limit, as a percentage of the edge container's primary span capped at the viewport span. Clamped to 1–100; used only when `allowOverscroll` is enabled. |
-| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Full Screen" fit, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`), `container_primary_span`, or `WIDTHxHEIGHT`. |
+| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Fills the screen" choice, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`), a width from `5%` to `100%` of the area inside the gaps, centered at full height (**Unreleased**, available when building from `main`), `container_primary_span`, or `WIDTHxHEIGHT` in points. |
 | `containerPrimarySpanPresets` *(optional)* | float array | `{ 1/3, 1/2, 2/3 }` | Span fractions the span-cycling actions step through. See [cycling widths](/features/macos-fusion/#resizing). |
-| `defaultContainerPrimarySpan` *(optional)* | float or string | `0.5` | Primary-axis span fraction for new containers. Set it to `"auto"` to divide the primary axis by Visible Containers, or use Preset 1 when Visible Containers is Off. `"app"` opens a new window at its app’s width in a horizontal strip or height in a vertical strip. A window with an opening-size rule keeps its rule. |
-| `keepExistingWindowWidth` *(optional)* | boolean | `false` | A window already open when OmniWM first tiles it keeps its width in a horizontal strip or height in a vertical strip. Settings calls this **Keep Existing Window Sizes**. |
+| `defaultContainerPrimarySpan` *(optional)* | float or string | `0.5` | Primary-axis span fraction for new containers. Set it to `"auto"` to divide the primary axis by Visible columns, or use Preset 1 when Visible columns is Off. `"app"` opens a new window at its app’s width in a horizontal strip or height in a vertical strip. A window with an opening-size rule keeps its rule. |
+| `keepExistingWindowWidth` *(optional)* | boolean | `false` | A window already open when OmniWM first tiles it keeps its width in a horizontal strip or height in a vertical strip. Settings calls this **Windows that are already open**. |
 | `keepSizeOnUnstack` *(optional)* | boolean | `false` | A window moved out of a stack into a column of its own, or gathered into a new column, takes the size of the column it came from instead of the default span. |
 | `keepSizesOnDisplayMove` *(optional)* | boolean | `false` | A workspace moved to another display keeps its automatically sized columns as they are instead of resizing them for that display. |
-| `keepSizesOnSettingsChange` *(optional)* | boolean | `false` | Changing Visible Containers or the default span in Settings leaves open columns as they are. |
+| `keepSizesOnSettingsChange` *(optional)* | boolean | `false` | Changing Visible columns or the default span in Settings leaves open columns as they are. |
 | `resizeStepPercent` *(optional)* | integer | `5` | Increment for Niri grow/shrink actions in percentage points, clamped to 1–100. Applies to container primary, window primary, and window secondary spans. Explicit CLI sizes are unaffected. |
 | `edgeGaps` *(optional)* | boolean | `true` | Keeps the inner gap between columns and the screen edges, in addition to the outer gaps. `false` uses the inner gap only between columns and between stacked windows. A lone window is unaffected. |
-| `shrinkToFit` *(optional)* | boolean | `false` | Resizing a column with the keyboard (set, adjust or cycle its span) resizes the other visible columns, up to the Visible Containers count, to fill the working area within their size limits. The same fit also runs on its own when the sizes behind the row change and the visible columns would extend past the working area: a window refuses the size it was given, a window opens or closes, Balance Sizes runs, or the gaps, the display or the Visible Containers count change. Each column keeps its own width, which comes back once the row fits without it. When the minimums can't all fit, whole columns move out of view. Moving focus doesn't trigger a fit. The automatic fit skips rows with a full-span column. Dragging a window edge along the strip also fits the other columns when you release it. |
+| `shrinkToFit` *(optional)* | boolean | `false` | Resizing a column with the keyboard (set, adjust or cycle its span) resizes the other visible columns, up to the Visible columns count, to fill the working area within their size limits. The same fit also runs on its own when the sizes behind the row change and the visible columns would extend past the working area: a window refuses the size it was given, a window opens or closes, Balance Sizes runs, or the gaps, the display or the Visible columns count change. Each column keeps its own width, which comes back once the row fits without it. When the minimums can't all fit, whole columns move out of view. Moving focus doesn't trigger a fit. The automatic fit skips rows with a full-span column. Dragging a window edge along the strip also fits the other columns when you release it. |
 | `moveWindowStacksIntoColumn` *(optional)* | boolean | `true` | Moving a lone window left or right stacks it into the adjacent column, or swaps the two columns when the windows' minimum sizes don't fit in one. `false` swaps its column with the adjacent one instead, unless the adjacent column is tabbed: then the window joins its tabs. A window that shares a column still moves out into its own column. With `false`, Move Window to Monitor gives the window its own column on the destination display. |
-| `edgePeekPercent` *(optional)* | float | `0.0` | Peripheral Vision: keeps a strip of the next column showing at each screen edge that has more columns beyond it, as a percentage of the display's width for horizontal strips or height for vertical strips, clamped to 0–10. `0` shows none. Columns are laid out no larger along the strip than the display minus these strips, unless a window's minimum size or the size it is known to settle at needs more; the strip is then smaller or absent. An edge shared with another display shows none. A display can set its own value with `edgePeekPercent` in its monitor Niri settings. |
+| `edgePeekPercent` *(optional)* | float | `0.0` | The next window peeks in: keeps a strip of the next column showing at each screen edge that has more columns beyond it, as a percentage of the display's width for horizontal strips or height for vertical strips, clamped to 0–10. `0` shows none. Columns are laid out no larger along the strip than the display minus these strips, unless a window's minimum size or the size it is known to settle at needs more; the strip is then smaller or absent. An edge shared with another display shows none. A display can set its own value with `edgePeekPercent` in its monitor Niri settings. |
 
 The resize increment defaults to 5% instead of the previous fixed 10%.
 
@@ -208,9 +233,12 @@ Options for the Dwindle (BSP) layout.
 | `smartSplit` | boolean | `false` | Automatically chooses the split direction from the active window's center relative to the target tile's center and aspect ratio. |
 | `defaultSplitRatio` | float | `1.0` | `1.0` = equal split, `<1.0` = first window smaller, `>1.0` = first window larger. |
 | `splitWidthMultiplier` | float | `1.0` | Biases when vertical vs. horizontal splits are preferred. |
-| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Full Screen" fit, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`) or `WIDTHxHEIGHT` (no span mode in Dwindle). |
+| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Fills the screen" choice, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`), a width from `5%` to `100%` of the area inside the gaps, centered at full height (**Unreleased**, available when building from `main`), or `WIDTHxHEIGHT` in points (no span mode in Dwindle). |
 | `useGlobalGaps` | boolean | `true` | Uses the [`gaps`](#gaps) values; when `false`, the inner gap comes from a per-monitor `innerGap` override (falling back to `gaps.size`), clamped to the same 0–64 range as `gaps.size`. |
 | `moveToRootStable` | boolean | `true` | Keeps a window on the same screen side when moving it to the root. |
+| `resizeStepPercent` *(optional)* | integer | `5` | Increment for Dwindle grow/shrink actions in percentage points, clamped to 1–100. |
+
+Use **One key press resizes by** under **Splits** in **Settings → Windows** to change the step for axis, focused-window and directional resizing. Dwindle resize shortcuts start unassigned. Assign them in **Settings → Shortcuts**.
 
 ## borders
 
@@ -219,12 +247,12 @@ Border drawn around the focused window. Finder's Quick Look previews get no bord
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `true` | Draws the focused-window border. |
-| `aboveWindows` | boolean | `false` | Draws the settled border above the focused window instead of just under it. When off (default), the window's shadow can dim the border; this keeps the border from triggering Webex's floating mini window. When on, the settled border draws above the focused window's shadow; Webex may switch to its floating mini window while the meeting is focused. Settings > Appearance > Window Borders > Draw Border Above Windows. |
+| `aboveWindows` | boolean | `false` | Draws the settled border above the focused window instead of just under it. When off (default), the window's shadow can dim the border; this keeps the border from triggering Webex's floating mini window. When on, the settled border draws above the focused window's shadow; Webex may switch to its floating mini window while the meeting is focused. Settings > Border > Draw it above the windows. |
 | `width` | float | `5.0` | Exterior border width in points; configured values are clamped to 1–12 points when applied. Managed layout frames use its physical-pixel ceiling as the minimum runtime inner and outer clearance while borders are enabled; stored gap values are unchanged. |
 | `color` | color table | red ≈ `0.0846`, green `1.0`, blue ≈ `0.9793`, alpha `1.0` | Border color (default is a cyan accent) used in light appearance. |
 | `darkColor` | optional color table | absent | Border color used when macOS is in dark appearance. Falls back to `color` when absent. The glow also inherits it unless `glow.color` or `glow.darkColor` is set. |
-| `floatingColor` | optional color table | absent | Border color for the focused window when it floats. It replaces the border color, the gradient and the glow color for that window. Keyboard-mode colors still take precedence. Floating windows get the normal border when neither this nor `floatingDarkColor` applies to the current appearance. Settings > Appearance > Window Borders. |
-| `floatingDarkColor` | optional color table | absent | Floating window border color used in dark appearance. Falls back to `floatingColor` when absent. Settings > Appearance > Window Borders. |
+| `floatingColor` | optional color table | absent | Border color for the focused window when it floats. It replaces the border color, the gradient and the glow color for that window. Keyboard-mode colors still take precedence. Floating windows get the normal border when neither this nor `floatingDarkColor` applies to the current appearance. Settings > Border. |
+| `floatingDarkColor` | optional color table | absent | Floating window border color used in dark appearance. Falls back to `floatingColor` when absent. Settings > Border. |
 | `gradient` | optional table | absent | Enables a two-color linear gradient border when `enabled = true`. |
 | `gradient.enabled` | boolean | `false` | Uses the gradient instead of the solid border color. |
 | `gradient.direction` | string | `"topLeftToBottomRight"` | Either `topLeftToBottomRight` or `topRightToBottomLeft`, in the border surface's local coordinates. |
@@ -252,8 +280,8 @@ Overview visibility, zoom, input and colors.
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `enabled` *(optional)* | boolean | `true` | Enables Overview. When off, its shortcuts, mouse button, trackpad gesture, and direct commands cannot open it; saved input assignments remain available when re-enabled. |
-| `zoom` | float | `1.0` | Overview zoom factor, clamped to `0.5`–`1.5`. Zoom changes made in Overview are saved when it closes. |
-| `backdrop` | color table | `0.05, 0.05, 0.08, 0.0` | Backdrop behind the zoomed-out workspaces; transparent by default. |
+| `zoom` | float | `1.0` | How close Overview opens, clamped to `1.0`–`3.0`. `1.0` shows every workspace; more starts closer to your window. Zooming in Overview doesn’t change it. |
+| `backdrop` | color table | `0.05, 0.05, 0.08, 0.0` | Color behind the workspaces; transparent by default. |
 | `windowBorders.normal` | color table | `0.3, 0.3, 0.35, 0.5` | Border for windows at rest. |
 | `windowBorders.hovered` | color table | `0.4, 0.6, 1.0, 1.0` | Border for the hovered window. |
 | `windowBorders.selected` | color table | `0.3, 0.8, 0.4, 1.0` | Border for the selected window when `matchFocusBorder` is false. |
@@ -272,7 +300,8 @@ The [window switcher](/features/window-switcher/). The table is optional; when a
 | `commandTab` | string | `"activeWorkspace"` | Scope Command-Tab opens: `activeWorkspace`, `visibleWorkspaces` (the workspace shown on each monitor), `allWorkspaces`, `remembered` (the last scope chosen with S), or `disabled` (leaves the macOS app switcher). |
 | `optionTab` | string | `"allWorkspaces"` | Scope Option-Tab opens. Same values as `commandTab`. |
 | `scope` | string | `"allWorkspaces"` | The remembered scope, saved when you press S or click the scope button: `allWorkspaces`, `visibleWorkspaces`, or `activeWorkspace`. |
-| `showFooter` | boolean | `true` | Shows the scope button and window count. |
+| `look` | string | `"picture"` | How you find a window: `picture` shows cards and a ring around a window that’s on screen, `name` shows a list, `place` lights up the window where it is. |
+| `showFooter` | boolean | `true` | Shows key hints and the window count below. The `place` look has no such bar. |
 | `order` | string | `"omniLayout"` | Window order: `omniLayout` follows the workspace layout; `lastUsed` sorts by focus recency across the selected scope, followed by windows without focus history in layout order. |
 
 ## keyboardModes
@@ -281,7 +310,7 @@ The [window switcher](/features/window-switcher/). The table is optional; when a
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `pauseTimeoutSeconds` *(optional)* | number | unset | Seconds after which a shortcut pause ends by itself. Unset or `0` keeps the pause until you toggle it again. Settings > Keyboard Shortcuts > Keyboard Modes > Pause Timeout. |
+| `pauseTimeoutSeconds` *(optional)* | number | unset | Seconds after which a shortcut pause ends by itself. Unset or `0` keeps the pause until you toggle it again. Settings > Shortcuts > Resume shortcuts. |
 
 ## workspaceBar
 
@@ -326,7 +355,7 @@ The per-monitor workspace bar. Per-monitor exceptions live in [`monitorBarOverri
 | `xOffset` | float | `0.0` | Horizontal offset in points. |
 | `yOffset` | float | `0.0` | Vertical offset in points; positive values move the bar up, negative values move it down. |
 | `accentColor` *(optional)* | color table | unset | Accent color override; unset uses the built-in accent. |
-| `textColor` *(optional)* | color table | unset | Text color override; unset uses the built-in text color. |
+| `textColor` *(optional)* | color table | unset | Text color override for the bar itself, not its popouts or the command palette; unset uses the built-in text color. |
 
 `iconOverrides` maps a bundle ID to either an image file path — absolute, `~/`-relative, or relative to the `omniwm` config directory — or `bundle-resource:NAME` for an image resource inside that app's own bundle:
 
@@ -364,7 +393,7 @@ The seven optional `overviewGesture…` and `window…` keys below configure Ove
 | `mouseWheelSensitivity` (optional) | float | `1.0` | Smooth mouse-wheel navigation multiplier, clamped to `0.1`–`10.0`. Higher values require less wheel movement to switch columns. Standard discrete wheel steps still move one column per notch. Applies only while the mouse scroll modifier is held. Normal app scrolling is unchanged. |
 | `mouseMoveModifier` *(optional)* | string | `"off"` | Modifier chord to hold while left-dragging inside a tiled window to move it in Niri or Dwindle. Choose `off` or a combination of `control`, `option`, `command` and `shift` in that order, such as `option` or `controlOptionShift`. |
 | `mouseResizeModifier` *(optional)* | string | `"off"` | Modifier chord to hold while right-dragging inside a tiled window to resize it in Niri or Dwindle. Choose `off` or a combination of `control`, `option`, `command` and `shift` in that order, such as `option` or `controlOptionShift`. |
-| `scrollModifierKey` | string | `"optionShift"` | Modifier for wheel scrolling: `optionShift`, `controlShift`, `commandShift`, `controlOptionShift`, `optionCommandShift`, `controlCommandShift`, or `controlOptionCommandShift`. The System Hyper Trigger does not add modifiers to wheel events. |
+| `scrollModifierKey` | string | `"optionShift"` | Modifier for wheel scrolling: `optionShift`, `controlShift`, `commandShift`, `controlOptionShift`, `optionCommandShift`, `controlCommandShift`, or `controlOptionCommandShift`. The Hyper key does not add modifiers to wheel events. |
 | `fingerCount` | integer | `3` | Trackpad column-scroll finger count: `3` or `4`. |
 | `invertDirection` | boolean | `true` | Inverts trackpad gesture direction. |
 | `trackpadScrollStyle` | string | `"snap"` | `snap` (snap to columns) or `momentum`. |
@@ -383,7 +412,7 @@ The seven optional `overviewGesture…` and `window…` keys below configure Ove
 | `windowGestureSensitivity` *(optional)* | float | `1.0` | Resize speed, clamped to `0.1…5.0`. Non-finite values use `1.0`. |
 | `dwindleGroupDragAcrossDisplays` *(optional)* | string | `"group"` | What a title-bar drag of a Dwindle tab group moves onto another display: `group` moves the whole group, which becomes one tabbed column in Niri; `window` moves only the dragged window. The same choice decides whether a swap onto a Dwindle group exchanges the whole group or only the window under the pointer. |
 
-Window move and resize gestures use all directions, so their finger counts must differ from every other enabled gesture. Configuration loading rejects overlaps with each other, column scrolling, workspace switching, or Overview. In Settings, **Set Up…** previews the conflicting assignments and lets you choose which gestures to turn off before applying the change. When editing `settings.luau`, disable or reassign conflicting gestures in the same edit. Moving stays on the starting monitor; resizing can continue beyond its bounds. Lift all fingers to finish, and turn off matching macOS gestures under System Settings → Trackpad → More Gestures. These gestures are inactive while Overview is open and do not use `invertDirection`.
+Window move and resize gestures use all directions, so their finger counts must differ from every other enabled gesture. Configuration loading rejects overlaps with each other, column scrolling, workspace switching, or Overview. In Settings, the row shows which gestures would turn off and lets you choose before it changes anything. When editing `settings.luau`, disable or reassign conflicting gestures in the same edit. Moving stays on the starting monitor; resizing can continue beyond its bounds. Lift all fingers to finish, and turn off matching macOS gestures under System Settings → Trackpad → More Gestures. These gestures are inactive while Overview is open and do not use `invertDirection`.
 
 Overview follows your fingers like Mission Control. Swipe up with the configured finger count and the thumbnails fly out as you move; release past the halfway point, or flick upward, to finish opening, and release earlier to cancel without disturbing the app you were in. Swipe down while Overview is open to close it the same way. Closing matches Escape: it activates the highlighted window, or restores the previously active app when there is no selection. Touching the trackpad while Overview is animating catches it in place. With `animationsEnabled` off or macOS Reduce Motion on, the swipe triggers immediately after a short travel instead of tracking. Direction is independent of `invertDirection`. Lift all fingers between gestures. Configuration validation rejects enabled gestures that share the same fingers and upward movement; the Settings **Set Up…** flow helps resolve those conflicts. Horizontal swipes may share fingers with Overview. Validation accounts for connected monitors' column orientations and workspace swipes running perpendicular to column scrolling when their finger counts match. Without column scrolling, workspace swipes use their configured axis. If a display change creates an overlap, ambiguous upward swipes are ignored until the assignments are corrected. Disable the matching macOS Mission Control gesture to avoid interception.
 
@@ -405,33 +434,63 @@ Turn on `pillStyle` to show the active workspace in the macOS menu bar. Use `sho
 | `useWorkspaceId` | boolean | `false` | Shows the workspace number instead of its name. |
 | `showIcon` | boolean | `true` | Shows the OmniWM icon beside the workspace or layout. When off, state icons still appear for diagnostics, Secure Input, and keyboard modes. Has no effect when the menu bar item shows neither a workspace nor a layout. |
 
-Enable **Workspace Pills** in **Settings → Menu Bar → macOS Status Item** to use this style.
+Set **Shows** to **All workspaces** in **Settings → Menu Bar** to use this style.
 
 If workspace information is unavailable, the item falls back to the OmniWM icon; state icons retain precedence.
 
 ## statusMenu
 
-Contents of the OmniWM status menu panel (the dropdown on OmniWM's menu bar item). All keys are optional.
+Choose which controls appear in the [OmniWM menu](/features/hidden-bar/#the-status-bar-menu). All keys are optional.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `showControls` | boolean | `true` | Master switch for the CONTROLS grid and its help card. |
-| `showControlHelp` | boolean | `true` | Shows the description card under the controls grid. Has no effect while `showControls` is off. |
-| `showMenuItems` | boolean | `true` | Master switch for OmniWM's own rows: Show Hidden Icons, Settings, App Rules, Open Shell Folder, Community, Check for Updates…, Advanced, Diagnostics, Help & Links, Omni Sponsors. Quit OmniWM always stays. |
-| `hiddenControls` | string array | `{}` | Control tiles to hide individually: `bordersEnabled`, `workspaceBarEnabled`, `preventSleepEnabled`, `focusFollowsMouse`, `focusCrossesMonitorAtEdge`, `moveMouseToFocusedWindow`, `focusFollowsWindowToMonitor`, `moveCrossesMonitorAtEdge`, `mouseWarpEnabled`, `hiddenBarEnabled`, `inactiveDimmingEnabled`. |
-| `hiddenMenuItems` | string array | `{}` | OmniWM rows to hide individually: `hiddenIcons`, `settings`, `appRules`, `openShellFolder`, `community`, `checkForUpdates`, `advanced`, `diagnostics`, `helpLinks`, `sponsors`. |
+| `showControls` | boolean | `true` | Shows the tiles and **Edit Tiles**. Turning it off keeps your choices. |
+| `showControlHelp` | boolean | `true` | Shows an explanation beside the menu when you point at a tile. |
+| `tiles` **Unreleased** | string array | Every tile in the order below | Sets which tiles you see, in order. **Edit Tiles** changes this list. Switches you leave out appear under **All Switches**. |
+| `hiddenControls` | string array | `{}` | Hides the listed switches throughout the menu, including **All Switches**, without changing their values. The switches stay in `tiles` if listed there. |
+| `showMenuItems` | boolean | `true` | Shows the commands below the tiles and under **More**. **Quit** stays available. |
+| `hiddenMenuItems` | string array | `{}` | Hides individual commands or groups. Accepted IDs are `hiddenIcons`, `settings`, `editBar`, `appRules`, `openShellFolder`, `community`, `checkForUpdates`, `advanced`, `diagnostics`, `helpLinks` and `sponsors`. |
 
-The master switches and the per-item arrays are independent: turning a master off hides the group without changing the individual choices, so turning it back on restores exactly the previous selection. Unknown ids are ignored.
+Omit `tiles` to see every tile. Set `tiles = {}` to keep all available switches under **All Switches**. This example shows only **Keep Awake**, **Bar** and **Borders**, and keeps the other switches under **All Switches**.
+
+```lua
+return {
+    statusMenu = {
+        tiles = { "preventSleepEnabled", "workspaceBarEnabled", "bordersEnabled" },
+    },
+}
+```
+
+Use the same switch IDs in `tiles` and `hiddenControls`. An empty `hiddenControls = {}` hides nothing. If a switch appears in both lists, it stays hidden. The menu ignores unknown IDs and uses the first occurrence of each tile.
+
+| Tile | ID | Default position |
+| --- | --- | --- |
+| Bar | `workspaceBarEnabled` | 1 |
+| Borders | `bordersEnabled` | 2 |
+| Dim Others | `inactiveDimmingEnabled` | 3 |
+| Keep Awake | `preventSleepEnabled` | 4 |
+| Focus Follows Mouse | `focusFollowsMouse` | 5 |
+| Mouse Follows Focus | `moveMouseToFocusedWindow` | 6 |
+| Mouse Crosses Displays | `mouseWarpEnabled` | 7 |
+| Focus Crosses Displays | `focusCrossesMonitorAtEdge` | 8 |
+| Windows Cross Displays | `moveCrossesMonitorAtEdge` | 9 |
+| Follow Sent Windows | `focusFollowsWindowToMonitor` | 10 |
+| Hide Menu Icons | `hiddenBarEnabled` | 11, when OmniWM can hide icons |
+| Window Width | `columnWidth` | 12 |
+
+**Window Width** isn’t a switch. It has two buttons, **Narrower** and **Wider**. If you leave it out of `tiles`, it doesn’t appear under **All Switches**, and `hiddenControls` doesn’t apply to it.
+
+In `hiddenMenuItems`, `settings` hides both **Settings** and **Window Sizes**. The `advanced` group covers the settings file, IPC and CLI commands, `diagnostics` covers recording and troubleshooting, and `helpLinks` covers Welcome and GitHub links.
 
 ## hiddenBar
 
-Menu-bar icon concealment (requires macOS 27+ and Full Disk Access).
+Menu-bar icon concealment (requires Full Disk Access).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `enabled` | boolean | `true` | Enables the Hidden Bar feature while the workspace bar is on. |
 | `hiddenBundleIDs` | string array | `{}` | Bundle IDs of menu-bar apps whose icons are concealed. |
-| `nativeMenuBundleIDs` | string array | `{}` | Bundle IDs of hidden apps whose left click opens the app's own menu instead of OmniWM's menu. Settings > Menu Bar > Hidden Bar. |
+| `nativeMenuBundleIDs` | string array | `{}` | Bundle IDs of hidden apps whose left click opens the app's own menu instead of OmniWM's menu. Settings > Menu Bar > Icons of other apps. |
 | `rehideIntervalSeconds` | float | `5.0` | Seconds before revealed icons re-hide automatically. |
 
 A [shell profile](/omnishell/configuration/profiles-palettes/#profile-settings) can override `enabled` and `rehideIntervalSeconds` in its own `hiddenBar`.
@@ -450,7 +509,7 @@ Clipboard history limits. History content itself is stored in the state director
 
 ## launcher
 
-The table and all of its keys are optional; omitted keys take the defaults below. Configure these values in **Settings > Launcher**. **Execution Defaults** groups the shell and terminal used by saved entries and CLI tools. Extra app/CLI folders and the custom shell executable are under **Discovery and Advanced Options**. Saved entries are stored in `launcher.entries` and edited through its shared Add/Edit form.
+The table and all of its keys are optional; omitted keys take the defaults below. Configure these values in **Settings > Launcher**. **How commands run** groups the shell and terminal used by saved entries and CLI tools. Extra app/CLI folders and the custom shell executable are under **Where it looks** and **Another shell program**. Saved entries are stored in `launcher.entries` and edited through its shared Add/Edit form.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -514,12 +573,12 @@ return {
 
 ## commandPalette
 
-Settings for the [command palette](/features/command-palette/#unified-search). The table and its keys are optional; when absent, every key takes its default. Configure these values in **Settings > Command Palette**.
+Settings for the [command palette](/features/command-palette/#unified-search). The table and its keys are optional; when absent, every key takes its default. Configure these values in **Settings > Palette**.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `unifiedSearch` | boolean | `false` | Open Command Palette shows unified search instead of the last-used mode. Each mode's own Command Palette shortcut still opens just that mode. |
-| `openExpanded` | boolean | `false` | The palette opens with its results showing in every mode and in unified search, instead of only the search field. Unified search without Windows among its searched modes still opens collapsed until you type. Launcher and Files already open with their results showing. Settings > Command Palette > Show Results on Open. |
+| `openExpanded` | boolean | `false` | The palette opens with its results showing in every mode and in unified search, instead of only the search field. Unified search without Windows among its searched modes still opens collapsed until you type. Launcher and Files already open with their results showing. Settings > Palette > Show results right away. |
 | `disabledModes` | string array | `{}` | Modes hidden from the picker, mode menu, Tab cycle and unified search. Their shortcuts and CLI commands do nothing. Enabling a mode again restores its unified-search preference. |
 | `searchedModes` | string array | `{ "windows", "applications", "commands", "files" }` | Palette modes unified search covers, in the order their groups appear: `windows`, `menu`, `clipboard`, `commands`, `applications` (Launcher), `files`. Unknown and repeated names are ignored. |
 
@@ -550,13 +609,13 @@ Optional overrides for OmniWM's Kitty Quake panel. When a new Kitty quick-access
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `autoHide` *(optional)* | boolean | Kitty config | Hides the Kitty panel when it loses focus. |
-| `opacity` *(optional)* | float | Kitty config | Kitty background opacity (`0.0`–`1.0`). Turning on **Override Kitty Opacity** in Settings initializes the override to `0.85`. |
+| `opacity` *(optional)* | float | Kitty config | Kitty background opacity (`0.0`–`1.0`). Turning on **Set the opacity here** in Settings initializes the override to `0.85`. |
 
 Opacity changes apply live to the running Kitty panel. If Kitty created the panel without transparency support, OmniWM reports that limitation in Settings. Such a panel may need to be closed and reopened once; shell sessions are never restarted automatically.
 
 ### quakeTerminal.kitty.placement
 
-Optional. When present, OmniWM positions and sizes the Kitty panel below the OmniShell bar; all three keys are required. The defaults below are the initial values when **Override Kitty Placement** is enabled in Settings. Placement changes apply the next time the panel is shown.
+Optional. When present, OmniWM positions and sizes the Kitty panel below the OmniShell bar; all three keys are required. The defaults below are the initial values when **Set place and size here** is enabled in Settings. Placement changes apply the next time the panel is shown.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -571,12 +630,12 @@ Optional overrides for OmniWM's foot Quake panel, sent each time OmniWM shows or
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `autoHide` *(optional)* | boolean | foot config | Hides the foot panel when it loses focus. |
-| `opacity` *(optional)* | float | foot config | foot background opacity (`0.0`–`1.0`). Turning on **Override foot Opacity** in Settings initializes the override to `0.85`. |
+| `opacity` *(optional)* | float | foot config | foot background opacity (`0.0`–`1.0`). Turning on **Set the opacity here** in Settings initializes the override to `0.85`. |
 | `dim` *(optional)* | float | `0.0` | How much the rest of the screen darkens while the panel has focus (`0.0`–`1.0`). Always sent, so foot's own `0.6` default does not apply. |
 
 ### quakeTerminal.foot.placement
 
-Optional. When present, OmniWM sends the position and an explicit width and height; all three keys are required. The defaults below are the initial values when **Override foot Placement** is enabled in Settings.
+Optional. When present, OmniWM sends the position and an explicit width and height; all three keys are required. The defaults below are the initial values when **Set place and size here** is enabled in Settings.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -637,15 +696,17 @@ Appearance of OmniWM's own UI.
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `tabRailAppIcons` *(optional)* | boolean | `false` | Replaces compact tab markers with app icons in Niri and Dwindle. The rail is 28 points wide instead of 10, which each tab group reserves in `"reserved"` mode; crowded rails scroll vertically. |
+| `tabRailPosition` *(optional)* | string | `"left"` | Where tab rails sit in Niri and Dwindle. `"left"` keeps the rail at the windows' leading edge. `"top"` draws a bar across the top of each tab group with a tab per window showing its app icon and title; the tabs share the bar's width, and tabs too narrow for a title show only the icon. Without Screen Recording permission, a tab shows the app name unless OmniWM already read the title through Accessibility, for example for an app rule that matches titles. The bar is 28 points tall and takes 32 points above the windows, including a 4-point gap. It never covers them, so `tabRailMode = "overlay"` works like `"reserved"` here; `"hidden"` draws no bar. The bar hides while the active tab is fullscreen, or maximized in Niri. `tabRailAppIcons` only affects the left rail. |
 | `tabRailMode` *(optional)* | string | `"reserved"` | How tab rails use the screen in Niri and Dwindle. `"reserved"` gives the rail its own strip beside the windows. `"overlay"` reserves no width and draws the rail over the windows' leading edge, where it takes clicks and hover in its first 10 points and up to 12 points to the left of the window, which can cover a neighbouring window when gaps are zero (with `tabRailAppIcons`, 28 points over the window and none beside it). Clicking the grouped window can briefly raise it above the rail until OmniWM puts the rail back on top. `"hidden"` reserves no width and draws no rail; tabs switch with the keyboard, a shell bar can still show tabbed Niri columns, and clicking a tab, pulling a tab out by its rail entry and dropping a window onto a Dwindle group aren't available. |
 
-The **Tab Rails** picker and the **Show app icons in tab rails** toggle in **Settings → Appearance → App & Motion** control the same options. Changes apply live without restarting.
+**Tabs of stacked windows**, **Place of the tabs** and **App icons in the tabs** in **Settings → Movement** control the same options. Changes apply live without restarting.
 
 ```lua
 return {
     appearance = {
         tabRailAppIcons = true,
         tabRailMode = "overlay",
+        tabRailPosition = "left",
     },
 }
 ```
@@ -680,9 +741,9 @@ return {
 - `modeKey` *(optional)* is the key that runs the action inside [Prefix or Window mode](/guides/keyboard-shortcuts/#keyboard-modes): a key name, optionally with `Shift` (for example `"H"` or `"Shift+H"`), never `Escape`. It is separate from `binding`, so an action can have both, either, or neither. Two actions with the same mode key, a mode key that is also a shortcut, or a mode key with other modifiers are reported and ignored without rejecting the file.
 - `openCommandPalette.<mode>` opens the command palette in `windows`, `menu`, `clipboard`, `commands`, `applications`, or `files` mode, switches to that mode if the palette is open in another one, and closes it if it is already open in that mode. These actions are unassigned by default.
 - IDs beginning with `palette.` or `overview.` are local to that surface. Use `"Default"` to restore its default and all built-in aliases, a chord to replace them, or `"Unassigned"` to clear the action. Local rows accept keyboard chords with either side of each modifier and have no `modeKey`. Bare text keys stay available for search, with `Space` allowed for Quick Look when file results have focus. Table key codes and chord strings record the physical key. The shipped letter defaults follow the active keyboard layout.
-- Palette local IDs are `palette.mode.<mode>`, `palette.topHit.1` through `palette.topHit.3`, `palette.nextGroup`, `palette.previousGroup`, `palette.nextResult`, `palette.previousResult`, `palette.togglePreview`, `palette.quickLook`, `palette.reveal`, `palette.alternate`, `palette.setMark` and `palette.removeMark`. Overview local IDs are `overview.nextDisplay`, `overview.previousDisplay`, `overview.nextSelection`, `overview.previousSelection` and `overview.closeSelection`.
+- Palette local IDs are `palette.mode.<mode>`, `palette.topHit.1` through `palette.topHit.3`, `palette.nextGroup`, `palette.previousGroup`, `palette.nextResult`, `palette.previousResult`, `palette.togglePreview`, `palette.quickLook`, `palette.reveal`, `palette.applicationActions`, `palette.alternate`, `palette.setMark` and `palette.removeMark`. Overview local IDs are `overview.nextDisplay`, `overview.previousDisplay`, `overview.nextSelection`, `overview.previousSelection` and `overview.closeSelection`.
 
-The default bindings are listed in the [keyboard shortcuts guide](/guides/keyboard-shortcuts/); assignable actions appear in **Settings > Keyboard Shortcuts**.
+The default bindings are listed in the [keyboard shortcuts guide](/guides/keyboard-shortcuts/); assignable actions appear in **Settings > Shortcuts**.
 
 ## workspaces
 
@@ -718,7 +779,7 @@ return {
 
 ## appRules
 
-Array of per-app window rules, editable in the **App Rules** window. Matchers select windows; the remaining fields say what to do with them.
+Array of per-app window rules, editable in **Settings > App Rules**. Matchers select windows; the remaining fields say what to do with them.
 
 | Key | Type | Description |
 | --- | --- | --- |
@@ -737,7 +798,7 @@ Array of per-app window rules, editable in the **App Rules** window. Matchers se
 | `minHeight` *(optional)* | float | Minimum layout height in points. |
 | `borderPlacement` *(optional)* | string | `above` or `below`: draws the focus border above or just under matching windows. The most specific matching rule that sets it wins, ties follow list order, and `borders.aboveWindows` applies when none does. Below: the window's shadow can dim the border; this keeps the border from triggering Webex's floating mini window. Above: the settled border draws above the window's shadow; Webex may switch to its floating mini window while the meeting is focused. |
 | `exemptFromInactiveDimming` *(optional)* | boolean | `true` keeps matching windows at full brightness while [Dim Inactive Windows](/features/dim-inactive-windows/) is on. Any matching rule with it set exempts the window; `false` or leaving it out adds nothing. |
-| `passThrough` *(optional)* | string array | Shortcuts that go to the app instead of OmniWM while a matching window has focus, such as `{ "Option+H", "Option+L" }`. Up to 64, with the same names as [`keymap.set`](/config/init-luau/#functions). When several rules match, the app gets all of their shortcuts. Global keyboard shortcuts only. Set them in App Rules or `settings.luau`. |
+| `passThrough` *(optional)* | string array | Shortcuts that go to the app instead of OmniWM while a matching window has focus, such as `{ "Option+H", "Option+L" }`. Up to 64, with the same names as [`keymap.set`](/config/init-luau/#functions). When several rules match, the app gets all of their shortcuts. Global keyboard shortcuts only. Set them in Settings > App Rules or `settings.luau`. |
 | `scratchpad` *(optional)* | integer | [Scratchpad](/features/scratchpads/#joining-by-app-rule) slot (`1`–`10`) that matching windows join when OmniWM starts managing them. Forms one [destination](/features/app-rules/#rule-destination) with `assignToWorkspace`, so a rule can't set both; it also can't be combined with `layout = "tile"`. Such a rule, or a slot outside `1`–`10`, loads with a validation message and its `scratchpad` is ignored. |
 
 The defaults ship 13 rules that set minimum sizes for apps with known resize floors (Codex, Commander One, Chrome, Zed, Safari, Zen, Firefox, Dia, Spotify, Discord, Ghostty, Outlook, Messages).
@@ -757,7 +818,7 @@ return {
 
 ## shellPermissions
 
-**Settings > Network & Permissions** writes these decisions to the app’s `settings.luau`. They are separate from widget `settings.luau` declarations and `shell.luau` layout/options. External edits are live-reloaded. The section is optional: missing widget/program lists are empty, and missing service switches default to on.
+**Settings > Permissions** writes these decisions to the app’s `settings.luau`. They are separate from widget `settings.luau` declarations and `shell.luau` layout/options. External edits are live-reloaded. The section is optional: missing widget/program lists are empty, and missing service switches default to on.
 
 Saved Allows for third-party packages from Community or GitHub need confirmation on each Mac. Copying an Allow makes it visible in Settings, where you can choose **Allow on This Mac** or wait for the package to ask again. OmniWM keeps these confirmations in `shell-approvals.json` in its state folder. Denies still apply on another Mac, and your own packages and official styles keep their existing behavior.
 
@@ -838,9 +899,9 @@ Six arrays hold per-monitor exceptions to the global tables. Every entry require
 
 Each override is one record in a list. Add a record to `monitorGapOverrides` to override a display’s gap settings. Remove that record to restore the global values. An empty or omitted list has no overrides.
 
-In **Settings > Layouts**, the Spacing, Niri and Dwindle display pickers list saved overrides below the connected displays, marked **(Disconnected)**. Select one to see its values, reset a setting, or use **Reset Display Overrides** to forget that page’s overrides. A returning display with the same UUID uses its remaining overrides even if its name or macOS display ID changed.
+In **Settings > Windows**, the display choice at the top also lists disconnected displays that have saved overrides, marked **(Disconnected)**. Select one to see and change its values, or use **Forget this display** to remove its overrides. A returning display with the same UUID uses its remaining overrides even if its name or macOS display ID changed.
 
-The **Display** picker in the bar editor also lists disconnected displays. Their saved values are grouped by the selected style (`shell.luau`) and **All styles** (`settings.luau`). Each reset affects its own group. Style-specific display values take precedence over the style’s bar settings, which in turn take precedence over the all-styles display values.
+**Settings > Bar** lists displays that aren’t connected, too. **Forget this display** removes its values from the style you use (`shell.luau`) and from `settings.luau`. A display’s values in a style take precedence over the style’s bar settings, which in turn take precedence over the display’s values in `settings.luau`.
 
 When `workspaceBar.enabled = false`, no monitor can show its bar. Saved `monitorBarOverrides.enabled` values take effect again when the global bar is enabled.
 
@@ -855,7 +916,7 @@ When `workspaceBar.enabled = false`, no monitor can show its bar. Saved `monitor
 
 `monitorBarOverrides` can also set [`fillLeftOfNotchWidth`](#workspacebar).
 
-For Niri's **Default New Container Primary Span**, choose a monitor under **Settings > Layouts > Niri > Configure**. **Use Global** is the default and follows **All Displays**. **Auto** divides by that monitor's Visible Containers count, or uses the first preset while Visible Containers is Off there, even when All Displays uses Custom. **App’s Own Size** keeps the app’s width on a horizontal strip or height on a vertical strip. **Custom** sets a separate percentage for that monitor. In `monitorNiriOverrides`, omit `defaultContainerPrimarySpan` for Use Global, set it to `"auto"` for Auto or `"app"` for App’s Own Size, or use a number from `0.05` to `1.0` for Custom (for example, `0.6` means 60%).
+For Niri's **New columns**, choose a monitor at the top of **Settings > Windows**. By default it follows **All displays**. **Auto** divides by that monitor's Visible columns count, or uses the first preset while Visible columns is Off there, even when All displays uses a set width. **App’s own** keeps the app’s width on a horizontal strip or height on a vertical strip. A percentage or **Another width…** sets a separate width for that monitor. In `monitorNiriOverrides`, omit `defaultContainerPrimarySpan` to follow All displays, set it to `"auto"` for Auto or `"app"` for App’s own, or use a number from `0.05` to `1.0` for a set width (for example, `0.6` means 60%).
 
 ```lua
 return {
@@ -871,4 +932,4 @@ return {
 }
 ```
 
-The example UUID is illustrative; replace it with the identity recorded for your display. These overrides are most easily managed from **Settings > Displays** and **Settings > Layouts** tabs, which record the display's UUID automatically so the override survives display reconnects.
+The example UUID is illustrative; replace it with the identity recorded for your display. These overrides are most easily managed from **Settings > Displays** and **Settings > Windows**, which record the display's UUID automatically so the override survives display reconnects.

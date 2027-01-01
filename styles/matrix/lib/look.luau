@@ -44,7 +44,7 @@ return require("./skin")({
         local scale = legacy.scale(ctx)
         local item = { hover = legacy.hover,
             ui.symbol{ name = "slider.horizontal.3", size = 14 * scale, color = "accent" } }
-        if not ctx.data.bar.style.vertical then
+        if not ctx.select("bar", "style", "vertical") then
             item[#item + 1] = text{ text = "SYS", size = 12 * scale, color = "accent" }
         end
         return legacy.bar(ctx, item)
@@ -68,7 +68,7 @@ return require("./skin")({
         return legacy.bar(ctx, item)
     end,
     clockBar = function(ctx, m)
-        if ctx.data.bar.style.vertical then
+        if ctx.select("bar", "style", "vertical") then
             return nil
         end
         local scale = legacy.scale(ctx)

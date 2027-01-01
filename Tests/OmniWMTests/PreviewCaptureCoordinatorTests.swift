@@ -40,6 +40,54 @@ final class PreviewCaptureCoordinatorTests: XCTestCase {
         try await driver.waitForStops(2)
     }
 
+    func testARequiredFreshSwipeFrameCannotBeSatisfiedByAnotherConsumersCache() async throws {
+        let driver = OverviewPreviewTestDriver()
+        let overview = driver.makeCapture()
+        let swipe = driver.makeCapture(consumer: .workspaceSwipe, adoptsProvisionalPreviews: false)
+        defer {
+            overview.clear()
+            swipe.clear()
+            driver.finish()
+        }
+        let window = handle(1)
+        let visible = [request(window)]
+        overview.reconcile(represented: [window], visible: visible)
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        let old = try makeOverviewPreviewFrame()
+        try await publish(old, for: window, into: overview, driver: driver)
+        var published: [OverviewPreviewFrame] = []
+        swipe.onPreview = { _, frame in
+            if let frame { published.append(frame) }
+        }
+        swipe.reconcile(represented: [window], visible: visible, requiresFreshFrames: true)
+        try await driver.waitForStarts(2)
+        driver.completeAllStarts()
+        XCTAssertTrue(published.isEmpty)
+        XCTAssertNil(swipe.preview(for: window))
+        let fresh = try makeOverviewPreviewFrame()
+        try await publish(fresh, for: window, into: swipe, driver: driver)
+        XCTAssertEqual(published.count, 1)
+        XCTAssertTrue(published.first === fresh)
+    }
+
+    func testRefreshingASnapshotChargesAndReturnsExactlyItsShareOfTheBudget() throws {
+        let frame = try makeOverviewPreviewFrame()
+        let size = frame.surface.allocationSize
+        let budget = size * 2
+        let driver = OverviewPreviewTestDriver()
+        let swipe = driver.makeCapture(consumer: .workspaceSwipe, maximumRetainedBytes: budget)
+        let current = try XCTUnwrap(swipe.reserveSnapshot(bytes: size))
+        let next = try XCTUnwrap(swipe.reserveSnapshot(bytes: size))
+        XCTAssertEqual(swipe.budgetUsage.reservedBytes, budget)
+        XCTAssertNil(swipe.reserveSnapshot(bytes: size))
+        XCTAssertTrue(current.resize(to: 0))
+        XCTAssertTrue(next.resize(to: budget))
+        XCTAssertEqual(swipe.budgetUsage.reservedBytes, budget)
+        XCTAssertTrue(next.resize(to: 0))
+        XCTAssertEqual(swipe.budgetUsage.reservedBytes, 0)
+    }
+
     func testSufficientOnlyConsumerAdoptsLargeEnoughFramesAndSkipsTheirWarmup() async throws {
         let driver = OverviewPreviewTestDriver()
         let overview = driver.makeCapture()

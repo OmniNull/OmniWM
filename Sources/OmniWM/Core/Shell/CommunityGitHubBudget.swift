@@ -83,19 +83,20 @@ actor CommunityGitHubBudget {
     }
 
     private func record(_ response: HTTPURLResponse) throws {
-        let receivedAt = now()
+        guard let limit = Self.rateLimit(response, receivedAt: now()) else { return }
+        block(until: limit.until)
+        if limit.limited, let blockedUntil { throw Throttled(until: blockedUntil) }
+    }
+
+    static func rateLimit(_ response: HTTPURLResponse, receivedAt: Date) -> (until: Date, limited: Bool)? {
         let exhausted = response.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0"
         let retry = response.value(forHTTPHeaderField: "Retry-After")
         let limited = response.statusCode == 429 || response.statusCode == 403 && (exhausted || retry != nil)
+        guard limited || exhausted else { return nil }
         let reset = exhausted ? Self.resetDate(response.value(forHTTPHeaderField: "X-RateLimit-Reset")) : nil
         let retryAt = limited ? retry.flatMap { Self.retryDate($0, after: receivedAt) } : nil
         let until = max(reset ?? receivedAt, retryAt ?? receivedAt)
-        if until > receivedAt {
-            block(until: until)
-        } else if limited || exhausted {
-            block(until: receivedAt.addingTimeInterval(Self.retryWithoutDeadline))
-        }
-        if limited, let blockedUntil { throw Throttled(until: blockedUntil) }
+        return (until > receivedAt ? until : receivedAt.addingTimeInterval(retryWithoutDeadline), limited)
     }
 
     private func block(until: Date) {

@@ -54,7 +54,7 @@ extension NiriLayoutEngine {
         }
         carry.widenedColumn = widenLoneLiveColumn(context: target, state: &targetState)
         let carried = liveCarriedColumn(for: window, from: column, wholeColumn: move.isWholeColumn)
-        let inset = move.isWholeColumn && target.orientation == .horizontal ? tabContentInset(for: column) : 0
+        let inset = move.isWholeColumn ? tabPrimaryInset(for: column, orientation: target.orientation) : 0
         let sizing = windowPrimarySpan.map { liveCarriedSizing(windowPrimarySpan: $0 + inset, context: target) }
             ?? move.ownSizing
 

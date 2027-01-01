@@ -10,6 +10,7 @@ import OmniWMIPC
 final class NiriSettings {
     private nonisolated static let defaults = SettingsExport.Niri.defaults()
     @ObservationIgnored var onChange: (() -> Void)?
+    @ObservationIgnored var onPicturesWhileSlidingEdit: ((Bool) -> Void)?
 
     var resizeStepPercent = NiriSettings.defaults.resizeStepPercent ?? BuiltInSettingsDefaults.niriResizeStepPercent {
         didSet {
@@ -85,6 +86,10 @@ final class NiriSettings {
 
     var showSharedEdgePreviewsUntracked: Bool {
         _showSharedEdgePreviews
+    }
+
+    var picturesWhileSliding = NiriSettings.defaults.picturesWhileSliding ?? false {
+        didSet { onPicturesWhileSlidingEdit?(oldValue) }
     }
 
     var infiniteLoop = NiriSettings.defaults.infiniteLoop {
@@ -189,7 +194,8 @@ final class NiriSettings {
             keepSizesOnDisplayMove: keepSizesOnDisplayMove,
             keepSizesOnSettingsChange: keepSizesOnSettingsChange,
             keepStripEndsOnScreen: keepStripEndsOnScreen,
-            showSharedEdgePreviews: showSharedEdgePreviews
+            showSharedEdgePreviews: showSharedEdgePreviews,
+            picturesWhileSliding: picturesWhileSliding
         )
     }
 
@@ -223,6 +229,7 @@ final class NiriSettings {
         keepSizesOnDisplayMove = niri.keepSizesOnDisplayMove ?? baseline.keepSizesOnDisplayMove ?? false
         keepSizesOnSettingsChange = niri.keepSizesOnSettingsChange ?? baseline.keepSizesOnSettingsChange ?? false
         showSharedEdgePreviews = niri.showSharedEdgePreviews ?? baseline.showSharedEdgePreviews ?? false
+        picturesWhileSliding = niri.picturesWhileSliding ?? baseline.picturesWhileSliding ?? false
         keepStripEndsOnScreen = niri.keepStripEndsOnScreen ?? baseline.keepStripEndsOnScreen ?? false
     }
 

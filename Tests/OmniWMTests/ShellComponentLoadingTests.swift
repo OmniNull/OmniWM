@@ -157,7 +157,7 @@ final class ShellComponentLoadingTests: XCTestCase {
             displays.allSatisfy { key in
                 let slots = host.slots(for: key.monitor)
                 return slots.map(\.id) == names
-                    && slots.allSatisfy { $0.size.width == CGFloat(width) && $0.failure == nil }
+                    && slots.allSatisfy { $0.size.width == CGFloat(width) }
             }
         }
         await changes.wait("both programs published state to both bars") { showing(BarBox.readyWidth) }
@@ -318,23 +318,16 @@ final class ShellComponentLoadingTests: XCTestCase {
         await changes.wait("the saved option, \(shown())") { echoes(OptionBox.savedSize) }
         let editor = settingsEditor(configuration, in: root)
         await editor.reload()
-        await editor.beginOptionsDraft("vpn")
-        for size in OptionBox.savedSize + 1 ... OptionBox.changedSize {
-            editor.stageOption("vpn", key: "size", value: .number(Double(size)))
-        }
-        let firstSave = await editor.saveDraft(.options("vpn"))
-        XCTAssertTrue(firstSave)
+        let option = try XCTUnwrap(editor.schema(for: "vpn")?.options["size"])
+        XCTAssertTrue(editor.isComponent("vpn"))
+        var drag = SettingsSliderDraft()
+        drag.begin(at: Double(OptionBox.savedSize))
+        for size in OptionBox.savedSize + 1 ... OptionBox.changedSize { XCTAssertTrue(drag.update(Double(size))) }
+        editor.option("size", option, of: "vpn")
+            .write(drag.finish(at: Double(OptionBox.savedSize)).map(ShellComponentValue.number))
         await changes.wait("the first saved option after a restart, \(shown())") { echoes(OptionBox.changedSize) }
         XCTAssertEqual(providerStarts(in: shell).count, 2)
-        let bytes = try Data(contentsOf: shell.appendingPathComponent("shell.luau"))
-        await editor.beginOptionsDraft("vpn")
-        editor.stageOption("vpn", key: "size", value: .number(Double(OptionBox.savedSize)))
-        editor.cancelDraft(.options("vpn"))
-        XCTAssertEqual(try Data(contentsOf: shell.appendingPathComponent("shell.luau")), bytes)
-        await editor.beginOptionsDraft("vpn")
-        editor.stageOption("vpn", key: "size", value: .number(Double(OptionBox.defaultSize)))
-        let secondSave = await editor.saveDraft(.options("vpn"))
-        XCTAssertTrue(secondSave)
+        editor.option("size", option, of: "vpn").write(.number(Double(OptionBox.defaultSize)))
         await changes.wait("the second saved option after a restart, \(shown())") { echoes(OptionBox.defaultSize) }
         let starts = providerStarts(in: shell)
         XCTAssertEqual(starts.count, 3)
@@ -363,15 +356,90 @@ final class ShellComponentLoadingTests: XCTestCase {
             String(describing: host.slots(for: key.monitor).first)
         }
         await changes.wait("the invalid saved option stops the component loading, \(shown())") {
-            host.slots(for: key.monitor).first?.failure != nil
+            host.failure(of: "vpn") != nil
         }
         XCTAssertNil(try XCTUnwrap(host.widgets["vpn"]).package)
         try writeOptionConfig(size: String(OptionBox.savedSize), in: shell)
         host.reloadConfig()
         await changes.wait("the fixed option loads the component, \(shown())") {
-            host.slots(for: key.monitor).first.map {
-                $0.failure == nil && $0.size == CGSize(width: OptionBox.savedSize, height: OptionBox.waitingHeight)
-            } == true
+            host.failures.isEmpty && host.slots(for: key.monitor).first?.size
+                == CGSize(width: OptionBox.savedSize, height: OptionBox.waitingHeight)
+        }
+        host.stop()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
+    func testAnInvalidOptionStaysReportedWhileTheOldVersionDraws() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = root.appendingPathComponent("shell", isDirectory: true)
+        try writeOptionComponent(in: shell)
+        try writeOptionConfig(size: String(OptionBox.savedSize), in: shell)
+        let source = BarSource()
+        let key = ShellBarKey(monitor: .init(displayId: 84))
+        let (changes, changed) = boundedChanges()
+        let host = host(root, bars: { source.bars }, onLayoutChange: { changed.yield() })
+        host.start()
+        defer { host.stop() }
+        source.bars[key] = ShellBarData()
+        host.updateBars()
+        func drawn(_ size: Int) -> Bool {
+            host.slots(for: key.monitor).first?.size.width == CGFloat(size)
+        }
+        await changes.wait("the saved option") { drawn(OptionBox.savedSize) }
+        let state = try XCTUnwrap(host.widgets["vpn"])
+
+        try writeOptionConfig(size: OptionBox.invalidSize, in: shell)
+        host.reloadConfig()
+        let invalid = try XCTUnwrap(state.lastFailure)
+        XCTAssertFalse(host.clearFailure(state))
+        host.report(state, ShellScriptFailure(kind: .runtime, message: "from the old version"))
+        XCTAssertEqual(state.lastFailure, invalid)
+
+        try writeOptionConfig(size: String(OptionBox.changedSize), in: shell)
+        host.reloadConfig()
+        XCTAssertNil(state.lastFailure)
+        await changes.wait("the fixed option") { drawn(OptionBox.changedSize) }
+        XCTAssertEqual(host.failures, [])
+        host.stop()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
+    func testABrokenIslandRootStaysReportedUntilItLoadsAgain() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shell = root.appendingPathComponent("shell", isDirectory: true)
+        let name = "my-island"
+        let first = 10
+        let second = 20
+        func save(_ width: Int?) throws {
+            let body = width.map { "return ui.box{ w = \($0), h = \(first) }" } ?? "return ("
+            try write("function render() \(body) end", at: shell, path: "widgets/\(name)/init.luau")
+        }
+        try save(first)
+        try write(
+            "return {profiles={default={trailing={'\(name)'},island={root='\(name)'}}}}", at: shell, path: "shell.luau"
+        )
+        let key = ShellBarKey(monitor: .init(displayId: 85))
+        let (changes, changed) = boundedChanges()
+        let host = host(root, bars: { [key: ShellBarData()] }, onLayoutChange: { changed.yield() })
+        host.start()
+        defer { host.stop() }
+        host.observation?.cancel()
+        host.observation = nil
+        func shows(_ width: Int) -> Bool {
+            host.failures.isEmpty && host.slots(for: key.monitor).first?.size.width == CGFloat(width)
+        }
+        await changes.wait("the first version") { shows(first) }
+        let state = try XCTUnwrap(host.widgets[name])
+        for width in [first, second] {
+            try save(nil)
+            host.rescan()
+            await changes.wait("the broken version") { state.lastFailure != nil }
+            XCTAssertEqual(state.failureStage, .loading)
+            try save(width)
+            host.rescan()
+            await changes.wait("the repaired version") { shows(width) }
         }
         host.stop()
         await ShellWidgetHost.flushRetiredWork()

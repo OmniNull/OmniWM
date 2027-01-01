@@ -37,7 +37,8 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
             "keepSizesOnDisplayMove": .boolean(false),
             "keepSizesOnSettingsChange": .boolean(false),
             "keepStripEndsOnScreen": .boolean(false),
-            "showSharedEdgePreviews": .boolean(false)
+            "showSharedEdgePreviews": .boolean(false),
+            "picturesWhileSliding": .boolean(false)
         ]))
         XCTAssertEqual(tree["dwindle"], .record([
             "smartSplit": .boolean(false),
@@ -45,7 +46,8 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
             "splitWidthMultiplier": .integer(1),
             "singleWindowFit": .string("fill"),
             "useGlobalGaps": .boolean(true),
-            "moveToRootStable": .boolean(true)
+            "moveToRootStable": .boolean(true),
+            "resizeStepPercent": .integer(Int64(BuiltInSettingsDefaults.dwindleResizeStepPercent))
         ]))
         XCTAssertEqual(try SettingsLuauFixture.decode(data), defaults)
     }
@@ -111,6 +113,71 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
     }
 
     @MainActor
+    func testDwindleResizeIncrementDefaultsWhenOmittedAndClampsInSettings() throws {
+        var omitted = SettingsExport.defaults()
+        omitted.dwindle.resizeStepPercent = nil
+        let document = try SettingsLuauDocument(SettingsLuauDocument.initialSource(omitted))
+        let standard = BuiltInSettingsDefaults.dwindleResizeStepPercent
+        XCTAssertNil(document.sourceValue["dwindle"]?["resizeStepPercent"])
+        XCTAssertEqual(document.export.dwindle.resizeStepPercent, standard)
+
+        let settings = DwindlePreferences(gaps: GapSettings())
+        let custom = 12
+        settings.resizeStepPercent = custom
+        settings.apply(omitted.dwindle)
+        XCTAssertEqual(settings.resizeStepPercent, standard)
+        XCTAssertEqual(settings.resizeStepRatio, CGFloat(standard) * DwindleSettings.physicalRatios.upperBound / 100)
+
+        var savedValues: [Int] = []
+        settings.onChange = { savedValues.append(settings.resizeStepPercent) }
+        let range = DwindlePreferences.resizeStepPercentRange
+        let lower = range.lowerBound
+        let upper = range.upperBound
+        let cases = [
+            (lower - 1, lower), (-custom, lower), (upper + 1, upper),
+            (lower, lower), (upper, upper), (custom, custom)
+        ]
+        for (input, expected) in cases {
+            settings.resizeStepPercent = input
+            XCTAssertEqual(settings.resizeStepPercent, expected)
+            XCTAssertEqual(savedValues.last, expected)
+        }
+        settings.onChange = nil
+        XCTAssertEqual(savedValues, cases.map(\.1))
+
+        var exported = SettingsExport.Dwindle.defaults()
+        exported.resizeStepPercent = -lower
+        settings.apply(exported)
+        XCTAssertEqual(settings.resizeStepPercent, lower)
+    }
+
+    @MainActor
+    func testDwindleIncrementRoundTripsAndResetsIndependentlyOfNiri() throws {
+        let settings = DwindlePreferences(gaps: GapSettings())
+        var model = SettingsExport.defaults()
+        model.ipcEnabled = true
+        let initial = try SettingsLuauDocument(SettingsLuauDocument.initialSource(model))
+        let standard = BuiltInSettingsDefaults.dwindleResizeStepPercent
+        XCTAssertEqual(initial.export.dwindle.resizeStepPercent, standard)
+        XCTAssertEqual(initial.export.niri.resizeStepPercent, BuiltInSettingsDefaults.niriResizeStepPercent)
+
+        let percent = 12
+        settings.resizeStepPercent = percent
+        model.dwindle = settings.export()
+        let custom = try SettingsLuauDocument(initial.edit(from: initial.export, to: model).source)
+        XCTAssertEqual(custom.export.dwindle.resizeStepPercent, percent)
+        XCTAssertEqual(custom.export.niri, initial.export.niri)
+        XCTAssertTrue(custom.export.ipcEnabled)
+
+        settings.resizeStepPercent = standard
+        model.dwindle = settings.export()
+        let reset = try SettingsLuauDocument(custom.edit(from: custom.export, to: model).source)
+        XCTAssertEqual(reset.export.dwindle.resizeStepPercent, standard)
+        XCTAssertTrue(reset.export.ipcEnabled)
+        XCTAssertEqual(reset.export, initial.export)
+    }
+
+    @MainActor
     func testResizeIncrementRoundTripPreservesShortcutAssignments() throws {
         let settings = NiriSettings()
         settings.resizeStepPercent = 7
@@ -148,7 +215,8 @@ final class LayoutSectionsSettingsExportTests: XCTestCase {
             ("keepSizesOnDisplayMove", \.keepSizesOnDisplayMove, \.keepSizesOnDisplayMove),
             ("keepSizesOnSettingsChange", \.keepSizesOnSettingsChange, \.keepSizesOnSettingsChange),
             ("keepStripEndsOnScreen", \.keepStripEndsOnScreen, \.keepStripEndsOnScreen),
-            ("showSharedEdgePreviews", \.showSharedEdgePreviews, \.showSharedEdgePreviews)
+            ("showSharedEdgePreviews", \.showSharedEdgePreviews, \.showSharedEdgePreviews),
+            ("picturesWhileSliding", \.picturesWhileSliding, \.picturesWhileSliding)
         ]
         let source = String(decoding: try SettingsLuauDocument.initialSource(.defaults()), as: UTF8.self)
         for control in controls {

@@ -7,10 +7,24 @@ import OmniWMShellCore
 import QuartzCore
 
 extension ShellLayerScene {
+    func applyText(_ command: ShellLayerCommand, animated: Bool) {
+        if case let .text(slot, text, style, color, width, rows, smooth, preset) = command {
+            let image = rasterize(text, style: style, color: color, maxWidth: width, lines: rows, fontSmoothing: smooth)
+            replaceContents(slot, image, preset: preset, animated: animated)
+        } else if case let .shapedText(slot, picture, color, smooth, preset) = command {
+            let image = rasterize(picture, color: color, fontSmoothing: smooth)
+            replaceContents(slot, image, preset: preset, animated: animated)
+        }
+    }
+
     func replaceContents(_ slot: Int32, _ contents: CGImage?, preset: ShellAnimation?, animated: Bool) {
+        guard layers[slot] != nil else { return }
+        setContents(slot, contents, fade: adoptAnimation(preset, slot, animated))
+    }
+
+    func setContents(_ slot: Int32, _ contents: CGImage?, fade animation: ShellAnimation?) {
         guard let layer = layers[slot] else { return }
-        exitAnimations[slot] = preset
-        if animated, let animation = preset, framed.contains(slot) {
+        if let animation {
             let fade = CATransition()
             fade.type = .fade
             fade.duration = animation.fadeDuration
@@ -21,7 +35,14 @@ extension ShellLayerScene {
         refreshMarqueeContents(slot, contents: contents)
     }
 
-    func rasterize(_ text: String, style: UInt32, color: CGColor, maxWidth: CGFloat, lines: Int) -> CGImage? {
+    func rasterize(
+        _ text: String,
+        style: UInt32,
+        color: CGColor,
+        maxWidth: CGFloat,
+        lines: Int,
+        fontSmoothing: Bool = true
+    ) -> CGImage? {
         guard !text.isEmpty else { return nil }
         let font = fonts[style] ?? ShellTextStyle.font(for: style)
         fonts[style] = font
@@ -36,7 +57,8 @@ extension ShellLayerScene {
                     width: maxWidth,
                     limit: lines
                 ),
-                font: font
+                font: font,
+                fontSmoothing: fontSmoothing
             )
         }
         var line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
@@ -56,12 +78,13 @@ extension ShellLayerScene {
         context.saveGState()
         defer { context.restoreGState() }
         context.scaleBy(x: scale, y: scale)
+        if !fontSmoothing { context.setShouldSmoothFonts(false) }
         context.textPosition = CGPoint(x: 0, y: pixelAligned(descent))
         CTLineDraw(line, context)
         return context.makeImage()
     }
 
-    func rasterize(_ lines: [CTLine], font: CTFont) -> CGImage? {
+    func rasterize(_ lines: [CTLine], font: CTFont, fontSmoothing: Bool) -> CGImage? {
         let size = ShellTextStyle.wrappedSize(of: lines, font: font)
         guard size.width > 0, size.height > 0,
               let context = textBitmapContext(
@@ -74,11 +97,44 @@ extension ShellLayerScene {
         context.saveGState()
         defer { context.restoreGState() }
         context.scaleBy(x: scale, y: scale)
+        if !fontSmoothing { context.setShouldSmoothFonts(false) }
         let ascent = CTFontGetAscent(font)
         let lineHeight = ascent + CTFontGetDescent(font) + CTFontGetLeading(font)
         for (index, line) in lines.enumerated() {
             context.textPosition = CGPoint(x: 0, y: pixelAligned(size.height - ascent - CGFloat(index) * lineHeight))
             CTLineDraw(line, context)
+        }
+        return context.makeImage()
+    }
+
+    func rasterize(_ picture: ShellTextPicture, color: CGColor, fontSmoothing: Bool = true) -> CGImage? {
+        let lines = picture.text.drawnLines(picture.layout)
+        guard let first = lines.first else { return nil }
+        let limit = picture.layout.limit
+        let rows = picture.text.rows(lines.count, limit: limit, ascent: first.ascent, descent: first.descent)
+        func baseline(_ index: Int) -> CGFloat {
+            pixelAligned(rows.baseline - CGFloat(index) * rows.distance)
+        }
+        let widest = lines.reduce(0) { max($0, $1.width) }
+        let width = limit == 1 ? widest : widest.rounded(.up)
+        var spill: CGFloat = 0
+        if picture.text.lineHeight > 0 {
+            for (index, line) in lines.enumerated() {
+                spill = max(spill, baseline(index) + line.ascent - rows.height, line.descent - baseline(index))
+            }
+        }
+        let margin = (spill * scale).rounded(.up)
+        guard let context = textBitmapContext(
+            width: Int((width * scale).rounded(.up)), height: Int((rows.height * scale).rounded(.up) + 2 * margin)
+        ) else { return nil }
+        context.saveGState()
+        defer { context.restoreGState() }
+        context.scaleBy(x: scale, y: scale)
+        if !fontSmoothing { context.setShouldSmoothFonts(false) }
+        context.setFillColor(color)
+        for (index, line) in lines.enumerated() {
+            context.textPosition = CGPoint(x: 0, y: baseline(index) + margin / scale)
+            CTLineDraw(line.line, context)
         }
         return context.makeImage()
     }
@@ -95,19 +151,8 @@ extension ShellLayerScene {
             context.clear(CGRect(x: 0, y: 0, width: width, height: height))
             return context
         }
-        guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = CGContext(
-                  data: nil,
-                  width: width,
-                  height: height,
-                  bitsPerComponent: 8,
-                  bytesPerRow: 0,
-                  space: space,
-                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue
-              )
-        else {
-            return nil
-        }
+        guard let context = ShellPictureStore.bitmap(width: width, height: height, space: colorSpace)
+        else { return nil }
         if context.bytesPerRow <= 1_048_576 / height {
             textContext = context
         }

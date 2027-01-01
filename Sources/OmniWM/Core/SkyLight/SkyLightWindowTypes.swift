@@ -2,12 +2,42 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import CoreGraphics
-import Foundation
 
 enum SkyLightWindowOrder: Int32 {
     case below = -1
     case out = 0
     case above = 1
+}
+
+struct OnScreenWindow: Equatable, Sendable {
+    let id: UInt32
+    let pid: pid_t
+    let level: Int32
+    let bounds: CGRect
+    let frame: CGRect
+
+    var isDesktopElement: Bool {
+        level <= CGWindowLevelForKey(.desktopIconWindow) + 1 || level == CGWindowLevelForKey(.backstopMenu)
+    }
+
+    static func visitWindowList(_ visit: (OnScreenWindow) -> Bool) -> Bool {
+        guard let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]]
+        else { return false }
+        return self.visit(list, visit)
+    }
+
+    static func visit(_ list: [[String: Any]], _ visit: (OnScreenWindow) -> Bool) -> Bool {
+        for row in list {
+            guard let id = row[kCGWindowNumber as String] as? UInt32,
+                  let pid = row[kCGWindowOwnerPID as String] as? pid_t,
+                  let level = row[kCGWindowLayer as String] as? Int32,
+                  let bounds = row[kCGWindowBounds as String] as? [String: Any],
+                  let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
+            else { return false }
+            guard visit(OnScreenWindow(id: id, pid: pid, level: level, bounds: frame, frame: frame)) else { break }
+        }
+        return true
+    }
 }
 
 enum DisplaySpacesMode: Equatable, Sendable {
@@ -35,13 +65,7 @@ struct WindowCornerRadii: Equatable, Sendable {
 
     static let zero = WindowCornerRadii(uniform: 0)
 
-    static let systemDefault: WindowCornerRadii = {
-        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 {
-            WindowCornerRadii(uniform: 16.0)
-        } else {
-            WindowCornerRadii(uniform: 9.0)
-        }
-    }()
+    static let systemDefault = WindowCornerRadii(uniform: 16)
 
     var isAllZero: Bool {
         topLeft == 0 && topRight == 0 && bottomLeft == 0 && bottomRight == 0
@@ -119,11 +143,8 @@ enum CGSEventType: UInt32 {
     case windowOrderChanged = 808
     case windowOrderedIn = 815
     case windowOrderedOut = 816
-    case windowTitleChanged = 1322
     case spaceWindowCreated = 1325
     case spaceWindowDestroyed = 1326
-    case frontmostApplicationChanged = 1508
-    case all = 0xFFFF_FFFF
 }
 
 struct WindowServerInfo: Equatable, Sendable {

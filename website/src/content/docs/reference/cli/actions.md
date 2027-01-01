@@ -108,6 +108,7 @@ The output lists each ID with its status (`moved`, `unchanged`, `blocked`, `refu
 ```
 omniwmctl workspace focus-name <name>
 omniwmctl workspace move-to-monitor <workspace> <left|right|up|down> [--force]
+omniwmctl workspace move-windows <source> <destination>
 omniwmctl workspace rename <workspace> <display-name>
 ```
 
@@ -115,9 +116,14 @@ omniwmctl workspace rename <workspace> <display-name>
 |--------|-----------|-------------|
 | `focus-name` | `<name>` | Focus a workspace by raw workspace ID or unambiguous configured display name |
 | `move-to-monitor` | `<workspace> <left\|right\|up\|down> [--force]` | Move a workspace to an adjacent monitor |
+| `move-windows` | `<source> <destination>` | Move all workspace windows as a group, keeping existing windows in the destination |
 | `rename` | `<workspace> <display-name>` | Set or clear the workspace display name; an empty name restores the raw workspace ID. Returns `no_change` when the label already matches |
 
 Numeric inputs are resolved as raw workspace IDs first. Display-name lookup is a convenience path and fails when multiple workspaces share the same display name. A display name containing a newline is rejected with `invalid_arguments`, and a name starting with `--` cannot be set from the CLI.
+
+For example, `omniwmctl workspace move-windows 1 "Design"` moves the windows from workspace 1 into Design. The workspaces keep their names and monitor assignments. Niri columns keep their order and stacking, and Dwindle adds the incoming tree beside the existing tree. Moving between layouts converts columns and tab groups using the same order as cross-display dragging. Floating windows stay floating and scratchpads stay assigned to their slots.
+
+An empty source or a move to the same workspace returns `no_change`. If a window cannot safely move, for example during native fullscreen or a drag, the request returns `workspace_state_conflict` before moving any windows.
 
 Monitor direction is resolved relative to the named workspace's current monitor. Moving a visible workspace transfers its visibility to the destination monitor, and the source monitor selects another eligible workspace. Moving an inactive workspace normally makes it visible on the destination while leaving the source monitor's visible workspace unchanged. If the destination's visible workspace is the current interaction workspace, the moved workspace is assigned there but remains inactive, preserving that interaction instead of replacing it. This action does not swap the two visible workspaces.
 
@@ -129,7 +135,7 @@ Configured monitor assignment remains enforced unless `--force` is present. A fo
 
 ## Shell Widgets
 
-Push values from any script to Luau bar widgets, open a widget's popout, switch the shell profile or theme, or copy a widget into your shell folder to edit it. Widgets read values as `ctx.data.vars[key]` and re-render when they change. Values last until OmniWM quits; they are not saved.
+Push values from any script to Luau bar widgets, open a widget's popout, switch the shell profile or theme, copy a widget into your shell folder to edit it, or draw a widget to a picture. Widgets read values as `ctx.data.vars[key]` and re-render when they change. Values last until OmniWM quits; they are not saved.
 
 ```
 omniwmctl shell set <key> <value...>
@@ -140,6 +146,7 @@ omniwmctl shell theme <name> [scheme]
 omniwmctl shell eject <widget|lib/path>
 omniwmctl shell init <widget>
 omniwmctl shell trigger <widget> <name> [value...]
+omniwmctl shell render <widget> <picture.png> [--popout]
 ```
 
 | Action | Description |
@@ -149,11 +156,14 @@ omniwmctl shell trigger <widget> <name> [value...]
 | `shell toggle <widget-or-drawer>` | Open or close the drawer of that name from `drawer.<id>` in `shell.luau`, or else the widget's popout on the focused display, under its bar slot, or at the top-right edge when the widget draws nothing in the bar. The island's root widget without a popout gets a `toggle` trigger with the focused display's ID instead. Other widgets without a popout and unknown names return `not_found` |
 | `shell profile <name>` | Set `profile` in `~/.config/omniwm/shell/shell.luau`. The name is `default` or a folder inside the shell folder. A missing folder returns `not_found`; the current profile returns `no_change`. The profile keeps its own settings and theme |
 | `shell theme <name> [scheme]` | Set the active profile's `profiles.<profile>.theme` in `~/.config/omniwm/shell/shell.luau`, or remove it when `<name>` is the profile's own theme. The name is `native` or a theme file in a `themes` folder of the shell folder, the active profile, `default/` or OmniWM's bundled themes. An unknown theme returns `not_found`; the current theme returns `no_change`. With `wallpaper`, a `scheme` such as `vibrant` also sets `profiles.<profile>.scheme`; a scheme with any other theme, or an unknown one, returns `invalid_arguments` |
-| `shell eject <widget>` | Copy the widget or component the active profile uses into `~/.config/omniwm/shell/widgets/<widget>/` for an OmniWM-managed profile, or `~/.config/omniwm/shell/<profile>/widgets/<widget>/` for your own profile. A widget already at the destination returns `no_change` |
+| `shell eject <widget>` | Copy the widget or component the active profile uses into `~/.config/omniwm/shell/widgets/<widget>/` for an OmniWM-managed profile, or `~/.config/omniwm/shell/<profile>/widgets/<widget>/` for your own profile. A widget that is already in `~/.config/omniwm/shell/widgets/` or at the destination returns `no_change` |
 | `shell eject lib/<path>` | Copy a library file, preserving its path under `shell/lib/` for a managed profile or `shell/<profile>/lib/` for your own profile. An existing destination returns `no_change` |
-| `shell init <widget>` | Create a starter widget at `~/.config/omniwm/shell/<profile>/widgets/<widget>/init.luau`, where `<profile>` is the selected profile (for example `default` or `lake`). Names use letters, digits, `-` and `_`; an existing folder at that destination returns `no_change` |
+| `shell init <widget>` | Create a starter widget at `~/.config/omniwm/shell/widgets/<widget>/init.luau`, or in `~/.config/omniwm/shell/<profile>/widgets/<widget>/` while a profile of your own is selected. Names use letters, digits, `-` and `_`; a name that a widget in any profile already has returns `no_change` |
 | `shell trigger <widget> <name> [value...]` | Call the widget's `trigger(ctx, event)` with `event.name` and `event.value` on each instance it shows, then redraw it. A widget without a `trigger` function returns `not_found` |
+| `shell render <widget> <picture.png> [--popout]` | Draw the widget, or its popout with `--popout`, to a PNG picture without placing it on the bar |
 
 For example, `omniwmctl shell eject lib/lake/policy.luau` creates an editable [library override](/omnishell/reference/components-configuration/) when that file is available.
+
+`shell render` draws with the selected profile, the current light or dark appearance and the sample values of the Settings previews. It works while the bar is off, and it never starts the widget's commands, providers or network requests. The picture has a transparent background and twice the widget's size in points, less for a very large widget, and it replaces an existing file. The command prints the picture's size, then one line for each mistake that didn't stop the drawing and for each line the widget wrote with `omniwm.log` while drawing. If the widget can't be drawn or the picture can't be saved, it prints the reason and returns `render_failed`.
 
 Keys use ASCII letters, digits, `_`, `-` and `.`, up to 64 bytes. Values are limited to 4096 bytes and 64 keys; anything else returns `invalid_arguments`.

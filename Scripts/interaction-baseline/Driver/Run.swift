@@ -251,7 +251,7 @@ final class Runner {
             manifest["cadence_ms"] = cadence
         }
         manifest["os"] = ProcessInfo.processInfo.operatingSystemVersionString
-        manifest["hardware"] = Self.sysctlString("hw.model")
+        manifest["hardware"] = Self.sysctlString("hw.product")
         manifest["displays"] = Screen.displays()
         manifest["onscreen_normal_windows_at_start"] = Screen.windowsFrontToBack().filter { $0.layer == 0 }.count
         manifest["clock"] = "CLOCK_UPTIME_RAW nanoseconds"

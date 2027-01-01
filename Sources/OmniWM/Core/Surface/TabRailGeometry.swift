@@ -44,10 +44,48 @@ enum TabRailMetrics {
     }
 }
 
+struct TabRailPlacementResult: Equatable {
+    let barFrame: CGRect
+    let windowFrame: CGRect
+
+    static let zero = TabRailPlacementResult(barFrame: .zero, windowFrame: .zero)
+}
+
 @MainActor
 enum TabRailPlacement {
     static func frame(
         for visibleTileFrame: CGRect, tabCount: Int, style: TabRailStyle, displayFrame: CGRect? = nil
+    ) -> CGRect {
+        placement(
+            tileFrame: visibleTileFrame, visibleTileFrame: visibleTileFrame,
+            tabCount: tabCount, style: style, displayFrame: displayFrame
+        ).windowFrame
+    }
+
+    static func placement(
+        tileFrame: CGRect, visibleTileFrame: CGRect, tabCount: Int, style: TabRailStyle, displayFrame: CGRect?
+    ) -> TabRailPlacementResult {
+        guard style.edge == .top else {
+            let frame = leftFrame(for: visibleTileFrame, tabCount: tabCount, style: style, displayFrame: displayFrame)
+            return TabRailPlacementResult(barFrame: frame, windowFrame: frame)
+        }
+        guard tabCount > 0,
+              TabRailManager.isRenderable(visibleTileFrame: visibleTileFrame)
+        else { return .zero }
+        let height = TabBarMetrics.height
+        let barFrame = CGRect(
+            x: tileFrame.minX, y: tileFrame.maxY - height, width: tileFrame.width, height: height
+        )
+        var windowFrame = barFrame.intersection(visibleTileFrame)
+        if let displayFrame { windowFrame = windowFrame.intersection(displayFrame) }
+        guard !windowFrame.isNull, windowFrame.width > 0, windowFrame.height > 0 else {
+            return TabRailPlacementResult(barFrame: barFrame, windowFrame: .zero)
+        }
+        return TabRailPlacementResult(barFrame: barFrame, windowFrame: windowFrame)
+    }
+
+    private static func leftFrame(
+        for visibleTileFrame: CGRect, tabCount: Int, style: TabRailStyle, displayFrame: CGRect?
     ) -> CGRect {
         guard tabCount > 0,
               TabRailManager.isRenderable(visibleTileFrame: visibleTileFrame)

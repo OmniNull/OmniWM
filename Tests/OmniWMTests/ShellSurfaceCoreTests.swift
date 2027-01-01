@@ -55,6 +55,46 @@ final class ShellSurfaceCoreTests: XCTestCase {
         XCTAssertEqual(core.liveCount, 4)
     }
 
+    func testSiblingsOfAnOptionalChildKeepTheirElements() {
+        let shown: [UInt8?] = [0, 0, 0]
+        for hidden in shown.indices {
+            var core = SurfaceCore(capacity: 16)
+            var patches = PatchBuffer(capacity: 64)
+            func row(hiding index: Int?) -> [TreeNode] {
+                var nodes = [TreeNode(kind: .group, subtreeEnd: 0)]
+                var empty: UInt16 = 0
+                for place in shown.indices {
+                    guard place != index else {
+                        empty += 1
+                        continue
+                    }
+                    nodes.append(TreeNode(
+                        kind: .box, subtreeEnd: Int32(nodes.count + 1), emptyPlaces: empty,
+                        content: Content(target: UInt32(place + 1))
+                    ))
+                    empty = 0
+                }
+                nodes[0].subtreeEnd = Int32(nodes.count)
+                return nodes
+            }
+            func elements() -> [UInt32: ElementHandle] {
+                Dictionary(
+                    uniqueKeysWithValues: core.elements { $0.target != 0 }
+                        .map { (core.content(of: $0).target, $0) }
+                )
+            }
+            apply(row(hiding: nil), to: &core, patches: &patches)
+            var before = elements()
+            before[UInt32(hidden + 1)] = nil
+            apply(row(hiding: hidden), to: &core, patches: &patches)
+            XCTAssertEqual(elements(), before, "hiding \(hidden)")
+            XCTAssertEqual(counts(patches).removes, 1)
+            apply(row(hiding: nil), to: &core, patches: &patches)
+            XCTAssertEqual(elements().filter { $0.key != UInt32(hidden + 1) }, before, "showing \(hidden)")
+            XCTAssertEqual(counts(patches).inserts, 1)
+        }
+    }
+
     func testRemovedChildIsRemoved() {
         var core = SurfaceCore(capacity: 16)
         var patches = PatchBuffer(capacity: 64)
@@ -89,6 +129,37 @@ final class ShellSurfaceCoreTests: XCTestCase {
         ], to: &core, patches: &patches)
         let found = core.elements { $0.target != 0 }.map { core.content(of: $0).target }
         XCTAssertEqual(Set(found), [1, 2])
+    }
+
+    func testFeatureCountsFollowTheTree() {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        func tree(_ contents: [Content]) -> [TreeNode] {
+            [TreeNode(kind: .group, subtreeEnd: Int32(contents.count + 1))] + contents.enumerated().map {
+                TreeNode(kind: .box, subtreeEnd: Int32($0.offset + 2), key: UInt64($0.offset + 1), content: $0.element)
+            }
+        }
+        var plain = Content(), effect = Content(), hover = Content(), outside = Content(), track = Content()
+        var drop = Content()
+        plain.action = 1
+        effect.effect = 1
+        hover.hoverAction = 1
+        outside.outsidePressAction = 1
+        track.gestureTrack = 1
+        drop.resourceAccepts = 1
+        for contents in [
+            [plain, effect, hover], [effect, plain, outside, track], [plain, plain], [drop, hover, track, effect], []
+        ] {
+            apply(tree(contents), to: &core, patches: &patches)
+            XCTAssertEqual(core.effectCount, core.elements { $0.effect != 0 }.count)
+            XCTAssertEqual(core.inputCount, core.elements { $0.declaresInput }.count)
+            XCTAssertEqual(core.effectCount, contents.count { $0.effect != 0 })
+            XCTAssertEqual(core.inputCount, contents.count { $0.declaresInput })
+        }
+        apply(tree([effect, hover]), to: &core, patches: &patches)
+        apply([], to: &core, patches: &patches)
+        XCTAssertEqual(core.effectCount, 0)
+        XCTAssertEqual(core.inputCount, 0)
     }
 
     func testOverlayOnlyConstrainsTheScrollingAxisOfScrollableChildren() {
@@ -305,12 +376,32 @@ final class ShellSurfaceCoreTests: XCTestCase {
         for index in 0 ..< patches.count {
             switch patches.op(at: index) {
             case let .setPaint(_, paint): clearedPaint = paint == .none
-            case let .setText(_, text, _, _, _, _): clearedText = text == 0
+            case let .setText(_, text, _, _, _, _, _): clearedText = text == 0
             default: break
             }
         }
         XCTAssertTrue(clearedPaint)
         XCTAssertTrue(clearedText)
+    }
+
+    func testChangingFontSmoothingEmitsTextPatch() {
+        var core = SurfaceCore(capacity: 16)
+        var patches = PatchBuffer(capacity: 64)
+        let tree = { (smoothing: Bool) in
+            [
+                TreeNode(kind: .group, subtreeEnd: 2),
+                TreeNode(kind: .label, subtreeEnd: 2, content: Content(text: 1, fontSmoothing: smoothing))
+            ]
+        }
+        apply(tree(true), to: &core, patches: &patches)
+        apply(tree(false), to: &core, patches: &patches)
+        var sawDisabled = false
+        for index in 0 ..< patches.count {
+            if case let .setText(_, _, _, _, _, _, fontSmoothing) = patches.op(at: index) {
+                sawDisabled = !fontSmoothing
+            }
+        }
+        XCTAssertTrue(sawDisabled)
     }
 
     func testReservedTextKeepsItsWidth() {

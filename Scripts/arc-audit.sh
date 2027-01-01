@@ -43,7 +43,7 @@ fi
 if [ -z "$embedded_swiftc" ]; then
     echo "  skipped: no swiftly-managed pinned Swift 6.6-dev toolchain, which carries the Embedded standard library"
 elif "$embedded_swiftc" -enable-experimental-feature Embedded -wmo -parse-as-library -module-name OmniWMShellCore \
-    -target arm64-apple-macos14 -c "$root"/Sources/OmniWMShellCore/*.swift -o "$scratch/embedded.o" \
+    -target arm64-apple-macos27.0 -c "$root"/Sources/OmniWMShellCore/*.swift -o "$scratch/embedded.o" \
     >"$scratch/embedded.log" 2>&1; then
     echo "  compiled with $("$embedded_swiftc" --version 2>/dev/null | head -n 1)"
 else

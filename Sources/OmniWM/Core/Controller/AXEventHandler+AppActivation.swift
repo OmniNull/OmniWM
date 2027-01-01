@@ -239,8 +239,7 @@ extension AXEventHandler {
         case .focusedWindowChanged:
             return true
         case .workspaceDidActivateApplication,
-             .workspaceDidUnhideApplication,
-             .cgsFrontAppChanged:
+             .workspaceDidUnhideApplication:
             return origin == .external || origin == .appTerminationProbe
         }
     }
@@ -252,6 +251,7 @@ extension AXEventHandler {
     ) -> Bool {
         guard source.isAuthoritative, origin == .external else { return false }
         guard let controller, let observedToken else { return true }
+        guard !leavesAppTerminationWorkspace(observedToken) else { return false }
         switch controller.intentLedger.classifyFocusObservation(token: observedToken) {
         case .echoOf,
              .lateEcho:

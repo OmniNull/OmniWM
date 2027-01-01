@@ -93,6 +93,42 @@ final class CommunityCatalogTests: XCTestCase {
         XCTAssertEqual(catalog.status(of: .catalog(package)), .installed)
     }
 
+    func testAPlainWidgetListsWhatItCanDoWithoutDeclaringIt() async throws {
+        let context = try await context()
+        let everything = CatalogCapabilities(files: true, clipboard: true)
+        let component = try publishWidget(firstVersion, in: context)
+        XCTAssertEqual(
+            CommunityListing.catalog(component).capabilityLines,
+            CatalogPackage.capabilityLines(kind: .widget, capabilities: .init())
+        )
+
+        let script = CatalogPayloadFile(path: "init.luau", data: Data("function render() return nil end".utf8))
+        let files = widgetFiles(version: firstVersion) + [script]
+        let plain = try publish(kind: .widget, name: widget, version: firstVersion, files: files, in: context)
+        XCTAssertEqual(plain.capabilities, CatalogCapabilities())
+        XCTAssertEqual(
+            CommunityListing.catalog(plain).capabilityLines,
+            CatalogPackage.capabilityLines(kind: .widget, capabilities: everything)
+        )
+        XCTAssertNotEqual(
+            CommunityListing.catalog(plain).capabilityLines,
+            CommunityListing.catalog(component).capabilityLines
+        )
+
+        let catalog = try await load([plain], in: context)
+        await catalog.installConfirmed(.catalog(plain))
+        let receipt = try XCTUnwrap(ShellStyleInstaller.receipt(in: widgetFolder(context)))
+        XCTAssertEqual(CommunityCatalog.addedCapabilities(plain, since: receipt), [])
+    }
+
+    func testAPlainWidgetIsRecognizedHoweverItsFileNameIsSpelled() {
+        for path in ["init.luau", "Init.luau", "INIT.LUAU"] {
+            XCTAssertTrue(CatalogPackage.isPlainWidget(.widget, paths: ["component.luau", path]), path)
+            XCTAssertFalse(CatalogPackage.isPlainWidget(.app, paths: [path]), path)
+        }
+        XCTAssertFalse(CatalogPackage.isPlainWidget(.widget, paths: ["component.luau", "lib/init.luau"]))
+    }
+
     func testPaletteStatusUsesItsSidecarForInstallUpdateAndRemoval() async throws {
         let context = try await context()
         let name = "catalog-test-colors"
@@ -131,7 +167,7 @@ final class CommunityCatalogTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: installed), secondColor.data)
         XCTAssertEqual(try ShellStyleInstaller.paletteReceipt(name, in: context.shell)?.version, secondVersion)
 
-        await refreshed.remove(.catalog(second))
+        await refreshed.takeOrNote(.catalog(second))
         XCTAssertEqual(refreshed.status(of: .catalog(second)), .available)
         XCTAssertFalse(FileManager.default.fileExists(atPath: installed.path))
         XCTAssertNil(try ShellStyleInstaller.paletteReceipt(name, in: context.shell))
@@ -146,8 +182,10 @@ final class CommunityCatalogTests: XCTestCase {
         let package = try publishWidget(firstVersion, in: context)
         let catalog = try await load([package], in: context)
 
-        await catalog.installConfirmed(.catalog(package))
+        await catalog.requestReview([.catalog(package)])
 
+        XCTAssertEqual(catalog.review?.items.map(\.id), [])
+        XCTAssertEqual(catalog.review?.failures.map(\.id), [package.id])
         XCTAssertEqual(catalog.status(of: .catalog(package)), .otherCopy(from: nil))
         XCTAssertFalse(FileManager.default.fileExists(atPath: widgetFolder(context).path))
         let refused = ShellStyleInstaller.Failure("A widget named \(widget) is already in \(other.path)")
@@ -167,11 +205,14 @@ final class CommunityCatalogTests: XCTestCase {
         try bytes.write(to: asset)
         let catalog = try await load([package], in: context)
 
-        await catalog.installConfirmed(.catalog(package))
+        await catalog.requestReview([.catalog(package)])
 
         let failure = CatalogVerification.Failure.assetHash
+        let review = try XCTUnwrap(catalog.review)
+        XCTAssertTrue(review.items.isEmpty)
+        XCTAssertEqual(review.failures.map(\.listing), [.catalog(package)])
         XCTAssertEqual(
-            catalog.notice,
+            review.failures.first?.message,
             "The download didn't match the catalog, so nothing was installed: \(failure.localizedDescription)"
         )
         XCTAssertFalse(FileManager.default.fileExists(atPath: widgetFolder(context).path))
@@ -233,12 +274,12 @@ final class CommunityCatalogTests: XCTestCase {
         await catalog.installConfirmed(.catalog(package))
         try await place(widget, in: context)
 
-        await catalog.remove(.catalog(package))
+        await catalog.takeOrNote(.catalog(package))
         XCTAssertNotNil(catalog.notice)
         XCTAssertTrue(FileManager.default.fileExists(atPath: widgetFolder(context).path))
 
         try await place(nil, in: context)
-        await catalog.remove(.catalog(package))
+        await catalog.takeOrNote(.catalog(package))
         XCTAssertFalse(FileManager.default.fileExists(atPath: widgetFolder(context).path))
         XCTAssertEqual(catalog.status(of: .catalog(package)), .available)
     }
@@ -255,12 +296,13 @@ final class CommunityCatalogTests: XCTestCase {
         try await context.configuration.selectProfile(style)
         XCTAssertEqual(context.configuration.config.profile, style)
 
-        await catalog.remove(.catalog(package))
+        let removal = await catalog.takeOrNote(.catalog(package))
 
         let backup = context.shell.appendingPathComponent(ShellStyleInstaller.backupsFolder, isDirectory: true)
             .appendingPathComponent("\(style)-\(ShellDefaults.today)", isDirectory: true)
         XCTAssertTrue(FileManager.default.fileExists(atPath: backup.path))
-        XCTAssertEqual(catalog.notice?.contains(backup.path), true)
+        XCTAssertEqual(removal?.backup.standardizedFileURL, backup.standardizedFileURL)
+        XCTAssertNil(catalog.notice)
         XCTAssertEqual(try ShellProfiles.selected(in: context.shell), ShellDefaults.profile)
         XCTAssertEqual(context.configuration.config.profile, ShellDefaults.profile)
         XCTAssertFalse(FileManager.default.fileExists(atPath: context.shell.appendingPathComponent(style).path))
@@ -281,7 +323,7 @@ final class CommunityCatalogTests: XCTestCase {
         let spelled = style.uppercased()
         XCTAssertTrue(try ShellProfiles.setNodes([(["profile"], .string(spelled))], in: context.shell))
 
-        await catalog.remove(.catalog(package))
+        await catalog.takeOrNote(.catalog(package))
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: context.shell.appendingPathComponent(style).path))
         XCTAssertEqual(try ShellProfiles.selected(in: context.shell), caseSensitive ? spelled : ShellDefaults.profile)
@@ -298,7 +340,7 @@ final class CommunityCatalogTests: XCTestCase {
         )
         try await place(widget.uppercased(), in: context)
 
-        await catalog.remove(.catalog(package))
+        await catalog.takeOrNote(.catalog(package))
 
         XCTAssertEqual(FileManager.default.fileExists(atPath: widgetFolder(context).path), !caseSensitive)
     }

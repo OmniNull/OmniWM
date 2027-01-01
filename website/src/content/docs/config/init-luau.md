@@ -25,14 +25,14 @@ If the file fails to load, the notice identifies the file and error, with a line
 ## When a load fails
 
 - **The last script keeps running.** OmniWM keeps the last version that loaded, with every shortcut, command, event handler, timer, rule and placement policy. At startup, nothing from a broken file runs.
-- **A notice shows what went wrong.** It names the file, line and error, and offers **Edit init.luau**. The error is also listed under **Issues Detected** in the status menu. Both clear once a save loads.
+- **A notice shows what went wrong.** It names the file, line and error, and offers **Edit init.luau**. At the top of the OmniWM menu, click **Show** to open **Troubleshooting**. Both notices clear once a save loads.
 - **`settings.luau` problems show first.** If both files have one, the `settings.luau` notice appears first.
 - **A rule ID already in Settings rejects the whole script.** The notice names the conflicting ID.
 
 ## When a callback fails
 
-- **The same notice shows it.** An error inside a running callback, a refused action, or a press dropped because too many are waiting shows in the notice with its file, line and error. It's also listed on **Settings → Keyboard Shortcuts** and in the system log, but not under **Issues Detected**.
-- **A load error comes first.** While a save that didn't load is reported, the notice shows that error. The callback error is still listed on **Settings → Keyboard Shortcuts**.
+- **The same notice shows it.** An error inside a running callback, a refused action, or a press dropped because too many are waiting shows in the notice with its file, line and error. It's also listed on **Settings → Shortcuts** and in the system log, but not under **Issues Detected**.
+- **A load error comes first.** While a save that didn't load is reported, the notice shows that error. The callback error is still listed on **Settings → Shortcuts**.
 - **A repeat stays quiet.** The same error from the same line changes nothing, so a notice you dismissed stays dismissed. A different error shows the notice again.
 - **A save that loads clears it,** together with any load error.
 
@@ -95,7 +95,7 @@ A key mode gives keys and chords their own meaning until you leave it, like Hypr
 - While a mode is on, the indicator shows its name and keys, and the `keybinds.submap` event reports its name.
 - A name has up to 32 lowercase letters, digits, `-` and `_`, and starts with a letter. `normal`, `paused`, `prefix` and `window` are taken. A config declares at most 16 modes, each with 1 to 64 keys. An overlapping global chord in the same script rejects the load.
 - A mode chord masks a conflicting Settings shortcut while the script is loaded, including outside the mode. The config notice identifies the saved shortcut and the winning binding.
-- Key modes need Input Monitoring, like Prefix and Window mode.
+- Like Prefix and Window mode, key modes work only when [OmniWM can hear shortcuts](/guides/keyboard-shortcuts/#when-a-shortcut-does-not-fire).
 
 **Navigate with Control in a mode.** Enter with Control + Option + Shift + I, then use Control + H or Control + L to focus left or right. Escape leaves the mode.
 
@@ -466,7 +466,7 @@ Workspace actions require enabled automation and a closed Overview. As with mark
 
 ## Rules and shortcuts: two homes
 
-Hand-edited rules and one shortcut per action live in `settings.luau` and the Settings window. Rules that code builds and extra key chords live here. An enabled shortcut in `init.luau` takes over any overlapping Settings shortcut. The saved assignment remains visible and marked in **Settings → Keyboard Shortcuts**. See [Configuration](/config/configuration/#rules-and-shortcuts-two-homes) for how the two combine.
+Hand-edited rules and one shortcut per action live in `settings.luau` and the Settings window. Rules that code builds and extra key chords live here. An enabled shortcut in `init.luau` takes over any overlapping Settings shortcut. The saved assignment remains visible and marked in **Settings → Shortcuts**. See [Configuration](/config/configuration/#rules-and-shortcuts-two-homes) for how the two combine.
 
 ## Window rules
 
@@ -611,7 +611,9 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 
 ## Recipes from Community
 
-**Community** also lists OmniFlex recipes, packages of shortcuts, modes, rules and commands written with this API. Installing one leaves it off, so nothing it declares runs. Recipes live in your config folder, in `flex/<name>/<version>/`, and `flex/recipes.json` lists them in order with whether each is on. OmniWM never edits your `init.luau`.
+Open **Recipes** in the new [Community window](/help/community/#styles-widgets-and-recipes) on `main` to find shortcuts, modes, rules and commands written with this API. Open a recipe and click its **Add** button. If you add a widget such as Homebrew Updates, you can add its matching recipe at the same time. Each needs your approval.
+
+Adding a recipe leaves it off. To start it, open **Installed** and click the switch beside the recipe. Review what it adds before turning it on. Recipes live in your config folder, in `flex/<name>/<version>/`, and `flex/recipes.json` lists them in order with whether each is on. OmniWM never edits your `init.luau`.
 
 - **Turn On** loads the recipe as its own script, next to yours, and shows what it adds: shortcuts, modes, window rules, placements, commands, events and timers. Its callbacks can change windows, run OmniWM actions and launch programs. A load error names the recipe, file and line, and everything else keeps running.
 - **Your shortcuts win.** A recipe can't take a shortcut, mode key, command name or rule ID from your `init.luau`, your Settings or another recipe that's on; Turn On names the clash instead. If you later claim one of its shortcuts yourself, OmniWM stops the recipe on this Mac and says why. It stays on in `recipes.json`; free the shortcut, then choose **Review…** to start it again.
@@ -619,7 +621,7 @@ A window ID lasts only while OmniWM runs, so save bundle IDs or names instead.
 - **Each Mac reviews a recipe once.** A recipe that's on starts by itself only on a Mac where you turned it on or reviewed it, for that exact version and files. Recipes that arrive with copied dotfiles, or that you turn on by editing `recipes.json`, wait in Community with **Review…** and **Keep Off**, and **Issues Detected** counts them.
 - **Installed recipes stay as installed.** A recipe file you edit fails to load until you update or reinstall the recipe. To change one, copy its code into your own `init.luau`.
 - **Turn Off** removes everything it added and stops its timers and callbacks. Window changes it already made, and programs it already started, stay.
-- **Updating** a recipe that's on loads the new version first and shows what it adds; the old version keeps running until you confirm. Updating one that's off replaces its files, and removing one, which turns it off first, moves them to `flex/.backups/`.
+- **Updating** a recipe that's on loads the new version first and shows what it adds; the old version keeps running until you confirm. Updating one that's off replaces its files. **Remove** turns the recipe off and moves its files to `flex/.backups/`. Click **Undo** to put it back.
 - Up to 8 recipes can be on at once. Each runs in its own Luau VM with a 16 MiB heap, and `omniwm.store` keeps each recipe's values separately.
 
 To publish one, put `package.luau` (the same fields as a palette's, with an OmniFlex category) and `init.luau` at the root of a repository, or in `flex/<name>/` in a collection. A recipe carries only Luau files, `README.md`, a licence file and previews; Community refuses executable files. [Publish to Community](/omnishell/guides/publish/) covers the rest.
@@ -674,7 +676,7 @@ omniwm.command("Focus left", function()
 end, { fromWidgets = true })
 ```
 
-**Align the focused column.** Press Control + Option + Shift + A to align left or Control + Option + Shift + D to align right and make room for a neighboring column when it fits. Control + Option + Shift + C centers the column. Each shortcut changes the viewport once and leaves **Center Focused Column** unchanged, including when it is set to **Always**. Use `omniwm.cmd.alignColumn("center")` in place of `omniwm.cmd.centerColumn()`. Saved shortcuts with the `centerColumn` id load as `alignColumn.center`.
+**Align the focused column.** Press Control + Option + Shift + A to align left or Control + Option + Shift + D to align right and make room for a neighboring column when it fits. Control + Option + Shift + C centers the column. Each shortcut changes the viewport once and leaves the setting **The window you’re in** unchanged, including when it is set to **Always**. Use `omniwm.cmd.alignColumn("center")` in place of `omniwm.cmd.centerColumn()`. Saved shortcuts with the `centerColumn` id load as `alignColumn.center`.
 
 ```lua
 local wm = omniwm
@@ -694,7 +696,7 @@ end)
 wm.keymap.set("Control+Option+Shift+C", wm.cmd.setCenterFocusedColumn("always"))
 ```
 
-`setCenterFocusedColumn` accepts `"never"`, `"always"`, or `"on-overflow"`. It changes the global setting even outside Niri. The choice survives restarts. A display with its own **Center Focused Column** override keeps that value.
+`setCenterFocusedColumn` accepts `"never"`, `"always"`, or `"on-overflow"`. It changes the global setting even outside Niri. The choice survives restarts. A display with its own value for **The window you’re in** keeps it.
 
 **Start a two-second reminder.** Run **Remind me after a pause** from the command palette to get a notice in two seconds. Run it again before the notice appears to restart the wait.
 
@@ -879,28 +881,11 @@ wm.command("Focus Recent Safari Window", function(ctx: ConfigContext)
 end, { reads = { "windows", "details" } })
 ```
 
-**Grow the focused Niri column.** Control + Option + K adds 12 percentage points to the column's share of the available space. Change `+12%` to choose the step for this key. The standard resize shortcuts use **Settings → Layouts → Niri → Resize Increment**.
+**Grow the focused Niri column.** Control + Option + K adds 12 percentage points to the column's share of the available space. Change `+12%` to choose the step for this key. For ordinary resizing, `Option + Equal` and `Option + Minus` already work in both layouts. Set each layout’s step under **Settings → Windows → One key press resizes by**. A script that binds those keys takes precedence over the built-in shortcuts.
 
 ```lua
 local wm = omniwm
 wm.keymap.set("Control+Option+K", wm.cmd.setContainerPrimarySpan("+12%"))
-```
-
-**Grow and shrink with the same keys on Niri and Dwindle.** A shortcut in Settings runs one action, but a script can check `ctx.layout`. Option + Equal and Option + Minus grow and shrink the focused Niri column by 5 percentage points, the default Resize Increment, and grow and shrink the focused window on Dwindle. With the default shortcuts, they take over the built-in Niri resize keys while the script is loaded.
-
-```lua
-local wm = omniwm
-local function resize(chord: string, change: string, operation: "grow" | "shrink")
-    wm.keymap.set(chord, function(ctx: ConfigContext)
-        if ctx.layout == "dwindle" then
-            wm.dispatch(wm.cmd.resizeFocused(operation))
-        else
-            wm.dispatch(wm.cmd.setContainerPrimarySpan(change))
-        end
-    end)
-end
-resize("Option+Equal", "+5%", "grow")
-resize("Option+Minus", "-5%", "shrink")
 ```
 
 **Float an app's windows.** This rule floats new TextEdit documents. Substitute another app's bundle ID to float its windows.
@@ -943,7 +928,7 @@ bind("L", "right")
 
 **Stop at the first and last workspace.** These keys step through the display's workspaces without wrapping around.
 
-They don't change the built-in Next/Previous Workspace, the palette or `omniwmctl`. With Hide Empty Workspaces on, they still stop on empty workspaces.
+They don't change the built-in Next/Previous Workspace, the palette or `omniwmctl`. With **Hide empty workspaces** on, they still stop on empty workspaces.
 
 ```lua
 local wm = omniwm
@@ -991,7 +976,7 @@ wm.keymap.set("Control+Option+Shift+M", function(ctx: ConfigContext)
 end, { reads = { "workspaceWindows", "monitors" } })
 ```
 
-**Move a window and follow it, for some keys only.** **Settings → Displays → Behavior → Follow Window to Monitor** does this for every move. Leave that setting off and these keys follow only for themselves, with a brief second focus change. **Cycle the focused window through your displays** below picks the next display instead of a workspace number.
+**Move a window and follow it, for some keys only.** **Settings → Displays → Follow a window you send to another workspace** does this for every move. Leave that setting off and these keys follow only for themselves, with a brief second focus change. **Cycle the focused window through your displays** below picks the next display instead of a workspace number.
 
 ```lua
 local wm = omniwm

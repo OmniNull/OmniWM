@@ -48,6 +48,7 @@ struct ShellConfig: Equatable {
     var widgetIntervals: [String: Double] = [:]
     var scratchpadIcons = 3
     var weather: ShellWeatherLocation?
+    var hiddenCalendars: Set<String> = []
     var barOverride: WorkspaceBarProfileOverride?
     var barShader: ShellBarShader?
     var hiddenBarOverride: HiddenBarProfileOverride?
@@ -84,7 +85,8 @@ extension ShellConfig {
     }
 
     static let profilesKey = "profiles"
-    private static let topKeys: Set = ["profile", "weather", profilesKey]
+    static let hiddenCalendarsKey = "hiddenCalendars"
+    private static let topKeys: Set = ["profile", "weather", hiddenCalendarsKey, profilesKey]
     private static let profileKeys: Set = [
         "theme", "scheme", "leading", "center", "trailing", "priority", "widgets", "weather", "hiddenBarWidget",
         "systemStatsWidget", "drawer", "workspaceBar", "hiddenBar", "monitorBarOverrides", "island", "barShader"
@@ -144,12 +146,29 @@ extension ShellConfig {
         if case let .record(drawers)? = table["drawer"] {
             config.styleDrawers = Set(drawers.keys)
         }
+        do {
+            config.hiddenCalendars = try hiddenCalendars(in: top[hiddenCalendarsKey])
+        } catch {
+            report(error.localizedDescription, &problems)
+        }
         let own = ownLayer(top, profile: config.profile, &problems)
         config.barLayoutCustomized = ["leading", "center", "trailing", "priority"].contains { own[$0] != nil }
         table = merged(table, own)
         applyProfile(table, own: own, to: &config, inputs: &inputs, &problems)
         config.helperFiles = inputs.helpers
         return config
+    }
+
+    static func hiddenCalendars(in node: SettingsLuauValue?) throws -> Set<String> {
+        guard let node else { return [] }
+        let invalid = ShellComponentCatalog.Failure("shell.luau: hiddenCalendars must be a list of calendar IDs")
+        guard let values = node.shellArray else { throw invalid }
+        var ids: Set<String> = []
+        for value in values {
+            guard case let .string(id) = value, !id.isEmpty else { throw invalid }
+            ids.insert(id)
+        }
+        return ids
     }
 
     private static func applyProfile(

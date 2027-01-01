@@ -20,6 +20,7 @@ final class ShellRenderedWidget {
     let resources: ShellResources
     let text = ShellTextStore()
     let renderBudget: UInt64
+    private let isShipped: Bool
     var clicks: [(action: String, button: ShellEvent.Button)] = []
     var actions: [UInt32] = []
     var events: [ShellClick] = []
@@ -27,7 +28,9 @@ final class ShellRenderedWidget {
 
     convenience init(_ name: String) throws {
         let source = try Self.bundledSource(name)
-        try self.init(name: name, source: source.main, modules: source.modules, chunk: source.chunk)
+        try self.init(
+            name: name, source: source.main, modules: source.modules, chunk: source.chunk, isShipped: true
+        )
     }
 
     static func bundledSource(_ name: String) throws -> ShellWidgetSource {
@@ -67,7 +70,8 @@ final class ShellRenderedWidget {
         try self.init(
             name: source.chunk, source: source.main, modules: source.modules, chunk: source.chunk, scale: scale,
             resources: resources, fonts: ShellFontLibrary.shared.fonts(in: source.fontFolders),
-            memoryLimit: ShellWidgetPackage.memoryLimit, moduleLimit: source.moduleLimit, renderBudget: renderBudget
+            memoryLimit: ShellWidgetPackage.memoryLimit, moduleLimit: source.moduleLimit, renderBudget: renderBudget,
+            isShipped: true
         )
         guard source.isIslandRoot else { return }
         configure(ShellComponentCatalog.configurationBytes(
@@ -86,9 +90,11 @@ final class ShellRenderedWidget {
         fonts: ShellFontSet = .init(),
         memoryLimit: Int = 8 << 20,
         moduleLimit: Int? = nil,
-        renderBudget: UInt64 = ShellRenderTestBudget.ordinaryRender
+        renderBudget: UInt64 = ShellRenderTestBudget.ordinaryRender,
+        isShipped: Bool = false
     ) throws {
         self.renderBudget = renderBudget
+        self.isShipped = isShipped
         vm = try XCTUnwrap(ShellVM.make(memoryLimit: memoryLimit, fonts: fonts))
         if let moduleLimit { XCTAssertEqual(omni_vm_set_module_limit(vm, moduleLimit), OMNI_OK) }
         for module in modules {
@@ -141,8 +147,16 @@ final class ShellRenderedWidget {
         ShellLayerScene.engineQueue.sync {}
     }
 
+    func barTree() -> [UInt8] {
+        render(OMNI_VIEW_BAR)
+    }
+
     func renderPopout() -> [TreeNode] {
         tree(render(OMNI_VIEW_POPOUT))
+    }
+
+    func renderWindow() -> [TreeNode] {
+        tree(render(OMNI_VIEW_WINDOW))
     }
 
     func set(_ key: String, _ write: (inout ShellValueWriter) -> Void) {
@@ -200,6 +214,7 @@ final class ShellRenderedWidget {
             OMNI_OK,
             String(decoding: error.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
         )
+        if isShipped { XCTAssertEqual(ShellVM.problems(in: vm), []) }
         guard status == OMNI_OK else { return [] }
         let output = output(view)
         text.ingest(wire: output)

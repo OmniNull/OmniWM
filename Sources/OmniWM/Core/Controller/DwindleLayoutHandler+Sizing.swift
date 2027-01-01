@@ -130,7 +130,9 @@ extension DwindleLayoutHandler {
     func enableDwindleLayout() {
         guard let controller else { return }
         let engine = DwindleLayoutEngine()
-        engine.tabRailWidth = controller.tabRailReservedWidth
+        let reservation = tabRailReservation
+        engine.tabRailWidth = reservation.width
+        engine.tabRailEdge = reservation.edge
         engine.animationClock = controller.animationClock
         controller.dwindleEngine = engine
         controller.layoutRefreshController.requestRelayout(reason: .layoutConfigChanged)

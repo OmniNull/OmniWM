@@ -10,6 +10,12 @@ enum OverviewLayoutUpdate {
     case viewport
 }
 
+enum OverviewScrollOutcome {
+    case refused
+    case moved
+    case changedVisibleWindows
+}
+
 @MainActor
 struct OverviewLayerMotion {
     private let layer: CALayer
@@ -134,5 +140,45 @@ struct OverviewLayerMotion {
         animation.fromValue = from
         animation.toValue = to
         layer.add(animation, forKey: key)
+    }
+}
+
+@MainActor
+struct OverviewCameraMotion {
+    private static let key = "overview.transform"
+
+    private let layer: CALayer
+    private let displayed: CATransform3D
+    private let model: CATransform3D
+
+    init(_ layer: CALayer) {
+        self.layer = layer
+        model = layer.transform
+        displayed = if let animation = layer.animation(forKey: Self.key) as? CABasicAnimation {
+            layer.presentation()?.transform ?? (animation.fromValue as? NSValue)?.caTransform3DValue ?? model
+        } else {
+            model
+        }
+    }
+
+    func apply(_ transition: OverviewNativeTransition, at time: CFTimeInterval, replacing: Bool) {
+        guard replacing || !CATransform3DEqualToTransform(model, layer.transform) else { return }
+        guard time < transition.startTime + transition.duration, !CATransform3DEqualToTransform(
+            displayed,
+            layer.transform
+        )
+        else {
+            Self.remove(from: layer)
+            return
+        }
+        let animation = transition.makeAnimation(keyPath: "transform")
+        animation.beginTime = layer.convertTime(transition.startTime, from: nil)
+        animation.fromValue = NSValue(caTransform3D: displayed)
+        animation.toValue = NSValue(caTransform3D: layer.transform)
+        layer.add(animation, forKey: Self.key)
+    }
+
+    static func remove(from layer: CALayer) {
+        layer.removeAnimation(forKey: key)
     }
 }

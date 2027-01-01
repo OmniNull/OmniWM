@@ -22,7 +22,7 @@ extension MouseEventHandler {
         let refresh = controller.layoutRefreshController
         let geometry = refresh.buildMonitorSnapshot(for: monitor)
         let region = engine.prepareLiveMoveTarget(
-            at: location, time: controller.animationClock.now(),
+            at: location, carriedCenter: frame.center, time: controller.animationClock.now(),
             workspaceFrame: geometry.workingFrame
         )
         guard engine.interactiveMove != nil else {
@@ -69,6 +69,7 @@ extension MouseEventHandler {
         guard let controller else { return }
         guard canHandleManagedMouseInteraction(controller: controller) else { return }
         guard !state.gestureOwnsWindowInteraction else { return }
+        followDragSign(to: location)
         if requirePressedButtonCheck {
             guard pressedMouseButtonsProvider() & button.pressedMask != 0 else {
                 cancelActiveMouseInteraction()
@@ -104,6 +105,7 @@ extension MouseEventHandler {
     }
 
     func updateActiveMove(at location: CGPoint, on monitor: Monitor? = nil) {
+        followDragSign(to: location)
         if state.moveLayout == .dwindle {
             handleDwindleMoveDrag(at: location, on: monitor)
         } else {

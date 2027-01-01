@@ -32,7 +32,7 @@ final class AXPostConfirmationReversionTests: XCTestCase {
     }
 
     func testFillFrameChangesConvergeAcrossVerticalRounding() async throws {
-        try await assertFillFrameChangesConvergeAcrossVerticalRounding(target: Scene.defaultTarget)
+        try await assertFrameChangesConvergeAcrossVerticalRounding(target: Scene.defaultTarget)
     }
 
     func testLandscapeFillFrameChangesConvergeAcrossVerticalRounding() async throws {
@@ -41,11 +41,24 @@ final class AXPostConfirmationReversionTests: XCTestCase {
             origin: standard.origin,
             size: CGSize(width: standard.height, height: standard.width)
         )
-        try await assertFillFrameChangesConvergeAcrossVerticalRounding(target: target)
+        try await assertFrameChangesConvergeAcrossVerticalRounding(target: target)
     }
 
-    private func assertFillFrameChangesConvergeAcrossVerticalRounding(target: CGRect) async throws {
+    func testFrameChangesConvergeInEveryOtherLoneWindowSize() async throws {
+        let area = Scene.defaultTarget
+        for fit in [
+            SingleWindowFit(mode: .widthPercent),
+            SingleWindowFit(mode: .custom, width: area.width / 2, height: area.height)
+        ] {
+            try await assertFrameChangesConvergeAcrossVerticalRounding(target: fit.frame(in: area), in: area, fit: fit)
+        }
+    }
+
+    private func assertFrameChangesConvergeAcrossVerticalRounding(
+        target: CGRect, in area: CGRect? = nil, fit: SingleWindowFit = .fullScreen
+    ) async throws {
         let controller = WindowAdmissionTestSupport.controller(ownedWindowRegistry: OwnedWindowRegistry())
+        controller.settings.dwindle.singleWindowFit = fit
         let scene = Scene(ledger: controller.axManager.frameLedger, target: target)
         let refresh = controller.layoutRefreshController
         let handler = controller.axEventHandler
@@ -57,8 +70,8 @@ final class AXPostConfirmationReversionTests: XCTestCase {
         let displayId = UInt32(scene.pid)
         let monitor = Monitor(
             id: .init(displayId: displayId), displayId: displayId,
-            frame: scene.target, visibleFrame: scene.target, hasNotch: false,
-            name: "Dwindle Fill", isMain: true
+            frame: area ?? target, visibleFrame: area ?? target, hasNotch: false,
+            name: "Dwindle", isMain: true
         )
         controller.workspaceManager.applyMonitorConfigurationChange([monitor])
         let name = "91"
@@ -77,6 +90,7 @@ final class AXPostConfirmationReversionTests: XCTestCase {
         let snapshot = try XCTUnwrap(layout.makeWorkspaceSnapshot(
             workspaceId: workspace, monitor: monitor, resolveConstraints: false, isActiveWorkspace: true
         ))
+        XCTAssertEqual(snapshot.settings.singleWindowFit, fit)
         let context = layout.layoutDiffContext(
             snapshot: snapshot, engine: engine, reassertHidden: false, animationTime: nil
         )

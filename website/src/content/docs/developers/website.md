@@ -83,7 +83,7 @@ Verify feature blurbs, demo labels and examples against the version in `src/data
 
 - `src/data/maintainers.ts`, `employers.ts`, `education.ts`, `contributors.ts` mirror the machine-generated credits block in the repository README (`<!-- contributors:start -->` … `<!-- contributors:end -->`). When crediting someone new, update both.
 - `src/data/reporters.ts` lists people whose bug reports led to fixes. The README has no copy, so this is the only file to update.
-- `src/data/sponsors.ts` mirrors the rank-ordered list in `Sources/OmniWM/UI/SponsorsView.swift`; sponsor avatars in `public/credits/sponsors/` are copies of the app-bundled images in `Sources/OmniWM/Resources/`.
+- Before a release, run `make sponsors` from the repository root to download the published list and photo sheet, verify the SHA-256 digest and update both the app and the site. The landing page uses `src/data/sponsors.json` and `public/credits/sponsors.jpg` until it can load a newer matching pair from OmniWM-Community.
 - Employer and education logos in `public/credits/` are self-hosted copies downloaded once from the README's logo URLs.
 
 ## Brand assets

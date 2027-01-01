@@ -56,7 +56,6 @@ final class ShellWidgetInspectorTests: XCTestCase {
             for option in options {
                 try await configuration.reset(table: "widgets." + option.widget)
                 await editor.reload()
-                _ = await editor.selectWidget(option.widget)
                 let window = NSWindow(
                     contentRect: CGRect(x: 0, y: 0, width: 600, height: 620),
                     styleMask: [.titled], backing: .buffered, defer: false
@@ -180,13 +179,10 @@ final class ShellWidgetInspectorTests: XCTestCase {
 
     private func inspector(editor: ShellDesktopEditor, widget: String, appearance: NSAppearance.Name) -> NSView {
         NSHostingView(
-            rootView: Form {
-                ShellDesktopWidgetInspector(editor: editor, widget: widget)
-            }
-            .formStyle(.grouped)
-            .environment(\.locale, Locale(identifier: "en"))
-            .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
-            .transaction { $0.animation = nil }
+            rootView: BarWidgetPage(editor: BarEditor(desktop: editor), widget: widget)
+                .environment(\.locale, Locale(identifier: "en"))
+                .environment(\.colorScheme, appearance == .darkAqua ? .dark : .light)
+                .transaction { $0.animation = nil }
         )
     }
 

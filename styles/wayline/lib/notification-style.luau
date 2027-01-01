@@ -4,7 +4,7 @@
 local presentation = require("./notification-presentation")
 
 return presentation({
-    scale = function(ctx) return ctx.data.bar.style.height / 40 end,
+    scale = function(ctx) return ctx.select("bar", "style", "height") / 40 end,
     hover = "foreground/0.07",
     buttonRadius = 7,
     icon = function(issue, size)
@@ -12,7 +12,7 @@ return presentation({
             weight = "semibold", color = "accentForeground" }
     end,
     bar = function(ctx, props)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local size = style.height * 0.8
         local radius = math.floor(size * 0.24)
         local tile = { w = size, h = size,

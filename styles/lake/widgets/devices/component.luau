@@ -13,15 +13,14 @@ end
 
 return { views = { compact = function(ctx)
     local data = service.snapshot(ctx)
-    local devices = service.connected(data)
-    return view.compact(ctx, "headphones", if not data then "—" else tostring(#devices), "#93c5fd")
+    local count = if data and data.access == "granted" then tostring(#service.connected(data)) else "—"
+    return view.compact(ctx, "headphones", count, "#93c5fd")
 end, expanded = function(ctx)
     local data = service.snapshot(ctx)
     local rows = { gap = 12, align = "top", dy = (ctx.view.props or {}).top or 0 }
     if not data then rows[1] = ui.text{ text = "Bluetooth unavailable", color = view.secondary }
     elseif data.access ~= "granted" then
-        rows[1] = ui.text{ text = "Bluetooth access: " .. data.access, color = view.secondary }
-        rows[2] = view.button("lock.open", if data.access == "notDetermined" then service.authorize else service.settings)
+        rows[1] = view.setup("Set Up the Bluetooth Device List…", service.authorize)
     elseif not data.power then rows[1] = ui.text{ text = "Bluetooth is off", color = view.secondary }; rows[2] = view.button("gearshape", service.settings)
     else
         local devices = service.connected(data)

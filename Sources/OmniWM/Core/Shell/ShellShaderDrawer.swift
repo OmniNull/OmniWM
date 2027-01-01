@@ -26,6 +26,7 @@ final class ShellShaderDrawer {
         var revision = 0
         var surfaces: [IOSurface] = []
         var textures: [any MTLTexture] = []
+        var scale: CGFloat = 0
         var width = 0
         var height = 0
         var next = 0
@@ -140,12 +141,12 @@ final class ShellShaderDrawer {
     }
 
     func alpha(_ slot: Int32, at point: CGPoint) -> Float? {
-        guard let target = targets[slot], let index = target.displayed, index < target.surfaces.count else {
-            return nil
-        }
-        let x = Int((point.x * scale).rounded(.down))
-        let y = Int((point.y * scale).rounded(.down))
-        guard x >= 0, y >= 0, x < target.width, y < target.height else { return 0 }
+        guard let target = targets[slot], let index = target.displayed, target.surfaces.indices.contains(index)
+        else { return nil }
+        let bounds = target.layer.bounds
+        guard bounds.contains(point) else { return 0 }
+        let x = Int(point.x / bounds.width * CGFloat(target.width))
+        let y = Int(point.y / bounds.height * CGFloat(target.height))
         let surface = target.surfaces[index]
         surface.lock(options: .readOnly, seed: nil)
         defer { surface.unlock(options: .readOnly, seed: nil) }
@@ -163,8 +164,9 @@ final class ShellShaderDrawer {
 
     func resize(_ slot: Int32) {
         guard let target = targets[slot] else { return }
-        let (width, height) = pixels(of: target.layer)
-        guard width != target.width || height != target.height else { return }
+        let scale = Self.scale(for: target.layer.bounds.size, backingScale: scale)
+        let (width, height) = Self.pixels(of: target.layer.bounds.size, scale: scale)
+        guard scale != target.scale || width != target.width || height != target.height else { return }
         draw(slot, target)
     }
 
@@ -352,7 +354,7 @@ extension ShellShaderDrawer {
     ) {
         var uniforms = target.input.uniforms(
             size: target.layer.bounds.size,
-            scale: scale,
+            scale: target.scale,
             elapsed: now - target.start,
             now: now,
             transition: transition,
@@ -368,6 +370,7 @@ extension ShellShaderDrawer {
 
     private func ready(_ target: Target, device: any MTLDevice) -> Bool {
         if let group = target.group {
+            target.scale = scale
             guard !target.inFlight else {
                 target.pending = true
                 return false
@@ -387,8 +390,9 @@ extension ShellShaderDrawer {
             target.source = resources.mapped
             return true
         }
-        let (width, height) = pixels(of: target.layer)
-        guard width > 0, height > 0, width <= Self.maximumPixels, height <= Self.maximumPixels else { return false }
+        target.scale = Self.scale(for: target.layer.bounds.size, backingScale: scale)
+        let (width, height) = Self.pixels(of: target.layer.bounds.size, scale: target.scale)
+        guard width > 0, height > 0 else { return false }
         guard !target.inFlight else {
             target.pending = true
             return false
@@ -441,10 +445,6 @@ extension ShellShaderDrawer {
         target.height = height
         target.next = 0
         return true
-    }
-
-    private func pixels(of layer: CALayer) -> (Int, Int) {
-        (Int((layer.bounds.width * scale).rounded(.up)), Int((layer.bounds.height * scale).rounded(.up)))
     }
 
     private var shaderRate: Int {

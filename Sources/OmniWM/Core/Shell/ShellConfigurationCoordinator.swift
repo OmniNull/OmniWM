@@ -19,6 +19,7 @@ final class ShellConfigurationCoordinator {
     private(set) var catalog: ShellConfigurationCatalog?
     private(set) var widgetSchemas: [String: ShellRootSettings] = [:]
     private(set) var networkDeclarations: [ShellNetworkDeclaration] = []
+    @ObservationIgnored private var declaredComponents: [ShellComponentInstance]?
     private(set) var barLayout: ShellBarLayout?
 
     private(set) var styles: [ShellStyle] = [] {
@@ -43,6 +44,7 @@ final class ShellConfigurationCoordinator {
     @ObservationIgnored private var defaultsInstalled = false
     @ObservationIgnored private var metadataScope: MetadataScope?
     @ObservationIgnored private var inputs: ShellConfigurationInputs?
+    @ObservationIgnored private(set) var configVersions: SettingsFileVersions?
     @ObservationIgnored private var previewConfigurations: [String: ShellConfig] = [:]
     @ObservationIgnored private let editorSnapshots = ShellEditorSnapshotCache()
     @ObservationIgnored private var previewGeneration: UInt64 = 0
@@ -57,8 +59,8 @@ final class ShellConfigurationCoordinator {
             ShellDirectoryObservation(watchLinks: true, onChange: $0)
         }
 
-    @ObservationIgnored var removalGuard: (@MainActor (String) async -> Bool)?
     @ObservationIgnored var onStyleReceiptsChanged: (@MainActor ([ShellStyle]) -> Void)?
+    @ObservationIgnored var onLoad: (@MainActor (ShellConfigurationInputs.Prepared) async -> Void)?
     @ObservationIgnored var onSave: (@MainActor (ShellConfig) -> Void)?
     @ObservationIgnored var packageAdmissionHeld = false
     @ObservationIgnored var packageAdmissionGeneration: UInt64 = 0
@@ -119,13 +121,16 @@ final class ShellConfigurationCoordinator {
     private func refresh(onlyIfNeeded: Bool) async throws {
         try await ordered { [self] in
             if onlyIfNeeded, metadataScope != nil { return }
-            if !defaultsInstalled {
-                let backups = try await persistence().perform { ShellDefaults.sync(into: $0) }
-                if !backups.isEmpty { onDefaultsUpdated(backups) }
-                defaultsInstalled = true
-            }
+            try await installDefaults()
             try await reload(scanInputs: true)
         }
+    }
+
+    func installDefaults() async throws {
+        guard !defaultsInstalled else { return }
+        let backups = try await persistence().perform { ShellDefaults.sync(into: $0) }
+        if !backups.isEmpty { onDefaultsUpdated(backups) }
+        defaultsInstalled = true
     }
 
     func previewConfig(profile: String) async throws -> ShellConfig {
@@ -185,11 +190,8 @@ final class ShellConfigurationCoordinator {
             throw ShellComponentCatalog
                 .Failure("The shell setting at \(key) could not be edited. No settings were changed.")
         }
-        try await setNode(
-            try value.map { try SettingsLuauValue.encoding($0) },
-            path: ["widgets", widget, key],
-            profile: profile
-        )
+        let node = try value.map { try SettingsLuauValue.encoding($0) }
+        try await setNode(node, path: ["widgets", widget, key], profile: profile)
     }
 
     func setWeather<Value: Encodable>(_ value: Value?) async throws {
@@ -238,27 +240,6 @@ final class ShellConfigurationCoordinator {
             let revision = try await persistence().persist(edit.change, profile: layout.profile, root: layout.root)
             try await saved()
             return IslandCommit(instanceID: edit.instanceID, revision: revision)
-        }
-    }
-
-    func editBar(
-        profile: String? = nil,
-        confirm: ShellIslandConfigWriter.Confirmation? = nil,
-        _ change: @escaping @MainActor (inout ShellBarLayout) -> Void
-    ) async throws {
-        let profile = try await targetProfile(profile)
-        try await ordered { [self] in
-            let snapshot = try await load(profile: profile)
-            var layout = try await persistence().perform {
-                ShellBarLayout(config: snapshot, shellDirectory: $0)
-            }
-            change(&layout)
-            let next = layout
-            _ = try await persistence().perform(confirm: confirm) { directory in
-                try next.save(shellDirectory: directory)
-                return true
-            }
-            try await saved()
         }
     }
 
@@ -337,7 +318,7 @@ extension ShellConfigurationCoordinator {
         return try await load().profile
     }
 
-    private func load(profile: String? = nil) async throws -> ShellConfig {
+    func load(profile: String? = nil) async throws -> ShellConfig {
         let snapshot = try await prepared(profile: profile).config
         if let profile, snapshot.profile != profile { throw ShellBarLayout.Unreadable(problem: profile) }
         return snapshot
@@ -352,14 +333,9 @@ extension ShellConfigurationCoordinator {
     private func reload(scanInputs: Bool = false, refreshMetadata: Bool = false, didSave: Bool = false) async throws {
         let loaded = try await prepared()
         let snapshot = loaded.config
+        if config != snapshot { await onLoad?(loaded) }
         let previousInputs = inputs
-        let nextInputs = if scanInputs || inputs == nil || config.helperFiles != snapshot.helperFiles {
-            try await persistence().perform { directory in
-                try ShellConfigurationInputs(directory: directory, config: snapshot)
-            }
-        } else {
-            try await persistence().perform { _ in previousInputs?.updatingConfiguration() }
-        }
+        let nextInputs = try await inputs(for: snapshot, scanning: scanInputs)
         let metadata: ShellConfigurationCatalogLoader.Metadata
         var problem: String?
         do { metadata = try await self.metadata(for: snapshot, inputs: nextInputs, refresh: refreshMetadata) }
@@ -373,6 +349,9 @@ extension ShellConfigurationCoordinator {
                 ShellBarLayout(config: snapshot, shellDirectory: directory)
             )
         }
+        guard loaded.versions?.isCurrent != false else {
+            return try await reload(scanInputs: scanInputs, refreshMetadata: refreshMetadata, didSave: didSave)
+        }
         let configChanged = config != snapshot
         let problemsChanged = configProblems != loaded.problems
         let filesChanged = nextInputs?.files != previousInputs?.files
@@ -382,11 +361,13 @@ extension ShellConfigurationCoordinator {
         }
         if previousInputs == nil || nextInputs?.sources != previousInputs?.sources { sourceGeneration += 1 }
         config = snapshot
+        configVersions = loaded.versions
         configProblems = loaded.problems
         (styles, themes, barLayout) = listing
         widgetSchemas = metadata.schemas
         catalog = metadata.catalog
         networkDeclarations = metadata.network
+        declaredComponents = snapshot.island?.components
         metadataError = problem
         metadataScope = problem == nil ? MetadataScope(snapshot) : nil
         inputs = nextInputs
@@ -400,12 +381,21 @@ extension ShellConfigurationCoordinator {
         }
     }
 
+    private func inputs(for snapshot: ShellConfig, scanning: Bool) async throws -> ShellConfigurationInputs? {
+        let previous = inputs
+        let scans = scanning || previous == nil || config.helperFiles != snapshot.helperFiles
+        return try await persistence().perform { directory in
+            try scans ? ShellConfigurationInputs(directory: directory, config: snapshot) : previous?
+                .updatingConfiguration()
+        }
+    }
+
     private func metadata(
         for snapshot: ShellConfig, inputs nextInputs: ShellConfigurationInputs?, refresh: Bool
     ) async throws -> ShellConfigurationCatalogLoader.Metadata {
         let changed = refresh || metadataScope != MetadataScope(snapshot)
             || nextInputs?.metadata != inputs?.metadata
-        let networkChanged = changed || snapshot.island?.components != config.island?.components
+        let networkChanged = changed || snapshot.island?.components != declaredComponents
         let network = if networkChanged {
             try await catalogLoader.networkDeclarations(in: shellDirectory, configuration: snapshot)
         } else { networkDeclarations }

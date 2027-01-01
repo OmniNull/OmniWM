@@ -23,7 +23,10 @@ final class OverviewTabPicker: NSObject {
             item.target = self
             item.representedObject = member.handle
             item.state = member.handle == handle ? .on : .off
-            if let icon = member.appIcon { item.image = NSImage(cgImage: icon, size: NSSize(width: 16, height: 16)) }
+            if let icon = member.appIcon {
+                item.image = NSImage(cgImage: icon, size: NSSize(width: 16, height: 16))
+                item.preferredImageVisibility = .visible
+            }
             menu.addItem(item)
         }
     }

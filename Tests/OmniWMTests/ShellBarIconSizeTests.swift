@@ -23,7 +23,7 @@ final class ShellBarIconSizeTests: XCTestCase {
         ("media", ["play.fill"]),
         ("notifications", ["bell.badge"]),
         ("omniwm", ["omniwm", "rectangle.split.3x1"]),
-        ("privacy", ["mic.fill", "video.fill"]),
+        ("privacy", ["microphone.fill", "video.fill"]),
         ("stats", ["cpu", "memorychip"]),
         ("system-stats", ["gauge.with.needle"]),
         ("volume", ["speaker.wave.2.fill"]),

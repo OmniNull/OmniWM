@@ -182,6 +182,27 @@ final class CommandPaletteShellTests: XCTestCase {
         XCTAssertEqual(changes, ["draft", "draft日本"])
     }
 
+    func testReusedPalettePublishesTheNewDisplayScale() throws {
+        _ = NSApplication.shared
+        let widget = ShellWidgetSource(chunk: "=scale", main: """
+        function render(ctx) return ui.row{} end
+        function popout(ctx)
+            return ui.column{ w = 300, h = 80 * ctx.select("bar", "scale"), ui.input{ key = "query" } }
+        end
+        """, modules: [])
+        let source = ShellCommandPaletteSource(
+            config: ShellConfig(), bundled: true, fingerprint: [:], source: widget, directories: [],
+            resources: ShellResources(motion: MotionPolicy(animationsEnabled: false)),
+            permissions: ShellNetworkPermissions()
+        )
+        let shell = CommandPaletteShellPresenter(source: source, scale: 1, fieldFrame: Self.fieldFrame) { nil }
+        defer { shell.close() }
+        try awaitPaletteTree(shell) { shell.surface.size.height == 80 }
+        shell.updateDisplayContext(scale: 2)
+        try awaitPaletteTree(shell) { shell.surface.size.height == 160 }
+        XCTAssertEqual(shell.surface.scale, 2)
+    }
+
     func testSwiftQueryChangesReachTheFieldOnlyOutsideInputMethodComposition() throws {
         _ = NSApplication.shared
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -294,6 +315,37 @@ final class CommandPaletteShellTests: XCTestCase {
         try awaitPaletteTree(shell) { shell.fallback && shell.hasTree }
         XCTAssertNotNil(shell.surface.layout.handle(forKey: CommandPaletteShellPresenter.queryKey))
         XCTAssertTrue(fixture.palette.presentation.shell === shell)
+    }
+
+    func testALoopStopsAndStartsWithTheAnimationsAndThePowerState() throws {
+        ShellWidgetSurface.savesPowerOverride = false
+        defer { ShellWidgetSurface.savesPowerOverride = nil }
+        let fixture = CommandPaletteFocusFixture()
+        defer { fixture.cleanup() }
+        fixture.controller.commandPaletteController = fixture.palette
+        fixture.controller.setAnimationsEnabled(true, persist: false)
+        _ = try fixture.show(mode: .windows)
+        let shell = try XCTUnwrap(fixture.palette.presentation.shell)
+        try awaitPaletteTree(shell) { shell.hasTree }
+        let loop = try ShellRenderedWidget(name: "loop", source: """
+        function render(ctx) return ui.box{ w = 4, h = 4, loop = { rotate = { 0, 360, 20 } } } end
+        """)
+        XCTAssertTrue(shell.surface.apply(loop.barTree(), text: loop.text))
+        let runs = { ShellLayerScene.engineQueue.sync { !shell.surface.scene.loops.isEmpty } }
+        XCTAssertTrue(runs())
+        let rests: [(Bool) -> Void] = [
+            { fixture.controller.setAnimationsEnabled(!$0, persist: false) },
+            {
+                ShellWidgetSurface.savesPowerOverride = $0
+                NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+            }
+        ]
+        for rest in rests {
+            for stops in [true, false] {
+                rest(stops)
+                XCTAssertNotEqual(runs(), stops)
+            }
+        }
     }
 
     func testRepeatedRenderFailuresFallBackOnlyAtTheHostLimitAndResetOnSuccess() throws {

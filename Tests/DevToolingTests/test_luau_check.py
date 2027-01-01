@@ -129,24 +129,25 @@ class LuauCheckGateTests(unittest.TestCase):
 
     def test_clean_examples_pass_against_the_shell_definitions(self):
         examples = self.examples()
-        count, problems = gate.check_examples(self.shell_stub({}, gate.SHELL_DEFINITIONS), examples)
+        count, problems = gate.check_examples(self.shell_stub({}, gate.SHELL_DEFINITIONS), [examples])
         self.assertEqual(problems, [])
         self.assertEqual(count, len(list(examples.rglob("*.luau"))))
 
     def test_examples_are_not_checked_against_the_settings_definitions(self):
-        _, problems = gate.check_examples(self.shell_stub({}, gate.DEFINITIONS), self.examples())
+        _, problems = gate.check_examples(self.shell_stub({}, gate.DEFINITIONS), [self.examples()])
         self.assertEqual(len(problems), 1)
         self.assertIn("unexpected definitions", problems[0])
 
     def test_a_diagnostic_in_an_example_is_reported(self):
         definitions = self.root / "shell.d.luau"
-        count, problems = gate.check_examples(self.shell_stub({"init.luau": "unexpected"}, definitions), self.examples(), definitions)
+        count, problems = gate.check_examples(self.shell_stub({"init.luau": "unexpected"}, definitions), [self.examples()], definitions)
         self.assertEqual(len(problems), 1)
         self.assertIn("OmniShell examples reported diagnostics", problems[0])
         self.assertIn("init.luau", problems[0])
 
     def test_a_missing_example_folder_is_reported(self):
-        count, problems = gate.check_examples(self.shell_stub({}, gate.SHELL_DEFINITIONS), self.root / "absent")
+        folders = [self.examples(), self.root / "absent"]
+        count, problems = gate.check_examples(self.shell_stub({}, gate.SHELL_DEFINITIONS), folders)
         self.assertEqual(count, 0)
         self.assertEqual(len(problems), 1)
 

@@ -19,18 +19,18 @@ enum DwindleAction: Equatable, Hashable {
 extension DwindleAction {
     func actionDisplayName() -> String {
         switch self {
-        case .moveToRoot: "Move to Root"
-        case .toggleSplit: "Toggle Split"
-        case .swapSplit: "Swap Split"
+        case .moveToRoot: "Give Tile Its Own Side"
+        case .toggleSplit: "Rotate Divider"
+        case .swapSplit: "Swap Sides of Divider"
         case .resizeAlongAxis(.horizontal, true): "Grow Horizontally"
         case .resizeAlongAxis(.horizontal, false): "Shrink Horizontally"
         case .resizeAlongAxis(.vertical, true): "Grow Vertically"
         case .resizeAlongAxis(.vertical, false): "Shrink Vertically"
-        case .resizeFocusedWindow(true): "Grow Focused Window"
-        case .resizeFocusedWindow(false): "Shrink Focused Window"
+        case .resizeFocusedWindow(true): "Make Tile Larger"
+        case .resizeFocusedWindow(false): "Make Tile Smaller"
         case let .resizeInDirection(direction): Self.resizeDisplayName(toward: direction)
         case let .preselect(direction): Self.preselectDisplayName(toward: direction)
-        case .preselectClear: "Clear Preselection"
+        case .preselectClear: "Cancel Next Window Placement"
         }
     }
 
@@ -45,10 +45,10 @@ extension DwindleAction {
 
     private static func preselectDisplayName(toward direction: Direction) -> String {
         switch direction {
-        case .left: "Preselect Left"
-        case .right: "Preselect Right"
-        case .up: "Preselect Up"
-        case .down: "Preselect Down"
+        case .left: "Open Next Window on the Left"
+        case .right: "Open Next Window on the Right"
+        case .up: "Open Next Window Above"
+        case .down: "Open Next Window Below"
         }
     }
 

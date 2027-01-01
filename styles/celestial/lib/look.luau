@@ -25,6 +25,11 @@ local SYMBOLS = {
     ["gauge.with.needle"] = "monitoring",
 }
 
+local PRIVACY_SYMBOLS = {
+    camera = "videocam", microphone = "mic", screenRecording = "screen_record", systemAudio = "graphic_eq",
+    location = "near_me",
+}
+
 local CONTROL_CENTER_SYMBOLS = {
     ["square.grid.2x2"] = "dashboard",
     ["speaker.wave.2.fill"] = "volume_up",
@@ -95,7 +100,7 @@ local function calendarAgenda(event, first)
 end
 
 local function batteryChip(ctx, m, mode)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 60
     local tint = m.low and "error" or "secondaryAccent"
     local glyph = mode == "inside" and require("./battery").cell(m, 30 * scale, 15 * scale, m.text)
@@ -111,7 +116,7 @@ local function batteryChip(ctx, m, mode)
 end
 
 local function iconPill(ctx, name, symbol)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 60
     local size = tokens.icon.medium * scale
     local glyph
@@ -129,7 +134,7 @@ local function iconPill(ctx, name, symbol)
 end
 
 local function statsMeter(ctx, entry, variant)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 60
     local tint = entry.key == "cpu" and "accent" or "tertiaryAccent"
     local text = entry.available and ctx.format.percent(entry.value / 100) or "--"
@@ -403,7 +408,7 @@ return require("./skin")({
     end,
     bluetoothPanel = status.bluetooth,
     statsBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local items = {}
         for _, entry in m.meters do
             items[#items + 1] = statsMeter(ctx, entry, m.variant)
@@ -415,7 +420,7 @@ return require("./skin")({
         return status.pane(performance, ctx)
     end,
     inputSourceBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 60
         return surface.pill(style, {
             ui.text{ text = m.short, font = "Google Sans Flex", size = tokens.label.large * scale,
@@ -444,12 +449,12 @@ return require("./skin")({
         return panel(ctx, props)
     end,
     privacyBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 60
         local items = {}
         for _, indicator in m.indicators do
             items[#items + 1] = m.icons
-                and surface.icon(indicator.key == "microphone" and "mic" or "videocam",
+                and surface.icon(PRIVACY_SYMBOLS[indicator.key],
                     { size = tokens.icon.small * scale, color = indicator.color, filled = true })
                 or ui.box{ w = 6 * scale, h = 6 * scale, radius = 3 * scale, fill = indicator.color }
         end
@@ -461,7 +466,7 @@ return require("./skin")({
         return surface.pill(style, items)
     end,
     worldClockBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 60
         local items = { surface.icon("public", { size = tokens.icon.medium * scale, color = "secondaryAccent" }) }
         if style.vertical then
@@ -482,7 +487,7 @@ return require("./skin")({
         return surface.pill(style, items, { hover = status.hover })
     end,
     activeWindowBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 60
         local props = { gap = tokens.spacing.small * scale, hover = "accent/0.08",
             radius = tokens.rounding.large * scale, pad = tokens.padding.extraSmall * scale }
@@ -502,7 +507,7 @@ return require("./skin")({
         return ui.row(props)
     end,
     omniwmButton = function(ctx, glyph, locked)
-        local scale = ctx.data.bar.style.height / 60
+        local scale = ctx.select("bar", "style", "height") / 60
         glyph.size = tokens.body.large * 1.2 * scale
         glyph.weight = "semibold"
         local size = glyph.size + tokens.padding.small * scale
@@ -511,7 +516,7 @@ return require("./skin")({
     end,
     clockClick = "shell toggle dashboard",
     clockBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 60
         local size = tokens.body.small * 1.1 * scale
         local tint = "tertiaryAccent"
@@ -543,7 +548,7 @@ return require("./skin")({
         return ui.row(row)
     end,
     calendarBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 60
         local items = { surface.icon("calendar_month", { size = tokens.icon.medium * scale,
             color = "secondaryAccent" }) }
@@ -560,7 +565,7 @@ return require("./skin")({
         return surface.pill(style, items, { hover = status.hover })
     end,
     weatherBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 60
         return surface.pill(style, {
             surface.icon(icons.weather(m.code, m.isDay), { size = tokens.icon.medium * scale,
@@ -595,7 +600,7 @@ return require("./skin")({
         if not m.volume then
             return ui.box{ w = 0, h = 0 }
         end
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 60
         local tint = m.muted and "mutedForeground" or "secondaryAccent"
         return surface.pill(style, {
@@ -608,7 +613,7 @@ return require("./skin")({
     end,
     audioPanel = status.audio,
     mediaBar = function(ctx, m)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 60
         local items = { surface.icon(if m.playing then "music_note" else "pause", { color = "secondaryAccent",
             size = tokens.icon.medium * scale, filled = true, animate = "effects" }) }
@@ -643,7 +648,7 @@ return require("./skin")({
         return ui.column(rows)
     end,
     systemStatsButton = function(ctx, glyph)
-        local style = ctx.data.bar.style
+        local style = ctx.select("bar", "style")
         local scale = style.height / 60
         glyph.size = 24 * scale
         glyph.color = style.textColor ~= nil and "foreground" or "secondaryAccent"

@@ -207,7 +207,7 @@ extension LayoutRefreshController {
     ) {
         guard !frameUpdates.isEmpty else { return }
         let axManager = controller.axManager
-        for update in frameUpdates where axManager.skyLightLivePosition(for: update.windowId) != nil {
+        for update in frameUpdates where axManager.parkIntentOrigin(for: update.windowId) != nil {
             axManager.forceApplyNextFrame(for: update.windowId)
         }
         axManager.applyFramesParallel(

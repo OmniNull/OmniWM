@@ -2,7 +2,6 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import ScreenCaptureKit
 
 @MainActor
 final class ScreenCapturePermissionMonitor {
@@ -15,7 +14,7 @@ final class ScreenCapturePermissionMonitor {
     private var changeObservers: [UUID: @MainActor (Bool) -> Void] = [:]
 
     init(
-        preflight: @escaping @MainActor () -> Bool = { CGPreflightScreenCaptureAccess() },
+        preflight: @escaping @MainActor () -> Bool = { PrivacyAccess.allowsScreenCapture },
         notificationCenter: NotificationCenter = NSWorkspace.shared.notificationCenter
     ) {
         self.preflight = preflight
@@ -38,7 +37,7 @@ final class ScreenCapturePermissionMonitor {
     @discardableResult
     func refresh() -> Bool {
         let value = MainThreadAXSpanTrace.measure(.screenCapturePreflight) { preflight() } succeeded: { $0 }
-        updateGranted(value)
+        note(value)
         return value
     }
 
@@ -52,7 +51,7 @@ final class ScreenCapturePermissionMonitor {
         changeObservers.removeValue(forKey: id)
     }
 
-    private func updateGranted(_ value: Bool) {
+    func note(_ value: Bool) {
         let previous = granted
         granted = value
         guard let previous, previous != value else { return }
@@ -65,7 +64,6 @@ final class ScreenCapturePermissionMonitor {
     }
 
     func noteCaptureFailure(_ error: any Error) {
-        guard (error as? SCStreamError)?.code == .userDeclined else { return }
-        updateGranted(false)
+        if error as? SkyLightWindowStream.StartFailure == .denied { note(false) }
     }
 }

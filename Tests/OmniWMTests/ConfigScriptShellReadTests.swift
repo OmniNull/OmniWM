@@ -122,6 +122,7 @@ final class ConfigScriptShellReadTests: XCTestCase {
         ]
         let outbox = ShellWidgetOutbox { _ in }
         let failure = ShellScriptFailure(kind: .compile, message: "Cannot compile widget\nSee source")
+        let mistakes = ["ui.box: \"width\" is not a property."]
         return fixtures.enumerated().map { index, fixture in
             let (name, state, lane) = fixture
             let url = host.widgetsDirectory.appendingPathComponent("\(name)/init.luau")
@@ -130,6 +131,7 @@ final class ConfigScriptShellReadTests: XCTestCase {
                 widget.package = ShellWidgetPackage(name: name, generation: index, outbox: outbox)
             }
             if state == .failed { widget.lastFailure = failure }
+            if state == .loaded { widget.problems.script = mistakes }
             if state == .fallback { widget.fallback = failure }
             if lane == .leading { host.config.leading.append(name) }
             if lane == .center { host.config.center.append(name) }
@@ -138,6 +140,7 @@ final class ConfigScriptShellReadTests: XCTestCase {
             return IPCShellWidget(
                 name: name, source: url.path, state: state.rawValue,
                 error: state == .failed || state == .fallback ? failure.message : nil,
+                problems: state == .loaded ? mistakes : [],
                 placements: lane.map { [$0.rawValue] } ?? []
             )
         }.sorted { $0.name < $1.name }

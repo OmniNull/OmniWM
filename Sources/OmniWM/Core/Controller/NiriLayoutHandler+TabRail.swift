@@ -63,12 +63,17 @@ extension NiriLayoutHandler {
         mode: TabRailMode,
         pictures: borrowing NiriEdgePictures? = nil
     ) -> [TabRailGeometryCommand] {
-        let overlaysWindow = mode == .overlay
         let usesPictures = pictures != nil
+        let edge = engine.renderStyle.tabIndicatorEdge
+        let overlaysWindow = mode.effective(at: edge) == .overlay
+        let needsActiveWindow = overlaysWindow || usesPictures || edge == .top
         var commands: [TabRailGeometryCommand] = []
         for index in columns.indices where columns[index].isTabbed {
             let column = columns[index]
-            guard !engine.isLiveDraggedColumn(column) else {
+            let isDragged = engine.isLiveDraggedColumn(column)
+            let activeWindow = needsActiveWindow && !isDragged
+                ? engine.projectedActiveWindow(in: column, workspaceId: workspaceId) : nil
+            guard !isDragged, !activeWindowIgnoresTopBarReserve(activeWindow: activeWindow, edge: edge) else {
                 commands.append(TabRailGeometryCommand(
                     key: TabRailKey(workspaceId: workspaceId, owner: .niriColumn(column.id)),
                     tileFrame: .zero,
@@ -77,16 +82,19 @@ extension NiriLayoutHandler {
                 continue
             }
             var picture: NiriEdgePicturePresentation?
-            var leadingOffset: CGFloat = 0
-            if overlaysWindow || usesPictures,
-               let activeWindow = engine.projectedActiveWindow(in: column, workspaceId: workspaceId)
-            {
+            var tileInset = NiriRailTileInset.zero
+            if let activeWindow {
                 picture = pictures?.presentation(for: activeWindow.token)
-                if overlaysWindow { leadingOffset = overlayLeadingOffset(column: column, activeWindow: activeWindow) }
+                if overlaysWindow || edge == .top {
+                    tileInset = railTileInset(
+                        column: column, activeWindow: activeWindow, edge: edge,
+                        barReserve: engine.renderStyle.tabIndicatorWidth
+                    )
+                }
             }
             commands.append(tabRailGeometry(
                 column: column, workspaceId: workspaceId, visibleFrame: monitor.visibleFrame, picture: picture,
-                leadingOffset: leadingOffset
+                tileInset: tileInset, edge: edge
             ))
         }
         return commands
@@ -98,16 +106,16 @@ extension NiriLayoutHandler {
         monitor: Monitor
     ) -> [TabRailInfo] {
         guard let controller else { return [] }
-        let overlaysWindow = controller.settings.tabRailModeUntracked == .overlay
+        let edge = engine.renderStyle.tabIndicatorEdge
+        let overlaysWindow = controller.settings.tabRailModeUntracked.effective(at: edge) == .overlay
         var infos: [TabRailInfo] = []
         for column in engine.columns(in: workspaceId) where column.isTabbed && !engine.isLiveDraggedColumn(column) {
             let windows = engine.projectedWindows(in: column, workspaceId: workspaceId)
             guard windows.count > 1 else { continue }
 
-            guard let activeWindow = engine.projectedActiveWindow(
-                in: column,
-                workspaceId: workspaceId
-            ) else { continue }
+            guard let activeWindow = engine.projectedActiveWindow(in: column, workspaceId: workspaceId),
+                  !activeWindowIgnoresTopBarReserve(activeWindow: activeWindow, edge: edge)
+            else { continue }
             let activeWindowId = controller.workspaceManager.entry(for: activeWindow.token)?.windowId
             guard let activeStorageIndex = windows.firstIndex(where: { $0 === activeWindow }) else { continue }
             let activeVisualIndex = windows.count - 1 - activeStorageIndex
@@ -118,13 +126,18 @@ extension NiriLayoutHandler {
             ).map { tab in
                 tab.token.map { engine.isLiveDraggedWindow($0, in: workspaceId) } == true ? Self.blankTab(tab) : tab
             }
-            let usesPictures = engine.monitor(for: monitor.id)?.orientation == .vertical
-                || controller.settings.niri.showSharedEdgePreviewsUntracked
+            let isPortrait = engine.monitor(for: monitor.id)?.orientation == .vertical
+            let usesPictures = isPortrait || controller.settings.niri.showSharedEdgePreviewsUntracked
             let picture = usesPictures ? controller.niriEdgePictures.presentation(for: activeWindow.token) : nil
+            let tileInset = overlaysWindow || edge == .top
+                ? railTileInset(
+                    column: column, activeWindow: activeWindow, edge: edge,
+                    barReserve: engine.renderStyle.tabIndicatorWidth
+                )
+                : .zero
             let geometry = tabRailGeometry(
                 column: column, workspaceId: workspaceId, visibleFrame: monitor.visibleFrame, picture: picture,
-                nativeFrame: column.renderedFrame ?? column.frame,
-                leadingOffset: overlaysWindow ? overlayLeadingOffset(column: column, activeWindow: activeWindow) : 0
+                nativeFrame: column.renderedFrame ?? column.frame, tileInset: tileInset, edge: edge
             )
 
             infos.append(
@@ -152,15 +165,27 @@ extension NiriLayoutHandler {
         visibleFrame: CGRect,
         picture: NiriEdgePicturePresentation?,
         nativeFrame: CGRect? = nil,
-        leadingOffset: CGFloat = 0
+        tileInset: NiriRailTileInset = .zero,
+        edge: TabRailPosition = .left
     ) -> TabRailGeometryCommand {
         var frame = column.edgeHiddenFrame.map { picture == nil ? CGRect.zero : $0 }
             ?? nativeFrame ?? column.renderedFrame ?? .zero
-        if leadingOffset != 0, frame.width > leadingOffset {
-            frame = CGRect(
-                x: frame.minX + leadingOffset, y: frame.minY,
-                width: frame.width - leadingOffset, height: frame.height
-            )
+        if tileInset != .zero {
+            switch edge {
+            case .left where frame.width > tileInset.leading:
+                frame = CGRect(
+                    x: frame.minX + tileInset.leading, y: frame.minY,
+                    width: frame.width - tileInset.leading, height: frame.height
+                )
+            case .top where frame.width > tileInset.leading + tileInset.trailing && frame.height > tileInset.top:
+                frame = CGRect(
+                    x: frame.minX + tileInset.leading, y: frame.minY,
+                    width: frame.width - tileInset.leading - tileInset.trailing,
+                    height: frame.height - tileInset.top
+                )
+            default:
+                break
+            }
         }
         let isValid = !frame.isNull && !frame.isInfinite && frame.width > 0 && frame.height > 0
         return TabRailGeometryCommand(
@@ -172,11 +197,31 @@ extension NiriLayoutHandler {
         )
     }
 
-    private func overlayLeadingOffset(column: NiriContainer, activeWindow: NiriWindow) -> CGFloat {
+    private func activeWindowIgnoresTopBarReserve(activeWindow: NiriWindow?, edge: TabRailPosition) -> Bool {
+        guard edge == .top, let activeWindow else { return false }
+        return activeWindow.sizingMode == .fullscreen || activeWindow.sizingMode == .maximized
+    }
+
+    private func railTileInset(
+        column: NiriContainer,
+        activeWindow: NiriWindow,
+        edge: TabRailPosition,
+        barReserve: CGFloat
+    ) -> NiriRailTileInset {
         guard let windowFrame = activeWindow.renderedFrame ?? activeWindow.frame,
               let columnFrame = column.renderedFrame ?? column.frame
-        else { return 0 }
-        return windowFrame.minX - columnFrame.minX
+        else { return .zero }
+        switch edge {
+        case .left:
+            return NiriRailTileInset(leading: windowFrame.minX - columnFrame.minX)
+        case .top:
+            guard let settledWindow = activeWindow.frame, let settledColumn = column.frame else { return .zero }
+            return NiriRailTileInset(
+                leading: settledWindow.minX - settledColumn.minX,
+                trailing: settledColumn.maxX - settledWindow.maxX,
+                top: max(0, settledColumn.maxY - settledWindow.maxY - barReserve)
+            )
+        }
     }
 
     private static func blankTab(_ tab: TabRailTabInfo) -> TabRailTabInfo {
@@ -350,4 +395,12 @@ extension NiriLayoutHandler {
             }
         }
     }
+}
+
+struct NiriRailTileInset: Equatable {
+    static let zero = NiriRailTileInset()
+
+    var leading: CGFloat = 0
+    var trailing: CGFloat = 0
+    var top: CGFloat = 0
 }

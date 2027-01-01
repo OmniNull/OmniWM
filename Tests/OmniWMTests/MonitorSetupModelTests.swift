@@ -2,221 +2,60 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import CoreGraphics
+import Foundation
 @testable import OmniWM
 import XCTest
 
+@MainActor
 final class MonitorSetupModelTests: XCTestCase {
     private let displayUUIDA = "AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA"
     private let displayUUIDB = "BBBBBBBB-BBBB-4BBB-8BBB-BBBBBBBBBBBB"
 
-    func testCompleteActiveCustomLayoutSeedsDraftAndPreservesMouseWarpChoice() {
-        let monitors = sideBySideMonitors()
-        let routing = [
-            routing(for: monitors[0], column: 9, row: -4),
-            routing(for: monitors[1], column: 9, row: 12)
-        ]
-
-        let draft = MonitorSetupDraft(
-            monitors: monitors,
-            routingMode: .custom,
-            arrangements: [MonitorArrangement(monitors: routing)],
-            mouseWarpEnabled: false,
-            workspaceConfigurations: []
+    func testSetupTurnsArrangingOnUnlessSomeoneFinishedItWithTheSwitchOff() {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("MonitorSetupModelTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let settings = SettingsStore(
+            persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
+            runtimeState: RuntimeStateStore(directory: directory, deferSaves: false), autosaveEnabled: false
         )
-
-        XCTAssertEqual(draft.cell(for: monitors[0].id), .init(column: 0, row: 0))
-        XCTAssertEqual(draft.cell(for: monitors[1].id), .init(column: 0, row: 1))
-        XCTAssertFalse(draft.mouseWarpEnabled)
-        XCTAssertTrue(draft.isCardinallyConnected)
-    }
-
-    func testDraftFallsBackToGeometryForInactiveOrIncompleteCustomLayouts() {
-        let monitors = sideBySideMonitors()
-        let inactiveRouting = [
-            routing(for: monitors[0], column: 0, row: 0),
-            routing(for: monitors[1], column: 0, row: 1)
-        ]
-
-        let cases: [(mode: MonitorRoutingMode, routing: [MonitorRoutingSettings])] = [
-            (.macOS, inactiveRouting),
-            (.custom, [routing(for: monitors[0], column: 0, row: 0)])
-        ]
-        for row in cases {
-            let draft = MonitorSetupDraft(
-                monitors: monitors, routingMode: row.mode,
-                arrangements: [MonitorArrangement(monitors: row.routing)],
-                mouseWarpEnabled: true, workspaceConfigurations: []
-            )
-            XCTAssertEqual(draft.cell(for: monitors[0].id), .init(column: 0, row: 0))
-            XCTAssertEqual(draft.cell(for: monitors[1].id), .init(column: 1, row: 0))
+        for (status, isOn, expected) in [
+            (MonitorSetupStatus.notPresented, false, true), (.dismissed, false, true), (.completed, false, false),
+            (.completed, true, true)
+        ] {
+            settings.monitorSetupStatus = status
+            settings.monitors.arrangesAutomatically = isOn
+            XCTAssertEqual(MonitorSetupDraft(monitors: [], settings: settings).arrangesAutomatically, expected)
         }
     }
 
-    func testCollidingMacOSSnapshotProducesUniqueCompactedCells() {
-        let first = makeMonitor(
-            displayId: 2,
-            name: "First",
-            displayUUID: displayUUIDA,
-            frame: CGRect(x: 0, y: 0, width: 1600, height: 900)
-        )
-        let second = makeMonitor(
-            displayId: 3,
-            name: "Second",
-            displayUUID: displayUUIDB,
-            frame: first.frame
-        )
+    func testSetupNoticesAStaircaseBuiltByHand() {
+        let beside = sideBySideMonitors()
+        let corner = [beside[0], makeMonitor(
+            displayId: 3, name: "Second", displayUUID: displayUUIDB,
+            frame: beside[1].frame.offsetBy(dx: 0, dy: beside[0].frame.maxY - beside[1].frame.minY)
+        )]
 
-        let draft = MonitorSetupDraft(
-            monitors: [first, second],
-            routingMode: .macOS,
-            arrangements: [],
-            mouseWarpEnabled: true,
-            workspaceConfigurations: []
-        )
-
-        XCTAssertEqual(Set(draft.cells.values).count, 2)
-        XCTAssertEqual(Set(draft.cells.values.map(\.column)), [0, 1])
-        XCTAssertEqual(Set(draft.cells.values.map(\.row)), [0])
+        XCTAssertFalse(MonitorSetupDraft.touchOnlyAtCorners(beside))
+        XCTAssertTrue(MonitorSetupDraft.touchOnlyAtCorners(corner))
+        XCTAssertFalse(MonitorSetupDraft.touchOnlyAtCorners([beside[0]]))
     }
 
-    func testPlaceSwapsOccupantAndCompactsUnusedAxes() {
-        let monitors = threeSideBySideMonitors()
-        var draft = MonitorSetupDraft(
-            monitors: monitors,
-            routingMode: .macOS,
-            arrangements: [],
-            mouseWarpEnabled: true,
-            workspaceConfigurations: []
-        )
-
-        draft.place(monitors[0].id, at: .init(column: 2, row: 0))
-
-        XCTAssertEqual(draft.cell(for: monitors[0].id), .init(column: 2, row: 0))
-        XCTAssertEqual(draft.cell(for: monitors[1].id), .init(column: 1, row: 0))
-        XCTAssertEqual(draft.cell(for: monitors[2].id), .init(column: 0, row: 0))
-
-        draft.place(monitors[1].id, at: .init(column: 8, row: 5))
-
-        XCTAssertEqual(draft.cell(for: monitors[0].id), .init(column: 1, row: 0))
-        XCTAssertEqual(draft.cell(for: monitors[1].id), .init(column: 2, row: 1))
-        XCTAssertEqual(draft.cell(for: monitors[2].id), .init(column: 0, row: 0))
-    }
-
-    func testMoveUsesDirectionalCellAndCollisionSwap() {
+    func testADraftIsMadeForExactlyItsDisplays() {
         let monitors = sideBySideMonitors()
-        var draft = MonitorSetupDraft(
-            monitors: monitors,
-            routingMode: .macOS,
-            arrangements: [],
-            mouseWarpEnabled: true,
-            workspaceConfigurations: []
-        )
-
-        draft.move(monitors[0].id, direction: .right)
-
-        XCTAssertEqual(draft.cell(for: monitors[0].id), .init(column: 1, row: 0))
-        XCTAssertEqual(draft.cell(for: monitors[1].id), .init(column: 0, row: 0))
-
-        draft.move(monitors[0].id, direction: .down)
-
-        XCTAssertEqual(draft.cell(for: monitors[0].id), .init(column: 1, row: 1))
-        XCTAssertEqual(draft.cell(for: monitors[1].id), .init(column: 0, row: 0))
-        XCTAssertFalse(draft.isCardinallyConnected)
-    }
-
-    func testConnectivityMatchesRuntimeCardinalLines() {
-        let horizontal = sideBySideMonitors()
-        let diagonal = [
-            makeMonitor(
-                displayId: 2,
-                name: "First",
-                displayUUID: displayUUIDA,
-                frame: CGRect(x: 0, y: 0, width: 1000, height: 600)
-            ),
-            makeMonitor(
-                displayId: 3,
-                name: "Second",
-                displayUUID: displayUUIDB,
-                frame: CGRect(x: 1000, y: 600, width: 800, height: 500)
-            )
-        ]
-
-        let connectedDraft = MonitorSetupDraft(
-            monitors: horizontal,
-            routingMode: .macOS,
-            arrangements: [],
-            mouseWarpEnabled: true,
-            workspaceConfigurations: []
-        )
-        let disconnectedDraft = MonitorSetupDraft(
-            monitors: diagonal,
-            routingMode: .macOS,
-            arrangements: [],
-            mouseWarpEnabled: true,
-            workspaceConfigurations: []
-        )
-
-        XCTAssertTrue(connectedDraft.isCardinallyConnected)
-        XCTAssertFalse(disconnectedDraft.isCardinallyConnected)
-        XCTAssertEqual(disconnectedDraft.readiness(for: diagonal), .disconnected)
-    }
-
-    func testReadinessDetectsMonitorIdentitySetChanges() {
-        let monitors = sideBySideMonitors()
+        let draft = MonitorSetupDraft(monitors: monitors, workspaceConfigurations: [])
         let replacement = makeMonitor(
-            displayId: 4,
-            name: "Replacement",
-            displayUUID: "CCCCCCCC-CCCC-4CCC-8CCC-CCCCCCCCCCCC",
+            displayId: 4, name: "Replacement", displayUUID: "CCCCCCCC-CCCC-4CCC-8CCC-CCCCCCCCCCCC",
             frame: monitors[1].frame
         )
-        let draft = MonitorSetupDraft(
-            monitors: monitors,
-            routingMode: .macOS,
-            arrangements: [],
-            mouseWarpEnabled: true,
-            workspaceConfigurations: []
-        )
-
-        XCTAssertEqual(draft.readiness(for: monitors.reversed()), .ready)
         let reusedRuntimeID = makeMonitor(
-            displayId: monitors[1].displayId,
-            name: monitors[1].name,
-            displayUUID: "CCCCCCCC-CCCC-4CCC-8CCC-CCCCCCCCCCCC",
-            frame: monitors[1].frame
-        )
-        for current in [[monitors[0], replacement], [monitors[0], reusedRuntimeID]] {
-            XCTAssertEqual(draft.readiness(for: current), .monitorConfigurationChanged)
-            XCTAssertNil(draft.routingSettings(monitors: current))
-        }
-    }
-
-    func testRoutingSettingsStampStableIdentityForConnectedSet() throws {
-        let monitors = threeSideBySideMonitors()
-        let connected = Array(monitors.prefix(2))
-        let arrangement = MonitorArrangement(monitors: MonitorRouting.seedLayout(from: monitors))
-        let draft = MonitorSetupDraft(
-            monitors: connected,
-            routingMode: .custom,
-            arrangements: [arrangement],
-            mouseWarpEnabled: true,
-            workspaceConfigurations: []
+            displayId: monitors[1].displayId, name: monitors[1].name,
+            displayUUID: "CCCCCCCC-CCCC-4CCC-8CCC-CCCCCCCCCCCC", frame: monitors[1].frame
         )
 
-        let updated = try XCTUnwrap(draft.routingSettings(monitors: connected))
-        let first = try XCTUnwrap(MonitorSettingsStore.get(for: connected[0], in: updated))
-        let second = try XCTUnwrap(MonitorSettingsStore.get(for: connected[1], in: updated))
-
-        XCTAssertEqual(first.monitorName, connected[0].name)
-        XCTAssertEqual(first.monitorDisplayUUID, displayUUIDA)
-        XCTAssertEqual(first.monitorDisplayId, connected[0].displayId)
-        XCTAssertEqual(second.monitorName, connected[1].name)
-        XCTAssertEqual(second.monitorDisplayUUID, displayUUIDB)
-        XCTAssertEqual(second.monitorDisplayId, connected[1].displayId)
-        XCTAssertEqual(first.gridColumn, 0)
-        XCTAssertEqual(second.gridColumn, 1)
-        XCTAssertEqual(updated.count, connected.count)
-        XCTAssertNil(MonitorSettingsStore.get(for: monitors[2], in: updated))
-        XCTAssertEqual(arrangement.monitors.count, 3)
+        XCTAssertTrue(draft.isMade(for: monitors.reversed()))
+        XCTAssertFalse(draft.isMade(for: [monitors[0], replacement]))
+        XCTAssertFalse(draft.isMade(for: [monitors[0], reusedRuntimeID]))
     }
 
     func testWorkspaceReassignmentChangesDraftCoverageWithoutChangingConfigurationIdentity() {
@@ -227,9 +66,6 @@ final class MonitorSetupModelTests: XCTestCase {
         ]
         var draft = MonitorSetupDraft(
             monitors: monitors,
-            routingMode: .macOS,
-            arrangements: [],
-            mouseWarpEnabled: true,
             workspaceConfigurations: configurations
         )
 
@@ -252,9 +88,6 @@ final class MonitorSetupModelTests: XCTestCase {
         ]
         var draft = MonitorSetupDraft(
             monitors: monitors,
-            routingMode: .macOS,
-            arrangements: [],
-            mouseWarpEnabled: true,
             workspaceConfigurations: configurations
         )
         XCTAssertFalse(draft.hasWorkspaceCoverage(in: monitors))
@@ -292,9 +125,6 @@ final class MonitorSetupModelTests: XCTestCase {
     func testEmptyMonitorSetDoesNotHaveWorkspaceCoverage() {
         let draft = MonitorSetupDraft(
             monitors: [],
-            routingMode: .macOS,
-            arrangements: [],
-            mouseWarpEnabled: true,
             workspaceConfigurations: [WorkspaceConfiguration(name: "1", monitorAssignment: .main)]
         )
 
@@ -431,19 +261,6 @@ final class MonitorSetupModelTests: XCTestCase {
             hasNotch: false,
             name: name,
             displayUUID: displayUUID
-        )
-    }
-
-    private func routing(
-        for monitor: Monitor,
-        column: Int,
-        row: Int
-    ) -> MonitorRoutingSettings {
-        MonitorRoutingSettings(
-            monitorName: monitor.name,
-            monitorDisplayUUID: monitor.displayUUID,
-            gridColumn: column,
-            gridRow: row
         )
     }
 }

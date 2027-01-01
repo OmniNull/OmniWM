@@ -38,9 +38,14 @@ final class HostedWindowPresenter {
             return
         }
 
-        let window = NSWindow(contentViewController: NSHostingController(rootView: content()))
+        let host = NSHostingController(rootView: content())
+        host.view.setFrameSize(contentSize)
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: contentSize), styleMask: styleMask, backing: .buffered,
+            defer: false
+        )
+        window.contentViewController = host
         window.title = title
-        window.styleMask = styleMask
         window.setContentSize(contentSize)
         window.minSize = minSize
         window.isReleasedWhenClosed = false

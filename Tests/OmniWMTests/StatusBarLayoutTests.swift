@@ -14,6 +14,18 @@ final class StatusBarLayoutTests: XCTestCase {
         (.dwindle, "rectangle.split.2x2")
     ]
 
+    func testAHiddenIconIsRepairedUnderEitherKeyMacOSReads() throws {
+        let suite = "StatusBarLayoutTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        for property in ["VisibleCC", "Visible"] {
+            let key = "NSStatusItem \(property) \(StatusItemPersistence.OwnedItem.main.autosaveName)"
+            defaults.set(false, forKey: key)
+            XCTAssertTrue(StatusItemPersistence.clearInvalidOwnedVisibilityPreferences(defaults: defaults), key)
+            XCTAssertNil(defaults.object(forKey: key), key)
+        }
+    }
+
     func testDisabledLayoutPreservesTheExistingImageAndTitle() {
         let icon = OmniWMBrandMark.statusItemImage(pointSize: StatusBarController.statusIconPointSize)
         XCTAssertTrue(StatusBarController.statusButtonImage(icon: icon, layout: nil) === icon)
@@ -385,6 +397,16 @@ final class StatusBarLayoutTests: XCTestCase {
             statusBar.refreshWorkspaces()
             XCTAssertTrue(button.image === image, "showIcon=\(showIcon)")
         }
+    }
+
+    func testTheRecordingPulseStopsWithTheAnimations() throws {
+        let controller = WindowAdmissionTestSupport.controller(prefix: "StatusBarPulse")
+        let (statusBar, button) = try makeStatusBar(for: controller, showIcon: true)
+        button.wantsLayer = true
+        statusBar.applyRecordingPulse(to: button, animationsEnabled: true)
+        try assertRepeatsForever(button.layer?.animation(forKey: statusBar.recordingPulseKey))
+        statusBar.applyRecordingPulse(to: button, animationsEnabled: false)
+        XCTAssertNil(button.layer?.animation(forKey: statusBar.recordingPulseKey))
     }
 
     func testTheUpdateDotIsDrawnOnceAndTheButtonImageIsWrittenOnlyWhenItAppearsOrClears() throws {

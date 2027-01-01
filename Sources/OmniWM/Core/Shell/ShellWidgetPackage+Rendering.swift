@@ -30,7 +30,9 @@ extension ShellWidgetPackage {
     func pacedTimedRender() -> Bool {
         guard let interval else { return true }
         let now = current.seconds
-        if let last = lastTimedRender, now >= last, now - last < interval {
+        if let last = lastTimedRender, now >= last,
+           (now / interval).rounded(.down) == (last / interval).rounded(.down)
+        {
             return false
         }
         lastTimedRender = now
@@ -44,6 +46,7 @@ extension ShellWidgetPackage {
             return
         }
         omni_vm_reset_strings(script.vm)
+        textSizer = ShellTextSizer()
         for (key, instance) in script.instances {
             await renderVisible(key, instance)
         }
@@ -60,6 +63,7 @@ extension ShellWidgetPackage {
             for view in ShellWidgetView.allCases { state.invalidations[view.rawValue] |= changed }
         }
         let visible = state.window?.visible ?? (state.bar?.surface?.visible != false)
+        var shown: UInt8 = 0
         for view in ShellWidgetView.allCases {
             switch key {
             case .bar:
@@ -67,33 +71,43 @@ extension ShellWidgetPackage {
             case .window:
                 guard view == .window else { continue }
             }
+            let bit: UInt8 = 1 << view.rawValue
+            shown |= bit
             let pending = state.invalidations[view.rawValue] & allowed
             if changed != nil {
                 let dependencies = state.deps[view.rawValue] | state.backgroundDemand
                 guard pending & dependencies != 0 else { continue }
             }
-            await render(key, instance, view, changed: pending, visible: visible)
+            let drawn = await render(key, instance, view, changed: pending, visible: visible)
+            state.failedViews = drawn ? state.failedViews & ~bit : state.failedViews | bit
             if visible { state.invalidations[view.rawValue] &= ~allowed }
         }
+        guard state.drawsOldOptions, visible, state.failedViews & shown == 0 else { return }
+        state.drawsOldOptions = false
+        outbox.drewNewOptions(name: name, generation: generation)
     }
 
+    @discardableResult
     func render(
         _ key: ShellInstanceKey,
         _ instance: OpaquePointer,
         _ view: ShellWidgetView,
         changed: UInt64 = 0,
         visible: Bool = true
-    ) async {
-        guard !closing, let script, script.instances[key] == instance else { return }
+    ) async -> Bool {
+        guard !closing, let script, script.instances[key] == instance else { return false }
         hydrate(key, instance)
         collectIfNeeded(script.vm)
         let trace = traceContext(key, view: view.traceLabel)
+        let tree = ShellTreeKey(instance: key, view: view)
         let admission = omni_instance_begin_update(instance, view.wire, changed, visible)
         guard admission == OMNI_OK else {
-            fail(admission)
-            return
+            fail(admission, tree: tree)
+            return false
         }
         defer { omni_instance_cancel_update(instance, view.wire) }
+        var viewFailed = false
+        var drawn = true
         while !closing, self.script === script {
             let started = trace == nil ? 0 : CACurrentMediaTime()
             var step = omni_render_step_stats()
@@ -104,30 +118,67 @@ extension ShellWidgetPackage {
             flushMessages(key, instance)
             guard status == OMNI_OK else {
                 states[key]?.deps[view.rawValue] = .max
-                fail(status, deps: step.render.deps)
-                return
+                fail(status, deps: step.render.deps, tree: tree)
+                return false
             }
-            if step.unit_status != OMNI_OK { log(1) { _ in lastError() } }
+            if step.unit_status != OMNI_OK {
+                viewFailed = noteUnitFailure(step.unit_status, of: key)
+                drawn = false
+            }
             if step.kind == OMNI_RENDER_ASSEMBLE, step.render.changed != 0, let state = states[key] {
-                var size = 0
-                if let bytes = omni_instance_output(instance, view.wire, &size) {
-                    state.sequences[view.rawValue] += 1
-                    outbox.publish(
-                        name: name, generation: generation, key: ShellTreeKey(instance: key, view: view),
-                        sequence: state.sequences[view.rawValue],
-                        output: UnsafeRawBufferPointer(start: bytes, count: size), trace: trace
-                    )
-                }
+                publish(tree, of: instance, state, newText: step.render.new_strings > 0, trace: trace)
             }
             if step.done {
-                states[key]?.deps[view.rawValue] = step.render.deps
-                if states[key]?.backgroundDemand != step.background_deps {
-                    states[key]?.backgroundDemand = step.background_deps
-                    publishBackgroundDemand()
-                }
-                return
+                if viewFailed { reportViewFailure(of: tree) }
+                finishRender(tree, step)
+                return drawn
             }
             await Task.yield()
+        }
+        return false
+    }
+
+    private func publish(
+        _ tree: ShellTreeKey, of instance: OpaquePointer, _ state: InstanceState, newText: Bool,
+        trace: ShellFrameTraceContext?
+    ) {
+        var size = 0
+        guard let bytes = omni_instance_output(instance, tree.view.wire, &size) else { return }
+        let output = UnsafeRawBufferPointer(start: bytes, count: size)
+        state.sequences[tree.view.rawValue] += 1
+        let sequence = state.sequences[tree.view.rawValue]
+        guard newText else {
+            outbox.publish(
+                name: name, generation: generation, key: tree, sequence: sequence, output: output, trace: trace
+            )
+            return
+        }
+        var shaped: ShellShapedTexts?
+        textSizer.sizes(ofNewTextIn: output, shaped: &shaped).withUnsafeBytes { sizes in
+            outbox.publish(
+                name: name, generation: generation, key: tree, sequence: sequence, output: output,
+                textSizes: sizes, shaped: shaped, trace: trace
+            )
+        }
+    }
+
+    private func noteUnitFailure(_ status: omni_status, of key: ShellInstanceKey) -> Bool {
+        guard case .window = key else { return false }
+        viewFailure = ShellScriptFailure(status: status, message: lastError())
+        return true
+    }
+
+    private func reportViewFailure(of tree: ShellTreeKey) {
+        guard let failure = viewFailure else { return }
+        viewFailure = nil
+        outbox.fail(name: name, generation: generation, failure: failure, tree: tree)
+    }
+
+    private func finishRender(_ tree: ShellTreeKey, _ step: omni_render_step_stats) {
+        states[tree.instance]?.deps[tree.view.rawValue] = step.render.deps
+        if states[tree.instance]?.backgroundDemand != step.background_deps {
+            states[tree.instance]?.backgroundDemand = step.background_deps
+            publishBackgroundDemand()
         }
     }
 
@@ -194,6 +245,18 @@ extension ShellWidgetPackage {
         }
     }
 
+    func publishProblems(in script: ShellScript) {
+        let revision = omni_vm_problem_revision(script.vm)
+        guard revision != publishedProblemRevision else { return }
+        publishedProblemRevision = revision
+        let problems = ShellVM.problems(in: script.vm)
+        guard problems != publishedProblems else { return }
+        let added = problems.filter { !publishedProblems.contains($0) }
+        if !added.isEmpty { log(added.count) { added[$0] } }
+        publishedProblems = problems
+        outbox.report(name: name, generation: generation, problems: problems)
+    }
+
     func log(_ count: Int, _ line: (Int) -> String) {
         startLogWindowIfNeeded()
         let allowed = min(count, Self.logLimit - logsInWindow)
@@ -216,11 +279,12 @@ extension ShellWidgetPackage {
         droppedLogs = 0
     }
 
-    func fail(_ status: omni_status, deps: UInt64 = 0) {
+    func fail(_ status: omni_status, deps: UInt64 = 0, tree: ShellTreeKey? = nil) {
         outbox.fail(
             name: name,
             generation: generation,
             failure: ShellScriptFailure(status: status, message: lastError()),
+            tree: tree,
             deps: deps
         )
     }

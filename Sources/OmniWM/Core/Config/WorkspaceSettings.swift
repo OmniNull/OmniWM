@@ -93,6 +93,19 @@ final class WorkspaceSettings {
         rows.insert(row, at: index)
     }
 
+    var usesNiri: Bool {
+        configurations.contains { layoutType(for: $0.name) != .dwindle }
+    }
+
+    var usualLayout: LayoutType {
+        unusedLayout.map { $0 == .niri ? .dwindle : .niri } ?? (defaultLayoutType == .dwindle ? .dwindle : .niri)
+    }
+
+    var unusedLayout: LayoutType? {
+        let layouts = Set(configurations.map { layoutType(for: $0.name) == .dwindle ? LayoutType.dwindle : .niri })
+        return layouts.count == 1 ? layouts.contains(.niri) ? .dwindle : .niri : nil
+    }
+
     func layoutType(for workspaceName: String) -> LayoutType {
         let layout = Self.layout(for: workspaceName, in: configurations)
         return layout == .defaultLayout ? defaultLayoutType : layout

@@ -424,6 +424,12 @@ final class WorkspaceBarDataSourceTests: XCTestCase {
             to: fixture
         )
 
+        for token in [first, second] {
+            _ = fixture.appInfoCache.info(for: token.pid) { _ in
+                AppInfoCache.AppInfo(name: nil, bundleId: nil, icon: nil, activationPolicy: .regular)
+            }
+        }
+
         let projection = project(
             fixture,
             deduplicate: true,
