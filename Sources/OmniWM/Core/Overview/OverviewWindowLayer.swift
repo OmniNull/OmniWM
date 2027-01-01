@@ -13,7 +13,7 @@ final class OverviewWindowLayer {
     private let backing = CALayer()
     let caption = OverviewCaptionLayer()
     private let picture = CALayer()
-    private let placeholder = CALayer()
+    let placeholder = CALayer()
     private let closeButton = CALayer()
     private let closeMark = CAShapeLayer()
     private let taken = CAShapeLayer()
@@ -34,6 +34,7 @@ final class OverviewWindowLayer {
     var limits: ClosedRange<CGFloat> = -.infinity ... .infinity
     private(set) var preview: OverviewPreviewFrame?
     private var previewContentSize = CGSize.zero
+    private var isRevealing = false
     private var activeTransition: OverviewNativeTransition?
     private static let borderWidth: CGFloat = 1
     static let selectedBorderWidth: CGFloat = 3
@@ -230,20 +231,30 @@ final class OverviewWindowLayer {
             )
         } ?? .zero
         updateThumbnailGeometry()
+        if (previous == nil) != (frame == nil) { placeholder.opacity = frame == nil ? 1 : 0 }
         if let activeTransition { motion?.apply(activeTransition, at: CACurrentMediaTime(), replacing: false) }
         if previous == nil, frame != nil, animated {
-            let animation = CABasicAnimation(keyPath: "opacity")
-            animation.fromValue = 0
-            animation.toValue = 1
-            animation.duration = 0.15
-            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            thumbnail.add(animation, forKey: "overview.previewReveal")
+            isRevealing = true
+            fade(thumbnail, from: 0, to: 1)
+            fade(placeholder, from: 1, to: 0)
         }
         CATransaction.commit()
     }
 
+    private func fade(_ layer: CALayer, from start: Double, to end: Double) {
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = start
+        animation.toValue = end
+        animation.duration = 0.15
+        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(animation, forKey: "overview.previewReveal")
+    }
+
     func finishPreviewReveal() {
+        guard isRevealing else { return }
+        isRevealing = false
         thumbnail.removeAnimation(forKey: "overview.previewReveal")
+        placeholder.removeAnimation(forKey: "overview.previewReveal")
     }
 
     private var motionLayers: [CALayer] {
