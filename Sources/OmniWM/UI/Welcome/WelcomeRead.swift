@@ -31,6 +31,7 @@ struct WelcomeRead: View {
     let canUndo: Bool
     var problem: String?
     let undo: () -> Void
+    let explore: () -> Void
     let done: () -> Void
 
     static let size = NSSize(width: 720, height: 480)
@@ -55,7 +56,8 @@ struct WelcomeRead: View {
                     Text("Your macOS permissions stay as they are.").font(.system(size: 12))
                         .foregroundStyle(.secondary)
                 }
-                Spacer()
+                Spacer(minLength: 12)
+                Button("Explore OmniWM…", action: explore).buttonStyle(.link)
                 Button("Done", action: done)
                     .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
                     .keyboardShortcut(.defaultAction)

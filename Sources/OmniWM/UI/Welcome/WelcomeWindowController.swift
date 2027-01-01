@@ -23,12 +23,14 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     private let permissions: @MainActor () -> LaunchPermissionsModel
     private let orderFront: @MainActor (NSWindow) -> Void
     private let access: @MainActor (WMController?) -> FeatureAccessModel.Environment
+    private let exploreWindow: ExploreWindowController
 
     init(
         registry: OwnedWindowRegistry = .shared,
         permissions: @escaping @MainActor () -> LaunchPermissionsModel = { LaunchPermissionsModel() },
         access: @escaping @MainActor (WMController?) -> FeatureAccessModel.Environment = FeatureAccessModel.Environment
             .live,
+        exploreWindow: ExploreWindowController = .shared,
         orderFront: @escaping @MainActor (NSWindow) -> Void = { window in
             guard !(window is NSPanel) else {
                 window.orderFrontRegardless()
@@ -42,11 +44,16 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         self.permissions = permissions
         self.orderFront = orderFront
         self.access = access
+        self.exploreWindow = exploreWindow
         super.init()
     }
 
     var isVisible: Bool {
         flow != nil
+    }
+
+    var holdsBackGuides: Bool {
+        isVisible || exploreWindow.hasNextStep
     }
 
     func begin(
@@ -115,6 +122,14 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         display = nil
         chosenDisplay = nil
         onDismiss?()
+    }
+
+    func explore() {
+        guard let controller else { return }
+        let screen = window?.screen ?? .main, onDismiss = onDismiss
+        self.onDismiss = nil
+        close()
+        exploreWindow.show(controller, on: screen, onClose: onDismiss)
     }
 
     private func settle(on controller: WMController, onDismiss: @escaping @MainActor () -> Void) {
@@ -192,10 +207,8 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             window.standardWindowButton(button)?.isHidden = asks
         }
-        let natural = WelcomeView.size(of: step, in: flow, extras: extras)
-        let scale = min(1, (area.width - 40) / natural.width, (area.height - 40) / natural.height)
-        let content = NSRect(x: 0, y: 0, width: natural.width * scale, height: natural.height * scale)
-        let size = window.frameRect(forContentRect: content).size
+        let content = WelcomeView.size(of: step, in: flow, extras: extras).fitting(in: area)
+        let size = window.frameRect(forContentRect: CGRect(origin: .zero, size: content)).size
         let center = isBeside ? CGPoint(x: area.minX + 20 + size.width / 2, y: area.midY)
             : window.isVisible && !wasBeside ? CGPoint(x: window.frame.midX, y: window.frame.midY)
             : CGPoint(x: area.midX, y: area.midY)
@@ -222,7 +235,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         window.delegate = self
         let view = WelcomeView(flow: flow, extras: { [weak self] in self?.extras }, quit: { [weak self] in
             self?.quit()
-        }, sentences: { [weak self] in
+        }, explore: { [weak self] in self?.explore() }, sentences: { [weak self] in
             guard let display = self?.display, let setup = flow.setup else { return [] }
             return WelcomeDesk(setup: setup, display: display, adjust: flow.adjust).sentences
         })
@@ -273,6 +286,7 @@ struct WelcomeView: View {
     let flow: WelcomeFlow
     let extras: () -> FeatureAccessModel?
     let quit: () -> Void
+    let explore: () -> Void
     let sentences: () -> [[WelcomePiece]]
 
     static func size(of step: WelcomeStep, in flow: WelcomeFlow, extras: FeatureAccessModel?) -> NSSize {
@@ -292,13 +306,7 @@ struct WelcomeView: View {
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            let natural = Self.size(of: flow.step, in: flow, extras: extras())
-            page.frame(width: natural.width, height: natural.height)
-                .scaleEffect(min(1, proxy.size.width / natural.width), anchor: .topLeading)
-        }
-        .background(.background)
-        .ignoresSafeArea()
+        ScaledPage(natural: Self.size(of: flow.step, in: flow, extras: extras())) { page }
     }
 
     @ViewBuilder private var page: some View {
@@ -319,7 +327,7 @@ struct WelcomeView: View {
         case .read:
             WelcomeRead(
                 sentences: sentences(), canUndo: flow.setup?.canUndo == true, problem: problem,
-                undo: flow.undoSetup, done: flow.next
+                undo: flow.undoSetup, explore: explore, done: flow.next
             )
         case .focus,
              .move,

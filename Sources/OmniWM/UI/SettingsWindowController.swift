@@ -33,6 +33,7 @@ final class SettingsWindowController {
         updateCoordinator: (any AppUpdateCoordinating)? = nil,
         section: SettingsSection? = nil,
         anchor: String? = nil,
+        destination: SettingsDestination? = nil,
         presentMonitorSetup: Bool = false,
         appRuleDraft: AppRuleDraft? = nil,
         launcherRequest: LauncherEditorRequest? = nil
@@ -44,8 +45,8 @@ final class SettingsWindowController {
         if presenter.window == nil { navigation.startOver() }
         if presentMonitorSetup {
             navigation.requestMonitorSetupPresentation()
-        } else if let section {
-            navigation.request(SettingsRoute(section: section, anchor: anchor))
+        } else if let page = destination ?? section.map({ .page(SettingsRoute(section: $0, anchor: anchor)) }) {
+            navigation.request(page)
         }
         if let launcherRequest { navigation.presentLauncherEntry(launcherRequest) }
         if let appRuleDraft { navigation.presentRuleDraft(appRuleDraft) }

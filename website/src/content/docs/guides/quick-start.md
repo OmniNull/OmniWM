@@ -31,6 +31,8 @@ If you know tiling already, take **Quick Setup…** on the first page. It picks 
 
 **Undo Setup Changes** restores your old settings. Mac permissions stay as you set them. **Skip Setup** keeps your settings and leaves out practice and extras. On a fresh install that means Niri and the standard shortcuts. To go through it again, look under **More** in the OmniWM menu for **Welcome to OmniWM** or search for **Welcome** in the Command Palette.
 
+**Explore OmniWM…** on the last page shows what else there is, each with a shortcut or a button: the Command Palette, the window switcher, the Quake terminal, stacks and tabs, workspaces, the community store and pinned settings. You find it again under **More** in the OmniWM menu.
+
 :::note[Separate Spaces]
 OmniWM needs **Displays have separate Spaces**, which is on unless you changed it. If it’s off, the second page says so. Turn it on in **System Settings > Desktop & Dock > Mission Control**, then log out of macOS and back in. OmniWM arranges no windows until then. The same page tells you when Stage Manager is on.
 :::

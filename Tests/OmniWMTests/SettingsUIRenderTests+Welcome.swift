@@ -34,10 +34,17 @@ import XCTest
                         requiredText: ["What do you know already?", "Move windows smoothly", "Use This Setup"]
                     )
                     try await render(
-                        WelcomeRead(sentences: desk.sentences, canUndo: true, undo: {}, done: {}),
+                        WelcomeRead(sentences: desk.sentences, canUndo: true, undo: {}, explore: {}, done: {}),
                         fixture: fixture, windowClass: WindowClass(size: WelcomeRead.size, dark: dark),
                         name: "welcome-read-\(dark)",
-                        requiredText: ["That’s your desktop now", "Undo Setup Changes", "Done"]
+                        requiredText: ["That’s your desktop now", "Undo Setup Changes", "Explore OmniWM", "Done"]
+                    )
+                    let groups = ExploreGroup.all(for: fixture.controller)
+                    try await render(
+                        ExploreView(groups: { groups }, open: { _ in }, done: {}),
+                        fixture: fixture, windowClass: WindowClass(size: ExploreView.size, dark: dark),
+                        name: "explore-\(dark)",
+                        requiredText: ["See what OmniWM can do", "Done"] + groups.flatMap(\.cards).map(\.title)
                     )
                     try await renderPermissions(fixture: fixture, dark: dark)
                 }

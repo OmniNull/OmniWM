@@ -281,7 +281,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             monitors: settings.monitors.managedDisplays(in: monitors),
             launchOverlayFinished: launchOverlayFinished
         )
-        guard shouldPresent, !welcomeWindowController.isVisible else {
+        guard shouldPresent, !welcomeWindowController.holdsBackGuides else {
             if settings.monitorSetupStatus != .notPresented {
                 stopMonitorSetupPresentationObservation()
             }

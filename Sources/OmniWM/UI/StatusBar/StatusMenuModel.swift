@@ -261,6 +261,10 @@ final class StatusMenuModel {
         controller?.commandHandler.openWelcome?()
     }
 
+    func explore() {
+        if let controller { ExploreWindowController.shared.show(controller) }
+    }
+
     func openSponsors() {
         controller?.openSponsorsWindow()
     }

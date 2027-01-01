@@ -172,6 +172,7 @@ extension StatusMenuModel {
         if isMenuItemVisible(.helpLinks) {
             entries += [
                 .init(title: "Welcome to OmniWM", icon: "hand.wave", kind: .action(openWelcome)),
+                .init(title: "Explore OmniWM", icon: "lightbulb", kind: .action(explore)),
                 link("GitHub", icon: "link", to: "https://github.com/OmniNull/OmniWM"),
                 link("Sponsor on GitHub", icon: "heart", to: "https://github.com/sponsors/BarutSRB")
             ]

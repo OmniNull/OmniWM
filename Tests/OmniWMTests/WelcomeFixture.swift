@@ -56,6 +56,7 @@ final class WelcomeFixture {
     let runtimeState: RuntimeStateStore
     let settings: SettingsStore
     let controller: WMController
+    let explore: ExploreWindowController
     let welcome: WelcomeWindowController
     let delegate: AppDelegate
     var obstacles: [WelcomeObstacle] = []
@@ -103,6 +104,9 @@ final class WelcomeFixture {
             ownedWindowRegistry: OwnedWindowRegistry()
         )
         let permissions = permissions
+        explore = ExploreWindowController(presenter: HostedWindowPresenter(
+            ownedWindowRegistry: controller.ownedWindowRegistry, orderFront: { recorder.windows.append($0) }
+        ))
         welcome = WelcomeWindowController(registry: controller.ownedWindowRegistry, permissions: {
             Self.permissionsModel(permissions)
         }, access: { _ in
@@ -110,7 +114,7 @@ final class WelcomeFixture {
                 current: { permissions.features.contains($0) ? .granted : .unknown }, ask: { _, _ in },
                 restart: { permissions.restarts += 1 }, questionsBlocked: false
             )
-        }, orderFront: { recorder.windows.append($0) })
+        }, exploreWindow: explore, orderFront: { recorder.windows.append($0) })
         delegate = AppDelegate()
         delegate.welcomeWindowController = welcome
         delegate.newYearGreeting = NewYearGreetingController { .distantFuture }
