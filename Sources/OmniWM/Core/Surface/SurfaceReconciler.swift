@@ -28,6 +28,7 @@ final class SurfaceReconciler {
     var frameRegistrationsAvailableForTesting: Bool?
     fileprivate let borderApplier: BorderSurfaceApplier
     let inactiveBorders: InactiveBorderSurfaces
+    private var inactiveBorderSetting: (revision: UInt64, isOn: Bool)?
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
     private let statusBarSettings: StatusBarSettings
     private let applyTabRails: TabRailApply
@@ -159,7 +160,7 @@ final class SurfaceReconciler {
             refreshCornerRadii: false
         )
         appliedScene.border = outcome.didApply ? desiredBorder : nil
-        let inactiveNeedsRetry = reconcileInactiveBordersForAnimation(world)
+        let inactiveNeedsRetry = reconcileInactiveBordersForAnimation(world, on: controller)
         if outcome.needsWindowLevelRetry || inactiveNeedsRetry {
             noteBorderChanged()
         }
@@ -288,6 +289,7 @@ extension SurfaceReconciler {
         on controller: WMController,
         forceOrdering: Bool
     ) -> Bool {
+        guard drawsInactiveBorders(on: controller) else { return false }
         guard showsInactiveBorders(world) else {
             inactiveBorders.removeAll()
             return false
@@ -300,8 +302,8 @@ extension SurfaceReconciler {
         )
     }
 
-    private func reconcileInactiveBordersForAnimation(_ world: WorldView) -> Bool {
-        guard showsInactiveBorders(world) else { return false }
+    private func reconcileInactiveBordersForAnimation(_ world: WorldView, on controller: WMController) -> Bool {
+        guard drawsInactiveBorders(on: controller), showsInactiveBorders(world) else { return false }
         return inactiveBorders.apply(
             SurfaceDerivation.deriveAnimationInactiveBorders(world: world, previous: inactiveBorders.applied),
             isTracked: { world.entry(for: $0) != nil },
@@ -311,7 +313,19 @@ extension SurfaceReconciler {
     }
 
     private func showsInactiveBorders(_ world: WorldView) -> Bool {
-        world.hasStartedServices && world.borderConfig.enabled && world.borderConfig.inactiveColor != nil
+        world.hasStartedServices && world.borderConfig.enabled
+    }
+
+    private func drawsInactiveBorders(on controller: WMController) -> Bool {
+        let revision = controller.settings.layoutConfigurationRevision
+        if let inactiveBorderSetting, inactiveBorderSetting.revision == revision {
+            return inactiveBorderSetting.isOn
+        }
+        let isOn = controller.settings.borders.inactiveEnabled
+        inactiveBorderSetting = (revision, isOn)
+        controller.drawsInactiveBorders = isOn
+        if !isOn { inactiveBorders.removeAll() }
+        return isOn
     }
 
     private func runBorderReconcile(forceOrdering: Bool, beforePreviewUncover: Bool = false) {

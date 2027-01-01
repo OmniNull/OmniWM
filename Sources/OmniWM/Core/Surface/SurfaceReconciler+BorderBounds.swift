@@ -71,11 +71,6 @@ extension SurfaceReconciler {
         inactiveBorders.invalidateBounds()
     }
 
-    func borderedToken(windowId: Int) -> WindowToken? {
-        if let token = controller?.workspaceManager.borderFocusToken, token.windowId == windowId { return token }
-        return inactiveBorders.applied.keys.first { $0.windowId == windowId }
-    }
-
     func handleVerifiedFrameApplySuccess(_ result: AXFrameApplyResult) {
         guard let controller else { return }
         let token = WindowToken(pid: result.pid, windowId: result.windowId)

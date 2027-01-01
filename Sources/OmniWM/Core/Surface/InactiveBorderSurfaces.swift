@@ -51,11 +51,23 @@ final class InactiveBorderSurfaces {
     }
 
     func hide(_ token: WindowToken) {
+        guard !appliers.isEmpty else { return }
         appliers[token]?.apply(nil, forceOrdering: false)
         applied[token] = nil
     }
 
+    func token(windowId: Int) -> WindowToken? {
+        guard !applied.isEmpty else { return nil }
+        return applied.keys.first { $0.windowId == windowId }
+    }
+
+    func frameChanged(_ token: WindowToken) -> Bool {
+        if !bounds.isEmpty { bounds[token] = nil }
+        return !applied.isEmpty && applied[token] != nil
+    }
+
     func invalidateBounds(for windowId: Int? = nil) {
+        guard !bounds.isEmpty else { return }
         guard let windowId else { return bounds.removeAll() }
         for token in bounds.keys where token.windowId == windowId {
             bounds[token] = nil
@@ -63,7 +75,7 @@ final class InactiveBorderSurfaces {
     }
 
     func removeAll() {
-        bounds.removeAll()
+        if !bounds.isEmpty { bounds.removeAll() }
         guard !appliers.isEmpty else { return }
         for token in Array(appliers.keys) {
             remove(token)

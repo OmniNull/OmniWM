@@ -102,25 +102,39 @@ enum SurfaceDerivation {
         guard sharedConfig.enabled else { return nil }
         guard let token = world.borderFocusToken,
               let entry = world.entry(for: token),
-              canBorder(entry, world: world)
+              entry.target.hostedMetadata?.role.isSheet != true, !entry.ruleEffects.hidesFocusBorder
         else {
             return nil
         }
+        guard !world.hasPendingNativeFullscreenTransition(for: token) else { return nil }
+        let lifecycle = world.borderLifecycle
+        guard !lifecycle.hasPendingClose(for: entry) else { return nil }
+        guard world.systemModalFocusToken != token else { return nil }
         let picture = world.edgePicturePresentation(for: entry)
+        guard world.suppressedFocusToken != token,
+              isShown(entry, world: world, lifecycle: lifecycle, hasPicture: picture != nil)
+        else {
+            return nil
+        }
         let frame: CGRect? = if let picture {
             picture.frame
         } else {
             borderFrame(
                 for: entry,
                 world: world,
-                lifecycle: world.borderLifecycle,
+                lifecycle: lifecycle,
                 policy: framePolicy,
                 retainedBounds: &retainedBounds
             )
         }
-        return borderSurface(
-            for: entry, frame: frame, config: sharedConfig.applying(entry.mode, entry.ruleEffects),
-            picture: picture, world: world
+        guard let frame,
+              frame.width > 0, frame.height > 0
+        else {
+            return nil
+        }
+        return DesiredBorderSurface(
+            token: entry.token, frame: frame, config: sharedConfig.applying(entry.mode, entry.ruleEffects),
+            presentation: picture.map(BorderPresentation.init), isMoving: world.hasMotion(in: entry.workspaceId)
         )
     }
 
