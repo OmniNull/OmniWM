@@ -1480,7 +1480,8 @@ final class ShellWidgetClickTests: XCTestCase {
         bars: [ShellBarKey: ShellBarData] = [Harness.bar: ShellBarData()],
         animations: Bool = false,
         files: [String: String] = [:],
-        notifications: ShellNotificationsController? = nil
+        notifications: ShellNotificationsController? = nil,
+        reportsPopouts: Bool = false
     ) throws -> Harness {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let contents = ["shell.luau": "return { profiles = { default = { trailing = { \"\(widget)\" } } } }\n"]
@@ -1517,7 +1518,10 @@ final class ShellWidgetClickTests: XCTestCase {
             onMenu: { sink.menus.append($0.target) },
             onPreview: { sink.previews.append($0.target) },
             onDrag: { sink.drags.append($0) },
-            onPopoutChange: { sink.popoutChanges += 1 },
+            onPopoutChange: {
+                sink.popoutChanges += 1
+                if reportsPopouts { changed.yield() }
+            },
             onTitleDemandChange: { sink.titleDemands.append($0) }
         )
         host.start()
@@ -5044,7 +5048,9 @@ final class ShellWidgetClickTests: XCTestCase {
         for (popout, fails) in [
             (nil, false), ("error('broken')", true), ("return ui.box{ w = 0, h = 20 }", false)
         ] as [(String?, Bool)] {
-            let harness = try harness(popoutSource(bar: bar, popout: "return ui.box{ w = 20, h = 20 }"))
+            let harness = try harness(
+                popoutSource(bar: bar, popout: "return ui.box{ w = 20, h = 20 }"), reportsPopouts: true
+            )
             defer { harness.close() }
             let (_, window) = try await openPopout(harness, bar: bar)
             defer { window.close() }

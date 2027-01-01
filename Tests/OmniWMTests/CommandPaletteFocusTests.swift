@@ -1595,6 +1595,7 @@ final class CommandPaletteFocusFixture {
     init(
         initialMode: CommandPaletteMode = .windows,
         animationsEnabled: Bool = false,
+        keepsKeyboard: Bool = true,
         configureEnvironment: ((inout CommandPaletteEnvironment) -> Void)? = nil
     ) {
         _ = NSApplication.shared
@@ -1649,18 +1650,20 @@ final class CommandPaletteFocusFixture {
                 hideUntilMoved: { [pointer] in pointer.hideRequests += 1 }
             )
         )
+        if keepsKeyboard { keepKeyboardFromOtherProcesses() }
     }
 
     func show(mode: CommandPaletteMode? = nil) throws -> NSPanel {
         palette.show(wmController: controller, mode: mode)
         let panel = try XCTUnwrap(NSApp.windows.first { $0.delegate === palette } as? NSPanel)
         panel.isReleasedWhenClosed = false
+        panel.ignoresMouseEvents = true
         self.panel = panel
         layout()
         return panel
     }
 
-    func keepKeyboardFromOtherProcesses() {
+    private func keepKeyboardFromOtherProcesses() {
         keyboardMonitor = NSEvent.addLocalMonitorForEvents(
             matching: NSEvent.EventTypeMask(rawValue: 1 << UInt64(CommandPaletteController.processNotification))
         ) { event in

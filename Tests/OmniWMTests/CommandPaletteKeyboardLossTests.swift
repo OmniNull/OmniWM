@@ -26,7 +26,7 @@ final class CommandPaletteKeyboardLossTests: XCTestCase {
 
     func testAKeyboardLossFromBeforeItOpenedLeavesThePaletteOpen() throws {
         let hasKeyboard = try sessionGivesWindowsTheKeyboard()
-        let fixture = CommandPaletteFocusFixture()
+        let fixture = CommandPaletteFocusFixture(keepsKeyboard: false)
         defer { fixture.cleanup() }
         _ = try fixture.show()
         let taken = ProcessInfo.processInfo.systemUptime
@@ -42,7 +42,7 @@ final class CommandPaletteKeyboardLossTests: XCTestCase {
 
     func testAKeyboardLossFromBeforeAPromptEndedLeavesThePaletteOpen() throws {
         let hasKeyboard = try sessionGivesWindowsTheKeyboard()
-        let fixture = CommandPaletteFocusFixture()
+        let fixture = CommandPaletteFocusFixture(keepsKeyboard: false)
         defer { fixture.cleanup() }
         let panel = try fixture.show()
         let asked = ProcessInfo.processInfo.systemUptime
@@ -54,7 +54,7 @@ final class CommandPaletteKeyboardLossTests: XCTestCase {
 
     func testAKeyboardLossWhileItIsOpenClosesThePalette() throws {
         let hasKeyboard = try sessionGivesWindowsTheKeyboard()
-        let fixture = CommandPaletteFocusFixture()
+        let fixture = CommandPaletteFocusFixture(keepsKeyboard: false)
         defer { fixture.cleanup() }
         let panel = try fixture.show()
         XCTAssertEqual(panel.isKeyWindow, hasKeyboard)

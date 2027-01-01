@@ -89,7 +89,6 @@ final class CommandPaletteRestingPointerTests: XCTestCase {
     func testALateHideReportKeepsARestingPointerFromSelecting() throws {
         let fixture = CommandPaletteFocusFixture(initialMode: .clipboard)
         defer { fixture.cleanup() }
-        fixture.keepKeyboardFromOtherProcesses()
         fixture.controller.settings.commandPalette.openExpanded = true
         let panel = try fixture.show()
         let first = try secondRow(fixture)

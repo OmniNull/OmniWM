@@ -146,12 +146,19 @@ func waitForWidgetReport(
     until condition: () -> Bool
 ) async {
     let (changes, changed) = boundedChanges()
-    let published = host.onWidgetsChange
+    let published = host.onWidgetsChange, demanded = host.onVisibleContainersDemandChange
     host.onWidgetsChange = {
         published?()
         changed.yield()
     }
-    defer { host.onWidgetsChange = published }
+    host.onVisibleContainersDemandChange = {
+        demanded?($0)
+        changed.yield()
+    }
+    defer {
+        host.onWidgetsChange = published
+        host.onVisibleContainersDemandChange = demanded
+    }
     await changes.wait(description(), file: file, line: line, until: condition)
 }
 

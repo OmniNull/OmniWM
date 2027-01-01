@@ -890,7 +890,9 @@ final class WorkspaceBarActionsTests: XCTestCase {
             )
         }
 
-        let defaultHost = try await startBars { !$0.slots(for: fixture.mainMonitor.id).isEmpty }
+        let defaultHost = try await startBars { host in
+            !host.widgets.isEmpty && host.widgets.values.allSatisfy { $0.package != nil }
+        }
         XCTAssertFalse(defaultHost.demandsVisibleContainers)
         XCTAssertTrue(controller.setVisibleContainerCount(counts.upperBound - 1))
         var data = try barData()
