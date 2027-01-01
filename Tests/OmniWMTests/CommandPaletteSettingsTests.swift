@@ -6,10 +6,10 @@ import Foundation
 import XCTest
 
 final class CommandPaletteSettingsTests: XCTestCase {
-    func testMissingTableTurnsUnifiedSearchOffWithDefaultSearchedModes() throws {
+    func testMissingTableSearchesEverythingWithDefaultSearchedModes() throws {
         let decoded = try SettingsLuauFixture.decode(Data(removingCommandPaletteTable().utf8))
 
-        XCTAssertFalse(decoded.commandPalette.unifiedSearch)
+        XCTAssertTrue(decoded.commandPalette.unifiedSearch)
         XCTAssertFalse(decoded.commandPalette.openExpanded)
         XCTAssertTrue(decoded.commandPalette.disabledModes.isEmpty)
         XCTAssertEqual(decoded.commandPalette.searchedModes, [.windows, .applications, .commands, .files])
@@ -17,7 +17,7 @@ final class CommandPaletteSettingsTests: XCTestCase {
 
     func testRoundTripKeepsUnifiedSearchAndSearchedModeOrder() throws {
         var settings = SettingsExport.defaults()
-        settings.commandPalette.unifiedSearch = true
+        settings.commandPalette.unifiedSearch = false
         settings.commandPalette.searchedModes = [.files, .clipboard, .windows]
         settings.commandPalette.openExpanded = true
         settings.commandPalette.disabledModes = [.applications, .clipboard]
@@ -48,7 +48,7 @@ final class CommandPaletteSettingsTests: XCTestCase {
             autosaveEnabled: false
         )
         var export = SettingsExport.defaults()
-        export.commandPalette.unifiedSearch = true
+        export.commandPalette.unifiedSearch = false
         export.commandPalette.searchedModes = [.menu, .commands]
         export.commandPalette.openExpanded = true
         export.commandPalette.disabledModes = [.commands, .files]

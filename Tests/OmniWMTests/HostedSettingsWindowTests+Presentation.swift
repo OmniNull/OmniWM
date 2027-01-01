@@ -148,6 +148,42 @@ extension HostedSettingsWindowTests {
         }
     }
 
+    func testHiddenSettingsStayAwayUntilTheyAreOpenedAgain() async throws {
+        for (layout, isTiled) in [(LayoutType.niri, false), (.niri, true), (.dwindle, false), (.dwindle, true)] {
+            let fixture = try HostedSettingsWindowFixture(layout: layout)
+            defer { fixture.close() }
+            let controller = fixture.controller
+            controller.settings.tileSettingsWindow = isTiled
+            let settings = fixture.makeSettingsController()
+            settings.show(settings: controller.settings, controller: controller)
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+            let window = try XCTUnwrap(settings.window)
+            let token = WindowToken(ownWindow: window)
+            XCTAssertEqual(controller.workspaceManager.windowMode(for: token), isTiled ? .tiling : .floating)
+            for opensFromMenu in [true, false] {
+                AppPresence.shared.hide()
+                await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+                await fixture.activate(fixture.second)
+                await fixture.activate(fixture.first)
+                fixture.manager.restoreForManagementStop(fixture.manager.prepareManagementStop())
+                fixture.manager.reconcileManagementResume()
+                await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+                XCTAssertTrue(controller.workspaceManager.isWindowSuppressedByMacOS(token))
+                XCTAssertFalse(window.isVisible)
+
+                if opensFromMenu {
+                    settings.show(settings: controller.settings, controller: controller)
+                } else {
+                    XCTAssertTrue(fixture.manager.restoreFamilyIfMinimized(for: token))
+                }
+                await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+                XCTAssertFalse(controller.workspaceManager.isWindowSuppressedByMacOS(token))
+                XCTAssertTrue(settings.window === window)
+                XCTAssertTrue(window.isVisible)
+            }
+        }
+    }
+
     func testReturningToTheSettingsWorkspaceFrontsSettingsThroughNativeFocus() async throws {
         for layout in [LayoutType.niri, .dwindle] {
             let fixture = try HostedSettingsWindowFixture(layout: layout)

@@ -22,7 +22,7 @@ return {
 
 - Rows in an explicit list must supply their required fields. A supplied `hotkeys` list can assign each action once. See [hotkeys](#hotkeys) for the behavior of omitted bindings.
 - **Colors** have `red`, `green`, `blue` and `alpha` values between `0` and `1`.
-- **`singleWindowFit`** accepts `"fill"`, a width such as `"75%"` (**Unreleased**), a size such as `"1920x1080"`, and, in Niri, `"container_primary_span"`. The Settings window calls `"fill"` **Fills the screen**. It follows `fullscreenUsesOuterGaps`.
+- **`singleWindowFit`** accepts `"fill"`, a width such as `"75%"`, a size such as `"1920x1080"`, and, in Niri, `"container_primary_span"`. The Settings window calls `"fill"` **Fills the screen**. It follows `fullscreenUsesOuterGaps`.
 - Enums accept the strings shown. An unknown key, wrong type, invalid enum or conflicting trackpad finger-count assignment rejects the edit. See [Configuration](/config/configuration/#live-reload-and-recovery) for recovery.
 
 ## general
@@ -31,7 +31,10 @@ Global switches: hotkeys, Hyper key, default layout, sleep, updates, IPC, animat
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `hotkeysEnabled` | boolean | `true` | Master switch for all global hotkeys. |
+| `hotkeysEnabled` | boolean | `true` | Turns global shortcuts on or off. |
+| `hotkeySet` *(optional)* | string | unset | `"arrows"` for Arrow keys or `"vim"` for H, J, K and L. A new setup starts with `"arrows"`. Files from before 0.9.8 omit this field. |
+| `hotkeySetModifiers` *(optional)* | string | `"Control+Option"` | The **Hold** choice for a named set. Use `"Control+Option"` or `"Option"`. |
+| `hotkeySetLetters` *(optional)* | string | unset | The US keys that carry the letters A to Z on the keyboard the set was made for, such as `"ABCDEFGHIJKLMNOPQRSTUVWXZY"` for German. OmniWM writes it when letters sit elsewhere. Choose the set again in Settings to match another keyboard. |
 | `systemHyperTrigger` | string | `"None"` | Physical trigger for Hyper: `None`, a key name (`CapsLock`, `F13`–`F20`, `LeftControl`/`RightControl`, `LeftOption`/`RightOption`, `LeftShift`/`RightShift`, `LeftCommand`/`RightCommand`; OmniWM writes these with a space, for example `"Left Control"` and `"Caps Lock"`, and accepts both spellings), or `MouseButton3`/`MouseButton4`/`MouseButton5`. |
 | `hyperKeyModifiers` | string | `"Control+Option+Shift+Command"` | Modifier set Hyper expands to: `+`-joined names, at least two of Control/Option/Shift/Command. |
 | `defaultLayoutType` | string | `"niri"` | Layout used by workspaces whose own `layoutType` is `default`: `niri` or `dwindle`. |
@@ -41,8 +44,8 @@ Global switches: hotkeys, Hyper key, default layout, sleep, updates, IPC, animat
 | `ipcEnabled` | boolean | `false` | Enables the IPC server used by `omniwmctl`. |
 | `externalClaimsEnabled` | boolean | `false` | Allows local tools such as Agent Screen to claim displays and windows. Change it live in Settings → General → Let tools borrow windows and displays. Works independently of IPC. See [External Claims](/developers/external-claims/). |
 | `animationsEnabled` | boolean | `true` | Animates window layout changes and other OmniWM-authored motion. macOS Reduce Motion turns them off regardless of this key. |
-| `animationFeel` *(optional)* | string | `"balanced"` | **Unreleased**. Choose `"gentle"`, `"balanced"`, `"lively"`, `"snappy"` or `"crisp"` for Niri focus, moves and resizes, workspace slides and the end of a swipe. Dwindle changes pace only, so Balanced and Lively are identical there. New motions use the new feel. Preview it in Settings → Movement. |
-| `animationSpeed` *(optional)* | float | `1.0` | **Speed** scales the selected feel (**Unreleased**) for new window and workspace transitions. `2.0` is twice as fast and `0.5` is half as fast. It also scales OmniShell widget animations, popouts and drawers, including the Hidden Bar drawer. Finger tracking, inertia, Overview and the Quake terminal keep their own timing. Values are clamped to `0.25`–`4.0`. Nonfinite values use `1.0`. |
+| `animationFeel` *(optional)* | string | `"balanced"` | Choose `"gentle"`, `"balanced"`, `"lively"`, `"snappy"` or `"crisp"` for Niri focus, moves and resizes, workspace slides and the end of a swipe. Dwindle changes pace only, so Balanced and Lively are identical there. New motions use the new feel. Preview it in Settings → Movement. |
+| `animationSpeed` *(optional)* | float | `1.0` | **Speed** scales the selected feel for new window and workspace transitions. `2.0` is twice as fast and `0.5` is half as fast. It also scales OmniShell widget animations, popouts and drawers, including the Hidden Bar drawer. Finger tracking, inertia, Overview and the Quake terminal keep their own timing. Values are clamped to `0.25`–`4.0`. Nonfinite values use `1.0`. |
 | `slideWorkspaceSwitches` *(optional)* | boolean | `false` | Workspace switches from shortcuts, the command palette and `omniwmctl` slide between workspaces like a workspace swipe, in the direction set by `workspaceSlideDirection`, whether or not `workspaceSwipeEnabled` is on. Needs `animationsEnabled` and Screen Recording; without them, or while the destination workspace has no captured preview yet, the switch is instant. While on, OmniWM keeps previews of the neighboring workspaces captured in the background. Settings > Movement. |
 | `workspaceSlideDirection` *(optional)* | string | `"swipe"` | Direction of the `slideWorkspaceSwitches` slide: `swipe` (the same direction as a workspace swipe), `horizontal` or `vertical`. Trackpad swipes are unaffected. Settings > Movement. |
 | `focusBorderFadeIn` *(optional)* | boolean | `false` | Briefly fades in the destination window's focus border after an animated workspace switch or swipe. Enable Animations must be on and macOS Reduce Motion must be off. Settings > Border. |
@@ -133,9 +136,9 @@ Optional table that arranges your displays while OmniWM runs, ranks them for Omn
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `arrangeAutomatically` | boolean | `false` | **Unreleased** (available when building from `main`). Keeps your displays corner to corner while OmniWM runs, so Niri windows can scroll past their edges. Directions and the cursor still follow your desk, and macOS puts the displays back when OmniWM quits. See [Automatic arranging](/guides/multi-monitor/#automatic-arranging). |
+| `arrangeAutomatically` | boolean | `false` | Keeps your displays corner to corner while OmniWM runs, so Niri windows can scroll past their edges. Directions and the cursor still follow your desk, and macOS puts the displays back when OmniWM quits. See [Automatic arranging](/guides/multi-monitor/#automatic-arranging). |
 | `ranking` | array of tables | unset | Displays in preference order, written as `monitors.ranking` rows. The highest-ranked connected display is Main, the next connected one is Secondary, the third is Tertiary, and unranked displays follow in the default order. |
-| `unmanaged` | array of tables | unset | **Unreleased** (available when building from `main`). Displays OmniWM leaves alone, written as `monitors.unmanaged` rows. See [Unmanaged displays](#unmanaged-displays). |
+| `unmanaged` | array of tables | unset | Displays OmniWM leaves alone, written as `monitors.unmanaged` rows. See [Unmanaged displays](#unmanaged-displays). |
 
 Each row requires `name`; `displayUUID` and `displayId` are optional identity fields that Settings records automatically. A row with a `displayUUID` matches only that display. A row without one falls back to the display-ID/name pair, and then to a case-insensitive name match when it identifies exactly one connected display. A row whose display is disconnected is skipped, so a docked external display can outrank the built-in display while the built-in display becomes Main again when undocked.
 
@@ -205,11 +208,11 @@ Options for the scrolling (Niri) layout.
 | `centerFocusedColumn` | string | `"never"` | When to center the focused column: `never`, `always`, `onOverflow`. |
 | `alwaysCenterSingleColumn` | boolean | `false` | Centers the column when a workspace holds only one, and centers the whole strip when all its columns fit on the display. |
 | `showSharedEdgePreviews` *(optional)* | boolean | `false` | Shows the part of a parked window on this display at a shared edge of a horizontal Niri strip. Requires Screen Recording permission. Click the preview to select the window. Not needed while [OmniWM arranges your displays](#monitors), because they share no edge then. |
-| `picturesWhileSliding` *(optional)* | boolean | `false` | **Unreleased**. Slides pictures over moving Niri windows to keep columns, gaps and borders together when an app is slow. Meanwhile their content updates up to five times a second, and a window that blurs what's behind it looks plain gray. Requires Screen Recording permission. If pictures aren't ready or a window changes size, OmniWM shows the real windows. Settings → Movement. |
+| `picturesWhileSliding` *(optional)* | boolean | `false` | Slides pictures over moving Niri windows to keep columns, gaps and borders together when an app is slow. Meanwhile their content updates up to five times a second, and a window that blurs what's behind it looks plain gray. Requires Screen Recording permission. If pictures aren't ready or a window changes size, OmniWM shows the real windows. Settings → Movement. |
 | `keepStripEndsOnScreen` *(optional)* | boolean | `false` | Focusing or closing the first or last column leaves no empty space past the end of the strip, unless the focused column is always centered. |
 | `allowOverscroll` *(optional)* | boolean | `false` | Allows trackpad scrolling past the first or last container to leave the desktop exposed after release. Applies to both snap and continuous scrolling, including single-window workspaces. Explicit focus navigation reveals the target normally. |
 | `overscrollVisibleStripPercent` *(optional)* | integer | `5` | Minimum visible strip at either overscroll limit, as a percentage of the edge container's primary span capped at the viewport span. Clamped to 1–100; used only when `allowOverscroll` is enabled. |
-| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Fills the screen" choice, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`), a width from `5%` to `100%` of the area inside the gaps, centered at full height (**Unreleased**, available when building from `main`), `container_primary_span`, or `WIDTHxHEIGHT` in points. |
+| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Fills the screen" choice, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`), a width from `5%` to `100%` of the area inside the gaps, centered at full height, `container_primary_span`, or `WIDTHxHEIGHT` in points. |
 | `containerPrimarySpanPresets` *(optional)* | float array | `{ 1/3, 1/2, 2/3 }` | Span fractions the span-cycling actions step through. See [cycling widths](/features/macos-fusion/#resizing). |
 | `defaultContainerPrimarySpan` *(optional)* | float or string | `0.5` | Primary-axis span fraction for new containers. Set it to `"auto"` to divide the primary axis by Visible columns, or use Preset 1 when Visible columns is Off. `"app"` opens a new window at its app’s width in a horizontal strip or height in a vertical strip. A window with an opening-size rule keeps its rule. |
 | `keepExistingWindowWidth` *(optional)* | boolean | `false` | A window already open when OmniWM first tiles it keeps its width in a horizontal strip or height in a vertical strip. Settings calls this **Windows that are already open**. |
@@ -233,12 +236,12 @@ Options for the Dwindle (BSP) layout.
 | `smartSplit` | boolean | `false` | Automatically chooses the split direction from the active window's center relative to the target tile's center and aspect ratio. |
 | `defaultSplitRatio` | float | `1.0` | `1.0` = equal split, `<1.0` = first window smaller, `>1.0` = first window larger. |
 | `splitWidthMultiplier` | float | `1.0` | Biases when vertical vs. horizontal splits are preferred. |
-| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Fills the screen" choice, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`), a width from `5%` to `100%` of the area inside the gaps, centered at full height (**Unreleased**, available when building from `main`), or `WIDTHxHEIGHT` in points (no span mode in Dwindle). |
+| `singleWindowFit` | string | `"fill"` | Size of a lone window: `fill` (the "Fills the screen" choice, which uses the fullscreen layout frame and honors `fullscreenUsesOuterGaps`), a width from `5%` to `100%` of the area inside the gaps, centered at full height, or `WIDTHxHEIGHT` in points (no span mode in Dwindle). |
 | `useGlobalGaps` | boolean | `true` | Uses the [`gaps`](#gaps) values; when `false`, the inner gap comes from a per-monitor `innerGap` override (falling back to `gaps.size`), clamped to the same 0–64 range as `gaps.size`. |
 | `moveToRootStable` | boolean | `true` | Keeps a window on the same screen side when moving it to the root. |
 | `resizeStepPercent` *(optional)* | integer | `5` | Increment for Dwindle grow/shrink actions in percentage points, clamped to 1–100. |
 
-Use **One key press resizes by** under **Splits** in **Settings → Windows** to change the step for axis, focused-window and directional resizing. Dwindle resize shortcuts start unassigned. Assign them in **Settings → Shortcuts**.
+Use **One key press resizes by** under **Splits** in **Settings → Windows** to change the step for axis, focused-window and directional resizing. `Control + Option + Equal` and `Control + Option + Minus` resize windows in both layouts. The other resize commands for splits have no keys at first. Assign them in **Settings → Shortcuts**.
 
 ## borders
 
@@ -446,7 +449,7 @@ Choose which controls appear in the [OmniWM menu](/features/hidden-bar/#the-stat
 | --- | --- | --- | --- |
 | `showControls` | boolean | `true` | Shows the tiles and **Edit Tiles**. Turning it off keeps your choices. |
 | `showControlHelp` | boolean | `true` | Shows an explanation beside the menu when you point at a tile. |
-| `tiles` **Unreleased** | string array | Every tile in the order below | Sets which tiles you see, in order. **Edit Tiles** changes this list. Switches you leave out appear under **All Switches**. |
+| `tiles` | string array | Every tile in the order below | Sets which tiles you see, in order. **Edit Tiles** changes this list. Switches you leave out appear under **All Switches**. |
 | `hiddenControls` | string array | `{}` | Hides the listed switches throughout the menu, including **All Switches**, without changing their values. The switches stay in `tiles` if listed there. |
 | `showMenuItems` | boolean | `true` | Shows the commands below the tiles and under **More**. **Quit** stays available. |
 | `hiddenMenuItems` | string array | `{}` | Hides individual commands or groups. Accepted IDs are `hiddenIcons`, `settings`, `editBar`, `appRules`, `openShellFolder`, `community`, `checkForUpdates`, `advanced`, `diagnostics`, `helpLinks` and `sponsors`. |
@@ -573,11 +576,11 @@ return {
 
 ## commandPalette
 
-Settings for the [command palette](/features/command-palette/#unified-search). The table and its keys are optional; when absent, every key takes its default. Configure these values in **Settings > Palette**.
+Settings for the [command palette](/features/command-palette/#one-search-for-everything). The table and its keys are optional; when absent, every key takes its default. Configure these values in **Settings > Palette**.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `unifiedSearch` | boolean | `false` | Open Command Palette shows unified search instead of the last-used mode. Each mode's own Command Palette shortcut still opens just that mode. |
+| `unifiedSearch` | boolean | `true` | Open Command Palette searches everything at once. Set it to `false` to open the last-used mode instead, which was the default before 0.9.8. Each mode's own Command Palette shortcut still opens just that mode. |
 | `openExpanded` | boolean | `false` | The palette opens with its results showing in every mode and in unified search, instead of only the search field. Unified search without Windows among its searched modes still opens collapsed until you type. Launcher and Files already open with their results showing. Settings > Palette > Show results right away. |
 | `disabledModes` | string array | `{}` | Modes hidden from the picker, mode menu, Tab cycle and unified search. Their shortcuts and CLI commands do nothing. Enabling a mode again restores its unified-search preference. |
 | `searchedModes` | string array | `{ "windows", "applications", "commands", "files" }` | Palette modes unified search covers, in the order their groups appear: `windows`, `menu`, `clipboard`, `commands`, `applications` (Launcher), `files`. Unknown and repeated names are ignored. |
@@ -716,13 +719,23 @@ return {
 
 ## hotkeys
 
-Array of tables — one entry per assignable action, each with an `id` (the action identifier) and a `binding`:
+To start with a [shortcut set](/guides/keyboard-shortcuts/) in a short file, name it under `general` and leave out `hotkeys`.
+
+```lua
+return {
+    general = { hotkeySet = "vim", hotkeySetModifiers = "Control+Option" },
+}
+```
+
+If you omit both `hotkeys` and `general.hotkeySet`, you get the [earlier shortcuts](/guides/keyboard-shortcuts/#earlier-shortcuts). With a `hotkeys` list, the rows decide what you press. The set tells **Reset Shortcuts** what to restore. To switch sets and keep your own keys, use **Settings → Shortcuts → Keyboard → Shortcut set**.
+
+Each row has an `id` and a `binding`. Edit existing rows in place. The example below replaces the entire list. See [action IDs and key names](/guides/coming-from-another-app/#action-ids-and-key-names).
 
 ```lua
 return {
     hotkeys = {
         {
-            binding = "Option+1",
+            binding = "Control+Option+1",
             id = "switchWorkspace.0",
         },
         {
@@ -737,9 +750,10 @@ return {
 }
 ```
 
-- `binding` is a human-readable chord: `+`-joined modifiers (`Control`, `Option`, `Shift`, `Command`, or the `Hyper` shorthand for the full [`hyperKeyModifiers`](#general) set) followed by a key name — or `"Unassigned"`. A `Left `/`Right ` prefix pins a modifier to one side (e.g. `"Left Option+H"`). A binding can instead be an extra mouse button, `MouseButton2`–`MouseButton31`, alone or after modifiers without side prefixes (e.g. `"Option+MouseButton3"`); a button used by `systemHyperTrigger` or Overview cannot also be a hotkey.
-- The array is validated strictly. Each action may appear **only once**. Omitted Command Palette and Overview local actions keep their default. Omitted global actions are unassigned, except Undo and Redo keep their default when the chord is free. Workspace `10+` action IDs are optional and appear while those workspaces exist. An unknown, unassignable, or duplicate action ID rejects the whole file, so rebind by editing `binding` values in place.
-- The numeric suffix is zero-based for `switchWorkspace.N`, `moveToWorkspace.N`, `focusColumn.N`, and `moveColumnToWorkspace.N` — `switchWorkspace.0` is *Switch to Workspace 1* (`Option + 1` by default) — and one-based for `switchWorkspaceSlot.N`, `moveToWorkspaceSlot.N`, `focusWindowInColumn.N`, `moveColumnToIndex.N`, `toggleScratchpad.N`, and `assignFocusedWindowToScratchpad.N`.
+- Letter keys in a set follow the keyboard layout when you apply the set. The file uses US names for physical keys. For example, on a German keyboard the key marked Z is `Y` in the file.
+- Write a `binding` with `+`-joined modifiers (`Control`, `Option`, `Shift`, `Command`, or the `Hyper` shorthand for the full [`hyperKeyModifiers`](#general) set) followed by a key name — or `"Unassigned"`. A `Left `/`Right ` prefix pins a modifier to one side (e.g. `"Left Option+H"`). A binding can instead be an extra mouse button, `MouseButton2`–`MouseButton31`, alone or after modifiers without side prefixes (e.g. `"Option+MouseButton3"`); a button used by `systemHyperTrigger` or Overview cannot also be a hotkey.
+- The array is validated strictly. Each action may appear **only once**. Omitted Command Palette and Overview local actions keep their default. Omitted global actions have no shortcut, except Undo and Redo keep their earlier keys (Option + Command + Z and Option + Shift + Command + Z) when free. Two global actions with the same shortcut both stop working. Workspace `10+` action IDs are optional and appear while those workspaces exist. An unknown, unassignable, or duplicate action ID rejects the whole file, so rebind by editing `binding` values in place.
+- The numeric suffix is zero-based for `switchWorkspace.N`, `moveToWorkspace.N`, `focusColumn.N`, and `moveColumnToWorkspace.N` — `switchWorkspace.0` is *Switch to Workspace 1* — and one-based for `switchWorkspaceSlot.N`, `moveToWorkspaceSlot.N`, `focusWindowInColumn.N`, `moveColumnToIndex.N`, `toggleScratchpad.N`, and `assignFocusedWindowToScratchpad.N`.
 - `toggleShellWidget.<name>` toggles the shell drawer, widget popout or island root named `<name>`. Settings lists one for every drawer, every widget with a popout, and the island's root widget when it has a `trigger` hook; a bound one stays while its drawer or widget is missing.
 - `modeKey` *(optional)* is the key that runs the action inside [Prefix or Window mode](/guides/keyboard-shortcuts/#keyboard-modes): a key name, optionally with `Shift` (for example `"H"` or `"Shift+H"`), never `Escape`. It is separate from `binding`, so an action can have both, either, or neither. Two actions with the same mode key, a mode key that is also a shortcut, or a mode key with other modifiers are reported and ignored without rejecting the file.
 - `openCommandPalette.<mode>` opens the command palette in `windows`, `menu`, `clipboard`, `commands`, `applications`, or `files` mode, switches to that mode if the palette is open in another one, and closes it if it is already open in that mode. These actions are unassigned by default.
@@ -762,13 +776,13 @@ Array of workspace definitions.
 
 For `specificDisplay`, `displayUUID` takes precedence when present. Without it, `displayId` and `name` must match a monitor that has no display UUID. A name alone cannot identify the target monitor.
 
-Default: nine workspaces named `1`–`9`, all Niri — `1`–`5` and `8`–`9` on the main monitor, `6` (shown as ❤️) and `7` (shown as 🚀) on the secondary, matching the default `Option + 1`–`9` bindings.
+Default: nine workspaces named `1`–`9`, all Niri — `1`–`5` and `8`–`9` on the main monitor, `6` and `7` on the secondary, matching the workspace numbers in both shortcut sets.
 
 ```lua
 return {
     workspaces = {
         {
-            displayName = "❤️",
+            displayName = "Mail",
             id = "5953F2BF-A378-4266-91B2-287174C4FA4D",
             layoutType = "niri",
             name = "6",

@@ -16,6 +16,8 @@ struct TOMLImportOutcome: Equatable {
 
 @MainActor
 enum TOMLImportLaunch {
+    nonisolated static let settingsFileName = "settings.toml"
+
     typealias Converter = (Data) throws -> (source: Data, report: TOMLImportReport)
 
     private enum FileResult {
@@ -53,7 +55,7 @@ enum TOMLImportLaunch {
         let settingsLuau = configDirectory.appendingPathComponent(SettingsFilePersistence.fileName)
         let shellLuau = shellDirectory.appendingPathComponent("shell.luau")
         let settingsResult = importFile(
-            configDirectory.appendingPathComponent("settings.toml"),
+            configDirectory.appendingPathComponent(settingsFileName),
             into: settingsLuau,
             settings
         )

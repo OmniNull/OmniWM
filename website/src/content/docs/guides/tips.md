@@ -74,7 +74,7 @@ For vertical swipes with three or four fingers, first turn off Mission Control i
 
 ## Choose how windows move
 
-**Unreleased**. In **Settings → Movement**, choose a **Feel** to preview a one-column slide. Try **Gentle** for a slower glide or **Crisp** for a quick stop. **Balanced** is the default. In Dwindle, only the pace changes. Fine-tune **Speed** below the preview. Speed also affects OmniShell widgets, popouts and drawers.
+In **Settings → Movement**, choose a **Feel** to preview a one-column slide. Try **Gentle** for a slower glide or **Crisp** for a quick stop. **Balanced** is the default. In Dwindle, only the pace changes. Fine-tune **Speed** below the preview. Speed also affects OmniShell widgets, popouts and drawers.
 
 If a slow app falls behind when you switch or scroll through Niri columns, try **Show pictures while columns slide**. It needs Screen Recording permission. The windows keep moving underneath, and their content updates up to five times a second until they stop.
 

@@ -2,6 +2,23 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 extension HotkeyCommand {
+    var sharedForm: HotkeyCommand? {
+        switch self {
+        case let .dwindle(.resizeFocusedWindow(grow)),
+             let .sizing(.resizeWindowPrimarySpan(grow)):
+            .sizing(.resizeContainerPrimarySpan(grow: grow))
+        default: nil
+        }
+    }
+
+    var namesOfDoubles: [String] {
+        guard case let .sizing(.resizeContainerPrimarySpan(grow)) = self else { return [] }
+        let doubles: [HotkeyCommand] = [
+            .dwindle(.resizeFocusedWindow(grow)), .sizing(.resizeWindowPrimarySpan(grow: grow))
+        ]
+        return doubles.flatMap { [$0.displayName, $0.previousTitle].compactMap(\.self) }
+    }
+
     var previousTitle: String? {
         switch self {
         case let .moveColumn(direction): "Move Container \(direction.displayName)"
@@ -71,7 +88,7 @@ extension HotkeyCommand {
             "Columns: swap whole columns when they go sideways.\nSplits: swap whole tiles, including their tabs."
         case .moveColumn(.up),
              .moveColumn(.down):
-            "Splits: swap the whole tile, including its tabs, with its neighbor."
+            "Columns: swap whole rows when they go up and down.\nSplits: swap whole tiles, including their tabs."
         case .windowMovement(.up),
              .windowMovement(.down):
             "Columns: change the order within a stack.\nSplits: change the order of tabs in a tile."
@@ -148,5 +165,11 @@ extension SizingAction {
             "Sets how many columns or rows OmniWM tries to fit on screen, even if you run this in splits."
         default: nil
         }
+    }
+}
+
+extension HotkeyBinding {
+    var coveringCommand: HotkeyCommand? {
+        binding.isUnassigned && modeKey == nil ? command.sharedForm : nil
     }
 }

@@ -4902,6 +4902,10 @@ final class RuntimeArchitectureTests: XCTestCase {
         )
 
         let newToken = WindowToken(pid: 765_510, windowId: 765_611)
+        controller.axEventHandler.windowIsOnScreenProvider = { _ in
+            XCTFail("An already visible window needs no second query")
+            return true
+        }
         controller.axEventHandler.visibleWindowInfoProvider = {
             [
                 Self.visibleWindowInfo(pid: existingToken.pid, windowId: existingToken.windowId, frame: frame),
@@ -4977,6 +4981,10 @@ final class RuntimeArchitectureTests: XCTestCase {
         )
         var visibleQueryCount = 0
         var windowQueryCount = 0
+        controller.axEventHandler.windowIsOnScreenProvider = { _ in
+            XCTFail("Captured inventory must not query live visibility")
+            return true
+        }
         controller.axEventHandler.visibleWindowInfoProvider = {
             visibleQueryCount += 1
             return []
@@ -5140,6 +5148,11 @@ final class RuntimeArchitectureTests: XCTestCase {
         )
 
         let newToken = WindowToken(pid: oldToken.pid, windowId: 765_623)
+        var onScreenQueries: [Int] = []
+        controller.axEventHandler.windowIsOnScreenProvider = { id in
+            onScreenQueries.append(id)
+            return false
+        }
         controller.axEventHandler.visibleWindowInfoProvider = {
             [
                 Self.visibleWindowInfo(pid: newToken.pid, windowId: newToken.windowId, frame: nativeFrame)
@@ -5160,6 +5173,7 @@ final class RuntimeArchitectureTests: XCTestCase {
                 facts: Self.nativeTabFacts(pid: newToken.pid, windowId: newToken.windowId, frame: nativeFrame)
             )
         )
+        XCTAssertEqual(onScreenQueries, [oldToken.windowId])
         XCTAssertNil(controller.workspaceManager.entry(for: oldToken))
         XCTAssertNotNil(controller.workspaceManager.entry(for: newToken))
         XCTAssertTrue(controller.workspaceManager.handle(for: newToken) === oldHandle)

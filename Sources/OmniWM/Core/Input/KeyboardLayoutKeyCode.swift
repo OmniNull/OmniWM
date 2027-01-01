@@ -30,9 +30,11 @@ enum KeyboardLayoutKeyCode {
         return keyCodes
     }
 
-    static func charactersByKeyCode() -> [UInt16: UInt16] {
-        guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
-              let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
+    static func charactersByKeyCode(
+        of source: TISInputSource? = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+        modifiers: UInt32 = 0
+    ) -> [UInt16: UInt16] {
+        guard let source, let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData)
         else { return [:] }
         return withExtendedLifetime(source) {
             guard let bytes = CFDataGetBytePtr(Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue())
@@ -46,7 +48,7 @@ enum KeyboardLayoutKeyCode {
                     if let character = translate(
                         layout,
                         keyCode,
-                        modifierState: 0,
+                        modifierState: modifiers >> 8,
                         keyboardType: keyboardType,
                         buffer: buffer
                     ) {

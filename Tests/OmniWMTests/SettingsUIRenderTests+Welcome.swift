@@ -15,7 +15,7 @@ import XCTest
             try await fixture.prepare()
             do {
                 let setup = WelcomeSetup(settings: fixture.settings)
-                let preset = WelcomePreset(.tiling, animations: true, replaceShortcuts: true)
+                let preset = WelcomePreset(.tiling, animations: true)
                 let monitor = try XCTUnwrap(fixture.controller.workspaceManager.monitors.first)
                 let desk = WelcomeDesk(
                     setup: setup, display: WelcomeDisplay(monitor, of: fixture.controller), adjust: { _ in }
@@ -34,17 +34,19 @@ import XCTest
                         requiredText: ["What do you know already?", "Move windows smoothly", "Use This Setup"]
                     )
                     try await render(
-                        WelcomeRead(sentences: desk.sentences, canUndo: true, undo: {}, explore: {}, done: {}),
+                        WelcomeRead(sentences: desk.sentences, canUndo: true, undo: {}, done: {}),
                         fixture: fixture, windowClass: WindowClass(size: WelcomeRead.size, dark: dark),
                         name: "welcome-read-\(dark)",
-                        requiredText: ["That’s your desktop now", "Undo Setup Changes", "Explore OmniWM", "Done"]
+                        requiredText: ["That’s your desktop now", "Undo Setup Changes", "under More", "Done"]
                     )
-                    let groups = ExploreGroup.all(for: fixture.controller)
+                    let tour = TourModel(
+                        controller: fixture.controller, monitor: { monitor }, wait: { _ in }, finish: {}
+                    )
+                    let titles = TourPart.allCases.map(tour.course.title)
                     try await render(
-                        ExploreView(groups: { groups }, open: { _ in }, done: {}),
-                        fixture: fixture, windowClass: WindowClass(size: ExploreView.size, dark: dark),
-                        name: "explore-\(dark)",
-                        requiredText: ["See what OmniWM can do", "Done"] + groups.flatMap(\.cards).map(\.title)
+                        TourPage(tour: tour, open: { _ in }, canTry: { _ in true }, tryOut: { _ in }),
+                        fixture: fixture, windowClass: WindowClass(size: TourPage.size, dark: dark),
+                        name: "tour-\(dark)", requiredText: ["Explore OmniWM", "Try It Yourself", "Next"] + titles
                     )
                     try await renderPermissions(fixture: fixture, dark: dark)
                 }

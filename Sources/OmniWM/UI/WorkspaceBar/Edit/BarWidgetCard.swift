@@ -115,7 +115,7 @@ private struct BarCard<Picture: View>: View {
     }
 }
 
-private struct BarCardShape: Shape {
+struct BarCardShape: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path(roundedRect: rect, cornerRadius: 16)
         path.addEllipse(in: CGRect(x: rect.maxX - 14, y: rect.minY - 8, width: 22, height: 22))

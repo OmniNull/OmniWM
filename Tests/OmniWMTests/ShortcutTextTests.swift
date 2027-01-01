@@ -34,13 +34,14 @@ final class ShortcutTextTests: XCTestCase {
         let palette = CommandPaletteSearch.buildCommandItems(from: controller)
         for (command, old) in formerTitles {
             let spec = try XCTUnwrap(ActionCatalog.spec(for: command))
+            let shown = try XCTUnwrap(ActionCatalog.spec(for: command.sharedForm ?? command))
             XCTAssertNotEqual(spec.title, old)
             let commands = CommandPaletteSearch.filterCommandItems(palette, query: old)
-            XCTAssertTrue(commands.contains { $0.id == spec.id && $0.spec.title == spec.title }, old)
+            XCTAssertTrue(commands.contains { $0.id == shown.id && $0.spec.title == shown.title }, old)
             let matches = shortcuts.matching(HotkeyFilter(text: old)).flatMap(\.indices)
             XCTAssertTrue(matches.contains { shortcuts.entries[$0].binding.command == command }, old)
             let results = SettingsSearchIndex.results(for: old, commands: settings)
-            XCTAssertTrue(results.contains { $0.route.itemID == spec.id && $0.title == spec.title }, old)
+            XCTAssertTrue(results.contains { $0.route.itemID == shown.id && $0.title == shown.title }, old)
         }
         for (command, old) in [
             (WindowMovementAction.consumeOrExpelLeft, "Consume or Expel Window Left"),

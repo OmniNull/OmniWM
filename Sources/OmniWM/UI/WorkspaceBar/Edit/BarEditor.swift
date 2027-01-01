@@ -104,7 +104,7 @@ final class BarEditor {
         Self.icons[ShellSlotID.base(widget)] ?? desktop.snapshot?.descriptors[widget]?.icon ?? "puzzlepiece.extension"
     }
 
-    private static let icons = [
+    static let icons = [
         "active-window": "macwindow", "app-menu": "filemenu.and.selection", "apple-menu": "apple.logo",
         "battery": "battery.75percent", "battery-details": "battery.100percent.bolt", "bluetooth": "headphones",
         "calendar": "calendar", "clock": "clock", "control-center": "switch.2", "input-source": "keyboard",

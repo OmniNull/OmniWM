@@ -7,7 +7,7 @@ sidebar:
 
 OmniWM's Quake terminal can be summoned over any workspace. By default, it runs an embedded terminal built on Ghostty's [libghostty](https://ghostty.org), with multiple tabs and splits within tabs. You can also choose Kitty's quick-access terminal or foot's Quake terminal.
 
-Toggle it with `` Option + ` `` (backtick) by default; the binding is configurable in Settings > Shortcuts, alongside the rest of the [keyboard shortcuts](/guides/keyboard-shortcuts/).
+Press **Control + Option + T** to show or hide it. Change the [shortcut](/guides/keyboard-shortcuts/) in **Settings → Shortcuts**.
 
 ## Kitty provider
 
@@ -23,7 +23,7 @@ Install [foot for macOS](https://github.com/gobijan/foot-macos) 1.28.0-macos.8 o
 
 `foot.ini` supplies fonts, colors and everything not overridden, as loaded when that server started; foot has no tabs or splits. In OmniWM's Settings you can override the panel's placement, auto-hide on focus loss, background opacity and screen dimming, and the shared **Slides in within** sets foot's slide-in speed. OmniWM places the panel on the monitor under the pointer, below the OmniShell top bar. Dimming defaults to off, unlike foot's own `0.6`. Changes apply the next time foot is shown; turning an override off returns that setting to the server's `foot.ini`. See the [foot settings reference](/config/settings-reference/#quaketerminalfoot) for the settings keys.
 
-While the regular foot app is running, its own `` Option + ` `` hotkey can clash with OmniWM's shortcut. Change one of them, or set `macos-quake-hotkey=none` in `foot.ini` and restart foot. If foot is missing or too old, Settings and the shortcut say so; OmniWM does not switch to another terminal.
+If you still use Option + Grave for the terminal, the regular foot app can take the same shortcut while it runs. Change one of them, or set `macos-quake-hotkey=none` in `foot.ini` and restart foot. If foot is missing or too old, Settings and the shortcut say so; OmniWM does not switch to another terminal.
 
 The sections below describe the embedded Ghostty provider and its shortcuts.
 

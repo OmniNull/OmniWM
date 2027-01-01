@@ -81,7 +81,7 @@ After either installation, finish with the [first-launch setup](#first-launch-se
 3. Open OmniWM, pick a layout and click **Continue…**. macOS warns you because this gives OmniWM control of your Mac.
 4. In **System Settings > Privacy & Security**, turn on **OmniWM**. Look under **System & App Protection Override** on macOS 27.3 and later, or **Device Control and Data Access** on 27.0 to 27.2.
 5. If asked, choose **Override System Protections** and review the warning. **Choose Apps** limits control to the apps you select. OmniWM needs all apps to start. If you already chose a few, click **ⓘ** beside OmniWM and turn on **Control Your Entire Mac and All Apps**.
-6. Back in OmniWM, pick any [optional features](#optional-features) or click **Next**. Then click **Arrange My Windows** when you’re ready for your windows to move.
+6. Back in OmniWM, pick any [optional features](#optional-features) or click **Next**. On **OmniWM is ready**, [choose your shortcuts](/guides/keyboard-shortcuts/) or turn them off. Click **Arrange My Windows** when you’re ready for your windows to move.
 
 Window control normally covers shortcuts too. If OmniWM says **Shortcuts are still blocked**, turn on **OmniWM** under **System Settings > Privacy & Security > Input Monitoring**.
 

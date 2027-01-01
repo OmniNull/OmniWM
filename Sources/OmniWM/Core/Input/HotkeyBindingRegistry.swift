@@ -12,16 +12,21 @@ enum HotkeyBindingRegistry {
         uniquingKeysWith: { first, _ in first }
     )
 
-    static func defaults() -> [HotkeyBinding] {
-        defaultBindings
+    static func defaults(in set: HotkeySet? = nil) -> [HotkeyBinding] {
+        set.map { set in defaultBindings.map { binding($0, in: set) } } ?? defaultBindings
+    }
+
+    private static func binding(_ original: HotkeyBinding, in set: HotkeySet) -> HotkeyBinding {
+        guard !original.command.isPresentationLocal else { return original }
+        return HotkeyBinding(id: original.id, command: original.command, trigger: set.trigger(for: original.id))
     }
 
     static func command(for id: String) -> HotkeyCommand? {
         defaultBinding(for: id)?.command
     }
 
-    static func defaultBinding(for id: String) -> HotkeyBinding? {
-        if let binding = bindingsByID[id] { return binding }
+    static func defaultBinding(for id: String, in set: HotkeySet? = nil) -> HotkeyBinding? {
+        if let original = bindingsByID[id] { return set.map { binding(original, in: $0) } ?? original }
         guard let spec = ActionCatalog.dynamicSpec(for: id) else { return nil }
         return HotkeyBinding(id: id, command: spec.command, binding: spec.defaultBinding)
     }
@@ -178,12 +183,16 @@ enum HotkeyBindingRegistry {
 
     static func retargetingHyperChords(
         _ bindings: [HotkeyBinding],
+        in set: HotkeySet? = nil,
+        following: [String: HotkeyTrigger] = [:],
         to composition: HyperKeyModifiers
     ) -> [HotkeyBinding] {
         let encoded = bindings.map { ($0, $0.binding.humanReadableString) }
         KeySymbolMapper.setHyperKeyModifiers(composition)
         return encoded.map { binding, string in
             guard !binding.binding.isUnassigned,
+                  binding.binding == following[binding.id]
+                  || binding.binding != defaultBinding(for: binding.id, in: set)?.binding,
                   let trigger = HotkeyTrigger.fromHumanReadable(string)
             else { return binding }
             return HotkeyBinding(id: binding.id, command: binding.command, trigger: trigger, modeKey: binding.modeKey)

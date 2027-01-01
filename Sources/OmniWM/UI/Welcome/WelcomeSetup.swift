@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import Carbon
 import Foundation
 import Observation
 
@@ -38,8 +37,8 @@ enum WelcomeProfile: String, Codable, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .macOS: "Windows share the display. You click and drag, few shortcuts."
-        case .tiling: "Windows share the display. Option with H, J, K and L goes from one to the next."
+        case .macOS: "Windows share the display. You click and drag."
+        case .tiling: "Windows share the display. H, J, K and L take you from one to the next."
         case .scrolling: "Windows keep their width in columns you scroll through."
         }
     }
@@ -50,23 +49,21 @@ struct WelcomePreset: Codable, Equatable {
     var usesLetters = false
     var showBar: Bool?
     var animations: Bool?
-    var replaceShortcuts: Bool?
 
     init(_ profile: WelcomeProfile) {
         self.profile = profile
     }
 
-    init(_ profile: WelcomeProfile, animations: Bool, replaceShortcuts: Bool) {
+    init(_ profile: WelcomeProfile, animations: Bool) {
         self.profile = profile
         usesLetters = profile == .tiling
         showBar = profile != .macOS
         self.animations = animations
-        self.replaceShortcuts = replaceShortcuts
     }
 
     mutating func select(_ profile: WelcomeProfile) {
         guard self.profile != profile else { return }
-        self = WelcomePreset(profile, animations: animations ?? true, replaceShortcuts: replaceShortcuts ?? true)
+        self = WelcomePreset(profile, animations: animations ?? true)
     }
 
     static func setLayout(_ layout: LayoutType, in settings: inout SettingsExport) {
@@ -83,7 +80,7 @@ struct WelcomePreset: Codable, Equatable {
         }
     }
 
-    func apply(to settings: inout SettingsExport, replacingShortcuts: Bool) {
+    func apply(to settings: inout SettingsExport) {
         Self.setLayout(profile == .scrolling ? .niri : .dwindle, in: &settings)
         if profile == .macOS {
             settings.gaps.size = 24
@@ -96,54 +93,17 @@ struct WelcomePreset: Codable, Equatable {
         }
         if let animations { settings.animationsEnabled = animations }
         if let showBar { settings.workspaceBar.enabled = showBar }
-        if replacingShortcuts {
-            settings.hotkeysEnabled = true
-            applyShortcuts(to: &settings)
-        }
-    }
-
-    private static let tourShortcuts: Set<String> = [
-        "openCommandPalette", "openMenuAnywhere", "toggleOverview", "toggleQuakeTerminal"
-    ]
-    static let tilingShortcuts = [
-        "focus.left": kVK_ANSI_H,
-        "focus.down": kVK_ANSI_J,
-        "focus.up": kVK_ANSI_K,
-        "focus.right": kVK_ANSI_L
-    ].mapValues {
-        HotkeyTrigger.chord(KeyBinding(keyCode: UInt32($0), modifiers: UInt32(optionKey)))
-    }
-
-    private func applyShortcuts(to settings: inout SettingsExport) {
-        let desired = settings.hotkeyBindings.map { row -> HotkeyTrigger? in
-            guard !row.command.isPresentationLocal, let factory = HotkeyBindingRegistry.defaultBinding(for: row.id)
-            else { return nil }
-            let standard = retargetHyper(factory.binding, from: .default, to: settings.hyperKeyModifiers)
-            guard !standard.isUnassigned else { return nil }
-            if profile == .macOS { return Self.tourShortcuts.contains(row.id) ? standard : .unassigned }
-            return usesLetters ? Self.tilingShortcuts[row.id] ?? standard : standard
-        }
-        let custom = settings.hotkeyBindings.indices.compactMap { index -> HotkeyTrigger? in
-            let row = settings.hotkeyBindings[index]
-            guard desired[index] == nil, !row.command.isPresentationLocal else { return nil }
-            return row.binding
-        }
-        for (index, trigger) in desired.enumerated() {
-            guard let trigger else { continue }
-            settings.hotkeyBindings[index].binding = custom
-                .contains { $0.conflicts(with: trigger) } ? .unassigned : trigger
-        }
     }
 }
 
-func retargetHyper(
-    _ trigger: HotkeyTrigger, from previous: HyperKeyModifiers, to current: HyperKeyModifiers
-) -> HotkeyTrigger {
-    let mask = previous.carbonMask
-    guard previous != current, let key = trigger.chordBinding,
-          key.sidedModifiers.isEmpty, key.modifiers & mask == mask
-    else { return trigger }
-    return .chord(KeyBinding(keyCode: key.keyCode, modifiers: key.modifiers & ~mask | current.carbonMask))
+struct WelcomeShortcuts: Codable, Equatable {
+    var isOn = true
+    var set = HotkeySet()
+
+    func apply(to settings: inout SettingsExport) {
+        settings.hotkeysEnabled = isOn
+        settings.use(set.printed(on: .now))
+    }
 }
 
 struct WelcomeSetupChange: Codable, Equatable {
@@ -156,15 +116,11 @@ final class WelcomeSetup {
     let settings: SettingsStore
     private(set) var errorMessage: String?
     private var undoEdit: WelcomeSetupUndo?
+    var tourEdits: SettingsUndo?
     @ObservationIgnored private var span: (before: SettingsExport, after: SettingsExport)?
 
     var canUndo: Bool {
-        undoEdit != nil
-    }
-
-    var hasStandardShortcuts: Bool {
-        settings.hotkeysEnabled
-            && settings.hotkeyBindings == settings.withDynamicHotkeys(HotkeyBindingRegistry.defaults())
+        undoEdit != nil || tourEdits?.name != nil
     }
 
     var change: WelcomeSetupChange? {
@@ -181,9 +137,11 @@ final class WelcomeSetup {
     }
 
     @discardableResult
-    func apply(_ preset: WelcomePreset) -> Bool {
-        let replaces = preset.replaceShortcuts ?? hasStandardShortcuts
-        return adjust { preset.apply(to: &$0, replacingShortcuts: replaces) }
+    func apply(_ preset: WelcomePreset, shortcuts: WelcomeShortcuts? = nil) -> Bool {
+        adjust {
+            preset.apply(to: &$0)
+            shortcuts?.apply(to: &$0)
+        }
     }
 
     @discardableResult
@@ -221,7 +179,9 @@ final class WelcomeSetup {
 
     @discardableResult
     func undo() -> Bool {
-        guard let undoEdit else { return false }
+        let undidTour = tourEdits?.name != nil
+        while tourEdits?.name != nil { tourEdits?.undo() }
+        guard let undoEdit else { return undidTour }
         var draft = settings.toExport()
         undoEdit.restore(in: &draft)
         do {

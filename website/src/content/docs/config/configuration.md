@@ -101,7 +101,7 @@ The full schema is documented key by key in the [Settings Reference](/config/set
 
 | Table / array | Covers |
 | --- | --- |
-| [`general`](/config/settings-reference/#general) | Hotkeys master switch, Hyper key, default layout, updates, IPC, animations |
+| [`general`](/config/settings-reference/#general) | Shortcut set, keyboard shortcuts switch, Hyper key, default layout, updates, IPC, animations |
 | [`focus`](/config/settings-reference/#focus) | Focus-follows-mouse and monitor-edge focus behavior |
 | [`mouseWarp`](/config/settings-reference/#mousewarp) | Moving the cursor between monitors |
 | [`routing`](/config/settings-reference/#routing) | Directions that follow your desk or a custom map, saved per set of connected displays |
@@ -126,7 +126,7 @@ The full schema is documented key by key in the [Settings Reference](/config/set
 | [`scratchpads`](/config/settings-reference/#scratchpads) | Scratchpad slot labels |
 | [`appearance`](/config/settings-reference/#appearance) | Light/dark appearance of OmniWM's own UI |
 | [`shellPermissions`](/config/settings-reference/#shellpermissions) | Remembered OmniShell host/program decisions and built-in service switches |
-| [`hotkeys`](/config/settings-reference/#hotkeys) | One entry per assignable action |
+| [`hotkeys`](/config/settings-reference/#hotkeys) | [Action IDs and key names](/guides/coming-from-another-app/#action-ids-and-key-names) for individual shortcuts |
 | [`workspaces`](/config/settings-reference/#workspaces) | Workspace definitions |
 | [`appRules`](/config/settings-reference/#apprules) | Per-app window rules |
 | [`monitor*Overrides`](/config/settings-reference/#per-monitor-overrides) | Per-monitor bar, orientation, Niri, Dwindle, and gap overrides |

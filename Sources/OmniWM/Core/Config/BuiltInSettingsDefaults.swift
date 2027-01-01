@@ -48,14 +48,12 @@ enum BuiltInSettingsDefaults {
         WorkspaceConfiguration(
             id: uuid("5953F2BF-A378-4266-91B2-287174C4FA4D"),
             name: "6",
-            displayName: "\u{2764}\u{FE0F}",
             monitorAssignment: .secondary,
             layoutType: .niri
         ),
         WorkspaceConfiguration(
             id: uuid("A7D5E104-6985-4516-8ED5-07F144F2A33D"),
             name: "7",
-            displayName: "\u{1F680}",
             monitorAssignment: .secondary,
             layoutType: .niri
         ),

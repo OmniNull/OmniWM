@@ -176,8 +176,12 @@ enum KeySymbolMapper {
             .joined()
     }
 
+    static func standardSymbol(_ keyCode: UInt32) -> String? {
+        keyDescriptors[keyCode]?.compact
+    }
+
     static func keySymbol(_ keyCode: UInt32) -> String {
-        keyDescriptors[keyCode]?.compact ?? "?"
+        KeyboardLegends.label(of: keyCode) ?? standardSymbol(keyCode) ?? "?"
     }
 
     static func displayString(keyCode: UInt32, modifiers: UInt32, sides: SidedModifiers = .none) -> String {
@@ -204,8 +208,28 @@ enum KeySymbolMapper {
     }
 
     static func humanReadableString(keyCode: UInt32, modifiers: UInt32, sides: SidedModifiers = .none) -> String {
+        names(of: keyName(keyCode), modifiers: modifiers, sides: sides)
+    }
+
+    static func capName(_ keyCode: UInt32) -> String {
+        if let label = KeyboardLegends.label(of: keyCode) { return label }
+        guard let symbol = standardSymbol(keyCode), symbol.count == 1,
+              symbol.first?.isASCII == true || arrows.contains(symbol)
+        else { return keyName(keyCode) }
+        return symbol
+    }
+
+    private static let arrows: Set<String> = ["←", "↓", "↑", "→"]
+
+    static func printedNames(of binding: KeyBinding) -> String {
+        names(
+            of: KeyboardLegends.label(of: binding.keyCode) ?? keyName(binding.keyCode),
+            modifiers: binding.modifiers, sides: binding.sidedModifiers
+        )
+    }
+
+    private static func names(of key: String, modifiers: UInt32, sides: SidedModifiers) -> String {
         let mods = modifierNames(modifiers, sides: sides)
-        let key = keyName(keyCode)
         return mods.isEmpty ? key : mods + "+" + key
     }
 

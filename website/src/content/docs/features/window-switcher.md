@@ -36,13 +36,15 @@ You can choose a window as soon as its name and icon appear. Pictures arrive as 
 
 **S** and **W** work in all three looks. The window stays in the switcher until the app closes it, even if it asks you to save changes first.
 
-In **Settings → Window Switcher**, choose which workspaces to show for **Command-Tab** and **Option-Tab** separately.
+In **Settings → Tools → Window Switcher**, choose which workspaces to show for **Command-Tab** and **Option-Tab** separately.
 
 - **This workspace** shows windows on the active workspace of the display where the switcher opens.
 - **What’s on screen** includes the workspace showing on each display when you open the switcher.
 - **All workspaces** shows windows across all displays and workspaces, even if you’ve hidden the app.
 - **What you chose last** uses the choice you made with **S** or the button. You can also set **Last chosen** in Settings.
 - **Off** leaves the shortcut free. Choose this for **Command-Tab** to keep the macOS app switcher.
+
+If you chose **Option** alone under **Hold** in [Shortcuts](/guides/keyboard-shortcuts/), the switcher and **Switch to Last Active Workspace** both use Option + Tab. Set Option + Tab to **Off** here to go back to the last workspace, or give that action another shortcut.
 
 **S** cycles through the first three choices. It skips **What’s on Screen** when that would show the same workspaces as **This Workspace**.
 

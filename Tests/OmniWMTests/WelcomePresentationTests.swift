@@ -139,7 +139,7 @@ final class WelcomePresentationTests: XCTestCase {
             flow.arrangeWindows()
             XCTAssertEqual(fixture.starts, 1)
 
-            for step in [WelcomeStep.focus, .move, .overview, .read] {
+            for step in [WelcomeStep.focus, .move, .overview, .tour, .read] {
                 XCTAssertEqual(flow.step, step)
                 flow.next()
             }
@@ -176,7 +176,7 @@ final class WelcomePresentationTests: XCTestCase {
             flow.next()
         }
 
-        XCTAssertEqual(flow.step, .read)
+        XCTAssertEqual(flow.step, .tour)
     }
 
     func testARestartForAnExtraComesBackToItWithTheChoice() throws {
@@ -256,11 +256,109 @@ final class WelcomePresentationTests: XCTestCase {
         XCTAssertNil(fixture.reloadedRuntimeState().featureAccessPlace)
     }
 
+    func testANewSetupUsesTheShortcutsChosenThere() {
+        for (preset, start) in [
+            (WelcomePreset(.scrolling), HotkeySet()), (WelcomePreset(.tiling), HotkeySet()),
+            (WelcomePreset(.tiling, animations: true), HotkeySet(directions: .vim)),
+            (WelcomePreset(.scrolling, animations: true), HotkeySet())
+        ] {
+            let fixture = WelcomeFixture()
+            defer { fixture.cleanup() }
+            let flow = fixture.begin(isNewSetup: true)
+            flow.use(preset)
+            XCTAssertEqual(flow.shortcuts, WelcomeShortcuts(set: start))
+
+            var chosen = WelcomeShortcuts(set: start)
+            chosen.set.hold = .option
+            flow.shortcuts = chosen
+            fixture.endLikeAProcess()
+            let returned = fixture.begin(isNewSetup: true)
+            XCTAssertEqual(returned.step, .ready)
+            XCTAssertEqual(returned.shortcuts, chosen)
+
+            returned.arrangeWindows()
+
+            XCTAssertEqual(fixture.settings.hotkeySet, chosen.set)
+            XCTAssertEqual(
+                fixture.settings.hotkeyBindings,
+                fixture.settings.withDynamicHotkeys(HotkeyBindingRegistry.defaults(in: chosen.set))
+            )
+        }
+    }
+
+    func testTheChoiceIsGoneOnceItsSetIsInUse() {
+        let fixture = WelcomeFixture()
+        defer { fixture.cleanup() }
+        fixture.playsLaunchAnimation = true
+        let set = HotkeySet(directions: .vim)
+        let flow = fixture.begin(isNewSetup: true)
+        flow.choose(.scrolling)
+        flow.shortcuts = WelcomeShortcuts(set: set)
+        flow.arrangeWindows()
+        XCTAssertEqual(fixture.settings.hotkeySet, set)
+        fixture.endLikeAProcess()
+
+        fixture.playsLaunchAnimation = false
+        let returned = fixture.begin()
+        XCTAssertEqual(returned.step, .ready)
+        XCTAssertNil(returned.shortcuts)
+
+        returned.arrangeWindows()
+        XCTAssertEqual(returned.step, .focus)
+        XCTAssertEqual(fixture.settings.hotkeySet, set)
+    }
+
+    func testPeopleWhoUseOmniWMAlreadyKeepTheirShortcuts() {
+        for set in [nil, HotkeySet(directions: .vim, hold: .option)] {
+            let fixture = WelcomeFixture()
+            defer { fixture.cleanup() }
+            fixture.settings.hotkeySet = set
+            fixture.settings.hotkeyBindings = fixture.settings
+                .withDynamicHotkeys(HotkeyBindingRegistry.defaults(in: set))
+            let bindings = fixture.settings.hotkeyBindings
+
+            let flow = fixture.begin()
+            flow.arrange(.tiling)
+            XCTAssertNil(flow.shortcuts)
+            XCTAssertEqual(fixture.settings.hotkeyBindings, bindings)
+            fixture.welcome.close()
+
+            fixture.runtimeState.welcomePresented = true
+            fixture.reopen()
+            fixture.welcome.flow?.choose(.scrolling)
+            XCTAssertEqual(fixture.welcome.flow?.shortcuts, set.map { WelcomeShortcuts(set: $0) })
+            fixture.welcome.flow?.arrangeWindows()
+            XCTAssertEqual(fixture.settings.hotkeySet, set)
+            XCTAssertEqual(fixture.settings.hotkeyBindings, bindings)
+        }
+    }
+
+    func testAnAppWithTheSameKeysIsOnlyInTheWayWhileTheyAreTheSame() throws {
+        let fixture = WelcomeFixture()
+        defer { fixture.cleanup() }
+        let app = WelcomeObstacle.sameKeys(app: "Rectangle")
+        fixture.obstacles = [app]
+        let flow = fixture.begin(isNewSetup: true)
+        flow.choose(.scrolling)
+        XCTAssertEqual(flow.obstacles, [app])
+        try fixture.assertTheWindowFitsItsPage()
+
+        for (change, expected) in [
+            ({ $0.set.hold = .option }, []), ({ $0.set.hold = .controlOption }, [app]), ({ $0.isOn = false }, [])
+        ] as [((inout WelcomeShortcuts) -> Void, [WelcomeObstacle])] {
+            var shortcuts = try XCTUnwrap(flow.shortcuts)
+            change(&shortcuts)
+            flow.shortcuts = shortcuts
+            XCTAssertEqual(flow.obstacles, expected)
+            try fixture.assertTheWindowFitsItsPage()
+        }
+    }
+
     func testALaunchWithAChoiceWaitsForThePersonAgain() {
         let fixture = WelcomeFixture()
         defer { fixture.cleanup() }
         fixture.runtimeState.welcomePlan = WelcomePlan(
-            preset: WelcomePreset(.scrolling, animations: true, replaceShortcuts: true), practices: false
+            preset: WelcomePreset(.scrolling, animations: true), practices: false
         )
 
         let flow = fixture.begin()
@@ -271,7 +369,7 @@ final class WelcomePresentationTests: XCTestCase {
         flow.arrangeWindows()
 
         XCTAssertEqual(fixture.starts, 1)
-        XCTAssertEqual(flow.step, .read)
+        XCTAssertEqual(flow.step, .tour)
         XCTAssertEqual(fixture.settings.workspaces.defaultLayoutType, .niri)
         XCTAssertNil(fixture.runtimeState.welcomePlan)
     }
@@ -499,7 +597,7 @@ final class WelcomePresentationTests: XCTestCase {
         defer { fixture.cleanup() }
         fixture.runtimeState.welcomePresented = true
         fixture.permissions.accessibility = false
-        fixture.obstacles = WelcomeObstacle.allCases
+        fixture.obstacles = [.sharedSpaces, .stageManager]
         let flow = fixture.begin(.permissionsOnly)
         XCTAssertEqual(flow.step, .allow)
 
@@ -567,6 +665,7 @@ final class WelcomePresentationTests: XCTestCase {
             case .read:
                 flow.arrange(.tiling)
                 flow.endPractice()
+                flow.next()
             default: break
             }
             XCTAssertEqual(flow.step, step)

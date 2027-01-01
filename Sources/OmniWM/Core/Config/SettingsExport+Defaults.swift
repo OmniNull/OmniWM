@@ -57,6 +57,16 @@ extension SettingsExport {
     }
 }
 
+extension SettingsExport {
+    static func newSetup() -> SettingsExport {
+        var export = defaults()
+        let set = HotkeySet().printed(on: .now)
+        export.hotkeySet = set
+        export.hotkeyBindings = HotkeyBindingRegistry.defaults(in: set)
+        return export
+    }
+}
+
 extension SettingsExport.Clipboard {
     static func defaults() -> Self {
         Self(

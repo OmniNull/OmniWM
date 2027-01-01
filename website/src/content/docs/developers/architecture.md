@@ -287,7 +287,8 @@ snapshot are outside scope.
 11. **Launch, Welcome and monitor-setup presentation** — starts monitor-readiness observation and plays
     `LaunchOverlayController` on the primary display the first time each version launches with animations enabled.
     When the overlay finishes or is skipped, `presentWelcomeIfNeeded` sets `RuntimeStateStore.welcomePresented` and
-    lets a first run go on with the practice on real windows (`WelcomePractice`) and the last page. Closing the window schedules
+    lets a first run go on with the practice on real windows (`WelcomePractice`), the tour (`TourSession`) and the last page.
+    `TourLesson` describes each part's film as plain scenes, `TourModel` plays them. Closing the window schedules
     monitor-setup evaluation; later launches evaluate setup directly. Choosing **Welcome to OmniWM** under **More** in
     the OmniWM menu starts again at the first page.
 

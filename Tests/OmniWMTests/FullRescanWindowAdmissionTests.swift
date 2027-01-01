@@ -1341,6 +1341,18 @@ final class FullRescanWindowAdmissionTests: XCTestCase {
     }
 
     func testLiveCreateKeepsMinimizedSameAppWindowTracked() throws {
+        try checkLiveCreateKeepsSameAppWindow(layout: .niri, minimized: true)
+    }
+
+    func testLiveCreateKeepsOnScreenSiblingMissingFromFilteredInventoryInDwindle() throws {
+        try checkLiveCreateKeepsSameAppWindow(layout: .dwindle, minimized: false)
+    }
+
+    func testLiveCreateKeepsOnScreenSiblingMissingFromFilteredInventoryInNiri() throws {
+        try checkLiveCreateKeepsSameAppWindow(layout: .niri, minimized: false)
+    }
+
+    private func checkLiveCreateKeepsSameAppWindow(layout: LayoutType, minimized: Bool) throws {
         let controller = WindowAdmissionTestSupport.controller()
         defer { controller.layoutRefreshController.resetState() }
         let manager = controller.workspaceManager
@@ -1350,6 +1362,8 @@ final class FullRescanWindowAdmissionTests: XCTestCase {
             visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 860),
             hasNotch: false, name: "Live Create"
         )
+        controller.settings.workspaces.configurations = [WorkspaceConfiguration(name: "1", layoutType: layout)]
+        manager.applySettings()
         manager.applyMonitorConfigurationChange([monitor])
         let workspaceId = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
         _ = manager.focusWorkspace(id: workspaceId)
@@ -1362,10 +1376,16 @@ final class FullRescanWindowAdmissionTests: XCTestCase {
         let originalInfo = replacementWindowInfo(token: original, frame: frame)
         manager.addWindow(
             WindowAdmissionTestSupport.axRef(for: original), pid: original.pid, windowId: original.windowId,
-            to: workspaceId, isMinimized: true,
+            to: workspaceId, isMinimized: minimized,
             managedReplacementMetadata: replacementMetadata(bundleId: bundleId, workspaceId: workspaceId, frame: frame)
         )
+        let originalHandle = try XCTUnwrap(manager.handle(for: original))
+        var onScreenQueries: [Int] = []
         let handler = controller.axEventHandler
+        handler.windowIsOnScreenProvider = { id in
+            onScreenQueries.append(id)
+            return id == original.windowId
+        }
         handler.visibleWindowInfoProvider = { [createdInfo] }
         handler.windowInfoProvider = { $0 == originalInfo.id ? originalInfo : nil }
         handler.windowSubscriptionProvider = { _ in true }
@@ -1381,9 +1401,33 @@ final class FullRescanWindowAdmissionTests: XCTestCase {
             fallbackAXRef: WindowAdmissionTestSupport.axRef(for: created)
         )
 
-        XCTAssertEqual(Set(manager.entries(forPid: original.pid).map(\.token)), [original, created])
-        XCTAssertTrue(manager.isWindowSuppressedByMacOS(original))
+        XCTAssertEqual(onScreenQueries, minimized ? [] : [original.windowId])
+        XCTAssertTrue(manager.handle(for: original) === originalHandle)
+        XCTAssertFalse(manager.handle(for: created) === originalHandle)
+        let expected: Set<WindowToken> = [original, created]
+        XCTAssertEqual(Set(manager.entries(forPid: original.pid).map(\.token)), expected)
+        XCTAssertEqual(manager.isWindowSuppressedByMacOS(original), minimized)
         XCTAssertFalse(manager.isWindowSuppressedByMacOS(created))
+        guard !minimized else { return }
+
+        if layout == .dwindle {
+            controller.dwindleLayoutHandler.enableDwindleLayout()
+            _ = manager.withEngineMutationScope {
+                controller.dwindleLayoutHandler.layoutWithDwindleEngine(activeWorkspaces: [workspaceId])
+            }
+            let engine = try XCTUnwrap(controller.dwindleEngine)
+            let originalNode = try XCTUnwrap(engine.findNode(for: original, in: workspaceId))
+            let createdNode = try XCTUnwrap(engine.findNode(for: created, in: workspaceId))
+            XCTAssertNotEqual(originalNode.id, createdNode.id)
+        } else {
+            controller.niriLayoutHandler.enableNiriLayout()
+            _ = manager.withEngineMutationScope {
+                controller.niriLayoutHandler.layoutWithNiriEngine(activeWorkspaces: [workspaceId])
+            }
+            let columns = try XCTUnwrap(controller.niriEngine).columns(in: workspaceId)
+            XCTAssertEqual(columns.count, expected.count)
+            XCTAssertEqual(Set(columns.flatMap { $0.windowNodes.map(\.token) }), expected)
+        }
     }
 
     func testDeferredCreatePreservesOnlyUniqueStructuralReplacement() throws {
@@ -2352,6 +2396,19 @@ final class FullRescanWindowAdmissionTests: XCTestCase {
         XCTAssertNotNil(controller.workspaceManager.entry(for: oldToken))
         deferCreatedWindow(newToken, controller: controller)
         let facts = replacementFacts(token: newToken, bundleId: bundleId, frame: frame)
+
+        let handler = controller.axEventHandler
+        handler.windowIsOnScreenProvider = { _ in
+            XCTFail("A pending destroy already identifies the source")
+            return true
+        }
+        let newInfo = try XCTUnwrap(facts.windowServer)
+        handler.visibleWindowInfoProvider = { [newInfo] }
+        let match = handler.structuralReplacementMatch(
+            token: newToken, candidate: .init(bundleId: bundleId, mode: .tiling, facts: facts)
+        )
+        XCTAssertEqual(match?.source, .pendingDestroy)
+        XCTAssertEqual(match?.token, oldToken)
 
         var seenKeys: Set<WindowToken> = []
         XCTAssertTrue(

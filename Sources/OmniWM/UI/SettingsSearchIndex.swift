@@ -153,6 +153,12 @@ extension SettingsSearchIndex {
             ]
         ),
         setting(
+            "Shortcut set",
+            section: .hotkeys,
+            anchor: "Shortcut Set",
+            words: ["Arrow keys", "Vim keys", "HJKL", "Hold", "Control", "Option", "AeroSpace", "yabai", "main key"]
+        ),
+        setting(
             "Shortcuts back to the defaults",
             section: .hotkeys,
             anchor: "Reset to Defaults",
@@ -164,10 +170,12 @@ extension SettingsSearchIndex {
 extension SettingsSearchIndex {
     @MainActor
     static func commands(_ bindings: [HotkeyBinding]) -> [SettingsSearchEntry] {
-        bindings.map { binding in
+        bindings.compactMap { binding in
+            guard binding.coveringCommand == nil else { return nil }
             let keys = binding.binding.isUnassigned ? [] : SettingsKeycaps.symbols(for: binding.binding)
             var keywords = ["shortcut", binding.category.localizedDisplayName, keys.joined()]
             if let previous = binding.command.previousTitle { keywords.append(previous) }
+            keywords.append(contentsOf: binding.command.namesOfDoubles)
             return SettingsSearchEntry(
                 title: binding.command.displayName, route: SettingsRoute(section: .hotkeys, itemID: binding.id),
                 keywords: keywords, keys: keys

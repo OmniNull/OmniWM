@@ -3,20 +3,20 @@
 
 import AppKit
 
-struct BarEditTrack {
+struct BarEditTrack: Equatable {
     struct Slot: Equatable {
         let name: String
         let frame: CGRect
         let place: BarPlace
     }
 
-    struct Zone {
+    struct Zone: Equatable {
         let lane: ShellLane
         let range: ClosedRange<CGFloat>
         let add: BarPlace
     }
 
-    struct Axis {
+    struct Axis: Equatable {
         let bar: CGRect
         let edge: PopupAttachment.Edge
 

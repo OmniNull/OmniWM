@@ -43,7 +43,7 @@ struct SponsorPicture: View {
                 Button { model.choose(person.id) } label: {
                     face(person, rings: rings, isChosen: isChosen)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(SponsorButtonStyle())
                 .help(person.title)
                 .overlay { if isChosen, rings.radii.count == 1 { heart(toward: seat.inward, from: rings.chosenFace) } }
                 .position(point(seat.center))

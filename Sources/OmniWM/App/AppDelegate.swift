@@ -41,12 +41,13 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var terminationPending = false
 
     public func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
-        Self.sharedBootstrap?.showSettings()
+        if !AppPresence.shared.comeForward() { Self.sharedBootstrap?.showSettings() }
         return false
     }
 
     public func applicationDidFinishLaunching(_: Notification) {
-        NSApplication.shared.setActivationPolicy(.accessory)
+        AppPresence.shared.launched()
+        KeyboardLegends.followCurrentLayout()
         _ = OmniWMBuildInfo.executableSHA256
         bootstrapApplication()
     }
@@ -89,7 +90,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        NSApplication.shared.setActivationPolicy(.regular)
         greetThenWelcome(runtimeState: runtimeState, permissions: permissions)
     }
 
@@ -108,13 +108,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private func beginWelcome(runtimeState: RuntimeStateStore, permissions: LaunchPermissionsModel) {
         let flow = WelcomeFlow(
             reason: runtimeState.welcomePresented ? .permissionsOnly : .firstRun, permissions: permissions,
-            plan: runtimeState.welcomePresented ? nil : runtimeState.welcomePlan
+            plan: runtimeState.welcomePresented ? nil : runtimeState.welcomePlan,
+            isNewSetup: !SettingsFilePersistence.hasSettings(in: OmniWMStoragePaths.live.configDirectory)
         )
         flow.remember = { runtimeState.welcomePlan = $0 }
         welcomeWindowController.begin(
             flow, runtimeState: runtimeState,
             start: { [weak self] in
-                NSApplication.shared.setActivationPolicy(.accessory)
+                KeyboardLegends.followCurrentLayout()
                 self?.finishBootstrap(runtimeState: runtimeState)
             },
             quit: { NSApplication.shared.terminate(nil) }
@@ -124,7 +125,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     func finishBootstrap(runtimeState: RuntimeStateStore) {
         guard !didFinishBootstrap else { return }
         didFinishBootstrap = true
-
         let storagePaths = OmniWMStoragePaths.live
         let settings = TOMLImportLaunch.loadSettings(
             configDirectory: storagePaths.configDirectory, runtimeState: runtimeState
@@ -281,7 +281,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             monitors: settings.monitors.managedDisplays(in: monitors),
             launchOverlayFinished: launchOverlayFinished
         )
-        guard shouldPresent, !welcomeWindowController.holdsBackGuides else {
+        guard shouldPresent, !welcomeWindowController.isVisible else {
             if settings.monitorSetupStatus != .notPresented {
                 stopMonitorSetupPresentationObservation()
             }

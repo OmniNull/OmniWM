@@ -5,21 +5,25 @@ import SwiftUI
 
 struct WelcomeAllow: View {
     static let size = NSSize(width: 820, height: 420)
+    private static let obstacleHeight = 96.0
 
     let flow: WelcomeFlow
     let quit: () -> Void
 
     @State private var watch: PrivacyAccessWatch?
+    @State private var showsShortcuts = false
 
     static func size(for flow: WelcomeFlow) -> NSSize {
         guard flow.step == .ready || !flow.stage.isBesideSettings else { return WelcomeSettingsHelper.size }
-        return NSSize(width: size.width, height: size.height + 96 * Double(max(0, flow.obstacles.count - 1)))
+        let obstacles = Double(flow.obstacles.count) * obstacleHeight
+        let extra = flow.step == .ready && flow.shortcuts != nil ? WelcomeShortcutsCard.height + obstacles : obstacles
+        return NSSize(width: size.width, height: size.height + max(0, extra - obstacleHeight))
     }
 
     var body: some View {
         Group {
             if flow.step == .ready {
-                ready
+                KeyboardLegendsReader(content: ready)
             } else if flow.stage.isBesideSettings {
                 WelcomeSettingsHelper(
                     guide: PrivacyGuide(for: flow.stage), wayOut: "Quit OmniWM", leave: quit,
@@ -41,6 +45,9 @@ struct WelcomeAllow: View {
         .onReceive(
             DistributedNotificationCenter.default().publisher(for: Notification.Name("com.apple.accessibility.api"))
                 .receive(on: RunLoop.main)
+        ) { _ in flow.permissionsChanged() }
+        .onReceive(
+            NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)
         ) { _ in flow.permissionsChanged() }
     }
 
@@ -72,9 +79,12 @@ struct WelcomeAllow: View {
         }
     }
 
-    private var ready: some View {
+    private func ready(_ legends: KeyboardLegends) -> some View {
         let isClear = flow.obstacles.isEmpty
-        return WelcomePictured(profile: flow.layout, parts: flow.parts, current: flow.parts.last ?? .permission) {
+        let steering = flow.shortcuts.flatMap { $0.isOn ? $0.set.printed(on: legends) : nil }
+        return WelcomePictured(
+            profile: flow.layout, parts: flow.parts, current: flow.parts.last ?? .permission, steering: steering
+        ) {
             Label("That’s all OmniWM needs", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(SettingsTint.mint.color)
         } content: {
@@ -85,15 +95,24 @@ struct WelcomeAllow: View {
                 WelcomeQuestion(
                     title: obstacle.title, detail: obstacle.detail, icon: obstacle.icon, tint: obstacle.tint
                 ) {
-                    if let url = URL(string: WindowTilingSettingsProbe.desktopAndDockSettingsURLString) {
-                        Button("Open…") { NSWorkspace.shared.open(url) }
-                            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                    }
+                    wayOut(of: obstacle).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
                 }
             }
+            if let shortcuts = flow.shortcuts {
+                WelcomeShortcutsCard(shortcuts: Binding(
+                    get: { flow.shortcuts ?? shortcuts }, set: { flow.shortcuts = $0 }
+                ), legends: legends)
+            }
         } footer: {
-            if flow.mustLogOutFirst, flow.start != nil {
-                Text("OmniWM goes on from here when you open it again.")
+            VStack(alignment: .leading, spacing: 6) {
+                if flow.mustLogOutFirst, flow.start != nil {
+                    Text("OmniWM goes on from here when you open it again.")
+                }
+                if let set = steering {
+                    Button("See all shortcuts…") { showsShortcuts = true }
+                        .buttonStyle(.link).foregroundStyle(.tint)
+                        .popover(isPresented: $showsShortcuts) { WelcomeAllShortcuts(set: set) }
+                }
             }
             Spacer(minLength: 16)
             if isClear {
@@ -109,13 +128,23 @@ struct WelcomeAllow: View {
 }
 
 extension WelcomeAllow {
+    @ViewBuilder private func wayOut(of obstacle: WelcomeObstacle) -> some View {
+        if case let .sameKeys(app) = obstacle {
+            Button("Quit \(app)") { WelcomeObstacle.snappingApp?.terminate() }
+        } else if let url = URL(string: WindowTilingSettingsProbe.desktopAndDockSettingsURLString) {
+            Button("Open…") { NSWorkspace.shared.open(url) }
+        }
+    }
+
     private var readyDetail: String {
         switch flow.obstacles.count {
         case 0:
             let moves = "Your open windows move into place now. All of them stay open."
+                + (flow.shortcuts == nil ? " Your shortcuts stay as they are." : "")
             return flow.parts.contains(.practice) ? moves + " Then you try a few things with them." : moves
-        case 1: return "One macOS setting still gets in OmniWM’s way."
-        default: return "Two macOS settings still get in OmniWM’s way."
+        case 1: return "One thing still gets in OmniWM’s way."
+        case 2: return "Two things still get in OmniWM’s way."
+        default: return "A few things still get in OmniWM’s way."
         }
     }
 }
@@ -147,6 +176,7 @@ struct WelcomePictured<Eyebrow: View, Content: View, Footer: View>: View {
     let profile: WelcomeProfile?
     let parts: [WelcomePart]
     let current: WelcomePart
+    var steering: HotkeySet?
     @ViewBuilder let eyebrow: Eyebrow
     @ViewBuilder let content: Content
     @ViewBuilder let footer: Footer
@@ -158,9 +188,13 @@ struct WelcomePictured<Eyebrow: View, Content: View, Footer: View>: View {
                     var backdrop = context
                     backdrop.drawBackdrop(.dusk, in: CGRect(origin: .zero, size: size), radius: 0)
                 }
-                WelcomeSampleDesktop(way: profile == .tiling ? .fit : .keep, hasOpened: true, ready: true)
-                    .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
-                    .padding(.horizontal, 22)
+                let way: WelcomeSampleDesktop.Way = profile == .tiling ? .fit : .keep
+                Group {
+                    if let steering { WelcomeSteering(set: steering, way: way) }
+                    else { WelcomeSampleDesktop(way: way, hasOpened: true, ready: true) }
+                }
+                .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+                .padding(.horizontal, 22)
             }
             .frame(width: 300)
             .accessibilityHidden(true)

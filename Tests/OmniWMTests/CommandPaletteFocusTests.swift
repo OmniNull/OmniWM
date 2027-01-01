@@ -1609,6 +1609,7 @@ final class CommandPaletteFocusFixture {
             autosaveEnabled: false
         )
         settings.commandPaletteLastMode = initialMode
+        settings.commandPalette.unifiedSearch = false
         controller = WMController(
             settings: settings,
             clipboardHistoryDirectory: root.appendingPathComponent("clipboard"),

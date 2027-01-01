@@ -6,12 +6,19 @@ import SwiftUI
 struct SponsorGuestBook: View {
     @Bindable var model: SponsorsModel
     let animation: Animation?
+    let isSample: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
 
     private static let edge: CGFloat = 28
     private static let columnWidth: CGFloat = 215
     private static let columnGap: CGFloat = 10
+    private static let header: CGFloat = 91
+    private static let top: CGFloat = 9
+    fileprivate static let row: CGFloat = 44
+
+    static let firstRow = CGRect(x: edge - 8, y: header + 1 + top, width: columnWidth, height: row)
+
     private static let sponsorsPage = URL(string: "https://github.com/sponsors/BarutSRB")!
     private static let blacksmithPage = URL(string: "https://www.blacksmith.sh/")!
 
@@ -21,7 +28,7 @@ struct SponsorGuestBook: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header.padding(.horizontal, Self.edge).frame(height: 91)
+            header.padding(.horizontal, Self.edge).frame(height: Self.header)
             Divider().padding(.horizontal, Self.edge)
             names
             Divider().padding(.horizontal, Self.edge)
@@ -65,7 +72,7 @@ struct SponsorGuestBook: View {
     private var search: some View {
         SettingsSearchBox(
             text: $model.query, prompt: "Name or GitHub username", move: { model.step($0) },
-            emptyCommand: runWithoutSearch,
+            emptyCommand: runWithoutSearch, isSample: isSample,
             open: { model.next() }
         )
         .frame(height: 34)
@@ -102,7 +109,7 @@ struct SponsorGuestBook: View {
                         }
                     }
                     .padding(.horizontal, Self.edge - 8)
-                    .padding(.vertical, 9)
+                    .padding(.vertical, Self.top)
                 }
                 .onChange(of: model.chosen) { _, chosen in
                     withAnimation(animation) { chosen.map { scroll.scrollTo($0) } }
@@ -135,7 +142,7 @@ struct SponsorGuestBook: View {
                 }
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SponsorButtonStyle())
             .layoutPriority(1)
             Spacer(minLength: 0)
             ViewThatFits(in: .horizontal) {
@@ -161,7 +168,7 @@ struct SponsorGuestBook: View {
             .overlay { Capsule().strokeBorder(palette.askEdge, lineWidth: 0.8) }
             .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SponsorButtonStyle())
         .help("Open the Sponsors page on GitHub")
     }
 
@@ -196,7 +203,7 @@ private struct SponsorRow: View {
                         }
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SponsorButtonStyle())
                     .font(.system(size: 12.5))
                     .foregroundStyle(palette.rowHandle)
                     .help("Open \(person.title) on GitHub")
@@ -210,7 +217,7 @@ private struct SponsorRow: View {
             if isChosen { Image(systemName: "heart.fill").font(.system(size: 13)).foregroundStyle(palette.rowInk) }
         }
         .padding(.horizontal, 8)
-        .frame(height: 44)
+        .frame(height: SponsorGuestBook.row)
         .background {
             RoundedRectangle(cornerRadius: 12)
                 .fill(

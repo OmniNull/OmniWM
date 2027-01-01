@@ -35,6 +35,7 @@ struct ActionSpec: Equatable {
         ]
         terms.append(contentsOf: keywords)
         if let previous = command.previousTitle { terms.append(previous) }
+        terms.append(contentsOf: command.namesOfDoubles)
         if let descriptor = ipcDescriptor {
             terms.append(descriptor.path)
             terms.append(contentsOf: descriptor.commandWords)
@@ -215,17 +216,13 @@ enum ActionCatalog {
 
     private static func compatibility(for command: HotkeyCommand) -> LayoutCompatibility {
         switch command {
-        case .moveColumn(.up),
-             .moveColumn(.down):
-            .dwindle
         case .configFunction,
              .namedKeyMode,
              .runProgram,
              .showNotice,
              .focus,
              .move,
-             .moveColumn(.left),
-             .moveColumn(.right),
+             .moveColumn,
              .monitorFocus,
              .fullscreen,
              .openCommandPalette,

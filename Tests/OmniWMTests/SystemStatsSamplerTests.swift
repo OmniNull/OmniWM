@@ -26,6 +26,20 @@ final class SystemStatsSamplerTests: XCTestCase {
         XCTAssertGreaterThan(latest.data?.system?.diskTotal ?? 0, 0)
     }
 
+    func testFreeDiskSpaceFallsBackWhenMacOSReportsNothingToClear() {
+        func free(_ plain: Int?, clearing: Int64?, of total: Int? = 100) -> Int64? {
+            let disk = SystemStatsSampler.diskUsage(total: total, free: plain, freeWithClearing: clearing)
+            return disk.total > 0 ? disk.total - disk.used : nil
+        }
+        XCTAssertEqual(free(30, clearing: 40), 40)
+        XCTAssertEqual(free(30, clearing: 0), 30)
+        XCTAssertEqual(free(30, clearing: nil), 30)
+        XCTAssertEqual(free(0, clearing: 0), 0)
+        XCTAssertEqual(free(30, clearing: 120), 100)
+        XCTAssertNil(free(nil, clearing: nil))
+        XCTAssertNil(free(30, clearing: 40, of: nil))
+    }
+
     @MainActor
     func testTheFeedKeepsANetworkHistoryOnlyWhileAWidgetReadsIt() async {
         final class Latest {

@@ -28,7 +28,11 @@ extension AXEventHandler {
         for entry in controller.workspaceManager.entries(forPid: token.pid) where entry.token != token {
             if !search.inspectLiveEntry(entry) { return nil }
         }
-        return search.match
+        guard let match = search.match else { return nil }
+        if capturedInventory == nil, match.source == .liveInvisible, windowIsOnScreenProvider(match.token.windowId) {
+            return nil
+        }
+        return match
     }
 }
 

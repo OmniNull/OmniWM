@@ -6,6 +6,35 @@ import XCTest
 
 @MainActor
 final class HotkeySettingsUndoTests: XCTestCase {
+    func testASetAndTheSwitchWorkAtOnceAndCanBeUndone() {
+        let fixture = SettingsControlFixture(prefix: "ShortcutSet")
+        defer { fixture.close() }
+        let settings = fixture.settings, context = fixture.context(), set = HotkeySet(directions: .vim, hold: .option)
+        settings.hotkeySet = nil
+        settings.hotkeyBindings = settings.withDynamicHotkeys(HotkeyBindingRegistry.defaults())
+        let before = settings.toExport()
+
+        context.useShortcutSet(set)
+        XCTAssertEqual(settings.hotkeySet, set)
+        XCTAssertEqual(
+            settings.hotkeyBindings, settings.withDynamicHotkeys(HotkeyBindingRegistry.defaults(in: set))
+        )
+        XCTAssertEqual(
+            context.controller.hotkeys.configuration.bindings.first { $0.command == .focus(.left) }?.binding,
+            set.trigger(for: "focus.left")
+        )
+        fixture.undo.undo()
+        XCTAssertEqual(settings.toExport(), before)
+
+        guard case let .toggle(shortcuts) = context.keyboard(.shortcuts) else { return XCTFail("No switch") }
+        context.choose(false, in: shortcuts)
+        XCTAssertFalse(settings.hotkeysEnabled)
+        XCTAssertFalse(context.controller.desiredHotkeysEnabled)
+        fixture.undo.undo()
+        XCTAssertTrue(settings.hotkeysEnabled)
+        XCTAssertTrue(context.controller.desiredHotkeysEnabled)
+    }
+
     func testUndoCannotTakeBackAMouseButtonNowUsedByOverview() throws {
         let fixture = SettingsControlFixture(prefix: "ShortcutTakenByOverview")
         defer { fixture.close() }

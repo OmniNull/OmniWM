@@ -154,7 +154,8 @@ enum CommandPaletteSearch {
 
     static func filterCommandItems(
         _ items: [CommandPaletteCommandItem],
-        query rawQuery: String
+        query rawQuery: String,
+        skipsLetters: Bool = true
     ) -> [CommandPaletteCommandItem] {
         let query = ActionCatalog.normalizedSearchTerm(rawQuery)
         if query.isEmpty {
@@ -163,7 +164,7 @@ enum CommandPaletteSearch {
 
         var matches: [(index: Int, rank: Int)] = []
         for index in items.indices {
-            if let rank = commandSearchRank(items[index], query: query) {
+            if let rank = commandSearchRank(items[index], query: query, skipsLetters: skipsLetters) {
                 matches.append((index, rank))
             }
         }
@@ -187,10 +188,9 @@ enum CommandPaletteSearch {
         let layoutType = wmController.activeWorkspace().map {
             wmController.settings.workspaces.layoutType(for: $0.name)
         } ?? .niri
-        let triggersByID = Dictionary(
-            wmController.settings.hotkeyBindings.map { ($0.id, $0.binding) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let bindings = wmController.settings.hotkeyBindings
+        let triggersByID = Dictionary(bindings.map { ($0.id, $0.binding) }, uniquingKeysWith: { first, _ in first })
+        let covered = Set(bindings.lazy.filter { $0.coveringCommand != nil }.map(\.id))
 
         let apps = wmController.shellAppCatalog.definitions.values.filter { $0.id != ShellAppWindowManager.exampleID }
         let appSpecs = apps.flatMap { app in
@@ -202,6 +202,7 @@ enum CommandPaletteSearch {
         }
         return specs.filter {
             !$0.command.isPresentationLocal && wmController.settings.isCommandFeatureEnabled($0.command)
+                && !covered.contains($0.id)
         }.map { spec in
             let trigger = spec.visibility == .unassignable ? nil : triggersByID[spec.id]
             let hasShortcut = trigger?.isUnassigned == false
@@ -238,7 +239,9 @@ enum CommandPaletteSearch {
 }
 
 extension CommandPaletteSearch {
-    private static func commandSearchRank(_ item: borrowing CommandPaletteCommandItem, query: String) -> Int? {
+    private static func commandSearchRank(
+        _ item: borrowing CommandPaletteCommandItem, query: String, skipsLetters: Bool
+    ) -> Int? {
         let keys = ActionCatalog.searchKeys(for: item.spec)
         if keys.title.hasPrefix(query) { return 0 }
         if containsQuery(keys.title, query) { return 1 }
@@ -247,7 +250,28 @@ extension CommandPaletteSearch {
         for term in keys.layoutTerms where containsQuery(term, query) { return 4 }
         for term in item.shortcutSearchTerms where containsQuery(term, query) { return 5 }
 
-        return matchesAbbreviation(keys.title, query) ? 6 : nil
+        return (skipsLetters ? matchesAbbreviation : matchesWordStarts)(keys.title, query) ? 6 : nil
+    }
+
+    private static func matchesWordStarts(_ name: String, _ query: String) -> Bool {
+        let title = name.utf8Span, search = query.utf8Span
+        let text = title.span, needle = search.span
+        let space = UInt8(ascii: " ")
+        var place = 0, start = 0
+        while start < needle.count {
+            var end = start
+            while end < needle.count, needle[end] != space { end += 1 }
+            var matched = 0
+            while matched < end - start {
+                guard place < text.count else { return false }
+                if matched > 0 || place == 0 || text[place - 1] == space {
+                    matched = text[place] == needle[start + matched] ? matched + 1 : 0
+                }
+                place += 1
+            }
+            start = end + 1
+        }
+        return true
     }
 
     private static func matchesAbbreviation(_ name: String, _ query: String) -> Bool {

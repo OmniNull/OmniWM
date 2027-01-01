@@ -7,6 +7,8 @@ The guides follow `main` and mark features newer than the stable release as **Un
 ## Guides and reference
 
 - [Installation](https://omniwm.app/guides/install/): Install the app and grant its permissions.
+- [Keyboard shortcuts](https://omniwm.app/guides/keyboard-shortcuts/): Compare the Arrow keys and Vim keys sets.
+- [Coming from another app](https://omniwm.app/guides/coming-from-another-app/): Match shortcuts by action ID and look up valid key names for settings.luau.
 - [Configuration](https://omniwm.app/config/configuration/): Choose where to put settings, scripts, widgets and styles.
 - [First shortcut](https://omniwm.app/config/init-luau/#your-first-shortcut): Write a binding in init.luau.
 - [Settings reference](https://omniwm.app/config/settings-reference/): Look up settings.luau keys and defaults.

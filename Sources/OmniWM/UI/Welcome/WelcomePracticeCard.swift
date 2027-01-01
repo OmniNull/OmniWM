@@ -191,7 +191,7 @@ private struct WelcomeLookButton: View {
 }
 
 extension Direction {
-    fileprivate var place: String {
+    var place: String {
         switch self {
         case .left: "on the left"
         case .right: "on the right"

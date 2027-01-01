@@ -64,6 +64,13 @@ final class SettingsStore {
     let appTheming = AppThemingSettings()
 
     var hotkeyBindings = SettingsStore.defaultExport.hotkeyBindings {
+        didSet {
+            forgetTriggersThatLeftHyper()
+            scheduleSave()
+        }
+    }
+
+    var hotkeySet: HotkeySet? {
         didSet { scheduleSave() }
     }
 
@@ -71,19 +78,12 @@ final class SettingsStore {
         didSet { scheduleSave() }
     }
 
-    private var hyperKeyModifiersStorage = SettingsStore.defaultExport.hyperKeyModifiers
+    var hyperKeyModifiersStorage = SettingsStore.defaultExport.hyperKeyModifiers
+    @ObservationIgnored var triggersFollowingHyper: [String: HotkeyTrigger] = [:]
 
     var hyperKeyModifiers: HyperKeyModifiers {
         get { hyperKeyModifiersStorage }
         set { applyHyperKeyModifiers(newValue) }
-    }
-
-    private func applyHyperKeyModifiers(_ newValue: HyperKeyModifiers) {
-        guard newValue != hyperKeyModifiersStorage else { return }
-        let retargeted = HotkeyBindingRegistry.retargetingHyperChords(hotkeyBindings, to: newValue)
-        hyperKeyModifiersStorage = newValue
-        hotkeyBindings = retargeted
-        scheduleSave()
     }
 
     private(set) var scratchpadLabels = SettingsStore.normalizedScratchpadLabels(
@@ -463,6 +463,7 @@ extension SettingsStore {
 
         hyperKeyModifiersStorage = export.hyperKeyModifiers
         KeySymbolMapper.setHyperKeyModifiers(export.hyperKeyModifiers)
+        hotkeySet = export.hotkeySet
         hotkeyBindings = withDynamicHotkeys(export.hotkeyBindings)
         systemHyperTrigger = export.systemHyperTrigger
 

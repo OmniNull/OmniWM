@@ -63,6 +63,7 @@ extension SettingsStore {
     }
 
     private func exportWindowBehavior(into export: inout SettingsExport) {
+        export.hotkeySet = hotkeySet
         export.tabRailAppIcons = tabRailAppIcons
         export.tabRailMode = tabRailMode
         export.tabRailPosition = tabRailPosition

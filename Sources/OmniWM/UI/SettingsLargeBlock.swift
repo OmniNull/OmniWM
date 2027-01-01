@@ -246,7 +246,7 @@ extension SettingsBlock {
 extension SettingsControlKey {
     @MainActor private static let families: [[Self]] = {
         let single = [
-            [Self.hyperTrigger, .hyperModifiers, .pauseTimeout, .pausePaste, .explainSecure],
+            [Self.shortcuts, .hyperTrigger, .hyperModifiers, .pauseTimeout, .pausePaste, .explainSecure],
             [.speed, .slidePictures, .slideWorkspaces, .slideDirection], [.tabRails, .tabRailPosition, .tabRailIcons]
         ] + [GeneralSettingsPage.groups, WorkspacesSettingsPage.groups].map { $0.flatMap(\.controls) }
         let groups = [WindowsSettingsPage.space] + WindowsSettingsPage.columns + WindowsSettingsPage.splits

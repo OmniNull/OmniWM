@@ -714,6 +714,23 @@ Thank you to these creators for showing OmniWM in action.
       <br>
       <sub>@Yang-Yiming</sub>
     </td>
+    <td align="center" valign="top">
+      <a href="https://umich.edu/">
+        <img src="https://www.google.com/s2/favicons?domain=umich.edu&sz=96" width="72" alt="University of Michigan">
+      </a>
+      <br>
+      <a href="https://umich.edu/"><strong>University of Michigan</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/gavin-bender" title="Gavin Bender">
+        <img src="https://github.com/gavin-bender.png?size=96" width="72" alt="Gavin Bender">
+      </a>
+      <br>
+      <a href="https://github.com/gavin-bender"><strong>Gavin Bender</strong></a>
+      <br>
+      <sub>@gavin-bender</sub>
+    </td>
   </tr>
 </table>
 
@@ -812,6 +829,9 @@ Thank you to these creators for showing OmniWM in action.
       </a>
       <a href="https://github.com/Fletcher-Alderton" title="Fletcher Alderton">
         <img src="https://github.com/Fletcher-Alderton.png?size=96" width="72" alt="Fletcher Alderton">
+      </a>
+      <a href="https://github.com/gavin-bender" title="Gavin Bender">
+        <img src="https://github.com/gavin-bender.png?size=96" width="72" alt="Gavin Bender">
       </a>
       <a href="https://github.com/georgiansarghi" title="georgian">
         <img src="https://github.com/georgiansarghi.png?size=96" width="72" alt="georgian">
@@ -942,6 +962,9 @@ Thank you to these creators for showing OmniWM in action.
       <a href="https://github.com/QuantumKuba" title="QuantumKuba">
         <img src="https://github.com/QuantumKuba.png?size=96" width="72" alt="QuantumKuba">
       </a>
+      <a href="https://github.com/rafabittt" title="Rafael Bittencourt">
+        <img src="https://github.com/rafabittt.png?size=96" width="72" alt="Rafael Bittencourt">
+      </a>
       <a href="https://github.com/Rarasinhoo" title="Raul Roberto da Silva">
         <img src="https://github.com/Rarasinhoo.png?size=96" width="72" alt="Raul Roberto da Silva">
       </a>
@@ -1047,8 +1070,8 @@ OmniWM checks for new releases once a day and never installs anything on its own
 
 1. Turn on `Displays have separate Spaces` and log out and back in if it was off
 2. Open OmniWM and pick a layout. Use `Toggle Workspace Layout` to switch between Niri and Dwindle later.
-3. [Give OmniWM control of all apps](https://omniwm.app/guides/install/#first-launch-setup), then click **Arrange My Windows**. You can skip all the extras.
-4. `Option + 1-9` switches workspaces and `Option + Shift + 1-9` moves the focused window; the rest is in [Keyboard Shortcuts](https://omniwm.app/guides/keyboard-shortcuts/)
+3. [Give OmniWM control of all apps](https://omniwm.app/guides/install/#first-launch-setup). On **OmniWM is ready**, choose **Arrow keys** or **Vim keys**, then click **Arrange My Windows**.
+4. Hold **Control + Option** and press **1** through **9** to switch workspaces. Add **Shift** to send the focused window there. See [Keyboard Shortcuts](https://omniwm.app/guides/keyboard-shortcuts/) or [bring your keys from another app](https://omniwm.app/guides/coming-from-another-app/).
 
 Settings live in `~/.config/omniwm/settings.luau` and reload when you save it. More in the [full quick start](https://omniwm.app/guides/quick-start/).
 

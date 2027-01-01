@@ -28,6 +28,7 @@ struct SettingsExport: Equatable {
     var workspaceSwitchWrapAround = true
     var restoreReopenedAppWindows = false
 
+    var hotkeySet: HotkeySet?
     var hotkeyBindings: [HotkeyBinding]
     var systemHyperTrigger: SystemHyperTrigger
     var hyperKeyModifiers: HyperKeyModifiers

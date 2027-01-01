@@ -7,13 +7,15 @@ sidebar:
 
 ## Two engines, chosen per workspace
 
-OmniWM offers two layout engines, and each workspace picks its own. Switch the active workspace's layout with `Toggle Workspace Layout` (`Option + Shift + L` by default) or configure layouts per workspace in the GUI settings.
+Each workspace can use either layout. Press `Control + Option + Shift + W` (**Toggle Workspace Layout**) to switch. OmniWM saves the choice for that workspace.
+
+These examples use [Control + Option](/guides/keyboard-shortcuts/). If you chose **Option** under **Hold**, leave out Control.
 
 ## Niri (orientation-aware scrolling containers)
 
-In horizontal layouts, windows form columns that scroll left and right. In vertical layouts, they form rows that scroll up and down. A column or row can hold several windows. **Switch Between Stack and Tabs** (`Option + T`) shows them together or one at a time.
+In horizontal layouts, windows form columns that scroll left and right. In vertical layouts, they form rows that scroll up and down. A column or row can hold several windows. **Switch Between Stack and Tabs** (`Control + Option + W`) shows them together or one at a time.
 
-**Make Window Larger** (`Option + =`) and **Make Window Smaller** (`Option + -`) resize the entire column or row. Add `Shift` to change one window’s share of the stack.
+**Make Window Larger** (`Control + Option + Equal`) and **Make Window Smaller** (`Control + Option + Minus`) resize the entire column or row. **Toggle Full Width or Height** (`Control + Option + Shift + Return`) gives it all the room and back. To resize a window within its stack, assign keys to **More Room in Stack** and **Less Room in Stack**.
 
 **Visible columns** starts at **Off**, so columns and rows keep their own widths or heights. Set it to a number to expand a strip with fewer containers proportionally into the unused space. Their chosen spans return when the configured count is reached. A lone window follows [**When one window is left**](#a-window-on-its-own).
 
@@ -27,14 +29,14 @@ Niri columns can extend into outer gaps. The gaps define the layout area; they d
 
 Each new window divides a tile in two. To pick the side once, use **Open Next Window on the Left**, **Open Next Window on the Right**, **Open Next Window Above** or **Open Next Window Below**. **Cancel Next Window Placement** lets Dwindle choose again.
 
-**Make Window Larger** (`Option + =`) and **Make Window Smaller** (`Option + -`) move the focused tile’s nearest divider. All its tabs resize together. See [Keyboard Shortcuts](/guides/keyboard-shortcuts/#layout) to change the step for each layout.
+**Make Window Larger** (`Control + Option + Equal`) and **Make Window Smaller** (`Control + Option + Minus`) move the focused tile’s nearest divider. All its tabs resize together. See [Keyboard Shortcuts](/guides/keyboard-shortcuts/#layout) to change the step for each layout.
 
 ## A window on its own
 
 **When one window is left** in **Settings > Windows** decides how big a window is while it has the workspace to itself. Niri and Dwindle each have this setting, and any display can have its own.
 
 - **Fills the screen**, the default, fills the work area.
-- **Takes a part** is a share of the width, 75% to start with. The window sits in the middle, at full height. **Unreleased** (available when building from `main`).
+- **Takes a part** is a share of the width, 75% to start with. The window sits in the middle, at full height.
 - **Keeps a size** is a fixed size in points, never larger than the work area.
 - **Stays a column**, only in Niri, keeps the size of a normal column or row.
 
@@ -52,17 +54,17 @@ Set **Place of the tabs** to **On top** to show grouped windows as tabs across t
 
 Windows can also float above the tiled layout in either engine:
 
-- `Toggle Focused Window Floating` (unassigned by default) floats or re-tiles the focused window.
+- `Toggle Focused Window Floating` (`Control + Option + F`) floats or re-tiles the focused window.
 - [App Rules](/features/app-rules/) can force matching windows to float — or to tile — instead of the automatic classification.
-- `Raise All Floating Windows` (`Option + Shift + R`) brings every floating window to the front, and `Rescue Off-Screen Floating Windows` (unassigned) recovers strays.
-- `Toggle Floating/Tiled Focus` (unassigned) jumps focus between the floating and tiled windows of the active workspace, raising the floating windows when moving to them.
+- `Raise All Floating Windows` (unassigned) brings every floating window to the front, and `Rescue Off-Screen Floating Windows` (unassigned) recovers strays.
+- `Toggle Floating/Tiled Focus` (`Control + Option + Shift + F`) jumps focus between the floating and tiled windows of the active workspace, raising the floating windows when moving to them.
 - [Scratchpads](/features/scratchpads/) hold floating windows in ten toggleable slots.
 
 A floating window stays above a Niri tile when keyboard focus scrolls the tile underneath it. The tiled window can still receive keyboard input.
 
 ## Fullscreen: OmniWM vs native
 
-- **`Toggle OmniWM Fullscreen`** (`Option + Return`) is OmniWM's own fullscreen: the focused window fills the monitor while staying on its workspace, under OmniWM's management. Press it again to drop back into the layout. In Dwindle, a tiled window that opens on or moves to that workspace ends fullscreen first, so it splits the normal tile instead of covering the fullscreen window.
+- **`Toggle OmniWM Fullscreen`** (`Control + Option + Return`) is OmniWM's own fullscreen: the focused window fills the monitor while staying on its workspace, under OmniWM's management. Press it again to drop back into the layout. In Dwindle, a tiled window that opens on or moves to that workspace ends fullscreen first, so it splits the normal tile instead of covering the fullscreen window.
 - **`Toggle Native Fullscreen`** (unassigned by default) uses macOS's built-in fullscreen, which moves the window into its own native fullscreen Space outside the tiled layout.
 
 :::tip

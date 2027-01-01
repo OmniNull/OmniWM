@@ -7,4 +7,5 @@ export const education: Employer[] = [
   { name: 'Olin College of Engineering', url: 'https://github.com/olincollege', logo: '/credits/education/olin-college.png', contributor: 'Cypress Frankenfeld', handle: 'cypressf' },
   { name: 'Rochester Institute of Technology', url: 'https://www.rit.edu/', logo: '/credits/education/rit.png', contributor: 'Celal Savur', handle: 'csavur' },
   { name: 'SUSTech', url: 'https://www.sustech.edu.cn/en/', logo: '/credits/education/sustech.png', contributor: 'Yang-Yiming', handle: 'Yang-Yiming' },
+  { name: 'University of Michigan', url: 'https://umich.edu/', logo: '/credits/education/university-of-michigan.png', contributor: 'Gavin Bender', handle: 'gavin-bender' },
 ];

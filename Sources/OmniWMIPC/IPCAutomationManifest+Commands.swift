@@ -97,7 +97,7 @@ extension IPCAutomationManifest {
         .monitorFocus(.previous): "Move interaction focus to the previous monitor.",
         .monitorFocus(.next): "Move interaction focus to the next monitor.",
         .monitorFocus(.last): "Move interaction focus back to the previous monitor.",
-        .column(.move): "Move a Niri column horizontally or a complete Dwindle tile/group without monitor fallback.",
+        .column(.move): "Swap a Niri column or row, or a complete Dwindle tile or group, with its neighbor on the same display.",
         .column(.moveToFirst): "Move the focused Niri column to the first position.",
         .column(.moveToLast): "Move the focused Niri column to the last position.",
         .column(.moveToIndex): "Move the focused Niri column to a one-based index.",

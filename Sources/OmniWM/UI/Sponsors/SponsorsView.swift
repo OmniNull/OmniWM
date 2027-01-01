@@ -8,6 +8,7 @@ struct SponsorsView: View {
 
     @Bindable var motionPolicy: MotionPolicy
     let model: SponsorsModel
+    var isSample = false
     @Environment(\.colorScheme) private var colorScheme
 
     private var animation: Animation? {
@@ -25,12 +26,14 @@ struct SponsorsView: View {
                     .overlay(alignment: .topLeading) { title }
                     .clipped()
                 Divider()
-                SponsorGuestBook(model: model, animation: animation)
+                SponsorGuestBook(model: model, animation: animation, isSample: isSample)
             }
         }
         .background(Color(nsColor: .windowBackgroundColor))
         .ignoresSafeArea()
-        .task { await model.refresh() }
+        .allowsHitTesting(!isSample)
+        .disabled(isSample)
+        .task { if !isSample { await model.refresh() } }
     }
 
     private var title: some View {
@@ -40,5 +43,11 @@ struct SponsorsView: View {
             .padding(.leading, 84)
             .frame(height: 32)
             .allowsHitTesting(false)
+    }
+}
+
+struct SponsorButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
     }
 }

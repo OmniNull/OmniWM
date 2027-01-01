@@ -37,7 +37,7 @@ enum SettingsControlKey: String, CaseIterable, Codable, Sendable {
     case workspaceLayout, workspaceWrap, workspaceBack, restoreWindows, scratchpadHide, scratchpadBlur
     case arrangeDisplays, focusAcross, moveAcross, followWindow, mouseWarp, lineUp, warpMargin, constrainPointer
     case customMap
-    case hyperTrigger, hyperModifiers, pauseTimeout, pausePaste, explainSecure
+    case shortcuts, hyperTrigger, hyperModifiers, pauseTimeout, pausePaste, explainSecure
     case barOn, barPosition, barFullWidth, barOverDock, barThickness, barReserve
     case barLevel, barOffsetX, barOffsetY, barNotch, barNotchZone, barNotchFill
     case barAutoHide, barEdge, barShowDelay, barHideDelay, barHold, barHoldDelay, barFullScreen

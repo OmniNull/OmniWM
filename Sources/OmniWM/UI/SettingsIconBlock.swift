@@ -117,7 +117,7 @@ extension SettingsControlKey {
         .statusAppName, .statusLayout, .statusIcon, .menuControls, .menuControlHelp, .menuItems, .workspaceWrap,
         .workspaceBack, .restoreWindows, .scratchpadHide, .scratchpadBlur, .arrangeDisplays, .focusAcross, .moveAcross,
         .followWindow,
-        .mouseWarp, .constrainPointer, .customMap, .pausePaste, .explainSecure,
+        .mouseWarp, .constrainPointer, .customMap, .shortcuts, .pausePaste, .explainSecure,
         .barOn, .barFullWidth, .barOverDock, .barReserve, .barAutoHide, .barEdge, .barFullScreen, .barItemBoxes,
         .barHighlights, .barLabels, .barHideEmpty, .barFloating, .barGroupApps, .barPreviews, .barStats, .islandOn
     ]

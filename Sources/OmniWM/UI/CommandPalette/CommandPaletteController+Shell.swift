@@ -77,16 +77,15 @@ extension CommandPaletteController {
         data.query = searchText
         data.feedback = actionFeedbackText
         data.unified = isUnifiedSearch
-        data.browseModes = isExpanded && !data.unified
-        if data.unified {
-            data.placeholder = Self.shellSearchPlaceholder
-            if data.open { unifiedRows(into: &data, limit: Float(size.height)) }
-            return data
-        }
+        data.browseModes = isExpanded
         let header = shellHeader()
         data.modes = header.modes
         data.placeholder = header.placeholder
         guard data.open else { return data }
+        if data.unified {
+            unifiedRows(into: &data, limit: Float(size.height))
+            return data
+        }
         data.actions = header.actions
         fillShellRows(into: &data, size: size)
         if data.rows.isEmpty, data.state == "results" {
@@ -134,13 +133,14 @@ extension CommandPaletteController {
     private func shellHeader() -> CommandPaletteShellHeader {
         let menuAvailable = isMenuModeAvailable
         let enabled = enabledModes
-        if let cached = shellHeaderCache, cached.mode == selectedMode,
+        let selected = isUnifiedSearch ? nil : selectedMode
+        if let cached = shellHeaderCache, cached.mode == selected,
            cached.menuAvailable == menuAvailable, cached.enabledModes == enabled
         {
             return cached
         }
         let header = CommandPaletteShellHeader(
-            mode: selectedMode,
+            mode: selected,
             menuAvailable: menuAvailable,
             enabledModes: enabled,
             modes: enabled.map { mode in
@@ -150,12 +150,12 @@ extension CommandPaletteController {
                     title: hint.title,
                     symbol: mode.symbolName,
                     shortcut: hint.shortcut,
-                    selected: mode == selectedMode,
+                    selected: mode == selected,
                     enabled: mode != .menu || menuAvailable
                 )
             },
-            placeholder: CommandPalettePresentation.searchPlaceholder(for: selectedMode),
-            actions: selectedMode == .windows ? windowActions : []
+            placeholder: CommandPalettePresentation.searchPlaceholder(for: selected),
+            actions: selected == .windows ? windowActions : []
         )
         shellHeaderCache = header
         return header
@@ -393,7 +393,7 @@ extension CommandPaletteController {
             enableClipboardHistory()
         case "mode":
             guard let mode = CommandPaletteMode(rawValue: argument), isModeAvailable(mode) else { return }
-            selectMode(mode)
+            if isUnifiedSearch { leaveUnifiedSearch(to: mode) } else { selectMode(mode) }
         case "mark":
             guard selectedMode == .windows else { return }
             if argument == "set" { setMarkOnSelectedWindow() } else if argument == "remove" {
@@ -452,7 +452,7 @@ extension CommandPaletteMode {
 }
 
 struct CommandPaletteShellHeader {
-    let mode: CommandPaletteMode
+    let mode: CommandPaletteMode?
     let menuAvailable: Bool
     let enabledModes: [CommandPaletteMode]
     let modes: [ShellCommandPaletteData.Mode]

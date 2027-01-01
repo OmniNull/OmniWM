@@ -445,12 +445,12 @@ final class ConfigScriptFrameTests: XCTestCase {
         let half = CGSize(width: area.width / 2, height: area.height)
         let quarter = CGSize(width: area.width / 2, height: area.height / 2)
         let cells: [(String, CGRect)] = [
-            ("Control+Option+Left Arrow", CGRect(origin: area.origin, size: half)),
-            ("Control+Option+Right Arrow", CGRect(origin: CGPoint(x: area.midX, y: area.minY), size: half)),
-            ("Control+Option+Q", CGRect(origin: CGPoint(x: area.minX, y: area.midY), size: quarter)),
-            ("Control+Option+W", CGRect(origin: CGPoint(x: area.midX, y: area.midY), size: quarter)),
-            ("Control+Option+A", CGRect(origin: area.origin, size: quarter)),
-            ("Control+Option+S", CGRect(origin: CGPoint(x: area.midX, y: area.minY), size: quarter))
+            ("Control+Option+Command+Z", CGRect(origin: area.origin, size: half)),
+            ("Control+Option+Command+X", CGRect(origin: CGPoint(x: area.midX, y: area.minY), size: half)),
+            ("Control+Option+Command+Q", CGRect(origin: CGPoint(x: area.minX, y: area.midY), size: quarter)),
+            ("Control+Option+Command+W", CGRect(origin: CGPoint(x: area.midX, y: area.midY), size: quarter)),
+            ("Control+Option+Command+A", CGRect(origin: area.origin, size: quarter)),
+            ("Control+Option+Command+S", CGRect(origin: CGPoint(x: area.midX, y: area.minY), size: quarter))
         ]
         for (chord, cell) in cells {
             try await fixture.press(chord)
@@ -473,7 +473,7 @@ final class ConfigScriptFrameTests: XCTestCase {
             origin: unreserved.origin, size: CGSize(width: unreserved.width / 2, height: unreserved.height)
         ))
         try await fixture.focus(2, on: "2")
-        for chord in ["Control+Option+C", "Control+Option+Left Arrow"] {
+        for chord in ["Control+Option+C", "Control+Option+Command+Z"] {
             try await fixture.press(chord)
         }
         XCTAssertEqual(manager.entry(for: base.token(2))?.mode, .tiling)
@@ -502,7 +502,7 @@ final class ConfigScriptFrameTests: XCTestCase {
             try await step("Control+Option+G", to: window)
         }
         for window in [3, 4, 1, 2] {
-            try await step("Control+Option+J", to: window)
+            try await step("Control+Option+Command+N", to: window)
         }
     }
 

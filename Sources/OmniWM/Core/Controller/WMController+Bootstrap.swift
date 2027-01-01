@@ -9,6 +9,7 @@ extension WMController {
     func configureInputRouting() {
         configureInputTapRecovery(hotkeys.tapRecovery)
         presentationShortcutCache.layoutObserver.observe { [weak self] in
+            KeyboardLegends.followCurrentLayout()
             self?.presentationShortcutLayoutDidChange(KeyboardLayoutKeyCode.charactersByKeyCode())
         }
         axManager.isWindowParked = { [workspaceManager] windowId in
@@ -201,6 +202,10 @@ extension WMController {
             self?.mouseWarpHandler.noteProgrammaticCursorMove(to: point)
         }
         ownedWindowRegistry.onWindowWillClose = { [weak self] in
+            self?.releaseStaleOwnedSurfaceFocus()
+        }
+        AppPresence.shared.hiddenChanged = { [weak self] window, isHidden in
+            self?.shellAppWindowManager.setMinimized(isHidden, window: window)
             self?.releaseStaleOwnedSurfaceFocus()
         }
     }

@@ -21,10 +21,10 @@ import Keycap from './Keycap.astro';
     <span class="cursor"></span>
   </MockDesktop>
   <div class="keys">
-    <Keycap id="nk-move" keys={['⌥', '⇧', '↓']} label="Swap down" />
-    <Keycap id="nk-size" keys={['⌥', '.']} label="Cycle width" />
+    <Keycap id="nk-move" keys={['⌃', '⌥', '⇧', '↓']} label="Move down" />
+    <Keycap id="nk-size" keys={['⌃', '⌥', 'S']} label="Cycle width" />
     <Keycap id="nk-mouse" keys={['⌥', 'right-drag']} label="Fluid resize" />
-    <Keycap id="nk-focus" keys={['⌥', '→']} label="Focus right" />
+    <Keycap id="nk-focus" keys={['⌃', '⌥', '→']} label="Focus right" />
   </div>
   <p class="caption">Swap, cycle, or free-resize on both axes at once — the strip re-flows live.</p>
 </div>

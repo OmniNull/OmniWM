@@ -8,12 +8,18 @@ extension SettingsFilePersistence {
         defaultDirectoryURL.appendingPathComponent(fileName, isDirectory: false)
     }
 
-    private static var evaluatedDefaultDocument: SettingsLuauDocument?
+    static func hasSettings(in directory: URL) -> Bool {
+        [fileName, TOMLImportLaunch.settingsFileName].contains {
+            (try? directory.appendingPathComponent($0).checkResourceIsReachable()) == true
+        }
+    }
 
-    static func defaultDocument() throws -> SettingsLuauDocument {
-        if let evaluatedDefaultDocument { return evaluatedDefaultDocument }
-        let document = try SettingsLuauDocument(SettingsLuauDocument.initialSource(SettingsExport.defaults()))
-        evaluatedDefaultDocument = document
+    private static var evaluatedNewDocument: SettingsLuauDocument?
+
+    static func newDocument() throws -> SettingsLuauDocument {
+        if let evaluatedNewDocument { return evaluatedNewDocument }
+        let document = try SettingsLuauDocument(SettingsLuauDocument.initialSource(SettingsExport.newSetup()))
+        evaluatedNewDocument = document
         return document
     }
 

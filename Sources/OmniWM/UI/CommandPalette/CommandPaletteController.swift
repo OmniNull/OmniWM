@@ -33,6 +33,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     }
 
     var isUnifiedSearch = false
+    var offersUnifiedSearch = false
     var unifiedSearchedModes: [CommandPaletteMode] = []
     var unifiedResults = UnifiedSearchResults()
     var unifiedLearnedPicks: [UnifiedSearchPickKey] = []
@@ -324,7 +325,7 @@ extension CommandPaletteController {
         }
     }
 
-    private func loadMenuItemsIfNeeded() {
+    func loadMenuItemsIfNeeded() {
         guard isVisible, isMenuSearched else { return }
         guard isMenuModeAvailable else {
             menuItems = []

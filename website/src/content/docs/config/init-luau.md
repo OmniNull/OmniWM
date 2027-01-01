@@ -11,14 +11,16 @@ Saving `init.luau`, or any file it loads with `require("./name")`, reloads it. F
 
 ## Your first shortcut
 
+Some examples add Command to Control + Option so they leave both [shortcut sets](/guides/keyboard-shortcuts/) free. Check your own assignments before copying a recipe. A shortcut in `init.luau` takes priority over the same keys in Settings.
+
 1. Add this line to `init.luau` beside your `settings.luau`, creating the file if needed:
 
    ```lua
-   omniwm.keymap.set("Control+Option+T", omniwm.cmd.switchWorkspace(2))
+   omniwm.keymap.set("Control+Option+Command+T", omniwm.cmd.switchWorkspace(2))
    ```
 
 2. Save it. OmniWM loads the file right away.
-3. Press Control + Option + T. With the default settings, OmniWM switches to workspace 2.
+3. Press Control + Option + Command + T. With the default settings, OmniWM switches to workspace 2.
 
 If the file fails to load, the notice identifies the file and error, with a line number when available; fix it and save again. The [recipes](#recipes) further down are ready to copy.
 
@@ -50,7 +52,7 @@ Shortcuts, commands, event listeners, rules and placement policies are declared 
 
 | Call | What it does |
 | --- | --- |
-| `omniwm.keymap.set(chord, action, opts?)` | Binds a shortcut, such as `"Control+Option+K"`, to an action. `opts.modeKey` also binds a key for Prefix and Window mode. With `opts.mode`, the chord is a key inside a [key mode](#key-modes) instead. Use `opts.repeatWhileHeld = true` to [repeat](#repeat-while-held) a mode key or sided shortcut. Set `opts.onRelease = true` to [run on release](#run-on-release). `opts.label` names the shortcut in the key mode indicator and Settings' Script Shortcuts list; without it, a function shows as Script Function. |
+| `omniwm.keymap.set(chord, action, opts?)` | Binds a shortcut, such as `"Control+Option+Command+G"`, to an action. `opts.modeKey` also binds a key for Prefix and Window mode. With `opts.mode`, the chord is a key inside a [key mode](#key-modes) instead. Use `opts.repeatWhileHeld = true` to [repeat](#repeat-while-held) a mode key or sided shortcut. Set `opts.onRelease = true` to [run on release](#run-on-release). `opts.label` names the shortcut in the key mode indicator and Settings' Script Shortcuts list; without it, a function shows as Script Function. |
 | `omniwm.keymap.mode(name, opts?)` | Declares a [key mode](#key-modes) and returns the action that enters it. Set `opts.oneShot = true` for a [one-shot mode](#one-shot-modes). |
 | `omniwm.keymap.set(chord, function(ctx) … end, opts?)` | Runs a function instead. `opts` can also hold `reads`. |
 | `omniwm.command(name, function(ctx) … end, opts?)` | Adds a command to the command palette. Set `opts.fromWidgets = true` to let [OmniShell buttons](#commands-from-widgets) run it. |
@@ -122,16 +124,16 @@ Enter the mode and press H to move the focused window left. The next H goes to t
 
 ## Repeat while held
 
-A key in a named mode or a sided shortcut such as `Left Option+L` fires once per press by default. Set `repeatWhileHeld = true` in the binding options to run the action or callback on each repeat from macOS. The held key keeps its binding until key-up, even if you leave the mode in the meantime. A successful reload cancels the held binding. Function repeats share the usual limit of eight waiting presses.
+A key in a named mode or a sided shortcut such as `Left Option+G` fires once per press by default. Set `repeatWhileHeld = true` in the binding options to run the action or callback on each repeat from macOS. The held key keeps its binding until key-up, even if you leave the mode in the meantime. A successful reload cancels the held binding. Function repeats share the usual limit of eight waiting presses.
 
 Plain shortcuts keep their existing repeat behavior. Overview and keyboard mode commands still ignore repeats.
 
 ```lua
 local wm = omniwm
 local resize = wm.keymap.mode("resize-held")
-wm.keymap.set("Control+Option+Shift+Y", resize)
+wm.keymap.set("Control+Option+Shift+X", resize)
 wm.keymap.set("H", wm.cmd.resize("horizontal", "shrink"), { mode = "resize-held", repeatWhileHeld = true })
-wm.keymap.set("Left Option+L", wm.cmd.resize("horizontal", "grow"), { repeatWhileHeld = true })
+wm.keymap.set("Left Option+G", wm.cmd.resize("horizontal", "grow"), { repeatWhileHeld = true })
 ```
 
 ## Run on release
@@ -683,7 +685,7 @@ omniwm.command("Remind me after a pause", function()
 end)
 ```
 
-**Mark and summon an editor.** Focus a tiled editor and press Control + Option + Shift + E to mark it. Run **Show Editor Mark** from the command palette or `omniwmctl window mark list` to see its workspace. On another workspace, focus a tiled window and press Control + Option + Shift + S to bring the editor beside it. The recipe also works with a mark you set from the CLI.
+**Mark and summon an editor.** Focus a tiled editor and press Control + Option + Shift + E to mark it. Run **Show Editor Mark** from the command palette or `omniwmctl window mark list` to see its workspace. On another workspace, focus a tiled window and press Control + Option + Command + E to bring the editor beside it. The recipe also works with a mark you set from the CLI.
 
 ```lua
 local wm = omniwm
@@ -691,7 +693,7 @@ local name = "editor"
 wm.keymap.set("Control+Option+Shift+E", function()
     wm.dispatch("mark", "set", name)
 end)
-wm.keymap.set("Control+Option+Shift+S", function()
+wm.keymap.set("Control+Option+Command+E", function()
     wm.dispatch("mark", "summon", name)
 end)
 wm.command("Show Editor Mark", function(ctx: ConfigContext)
@@ -851,11 +853,11 @@ wm.command("Focus Recent Safari Window", function(ctx: ConfigContext)
 end, { reads = { "windows", "details" } })
 ```
 
-**Grow the focused Niri column.** Control + Option + K adds 12 percentage points to the column's share of the available space. Change `+12%` to choose the step for this key. For ordinary resizing, `Option + Equal` and `Option + Minus` already work in both layouts. Set each layout’s step under **Settings → Windows → One key press resizes by**. A script that binds those keys takes precedence over the built-in shortcuts.
+**Grow the focused Niri column.** Control + Option + Command + Equal adds 12 percentage points to the column's share of the available space. Change `+12%` to choose the step for this key. For ordinary resizing, `Control + Option + Equal` and `Control + Option + Minus` already work in both layouts. Set each layout’s step under **Settings → Windows → One key press resizes by**. A script that binds those keys takes precedence over the built-in shortcuts.
 
 ```lua
 local wm = omniwm
-wm.keymap.set("Control+Option+K", wm.cmd.setContainerPrimarySpan("+12%"))
+wm.keymap.set("Control+Option+Command+Equal", wm.cmd.setContainerPrimarySpan("+12%"))
 ```
 
 **Float an app's windows.** This rule floats new TextEdit documents. Substitute another app's bundle ID to float its windows.
@@ -869,7 +871,7 @@ omniwm.rule { bundleId = "com.apple.TextEdit", layout = "float" }
 ```lua
 local wm = omniwm
 local textEdit = wm.act.openApp("com.apple.TextEdit")
-wm.keymap.set("Control+Option+Shift+J", textEdit)
+wm.keymap.set("Control+Option+Shift+T", textEdit)
 wm.command("Open TextEdit", function()
     wm.dispatch(textEdit)
     wm.notify("Opening TextEdit")
@@ -880,9 +882,9 @@ Use `wm.act.openApp`, `wm.act.launch` or `wm.act.notify` whenever you need an ac
 
 Inside a callback, `wm.openApp`, `wm.launch` and `wm.notify` queue effects. OmniWM performs them in order when the callback succeeds and discards them if it fails.
 
-**Vim-style keys alongside the defaults.** Option with H, J, K or L focuses, and adding Shift moves the window.
+**Vim-style keys alongside the defaults.** To use H, J, K and L as your main keys, choose [Vim keys](/guides/keyboard-shortcuts/). To keep the Arrow keys set and add a second way to focus and move, this recipe uses Option with H, J, K and L. Add Shift to move. These shortcuts can take over characters you type with Option.
 
-Leave **Toggle Workspace Layout** assigned to its default Option + Shift + L and save this recipe. That chord now moves the focused window right. The config notice names the chord, Toggle Workspace Layout and the recipe's file and line. Remove `bind("L", "right")` and save to restore the Toggle Workspace Layout shortcut.
+If you kept the earlier shortcut for **Toggle Workspace Layout**, Option + Shift + L now moves the window right. The notice names the shortcut and the recipe that took it over. Remove `bind("L", "right")` and save to restore your earlier shortcut.
 
 ```lua
 local wm = omniwm
@@ -958,8 +960,8 @@ local function moveAndFollow(chord: string, workspace: number)
         wm.dispatch("window", "focus", id)
     end)
 end
-moveAndFollow("Control+Option+Shift+1", 1)
-moveAndFollow("Control+Option+Shift+2", 2)
+moveAndFollow("Control+Option+Shift+Command+1", 1)
+moveAndFollow("Control+Option+Shift+Command+2", 2)
 ```
 
 **Return to a floating window after closing a tile.** On Niri workspaces, closing the focused tile returns focus to the floating window you used just before it, if it is still visible on the same workspace. This recipe gives Dwindle workspaces the same behavior by tracking focus changes. Quick focus changes can be merged before the script sees them, and you may see a second focus change.
@@ -1031,7 +1033,7 @@ cycle("Control+Option+Shift+N", 1)
 cycle("Control+Option+Shift+P", -1)
 ```
 
-**Send a window to the next display as its own column.** Control + Option + Shift + H and L move the focused window to the display on that side. These bindings give it its own column even when `moveWindowStacksIntoColumn` is enabled.
+**Send a window to the next display as its own column.** Control + Option + Command + Left and Right Bracket move the focused window to the display on that side. These bindings give it its own column even when `moveWindowStacksIntoColumn` is enabled.
 
 ```lua
 local wm = omniwm
@@ -1042,8 +1044,8 @@ local function send(chord: string, direction: "left" | "right")
         end
     end)
 end
-send("Control+Option+Shift+H", "left")
-send("Control+Option+Shift+L", "right")
+send("Control+Option+Command+Left Bracket", "left")
+send("Control+Option+Command+Right Bracket", "right")
 ```
 
 **Move a window along the strip, out of its group and onto the next display.** Control + Option + Shift + Right Bracket moves the focused window one column forward, and Left Bracket one column back. A window that shares its column with another visible window leaves it first. At the strip's edge the shortcut looks for a display in the strip's direction. If no display is there, a horizontal strip looks down going forward and up going back. A vertical strip looks right going forward and left going back. On a Niri destination workspace, the window becomes the first column going forward and the last going back.
@@ -1112,7 +1114,7 @@ wm.keymap.set("Control+Option+C", function(ctx: ConfigContext)
 end, { reads = { "workspaceWindows", "monitors", "frames" } })
 ```
 
-**Snap a floating window to halves and quarters.** Control + Option + Left and Right Arrow fill the left and right half of the display's tiling area. Control + Option + Q, W, A and S fill its quarters: top left, top right, bottom left and bottom right. The fractions measure from the top-left corner, and the recipe turns them into frames. Tiled windows stay where the layout puts them.
+**Snap a floating window to halves and quarters.** Control + Option + Command + Z and X fill the left and right half of the display's tiling area. Control + Option + Command + Q, W, A and S fill its quarters: top left, top right, bottom left and bottom right. The fractions measure from the top-left corner, and the recipe turns them into frames. Tiled windows stay where the layout puts them.
 
 ```lua
 local wm = omniwm
@@ -1133,12 +1135,12 @@ local function place(chord: string, left: number, top: number, width: number, he
         end
     end, { reads = { "placement", "monitors", "frames" } })
 end
-place("Control+Option+Left Arrow", 0, 0, 0.5, 1)
-place("Control+Option+Right Arrow", 0.5, 0, 0.5, 1)
-place("Control+Option+Q", 0, 0, 0.5, 0.5)
-place("Control+Option+W", 0.5, 0, 0.5, 0.5)
-place("Control+Option+A", 0, 0.5, 0.5, 0.5)
-place("Control+Option+S", 0.5, 0.5, 0.5, 0.5)
+place("Control+Option+Command+Z", 0, 0, 0.5, 1)
+place("Control+Option+Command+X", 0.5, 0, 0.5, 1)
+place("Control+Option+Command+Q", 0, 0, 0.5, 0.5)
+place("Control+Option+Command+W", 0.5, 0, 0.5, 0.5)
+place("Control+Option+Command+A", 0, 0.5, 0.5, 0.5)
+place("Control+Option+Command+S", 0.5, 0.5, 0.5, 0.5)
 ```
 
 **Cycle through the floating windows.** Control + Option + G steps through the focused workspace's floating windows, one per press. From the last one it goes back to the tiled window you started from, if that window is still a tiled window on this workspace; otherwise it starts over. It skips minimized windows and does nothing when the window list was cut short.
@@ -1175,11 +1177,11 @@ wm.keymap.set("Control+Option+G", function(ctx: ConfigContext)
 end, { reads = { "workspaceWindows" } })
 ```
 
-**Cycle through every window on the workspace.** Control + Option + J focuses the next window on the focused workspace: its floating windows first, then its tiled ones, then around again. It skips minimized windows and does nothing when the window list was cut short.
+**Cycle through every window on the workspace.** Control + Option + Command + N focuses the next window on the focused workspace: its floating windows first, then its tiled ones, then around again. It skips minimized windows and does nothing when the window list was cut short.
 
 ```lua
 local wm = omniwm
-wm.keymap.set("Control+Option+J", function(ctx: ConfigContext)
+wm.keymap.set("Control+Option+Command+N", function(ctx: ConfigContext)
     local windows, current = ctx.workspaceWindows, ctx.windowId
     if not windows or (ctx.truncated and ctx.truncated.workspaceWindows) then return end
     local ring: { string } = {}
@@ -1197,7 +1199,7 @@ wm.keymap.set("Control+Option+J", function(ctx: ConfigContext)
 end, { reads = { "workspaceWindows" } })
 ```
 
-**Give every Niri column the same width.** Control + Option + Shift + 2 asks for half of the space along the strip for every column on the workspace, and Control + Option + Shift + 3 for a third, without moving focus. In a vertical strip that's the columns' height. It sizes the columns that are there now, including ones scrolled out of view, and leaves your sizing defaults alone. **Balance Sizes** (Option + Shift + B) instead restores every column's default span and resets the sizes within each column. With more than 64 columns the keys only show a notice, because one callback can queue at most 64 actions.
+**Give every Niri column the same width.** Control + Option + Command + 2 asks for half of the space along the strip for every column on the workspace, and Control + Option + Command + 3 for a third, without moving focus. In a vertical strip that's the columns' height. It sizes the columns that are there now, including ones scrolled out of view, and leaves your sizing defaults alone. **Balance Sizes** in the Command Palette restores every column's default span and resets the sizes within each column. With more than 64 columns the keys only show a notice, because one callback can queue at most 64 actions.
 
 ```lua
 local wm = omniwm
@@ -1224,8 +1226,8 @@ local function equalize(chord: string, span: string)
         end
     end, { reads = { "workspaceWindows", "columns" } })
 end
-equalize("Control+Option+Shift+2", "50%")
-equalize("Control+Option+Shift+3", "33.333%")
+equalize("Control+Option+Command+2", "50%")
+equalize("Control+Option+Command+3", "33.333%")
 ```
 
 **Summon a group of apps.** These rules put Slack, Discord and Telegram in scratchpad slot 2 as OmniWM starts managing their windows, and Control + Option + Shift + C shows or hides them together on the workspace you're on. Use the same slot number in both places. The windows float while they're in the slot.
@@ -1324,14 +1326,14 @@ wm.keymap.set("Control+Option+Shift+R", function(ctx: ConfigContext)
 end, { reads = { "dwindle" } })
 ```
 
-**Resize and move with the same keys.** Control + Option + Shift + Y turns on a resize mode where H and L shrink and grow the selected Dwindle window across, and Control + Option + Shift + U a move mode where they move the focused window. Q also leaves the move mode, and Escape leaves either one.
+**Resize and move with the same keys.** Control + Option + Shift + X turns on a resize mode where H and L shrink and grow the selected Dwindle window across, and Control + Option + Shift + U a move mode where they move the focused window. Q also leaves the move mode, and Escape leaves either one.
 
 ```lua
 local wm = omniwm
 local resize = wm.keymap.mode("resize")
 local move = wm.keymap.mode("move")
 
-wm.keymap.set("Control+Option+Shift+Y", resize)
+wm.keymap.set("Control+Option+Shift+X", resize)
 wm.keymap.set("Control+Option+Shift+U", move)
 
 wm.keymap.set("H", wm.cmd.resize("horizontal", "shrink"), { mode = "resize" })

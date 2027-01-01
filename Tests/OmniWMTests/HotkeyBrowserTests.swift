@@ -14,7 +14,9 @@ final class HotkeyBrowserTests: XCTestCase {
             let route = SettingsRoute(section: .hotkeys, itemID: row.id)
             XCTAssertEqual(HotkeyPane.destination(route, index: index), .command(row.id))
         }
-        for key in [SettingsControlKey.hyperTrigger, .hyperModifiers, .pauseTimeout, .pausePaste, .explainSecure] {
+        for key in [
+            SettingsControlKey.shortcuts, .hyperTrigger, .hyperModifiers, .pauseTimeout, .pausePaste, .explainSecure
+        ] {
             XCTAssertNotNil(HotkeyPane.destination(key.route(), index: index))
         }
     }
@@ -36,6 +38,26 @@ final class HotkeyBrowserTests: XCTestCase {
         XCTAssertEqual(ids(.init(paused: true)), [next.id])
         XCTAssertEqual(ids(.init(text: next.command.displayName)), [next.id])
         XCTAssertEqual(index.entries.map(\.binding), rows)
+    }
+
+    func testOneCommandStandsForItsDoublesUntilTheyHaveAKey() throws {
+        let double = try XCTUnwrap(ActionCatalog.spec(for: "resizeFocusedWindow.grow"))
+        let shared = try XCTUnwrap(ActionCatalog.spec(for: XCTUnwrap(double.command.sharedForm)))
+        var rows = HotkeyBindingRegistry.defaults()
+        func ids(_ filter: HotkeyFilter = .init()) -> Set<String> {
+            let index = HotkeyIndex(rows)
+            return Set(index.matching(filter).flatMap(\.indices).map { index.entries[$0].binding.id })
+        }
+        for filter in [HotkeyFilter(), .init(text: shared.title), .init(assignment: .free)] {
+            XCTAssertFalse(ids(filter).contains(double.id))
+        }
+        XCTAssertTrue(ids().contains(shared.id))
+        XCTAssertEqual(ids(.init(text: double.title)), [shared.id, double.id])
+        let row = try XCTUnwrap(rows.firstIndex { $0.id == double.id })
+        rows[row].binding = .chord(KeyBinding(
+            keyCode: UInt32(kVK_ANSI_Z), modifiers: UInt32(controlKey | optionKey)
+        ))
+        XCTAssertTrue(ids().contains(double.id))
     }
 
     func testChangingHyperAndResetRestoreTheAffectedBindingsTogether() throws {

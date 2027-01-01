@@ -20,22 +20,22 @@ const kinds = [
 ] as const;
 
 const keys = [
-  { action: 'focusCol', arg: '-1', keys: ['⌥', '←'], label: 'Focus left', landing: true },
-  { action: 'focusCol', arg: '1', keys: ['⌥', '→'], label: 'Focus right', landing: true },
-  { action: 'focusWin', arg: '-1', keys: ['⌥', '↑'], label: 'Focus up' },
-  { action: 'focusWin', arg: '1', keys: ['⌥', '↓'], label: 'Focus down' },
-  { action: 'moveWindow', arg: '-1', keys: ['⌥', '⇧', '←'], label: 'Move left', landing: true },
-  { action: 'moveWindow', arg: '1', keys: ['⌥', '⇧', '→'], label: 'Move right', landing: true },
-  { action: 'swapWindow', arg: '-1', keys: ['⌥', '⇧', '↑'], label: 'Move up' },
-  { action: 'swapWindow', arg: '1', keys: ['⌥', '⇧', '↓'], label: 'Move down' },
-  { action: 'moveColumn', arg: '-1', keys: ['⌃', '⌥', '⇧', '←'], label: 'Column left' },
-  { action: 'moveColumn', arg: '1', keys: ['⌃', '⌥', '⇧', '→'], label: 'Column right' },
-  { action: 'cycleWidth', arg: '-1', keys: ['⌥', ','], label: 'Previous width' },
-  { action: 'cycleWidth', arg: '1', keys: ['⌥', '.'], label: 'Next width', landing: true },
-  { action: 'toggleTabbed', keys: ['⌥', 'T'], label: 'Tabs', landing: true },
-  { action: 'toggleFull', keys: ['⌥', '⇧', 'F'], label: 'Full width', landing: true },
+  { action: 'focusCol', arg: '-1', keys: ['⌃', '⌥', '←'], label: 'Focus left', landing: true },
+  { action: 'focusCol', arg: '1', keys: ['⌃', '⌥', '→'], label: 'Focus right', landing: true },
+  { action: 'focusWin', arg: '-1', keys: ['⌃', '⌥', '↑'], label: 'Focus up' },
+  { action: 'focusWin', arg: '1', keys: ['⌃', '⌥', '↓'], label: 'Focus down' },
+  { action: 'moveWindow', arg: '-1', keys: ['⌃', '⌥', '⇧', '←'], label: 'Move left', landing: true },
+  { action: 'moveWindow', arg: '1', keys: ['⌃', '⌥', '⇧', '→'], label: 'Move right', landing: true },
+  { action: 'swapWindow', arg: '-1', keys: ['⌃', '⌥', '⇧', '↑'], label: 'Move up' },
+  { action: 'swapWindow', arg: '1', keys: ['⌃', '⌥', '⇧', '↓'], label: 'Move down' },
+  { action: 'moveColumn', arg: '-1', keys: ['⌃', '⌥', '⌘', '←'], label: 'Swap places left' },
+  { action: 'moveColumn', arg: '1', keys: ['⌃', '⌥', '⌘', '→'], label: 'Swap places right' },
+  { action: 'cycleWidth', arg: '-1', keys: ['⌃', '⌥', '⇧', 'S'], label: 'Previous width' },
+  { action: 'cycleWidth', arg: '1', keys: ['⌃', '⌥', 'S'], label: 'Next width', landing: true },
+  { action: 'toggleTabbed', keys: ['⌃', '⌥', 'W'], label: 'Tabs', landing: true },
+  { action: 'toggleFull', keys: ['⌃', '⌥', '⇧', '↩'], label: 'Full width', landing: true },
   { action: 'open', keys: ['N'], label: 'New window', landing: true },
-  { action: 'close', keys: ['W'], label: 'Close', landing: true },
+  { action: 'close', keys: ['X'], label: 'Close', landing: true },
 ].filter((key) => lessons || key.landing);
 ---
 
@@ -46,13 +46,13 @@ const keys = [
       {
         lessons ? (
           <p>
-            Short lessons on the default Niri shortcuts, in a simulated strip that behaves like the real one. Click the
-            desktop and follow along on your keyboard, or tap the keys under it.
+            Try the Arrow keys set in a simulated Niri workspace. Click the desktop and use your keyboard,
+            or click the buttons below it.
           </p>
         ) : (
           <p>
-            A simulation of the Niri layout with default settings. Click it, then use the keys below, or swipe sideways
-            on a trackpad to scroll the strip. <a href="/playground/">New to the keys? Learn them step by step.</a>
+            Try the Arrow keys set in a simulated Niri workspace. Click the desktop and use the keys below,
+            or swipe sideways to scroll. <a href="/playground/">New to the keys? Learn them step by step.</a>
           </p>
         )
       }
@@ -61,7 +61,7 @@ const keys = [
       class="demo"
       data-playground
       tabindex="0"
-      aria-label="Interactive Niri layout simulation. Option and arrow keys move focus, Option Shift and arrow keys move the window."
+      aria-label="Interactive Niri layout simulation. Control and Option with an arrow move focus. Add Shift to move the window."
       aria-describedby="pg-hint"
     >
       {
@@ -108,18 +108,16 @@ const keys = [
       <div class="keys">
         {
           keys.map(({ action, arg, keys, label }) => (
-            <button type="button" class="pg-key" tabindex="-1" data-action={action} data-arg={arg}>
-              <Keycap keys={keys} label={label} />
+            <button type="button" class="pg-key" tabindex={keys.length ? -1 : 0} data-action={action} data-arg={arg}>
+              {keys.length ? <Keycap keys={keys} label={label} /> : <Keycap keys={[label]} />}
             </button>
           ))
         }
       </div>
       <p class="caption" id="pg-hint">
-        {
-          lessons
-            ? 'Plain arrows and hjkl work too, in case OmniWM is already catching ⌥ on your Mac.'
-            : '⌥↑↓ focus inside a column, ⌥⇧↑↓ swaps, ⌃⌥⇧←→ moves the whole column. Plain arrows and hjkl work too, in case OmniWM is already catching ⌥ on your Mac. N and W open and close windows here only; OmniWM leaves close unassigned.'
-        }
+        Hold Control + Option with an arrow to focus a window. Add Shift to move it.
+        If your Mac takes the shortcut, try the arrows, H J K L, S or W without Control + Option.
+        N opens a window and X closes it here only.
       </p>
       <p class="visually-hidden" role="status" aria-live="polite"></p>
     </div>
@@ -518,32 +516,33 @@ const keys = [
     };
 
     root.addEventListener('keydown', (e) => {
-      if (e.metaKey) return;
-      if (e.code === 'Enter' && e.target === root && root.classList.contains('is-done')) {
+      if (e.ctrlKey !== e.altKey || (e.metaKey && (!e.ctrlKey || e.shiftKey))) return;
+      if (e.code === 'Enter' && !e.ctrlKey && !e.shiftKey && e.target === root && root.classList.contains('is-done')) {
         e.preventDefault();
         load(at + 1);
         return;
       }
-      const dir = dirs[e.code];
+      const code = /^[a-z]$/i.test(e.key) ? 'Key' + e.key.toUpperCase() : e.code;
+      const dir = dirs[code];
       let action = '';
       let arg: string | undefined;
       if (dir) {
         const [axis, d] = dir;
         arg = String(d);
-        if (e.shiftKey && e.ctrlKey) action = axis === 'h' ? 'moveColumn' : '';
+        if (e.metaKey) action = axis === 'h' ? 'moveColumn' : '';
         else if (e.shiftKey) action = axis === 'h' ? 'moveWindow' : 'swapWindow';
-        else if (!e.ctrlKey) action = axis === 'h' ? 'focusCol' : 'focusWin';
-      } else if (!e.ctrlKey) {
-        const plain: Record<string, [string, string?]> = {
-          KeyT: ['toggleTabbed'],
-          KeyF: ['toggleFull'],
-          Period: ['cycleWidth', '1'],
-          Comma: ['cycleWidth', '-1'],
-          KeyN: ['open'],
-          KeyW: ['close'],
-          KeyX: ['close'],
-        };
-        [action, arg] = plain[e.code] ?? [''];
+        else action = axis === 'h' ? 'focusCol' : 'focusWin';
+      } else if (e.metaKey) {
+        return;
+      } else if (code === 'KeyS') {
+        action = 'cycleWidth';
+        arg = e.shiftKey ? '-1' : '1';
+      } else if (code === 'Enter' && e.ctrlKey && e.shiftKey) {
+        action = 'toggleFull';
+      } else if (!e.shiftKey) {
+        if (code === 'KeyW') action = 'toggleTabbed';
+        else if (!e.ctrlKey && code === 'KeyN') action = 'open';
+        else if (!e.ctrlKey && code === 'KeyX') action = 'close';
       }
       if (!action) return;
       e.preventDefault();

@@ -35,11 +35,13 @@ struct HotkeySettingsView: View {
 }
 
 enum HotkeyPane: Equatable {
-    case command(String), hyper, modes, secure, reset
+    case command(String), set, hyper, modes, secure, reset
 
     static func destination(_ route: SettingsRoute, index: HotkeyIndex) -> Self? {
         if let id = route.itemID, index.byID[id] != nil { return .command(id) }
         switch route.anchor {
+        case "Keyboard Shortcuts",
+             "Shortcut Set": return .set
         case "System Hyper Trigger",
              "Controls",
              "Hyper Key Modifiers": return .hyper

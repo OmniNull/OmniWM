@@ -19,9 +19,9 @@ final class SettingsLuauDocumentTests: XCTestCase {
         XCTAssertNil(outcome.notice)
         let actual = try XCTUnwrap(outcome.export)
         XCTAssertEqual(storage.fileURL.lastPathComponent, "settings.luau")
-        XCTAssertEqual(try SettingsLuauValue.fields(of: actual), try SettingsLuauValue.fields(of: .defaults()))
+        XCTAssertEqual(try SettingsLuauValue.fields(of: actual), try SettingsLuauValue.fields(of: .newSetup()))
         let bytes = try Data(contentsOf: storage.fileURL)
-        XCTAssertEqual(bytes, try SettingsLuauDocument.initialSource(.defaults()))
+        XCTAssertEqual(bytes, try SettingsLuauDocument.initialSource(.newSetup()))
         XCTAssertEqual(try Data(contentsOf: oldURL), old)
         XCTAssertEqual(try SettingsLuauDocument(bytes).export, actual)
     }

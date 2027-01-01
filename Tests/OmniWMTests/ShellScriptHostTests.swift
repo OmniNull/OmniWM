@@ -368,7 +368,7 @@ final class ShellScriptHostTests: XCTestCase {
         XCTAssertEqual(interval, 1)
         let uptime = (seconds: 93_784.0, label: "1d 2h 3m")
         let display = ShellSystemDisplay(width: 5120, height: 2880, refresh: 120)
-        let system = ShellSystemData(
+        var system = ShellSystemData(
             memoryUsed: 8 << 30,
             memoryTotal: 16 << 30,
             pressure: .warning,
@@ -414,6 +414,12 @@ final class ShellScriptHostTests: XCTestCase {
             "\(display.width)×\(display.height) @ \(display.refresh) Hz"
         ])
         XCTAssertEqual(nodes.filter { $0.kind == .progress }.map(\.content.value), [420, 0, 500, 400])
+
+        (system.diskUsed, system.diskTotal) = (0, 0)
+        widget.set("system") { system.write(into: &$0) }
+        let labels = widget.renderPopout().filter { $0.kind == .label }.map { widget.text.string($0.content.text) }
+        let disk = try XCTUnwrap(labels.firstIndex(of: "Disk"))
+        XCTAssertEqual(labels[disk ... disk + 2], ["Disk", "—", "Unavailable"])
     }
 
     func testUnchangedRenderDoesNotPublish() throws {

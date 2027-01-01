@@ -48,7 +48,7 @@ Scratchpad windows keep their own size and position. See the [settings reference
 
 ## When something asks for a hidden window
 
-**Unreleased** (available when building from `main`). When an app comes forward and its window sits in a hidden slot, OmniWM reveals that slot on the workspace you're looking at, with that window in front, as if you had clicked its icon in the slot's pill. That covers clicking a notification or a Dock icon, opening the app from Spotlight, Command-Tab and a link another app opens.
+When an app comes forward and its window sits in a hidden slot, OmniWM reveals that slot on the workspace you're looking at, with that window in front, as if you had clicked its icon in the slot's pill. That covers clicking a notification or a Dock icon, opening the app from Spotlight, Command-Tab and a link another app opens.
 
 - The app decides which of its windows it brings forward. If it picks a visible one, the slot stays hidden.
 - macOS doesn't say who asked. An app that comes forward by itself, for example for a call, reveals its slot too.

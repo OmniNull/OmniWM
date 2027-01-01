@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-Press `Option + Shift + O`. Overview shows all workspaces of a display as one map, and every window stands where it really stands: side by side in a Niri row, split in Dwindle, or floating on top.
+Press `Control + Option + O`. Overview shows all workspaces of a display as one map, and every window stands where it really stands: side by side in a Niri row, split in Dwindle, or floating on top.
 
 - Each workspace is a colored block with its number and name. **You’re here** marks the one you came from.
 - A Niri row shows all its windows, also those scrolled out of sight. The bracket above it marks the part your display shows.
@@ -14,7 +14,7 @@ Press `Option + Shift + O`. Overview shows all workspaces of a display as one ma
 
 Every display shows its own workspaces. They keep their places from one opening to the next, so you soon know where to look. They only move when that makes your windows clearly larger. **Hide empty workspaces** in the workspace bar’s settings also applies to Overview on that display, except for the workspace you’re on.
 
-Press `Option + Shift + O` again to leave. Turn Overview off in **Settings → Overview** if you don’t use it. Its shortcut, mouse button, trackpad gesture and commands then stop opening it, and they return when you turn it on again.
+Press `Control + Option + O` again to leave. Turn Overview off in **Settings → Overview** if you don’t use it. Its shortcut, mouse button, trackpad gesture and commands then stop opening it, and they return when you turn it on again.
 
 ## Finding and focusing windows
 
