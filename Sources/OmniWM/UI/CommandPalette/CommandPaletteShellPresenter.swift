@@ -358,8 +358,10 @@ extension CommandPaletteShellPresenter {
             fail()
             return
         }
-        let reason = failure?.localizedDescription ?? "its tree could not be applied"
-        Log.shell.error("The command palette style failed (\(reason)); using the bundled palette")
+        if let failure {
+            Log.shell.scriptError("The command palette style failed", failure.localizedDescription)
+        }
+        Log.shell.error("Using the bundled palette instead of the style's")
         fallback = true
         retireBitmaps()
         surface.cancelInput()

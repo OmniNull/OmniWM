@@ -11,7 +11,7 @@ private struct TraceCaptureFinalReport {
     func tailData() -> Data {
         var data = Data()
         func append(_ string: String) {
-            data.append(contentsOf: string.utf8)
+            data.append(contentsOf: PrivateText.cleaned(string).utf8)
         }
         append("\n== Automatic AX Evidence ==\n")
         append(
@@ -75,7 +75,7 @@ private final class BoundedTraceWriter {
 
     func appendLine(_ line: String) -> Bool {
         guard failure == nil, !truncated else { return false }
-        var data = Data(line.utf8)
+        var data = Data(PrivateText.cleaned(line).utf8)
         data.append(0x0A)
         guard sink.byteCount + data.count <= contentLimit else {
             truncated = true

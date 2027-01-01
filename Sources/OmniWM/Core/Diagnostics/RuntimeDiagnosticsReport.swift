@@ -8,38 +8,40 @@ import Foundation
 @MainActor
 enum RuntimeDiagnosticsReport {
     static func build(_ controller: WMController, traceLimit: Int) -> String {
-        [
-            systemSection(controller),
-            section("Active Issues", issuesSection(controller)),
-            section("Private API Capability", PrivateAPIHealthDiagnostics.snapshot().formatted()),
-            section("Recent Errors", LogErrorTap.shared.dump()),
-            monitorSection(controller),
-            section("Space Topology", controller.workspaceManager.spaceTopology.debugSummary),
-            focusedWindowSection(controller),
-            section("Input / Hotkey Health", InputDiagnostics.inputHealth(controller).formatted()),
-            section("Multitouch Source", InputDiagnostics.multitouchHealth(controller)),
-            section("Owned Windows / Surface", InputDiagnostics.ownedSurfaces(controller).formatted()),
-            section(
-                "Native Fullscreen Placeholders",
-                FullscreenPlaceholderDiagnosticsSnapshot.capture(controller).formatted()
-            ),
-            section("Interaction Monitor Writes", InteractionMonitorWriteRecorder.shared.dump()),
-            section(
-                "Shell Notifications",
-                controller.workspaceBarManager.shellHost?.resources.notifications.diagnosticsSummary ?? "host=unavailable"
-            ),
-            reconcileSections(controller, traceLimit: traceLimit),
-            section("AX Frame State", controller.axManager.frameStateDump()),
-            section("Observed Sizing", observedSizingSection(controller)),
-            section("macOS App Visibility State", appVisibilitySection(controller)),
-            section("Hidden Window Physical State", hiddenWindowPhysicalSection(controller)),
-            section("Recent AX Notifications", RawAXNotificationTrace.shared.recentDump()),
-            section("Layout Build Metrics", controller.layoutRefreshController.layoutBuildMetricsDump()),
-            section("Create-Focus Trace", controller.axEventHandler.createFocusTraceDump()),
-            section("Managed Replacement Trace", controller.axEventHandler.managedReplacementTraceDump()),
-            settingsSection(controller)
-        ]
-        .joined(separator: "\n\n")
+        PrivateText.cleaned(
+            [
+                systemSection(controller),
+                section("Active Issues", issuesSection(controller)),
+                section("Private API Capability", PrivateAPIHealthDiagnostics.snapshot().formatted()),
+                section("Recent Errors", LogErrorTap.shared.dump()),
+                monitorSection(controller),
+                section("Space Topology", controller.workspaceManager.spaceTopology.debugSummary),
+                focusedWindowSection(controller),
+                section("Input / Hotkey Health", InputDiagnostics.inputHealth(controller).formatted()),
+                section("Multitouch Source", InputDiagnostics.multitouchHealth(controller)),
+                section("Owned Windows / Surface", InputDiagnostics.ownedSurfaces(controller).formatted()),
+                section(
+                    "Native Fullscreen Placeholders",
+                    FullscreenPlaceholderDiagnosticsSnapshot.capture(controller).formatted()
+                ),
+                section("Interaction Monitor Writes", InteractionMonitorWriteRecorder.shared.dump()),
+                section(
+                    "Shell Notifications",
+                    controller.workspaceBarManager.shellHost?.resources.notifications.diagnosticsSummary ?? "host=unavailable"
+                ),
+                reconcileSections(controller, traceLimit: traceLimit),
+                section("AX Frame State", controller.axManager.frameStateDump()),
+                section("Observed Sizing", observedSizingSection(controller)),
+                section("macOS App Visibility State", appVisibilitySection(controller)),
+                section("Hidden Window Physical State", hiddenWindowPhysicalSection(controller)),
+                section("Recent AX Notifications", RawAXNotificationTrace.shared.recentDump()),
+                section("Layout Build Metrics", controller.layoutRefreshController.layoutBuildMetricsDump()),
+                section("Create-Focus Trace", controller.axEventHandler.createFocusTraceDump()),
+                section("Managed Replacement Trace", controller.axEventHandler.managedReplacementTraceDump()),
+                settingsSection(controller)
+            ]
+            .joined(separator: "\n\n")
+        )
     }
 
     private static func appVisibilitySection(_ controller: WMController) -> String {
@@ -155,7 +157,7 @@ enum RuntimeDiagnosticsReport {
             + " layout=\(window.layoutReason)"
             + " nativeFullscreen=\(nativeFullscreen)"
             + " token=\(window.token.pid):\(window.token.windowId)"
-            + " cachedTitle=\(cachedIdentityText(metadata?.title))"
+            + " cachedTitle=\(cachedIdentityText(metadata?.title.map(PrivateText.hidden)))"
     }
 
     private static func cachedIdentityText(_ value: String?) -> String {
@@ -247,7 +249,7 @@ enum RuntimeDiagnosticsReport {
         return issues
             .map { issue in
                 let label = issue.severity == .critical ? "CRITICAL" : "WARNING"
-                return "[\(label)] \(issue.title) — \(issue.message)"
+                return "[\(label)] \(issue.title) — \(PrivateText.problem(issue.message))"
             }
             .joined(separator: "\n")
     }
@@ -280,13 +282,18 @@ enum RuntimeDiagnosticsReport {
     }
 
     private static func focusedWindowSection(_ controller: WMController) -> String {
-        section("Focused Window Decision", controller.focusedWindowDecisionDebugSnapshot()?.formattedDump() ?? "none")
+        section(
+            "Focused Window Decision",
+            controller.focusedWindowDecisionDebugSnapshot()?.formattedDump(hidesPersonalText: true) ?? "none"
+        )
     }
 
     private static func settingsSection(_ controller: WMController) -> String {
         let body: String
         do {
-            let encoded = try SettingsLuauDocument.initialSource(controller.settings.toExport())
+            let encoded = try SettingsLuauDocument.initialSource(
+                controller.settings.toExport(), hidesPersonalText: true
+            )
             body = String(bytes: encoded, encoding: .utf8) ?? ""
         } catch {
             body = "settings encode failed: \(error.localizedDescription)"

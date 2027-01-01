@@ -142,7 +142,7 @@ final class ShellSurfaceDesktopTests: XCTestCase {
         let widget = "command-log-fixture"
         let command = Commands().unknown
         let diagnostic = "Unknown omniwm.run command: \"\(command)\""
-        let fallback = "Widget \(widget): \(diagnostic)"
+        let fallback = PrivateText.problem("Widget \(widget): \(diagnostic)")
         let (messages, mailbox) = AsyncStream.makeStream(of: ShellWidgetMessage.self)
         func send() {
             manager.deliverSurfaceCommands(

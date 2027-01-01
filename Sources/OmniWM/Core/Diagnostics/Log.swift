@@ -21,6 +21,26 @@ struct LogChannel: Sendable {
         LogErrorTap.shared.record(category: category, level: "error", message: text)
     }
 
+    func error(_ context: String, _ failure: any Error) {
+        let text = "\(context): \(failure.localizedDescription)"
+        logger.error("\(text, privacy: .public)")
+        LogErrorTap.shared.record(
+            category: category, level: "error", message: text, words: failure is SettingsLuauError ? .mixed : .own
+        )
+    }
+
+    func scriptError(_ source: String, _ message: String) {
+        let start = "\(source): "
+        let text = start + message
+        logger.error("\(text, privacy: .public)")
+        LogErrorTap.shared.record(
+            category: category,
+            level: "error",
+            message: text,
+            words: .script(start: start.utf8.count)
+        )
+    }
+
     func fault(_ message: @autoclosure () -> String) {
         let text = message()
         logger.fault("\(text, privacy: .public)")

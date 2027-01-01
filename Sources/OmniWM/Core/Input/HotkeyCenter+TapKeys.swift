@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import CoreGraphics
+
 extension HotkeyCenter {
     func dispatchCommandKeyDown(
         keyCode: UInt32, rawFlags: @autoclosure () -> UInt64, isRepeat: @autoclosure () -> Bool = false
@@ -49,16 +51,15 @@ extension HotkeyCenter {
     }
 
     private func recordSidedMiss(keyCode: UInt32, rawFlags: UInt64) {
-        guard InputTrace.shared.isActive, !sideSpecificDispatch.isEmpty else { return }
-        let down = KeySymbolMapper.sidedModifierLabel(rawFlags)
-        guard !down.isEmpty else { return }
+        let shortcutFlags = CGEventFlags([.maskCommand, .maskControl]).rawValue
+        guard InputTrace.shared.isActive, !sideSpecificDispatch.isEmpty, rawFlags & shortcutFlags != 0 else { return }
         let nearMiss = CommandHotkeyTapMatcher.nearMiss(
             keyCode: keyCode,
             rawFlags: rawFlags,
             entries: sideSpecificDispatch
         )
         InputTrace.record(
-            "hotkey.sided.miss key=\(KeySymbolMapper.keySymbol(keyCode)) down=\(down) "
+            "hotkey.sided.miss key=\(KeySymbolMapper.keySymbol(keyCode)) down=\(KeySymbolMapper.sidedModifierLabel(rawFlags)) "
                 + "closest=\(nearMiss?.entry.command.displayName ?? "none") "
                 + "needs=\(nearMiss?.entry.binding.displayString ?? "-") "
                 + "reason=\(nearMiss?.reason ?? "-")"

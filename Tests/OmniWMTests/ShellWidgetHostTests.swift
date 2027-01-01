@@ -4529,7 +4529,7 @@ final class ShellWidgetClickTests: XCTestCase {
             }
             XCTAssertEqual(harness.host.widgetReport.widgets.first { $0.name == "test" }?.error, message)
             let errors = LogErrorTap.shared.dump()
-            XCTAssertTrue(errors.contains(message))
+            XCTAssertTrue(errors.contains("Widget test: \(PrivateText.scriptMessage(message))"))
             XCTAssertFalse(errors.contains(hex))
             XCTAssertFalse(errors.contains("Private reply draft"))
         }

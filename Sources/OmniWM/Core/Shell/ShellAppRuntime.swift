@@ -58,7 +58,7 @@ final class ShellAppRuntime {
     private(set) var failure: ShellScriptFailure? {
         didSet {
             guard let failure, failure != oldValue else { return }
-            Log.shell.error("App \(definition.id): \(failure.message)")
+            Log.shell.scriptError("App \(definition.id)", failure.message)
         }
     }
 

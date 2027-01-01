@@ -50,12 +50,12 @@ struct WindowDecisionDebugSnapshot: Equatable, Sendable {
         value.map { String(describing: $0) } ?? "nil"
     }
 
-    func formattedDump() -> String {
+    func formattedDump(hidesPersonalText: Bool = false) -> String {
         let lines: [String] = [
             "token=\(token.map { "\($0.pid):\($0.windowId)" } ?? "nil")",
             "appName=\(appName ?? "nil")",
             "bundleId=\(bundleId ?? "nil")",
-            "title=\(title ?? "nil")",
+            "title=\((hidesPersonalText ? title.map(PrivateText.hidden) : title) ?? "nil")",
             "axRole=\(axRole ?? "nil")",
             "axSubrole=\(axSubrole ?? "nil")",
             "appFullscreen=\(appFullscreen)",
@@ -66,7 +66,7 @@ struct WindowDecisionDebugSnapshot: Equatable, Sendable {
             "layoutRuleId=\(ruleIdDescription(ruleProvenance.layout))",
             "deferredReason=\(deferredReason?.rawValue ?? "nil")",
             "admissionOutcome=\(admissionOutcome.rawValue)",
-            "workspaceName=\(workspaceName ?? "nil")",
+            "workspaceName=\((hidesPersonalText ? workspaceName.map(PrivateText.workspace) : workspaceName) ?? "nil")",
             "workspaceRuleId=\(ruleIdDescription(ruleProvenance.workspace))",
             "scratchpad=\(stringValue(scratchpad))",
             "scratchpadRuleId=\(ruleIdDescription(ruleProvenance.scratchpad))",

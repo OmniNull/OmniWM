@@ -621,7 +621,7 @@ final class WindowAdmissionTraceTests: XCTestCase {
         )
 
         XCTAssertEqual(recorder.recordsSnapshot().count, 2)
-        XCTAssertEqual(recorder.recordsSnapshot().first?.observation, observation)
+        XCTAssertEqual(recorder.recordsSnapshot().first?.observation, observation.boundedForDiagnostics())
         let snapshots = recorder.dump().split(separator: "\n").filter { line in
             guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
             else { return false }

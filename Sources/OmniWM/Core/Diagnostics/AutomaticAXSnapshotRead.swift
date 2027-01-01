@@ -4,6 +4,11 @@
 import ApplicationServices
 import Foundation
 
+struct AutomaticAXAttributes {
+    let names: [String]
+    var personal: Set<String> = []
+}
+
 struct AutomaticAXSnapshotRead {
     let snapshot: AXDirectSnapshot
     let values: [Any?]?
@@ -11,7 +16,7 @@ struct AutomaticAXSnapshotRead {
 
     static func read(
         element: AXUIElement,
-        attributes: [String],
+        attributes: AutomaticAXAttributes,
         writableAttributes: [String],
         deadline: TimeInterval
     ) -> AutomaticAXSnapshotRead {
@@ -29,7 +34,7 @@ struct AutomaticAXSnapshotRead {
         var copiedValues: CFArray?
         let result = AXUIElementCopyMultipleAttributeValues(
             element,
-            attributes as CFArray,
+            attributes.names as CFArray,
             AXCopyMultipleAttributeOptions(rawValue: 0),
             &copiedValues
         )
@@ -59,16 +64,16 @@ struct AutomaticAXSnapshotRead {
         )
     }
 
-    private static func describedAttributes(
+    static func describedAttributes(
         _ copiedValues: CFArray?,
         result: AXError,
-        attributes: [String],
+        attributes: AutomaticAXAttributes,
         deadline: TimeInterval,
         failures: inout [String]
     ) -> [String: String] {
         var values: [String: String] = [:]
         if result == .success, let copiedValues = copiedValues as? [Any?] {
-            for (index, attribute) in attributes.enumerated() {
+            for (index, attribute) in attributes.names.enumerated() {
                 guard ProcessInfo.processInfo.systemUptime < deadline else {
                     failures.append("deadline_exceeded")
                     break
@@ -85,10 +90,11 @@ struct AutomaticAXSnapshotRead {
                     failures.append("\(attribute)(ax=\(error.rawValue))")
                     continue
                 }
-                values[attribute] = AXSnapshotValueFormatter.describe(
-                    cfValue,
-                    arrayLimit: RuntimeTraceLimits.axArrayElements
-                )
+                values[attribute] = if attributes.personal.contains(attribute) {
+                    PrivateText.hidden(cfValue as? String ?? String(describing: cfValue))
+                } else {
+                    AXSnapshotValueFormatter.describe(cfValue, arrayLimit: RuntimeTraceLimits.axArrayElements)
+                }
             }
         } else {
             failures.append("AXCopyMultipleAttributeValues(ax=\(result.rawValue))")

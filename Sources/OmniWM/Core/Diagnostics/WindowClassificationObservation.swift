@@ -17,15 +17,15 @@ struct WindowClassificationObservation: Codable, Equatable, Sendable {
         var copy = self
         copy.appName = copy.appName.map(RuntimeTraceLimits.boundedString)
         copy.bundleId = copy.bundleId.map(RuntimeTraceLimits.boundedString)
-        copy.workspaceName = copy.workspaceName.map(RuntimeTraceLimits.boundedString)
+        copy.workspaceName = copy.workspaceName.map(PrivateText.workspace)
         copy.input.appName = copy.input.appName.map(RuntimeTraceLimits.boundedString)
         copy.input.ax.role = copy.input.ax.role.map(RuntimeTraceLimits.boundedString)
         copy.input.ax.subrole = copy.input.ax.subrole.map(RuntimeTraceLimits.boundedString)
-        copy.input.ax.title = copy.input.ax.title.map(RuntimeTraceLimits.boundedString)
+        copy.input.ax.title = copy.input.ax.title.map(PrivateText.hidden)
         copy.input.ax.appPolicy = copy.input.ax.appPolicy.map(RuntimeTraceLimits.boundedString)
         copy.input.ax.bundleId = copy.input.ax.bundleId.map(RuntimeTraceLimits.boundedString)
         if var windowServer = copy.input.windowServer {
-            windowServer.title = windowServer.title.map(RuntimeTraceLimits.boundedString)
+            windowServer.title = windowServer.title.map(PrivateText.hidden)
             copy.input.windowServer = windowServer
         }
         copy.observedDecision.disposition = RuntimeTraceLimits.boundedString(copy.observedDecision.disposition)
@@ -39,9 +39,7 @@ struct WindowClassificationObservation: Codable, Equatable, Sendable {
         copy.observedDecision.layoutDecisionKind = RuntimeTraceLimits.boundedString(
             copy.observedDecision.layoutDecisionKind
         )
-        copy.observedDecision.workspaceName = copy.observedDecision.workspaceName.map(
-            RuntimeTraceLimits.boundedString
-        )
+        copy.observedDecision.workspaceName = copy.observedDecision.workspaceName.map(PrivateText.workspace)
         return copy
     }
 }
@@ -172,12 +170,12 @@ struct WindowClassificationRulesSnapshot: Codable, Equatable, Sendable {
             id: rule.id,
             bundleId: RuntimeTraceLimits.boundedString(rule.bundleId),
             appNameSubstring: rule.appNameSubstring.map(RuntimeTraceLimits.boundedString),
-            titleSubstring: rule.titleSubstring.map(RuntimeTraceLimits.boundedString),
-            titleRegex: rule.titleRegex.map(RuntimeTraceLimits.boundedString),
+            titleSubstring: rule.titleSubstring.map(PrivateText.hidden),
+            titleRegex: rule.titleRegex.map(PrivateText.hidden),
             axRole: rule.axRole.map(RuntimeTraceLimits.boundedString),
             axSubrole: rule.axSubrole.map(RuntimeTraceLimits.boundedString),
             layout: rule.layout,
-            assignToWorkspace: rule.assignToWorkspace.map(RuntimeTraceLimits.boundedString),
+            assignToWorkspace: rule.assignToWorkspace.map(PrivateText.workspace),
             assignToWorkspaceForAllWindows: rule.assignToWorkspaceForAllWindows,
             initialContainerPrimarySpan: rule.initialContainerPrimarySpan,
             minWidth: rule.minWidth,

@@ -94,7 +94,7 @@ struct TroubleshootingSettingsPage: View {
         let isThis = status.profile == profile
         SettingsCaption(
             isProblem
-                ? "Start, let the problem happen once, then stop and attach the file to your report. It holds app and window details and slows OmniWM a little."
+                ? "Start, let the problem happen once, then stop and attach the file to your report. It holds your settings and app names, but no window titles, and slows OmniWM a little."
                 : "Counts what OmniWM does and the energy it uses, without details. For the energy macOS spends on windows, use Instruments."
         )
         switch status.phase {

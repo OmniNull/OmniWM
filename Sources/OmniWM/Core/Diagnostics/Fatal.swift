@@ -106,8 +106,8 @@ private func crashReportURL() -> URL {
     )
 }
 
-private func writeCrashReport(reason: String, coordinate: String, report: String?, to url: URL) {
+func writeCrashReport(reason: String, coordinate: String, report: String?, to url: URL) {
     let stack = Thread.callStackSymbols.joined(separator: "\n")
     let body = CrashReportBody.fatal(reason: reason, coordinate: coordinate, stack: stack, report: report)
-    try? body.write(to: url, atomically: true, encoding: .utf8)
+    try? PrivateText.cleaned(body).write(to: url, atomically: true, encoding: .utf8)
 }

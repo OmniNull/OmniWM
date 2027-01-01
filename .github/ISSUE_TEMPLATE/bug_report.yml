@@ -97,7 +97,7 @@ body:
     attributes:
       label: Diagnostics log (strongly recommended)
       description: |
-        The single most useful thing you can attach. In OmniWM: open **Settings → Troubleshooting** and click **Start Recording**, reproduce the bug, then click **Stop & Save Recording**. Drag the resulting `omniwm-trace-*.log` file into this box to upload it.
+        The single most useful thing you can attach. In OmniWM: open **Settings → Troubleshooting** and click **Start Recording**, reproduce the bug, then click **Stop and Save**. Drag the resulting `omniwm-trace-*.log` file into this box to upload it. It holds your settings and app names, so please look through it first.
     validations:
       required: false
   - type: textarea

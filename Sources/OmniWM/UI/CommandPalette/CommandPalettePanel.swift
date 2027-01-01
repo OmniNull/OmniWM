@@ -133,7 +133,7 @@ final class CommandPalettePanel {
             controller?.presentShellMenu(target, at: anchor, in: presenter.surface.view)
         }
         presenter.onProblem = { failure in
-            Log.shell.error("The command palette widget reported: \(failure.localizedDescription)")
+            Log.shell.scriptError("The command palette widget reported", failure.localizedDescription)
         }
         presenter.onTree = { [weak self] in self?.applyShellChrome() }
         presenter.onWindowChange = { [weak controller] in controller?.publishShellData() }

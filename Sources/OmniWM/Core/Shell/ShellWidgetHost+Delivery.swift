@@ -406,7 +406,7 @@ extension ShellWidgetHost {
         state.failureStage = stage
         guard state.lastFailure != failure else { return }
         state.lastFailure = failure
-        Log.shell.error("Widget \(state.name): \(failure.message)")
+        Log.shell.scriptError("Widget \(state.name)", failure.message)
         showFailures()
         publishToggleNames()
     }

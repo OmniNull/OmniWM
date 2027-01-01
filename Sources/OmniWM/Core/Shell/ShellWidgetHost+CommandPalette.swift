@@ -42,7 +42,7 @@ struct ShellCommandPaletteSource {
                 permissions: permissions
             )
         } catch {
-            Log.shell.error("Could not load the command palette widget: \(error.localizedDescription)")
+            Log.shell.scriptError("Could not load the command palette widget", error.localizedDescription)
             return nil
         }
     }

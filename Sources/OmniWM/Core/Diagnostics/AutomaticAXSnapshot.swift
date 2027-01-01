@@ -195,7 +195,7 @@ final class AutomaticAXSnapshotCollector: @unchecked Sendable {
         withMessagingTimeout(appElement) {
             AutomaticAXSnapshotRead.read(
                 element: appElement,
-                attributes: attributes,
+                attributes: AutomaticAXAttributes(names: attributes),
                 writableAttributes: [],
                 deadline: deadline
             )
@@ -209,7 +209,7 @@ final class AutomaticAXSnapshotCollector: @unchecked Sendable {
         withMessagingTimeout(windowElement) {
             AutomaticAXSnapshotRead.read(
                 element: windowElement,
-                attributes: [
+                attributes: AutomaticAXAttributes(names: [
                     kAXRoleAttribute as String,
                     kAXSubroleAttribute as String,
                     kAXTitleAttribute as String,
@@ -227,7 +227,7 @@ final class AutomaticAXSnapshotCollector: @unchecked Sendable {
                     kAXMinimizeButtonAttribute as String,
                     kAXZoomButtonAttribute as String,
                     kAXFullScreenButtonAttribute as String
-                ],
+                ], personal: [kAXTitleAttribute, kAXIdentifierAttribute]),
                 writableAttributes: [
                     kAXPositionAttribute as String,
                     kAXSizeAttribute as String

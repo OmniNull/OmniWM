@@ -99,11 +99,11 @@ extension ShellConfig {
             }
             return values
         } catch {
-            if let failure = error as? ShellLuauDocument.LoadFailure {
-                files.record(failure.files, entry: url)
-            }
+            let failure = error as? ShellLuauDocument.LoadFailure
+            if let failure { files.record(failure.files, entry: url) }
             let name = "\(url.deletingLastPathComponent().lastPathComponent)/\(url.lastPathComponent)"
-            report("\(name): \(error.localizedDescription)", &problems)
+            Log.shell.error(name, failure?.reason ?? error)
+            problems.append("\(name): \(error.localizedDescription)")
             return nil
         }
     }

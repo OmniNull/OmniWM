@@ -641,9 +641,13 @@ final class SettingsFileModelTests: XCTestCase {
                 startWatching: false,
                 deferSaves: false
             )
-            _ = persistence.load()
+            guard case let .invalidRejected(reason)? = persistence.loadOutcome().notice else {
+                XCTFail("Expected the reason for the rejected file")
+                continue
+            }
 
-            XCTAssertTrue(LogErrorTap.shared.dump().contains(expectedMessage))
+            XCTAssertTrue(reason.contains(expectedMessage), reason)
+            XCTAssertTrue(LogErrorTap.shared.dump().contains("settings.luau:1: hidden("))
         }
     }
 

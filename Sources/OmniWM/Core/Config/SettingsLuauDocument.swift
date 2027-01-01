@@ -99,12 +99,11 @@ struct SettingsLuauDocument {
         fields[path]?.literal == true
     }
 
-    static func initialSource(_ export: SettingsExport) throws -> Data {
-        guard case let .record(fields) = try SettingsLuauValue.fields(of: export) else {
-            throw SettingsLuauError(message: "Expected a settings table.")
-        }
-        return Data(("--!strict\nlocal settings: OmniWMSettings = " + SettingsLuauValue.record(fields)
-                .literal() + "\nreturn settings\n").utf8)
+    static func initialSource(_ export: SettingsExport, hidesPersonalText: Bool = false) throws -> Data {
+        let fields = try SettingsLuauValue.fields(of: export)
+        guard case .record = fields else { throw SettingsLuauError(message: "Expected a settings table.") }
+        let table = (hidesPersonalText ? fields.hidingPersonalText() : fields).literal()
+        return Data("--!strict\nlocal settings: OmniWMSettings = \(table)\nreturn settings\n".utf8)
     }
 
     private static func site(for path: [String], in fields: [[String]: Field]) -> Field? {

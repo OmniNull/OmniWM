@@ -161,9 +161,12 @@ final class AppVisibilityDiagnosticsTests: XCTestCase {
         XCTAssertTrue(finder.contains("bundleId=\"com.apple.finder\""), finder)
         XCTAssertEqual(lines.filter { $0.contains(" token=881006:") }.count, 2)
         XCTAssertEqual(lines.filter { $0.contains(" token=881007:") }.count, 1)
-        XCTAssertTrue(report.contains("token=881006:881106 cachedTitle=\"OmniWM\\n\\\"build\\\"\""))
-        XCTAssertTrue(report.contains("token=881006:881107 cachedTitle=\"\(String(repeating: "x", count: 256))\""))
-        XCTAssertFalse(report.contains(String(repeating: "x", count: 257)))
+        for window in windows {
+            guard let title = window.title else { continue }
+            XCTAssertTrue(report.contains(
+                "token=\(window.pid):\(window.windowId) cachedTitle=\"\(PrivateText.hidden(title))\""
+            ))
+        }
         XCTAssertTrue(report.contains("token=881007:881108 cachedTitle=unknown"))
     }
 

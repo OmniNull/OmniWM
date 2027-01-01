@@ -109,7 +109,7 @@ final class SettingsFilePersistence {
             let notice = writeBlockNotice?.tomlImportFailure.map { SettingsConfigNotice.tomlImportFailed(reason: $0) }
                 ?? .persistenceWriteBlocked(reason: reason)
             writeBlockNotice = notice
-            Log.config.error("Failed to load \(fileURL.path): \(reason)")
+            Log.config.error("Failed to load \(fileURL.path)", error)
             return SettingsFileLoadOutcome(export: SettingsExport.defaults(), notice: notice)
         }
     }
@@ -135,7 +135,7 @@ extension SettingsFilePersistence {
             try saveImmediately(export, origins: origins)
             onSaveNotice?(nil)
         } catch {
-            Log.config.error("Failed to save \(fileURL.path): \(error.localizedDescription)")
+            Log.config.error("Failed to save \(fileURL.path)", error)
         }
     }
 
@@ -409,7 +409,7 @@ extension SettingsFilePersistence {
             let reason = error.localizedDescription
             if writeBlockNotice?
                 .tomlImportFailure == nil { writeBlockNotice = .persistenceWriteBlocked(reason: reason) }
-            Log.config.error("Rejected settings at \(fileURL.path): \(reason)")
+            Log.config.error("Rejected settings at \(fileURL.path)", error)
             return SettingsFileLoadOutcome(export: nil, notice: .invalidRejected(reason: reason))
         }
     }
