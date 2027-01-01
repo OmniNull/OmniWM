@@ -11,6 +11,7 @@ extension TourCourse {
         let across = runsAcross, isColumns = isColumns
         var start = opening(.init(0.5, .story), .init(0.5, .photo), focus: .story)
         start.waitOutside(.mail, runsAcross: runsAcross)
+        start.listsAll = settings.commandPalette.openExpanded
         var film = TourFilm(start)
         film.cut(row: 0, hold: .milliseconds(900)) { $0.panel = .windows("") }
         film.type(Self.word, row: 1, hold: .milliseconds(900)) { $0.panel = .windows($1) }

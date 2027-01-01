@@ -20,10 +20,11 @@ struct TourPalette: View {
 
     let query: String
     let findsCommands: Bool
+    let listsAll: Bool
     var here: Set<TourScene.Window> = []
 
     private func matches(_ text: String) -> Bool {
-        query.isEmpty || text.localizedCaseInsensitiveContains(query)
+        query.isEmpty ? listsAll : text.localizedCaseInsensitiveContains(query)
     }
 
     var body: some View {

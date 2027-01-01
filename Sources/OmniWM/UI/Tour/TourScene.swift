@@ -81,6 +81,7 @@ struct TourScene: Equatable {
     private(set) var tabs: [Tabs] = []
     var displays = [Display(frame: CGRect(origin: .zero, size: size), workspaces: ["1", "2", "3"])]
     var panel: Panel?
+    var listsAll = false
     var terminal = QuakePlacementOverride(
         position: .center, widthPercent: QuakeTerminalGeometryPolicy.defaultDimensionPercent,
         heightPercent: QuakeTerminalGeometryPolicy.defaultDimensionPercent

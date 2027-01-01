@@ -100,9 +100,11 @@ struct TourDesk: View {
     @ViewBuilder private var panel: some View {
         switch scene.panel {
         case let .windows(query):
-            centered(TourPalette(query: query, findsCommands: false, here: windowsInView), top: 66)
+            centered(TourPalette(
+                query: query, findsCommands: false, listsAll: scene.listsAll, here: windowsInView
+            ), top: 66)
         case let .commands(query):
-            centered(TourPalette(query: query, findsCommands: true), top: 66)
+            centered(TourPalette(query: query, findsCommands: true, listsAll: scene.listsAll), top: 66)
         case let .switcher(look, window):
             centered(TourSwitcher(look: look, chosen: window, ready: ready), top: look == .picture ? 142 : 126)
         case let .terminal(text, staysOnTop):
