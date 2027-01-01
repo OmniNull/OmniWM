@@ -1031,6 +1031,50 @@ final class WindowRuleEngineTests: XCTestCase {
         XCTAssertNil(decision.trackedMode)
     }
 
+    func testFinderModalDialogStaysUnderNativeFocusControlWithAnyLayoutRule() {
+        let token = WindowToken(pid: 84_097, windowId: 84_098)
+        let layouts: [WindowRuleLayoutAction?] = [nil, .float, .tile]
+
+        for layout in layouts {
+            let engine = WindowRuleEngine()
+            if let layout {
+                engine.rebuild(rules: [AppRule(bundleId: "com.apple.finder", layout: layout)])
+            }
+            let decision = evaluate(
+                engine,
+                transientFacts(
+                    bundleId: "com.apple.finder",
+                    windowServer: transientWindowServerInfo(token: token, parentId: 0),
+                    subrole: kAXDialogSubrole as String,
+                    isModal: true
+                ),
+                token: token
+            )
+
+            XCTAssertEqual(decision.disposition, .unmanaged)
+            XCTAssertEqual(decision.source, .builtInRule(WindowRuleEngine.externalSurfaceRuleName))
+        }
+    }
+
+    func testFinderNonModalDialogStillFollowsFloatRule() {
+        let engine = WindowRuleEngine()
+        engine.rebuild(rules: [AppRule(bundleId: "com.apple.finder", layout: .float)])
+        let token = WindowToken(pid: 84_099, windowId: 84_100)
+        let decision = evaluate(
+            engine,
+            transientFacts(
+                bundleId: "com.apple.finder",
+                windowServer: transientWindowServerInfo(token: token, parentId: 0),
+                subrole: kAXDialogSubrole as String,
+                hasCloseButton: true,
+                isModal: false
+            ),
+            token: token
+        )
+
+        XCTAssertEqual(decision.disposition, .floating)
+    }
+
     func testFinderQuickLookRemainsExplicitFloatingWindow() {
         let engine = WindowRuleEngine()
         let quickLookToken = WindowToken(pid: 84_064, windowId: 84_065)

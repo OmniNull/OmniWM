@@ -16,6 +16,10 @@ enum WindowStructuralEligibility {
 @MainActor
 struct WindowEligibilityPolicy {
     private static let nativeFullscreenSubrole = "AXFullScreenWindow"
+    private static let nativeModalDialogBundleIds: Set<String> = [
+        "com.apple.automator.xpc.runner",
+        "com.apple.finder"
+    ]
     private static let systemSurfaceLevelFloor = CGWindowLevelForKey(.statusWindow)
     private static let mozillaPictureInPictureTitleRegex = compilePictureInPictureTitle("^Picture-in-Picture$")
     private static let chromePictureInPictureTitleRegex = compilePictureInPictureTitle(
@@ -36,7 +40,8 @@ struct WindowEligibilityPolicy {
             return true
         }
         if facts.ax.attributeFetchSucceeded,
-           facts.ax.bundleId == "com.apple.automator.xpc.runner",
+           let bundleId = facts.ax.bundleId,
+           Self.nativeModalDialogBundleIds.contains(bundleId),
            facts.ax.role == (kAXWindowRole as String),
            facts.ax.subrole == (kAXDialogSubrole as String),
            facts.ax.isModal == true
