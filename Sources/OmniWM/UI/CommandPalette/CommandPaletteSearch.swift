@@ -187,10 +187,9 @@ enum CommandPaletteSearch {
         let layoutType = wmController.activeWorkspace().map {
             wmController.settings.workspaces.layoutType(for: $0.name)
         } ?? .niri
-        let triggersByID = Dictionary(
-            wmController.settings.hotkeyBindings.map { ($0.id, $0.binding) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let bindings = wmController.settings.hotkeyBindings
+        let triggersByID = Dictionary(bindings.map { ($0.id, $0.binding) }, uniquingKeysWith: { first, _ in first })
+        let covered = Set(bindings.lazy.filter { $0.coveringCommand != nil }.map(\.id))
 
         let apps = wmController.shellAppCatalog.definitions.values.filter { $0.id != ShellAppWindowManager.exampleID }
         let appSpecs = apps.flatMap { app in
@@ -202,6 +201,7 @@ enum CommandPaletteSearch {
         }
         return specs.filter {
             !$0.command.isPresentationLocal && wmController.settings.isCommandFeatureEnabled($0.command)
+                && !covered.contains($0.id)
         }.map { spec in
             let trigger = spec.visibility == .unassignable ? nil : triggersByID[spec.id]
             let hasShortcut = trigger?.isUnassigned == false

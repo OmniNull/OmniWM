@@ -176,7 +176,7 @@ The window-to-monitor actions send the focused window directly to the current wo
 **Make Window Larger** and **Make Window Smaller** use the step you set for each layout under **Settings > Windows > One key press resizes by**. Both start at 5 percentage points. You can also set `niri.resizeStepPercent` and `dwindle.resizeStepPercent` from 1 to 100 in `settings.luau`. Explicit `omniwmctl` size arguments keep their own amounts.
 
 - In **Niri**, resize the whole column or row. Add `Shift` to give one window more or less room in its stack.
-- In **Dwindle**, move the tile’s nearest divider. All tabs resize together. **Make Tile Larger** and **Make Tile Smaller** still work if you have assigned them keys.
+- In **Dwindle**, move the tile’s nearest divider. All tabs resize together. **Make Tile Larger** and **Make Tile Smaller** do the same in Dwindle only. **Settings > Shortcuts** lists them once they have a key, or when you search for their names.
 
 | Action | Default Shortcut | Layout |
 |--------|------------------|--------|
@@ -213,7 +213,7 @@ The window-to-monitor actions send the focused window directly to the current wo
 | Action | Default Shortcut | Layout |
 |--------|------------------|--------|
 | Swap Places Left / Right | `Control + Option + Shift + Left / Right Arrow` | `Shared` |
-| Swap Places Up / Down | `Unassigned` | `Dwindle` |
+| Swap Places Up / Down | `Unassigned` | `Shared` |
 | Switch Between Stack and Tabs | `Option + T` | `Niri` |
 | Toggle Full Width or Height | `Option + Shift + F` | `Niri` |
 | Fill Free Space | `Control + Option + F` | `Niri` |
@@ -233,7 +233,7 @@ The window-to-monitor actions send the focused window directly to the current wo
 
 The three automatic centering shortcuts change the saved global Niri setting. See the [Luau recipe for keeping two columns side by side](/config/init-luau/#recipes).
 
-With a horizontal Niri layout, **Swap Places Left** and **Swap Places Right** exchange entire columns. In Dwindle, all four directions exchange tiles, including their tabs. These commands stay on the current display.
+In Niri, **Swap Places** exchanges whole columns to the left and right, or whole rows up and down when the display shows rows. In Dwindle, all four directions exchange tiles, including their tabs. These commands stay on the current display.
 
 **Toggle Full Width or Height** gives a Niri column the full width or a row the full height. Press again to restore its previous size. **Fill Free Space** expands a column into the available space. It uses the full height for a row and the full width for an always-centered column.
 

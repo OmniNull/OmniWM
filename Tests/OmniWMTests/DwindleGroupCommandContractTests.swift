@@ -150,8 +150,8 @@ final class DwindleGroupCommandContractTests: XCTestCase {
                     modifiers: UInt32(optionKey | controlKey | shiftKey)
                 )
             ),
-            (.up, .dwindle, .unassigned),
-            (.down, .dwindle, .unassigned)
+            (.up, .shared, .unassigned),
+            (.down, .shared, .unassigned)
         ]
 
         for (direction, compatibility, binding) in cases {

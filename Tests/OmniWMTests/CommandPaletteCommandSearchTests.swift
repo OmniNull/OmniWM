@@ -31,7 +31,8 @@ final class CommandPaletteCommandSearchTests: XCTestCase {
         let items = CommandPaletteSearch.buildCommandItems(from: controller)
         let catalog = ActionCatalog.allSpecs()
         let localIDs = Set(catalog.filter { $0.command.isPresentationLocal }.map(\.id))
-        let expectedIDs = Set(catalog.map(\.id)).subtracting(localIDs)
+        let doubles = catalog.filter { $0.command.sharedForm != nil }.map(\.id)
+        let expectedIDs = Set(catalog.map(\.id)).subtracting(localIDs).subtracting(doubles)
         XCTAssertFalse(localIDs.isEmpty)
         XCTAssertEqual(Set(items.map(\.id)), expectedIDs)
         XCTAssertEqual(items.count, expectedIDs.count)
@@ -51,7 +52,24 @@ final class CommandPaletteCommandSearchTests: XCTestCase {
         XCTAssertFalse(try XCTUnwrap(items.first { $0.id == "consumeOrExpelWindowLeft" }).hasShortcut)
         XCTAssertTrue(configured.hasShortcut)
         XCTAssertTrue(configured.isLayoutCompatible)
-        XCTAssertFalse(try XCTUnwrap(items.first { $0.id == "moveColumn.up" }).isLayoutCompatible)
+        XCTAssertFalse(try XCTUnwrap(items.first { $0.id == "swapSplit" }).isLayoutCompatible)
+    }
+
+    func testNamesOfDoublesLeadToTheSharedCommand() throws {
+        let controller = makeController()
+        let items = CommandPaletteSearch.buildCommandItems(from: controller)
+        for (id, shared) in [
+            ("resizeFocusedWindow.grow", "resizeContainerPrimarySpan.grow"),
+            ("resizeFocusedWindow.shrink", "resizeContainerPrimarySpan.shrink"),
+            ("resizeWindowPrimarySpan.grow", "resizeContainerPrimarySpan.grow"),
+            ("resizeWindowPrimarySpan.shrink", "resizeContainerPrimarySpan.shrink")
+        ] {
+            let double = try XCTUnwrap(ActionCatalog.spec(for: id))
+            XCTAssertEqual(CommandPaletteSearch.filterCommandItems(items, query: double.title).map(\.id), [shared])
+            let row = try XCTUnwrap(controller.settings.hotkeyBindings.firstIndex { $0.id == id })
+            controller.settings.hotkeyBindings[row].modeKey = KeyBinding(keyCode: UInt32(kVK_ANSI_Z), modifiers: 0)
+            XCTAssertTrue(CommandPaletteSearch.buildCommandItems(from: controller).contains { $0.id == id })
+        }
     }
 
     func testEmptyQueryReturnsCategoryAndTitleOrder() {
@@ -88,7 +106,7 @@ final class CommandPaletteCommandSearchTests: XCTestCase {
         )
         XCTAssertTrue(
             CommandPaletteSearch.filterCommandItems(items, query: "dwindle")
-                .contains { $0.id == "moveColumn.up" }
+                .contains { $0.id == "swapSplit" }
         )
         XCTAssertTrue(
             CommandPaletteSearch.filterCommandItems(items, query: binding.humanReadableString)

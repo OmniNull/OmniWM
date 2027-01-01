@@ -143,7 +143,7 @@ final class SettingsNavigationTests: XCTestCase {
     func testSearchFindsEveryShortcutByNameAndByItsKeys() throws {
         let bindings = SettingsStore.defaultExport.hotkeyBindings
         let commands = SettingsSearchIndex.commands(bindings)
-        XCTAssertEqual(commands.map(\.route.itemID), bindings.map(\.id))
+        XCTAssertEqual(commands.map(\.route.itemID), bindings.filter { $0.command.sharedForm == nil }.map(\.id))
         let right = try XCTUnwrap(commands.first { $0.route.itemID == "focus.right" })
         for query in [right.title, right.keys.joined()] {
             let results = SettingsSearchIndex.results(for: query, commands: commands)

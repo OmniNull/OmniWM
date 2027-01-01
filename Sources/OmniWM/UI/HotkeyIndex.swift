@@ -33,6 +33,7 @@ final class HotkeyIndex {
         let paused: Bool
         let aliases: [KeyBinding]
         let layout: LayoutCompatibility?
+        let sharedTitle: String?
 
         var scope: String {
             layout?.shortcutScope ?? binding.category.localizedDisplayName
@@ -56,6 +57,7 @@ final class HotkeyIndex {
 
     let entries: [Entry]
     let groups: [Group]
+    private let searchedGroups: [Group]
     let byID: [String: Int]
     private lazy var text = entries.map { Self.searchTerms($0.binding, aliases: $0.aliases, label: $0.label) }
 
@@ -79,13 +81,17 @@ final class HotkeyIndex {
             categories[spec?.category ?? .focus, default: []].append(rows.count)
             rows.append(Entry(
                 binding: binding, label: label, paused: paused(binding), aliases: aliases,
-                layout: command.isPresentationLocal ? nil : command.layoutCompatibility
+                layout: command.isPresentationLocal ? nil : command.layoutCompatibility,
+                sharedTitle: binding.coveringCommand.map { ActionCatalog.normalizedSearchTerm($0.displayName) }
             ))
         }
         entries = rows
         byID = positions
-        groups = HotkeyCategory.allCases.compactMap { category in
+        searchedGroups = HotkeyCategory.allCases.compactMap { category in
             categories[category].map { Group(id: category, indices: $0) }
+        }
+        groups = searchedGroups.map { group in
+            Group(id: group.id, indices: group.indices.filter { rows[$0].sharedTitle == nil })
         }
     }
 
@@ -95,10 +101,11 @@ final class HotkeyIndex {
         let query = Array(term.utf8)
         let scope = term.isEmpty ? nil : Self.layouts[term]
         let terms = term.isEmpty ? [] : text
-        return groups.compactMap { group in
+        return searchedGroups.compactMap { group in
             let hits = group.indices.filter { row in
                 let entry = entries[row]
                 guard entry.accepts(filter) else { return false }
+                if let shared = entry.sharedTitle, query.isEmpty || shared.contains(term) { return false }
                 if query.isEmpty || (scope != nil && entry.layout == scope) { return true }
                 return SettingsTextSearch.contains(terms[row], query: query)
             }

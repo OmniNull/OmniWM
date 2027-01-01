@@ -101,6 +101,22 @@ final class NiriDirectionalOrientationTests: XCTestCase {
         assertSelection(fixture.firstNode, in: fixture)
     }
 
+    func testVerticalSwapPlacesExchangesWholeRowsUpAndDown() throws {
+        let fixture = try makeFixture(
+            frame: CGRect(x: 0, y: 0, width: 900, height: 1_600),
+            topology: .containers
+        )
+        XCTAssertEqual(fixture.orientation, .vertical)
+        for direction in [Direction.left, .right, .down] {
+            execute(.moveColumn(direction), on: fixture.controller)
+            try assertOrder(fixture.firstToken, fixture.secondToken, in: frames(for: fixture), by: \.midY)
+        }
+        execute(.moveColumn(.up), on: fixture.controller)
+        try assertOrder(fixture.secondToken, fixture.firstToken, in: frames(for: fixture), by: \.midY)
+        execute(.moveColumn(.down), on: fixture.controller)
+        try assertOrder(fixture.firstToken, fixture.secondToken, in: frames(for: fixture), by: \.midY)
+    }
+
     func testVerticalLogicalMoveWindowCommandsRemainWithinContainer() throws {
         let fixture = try makeFixture(
             frame: CGRect(x: 0, y: 0, width: 900, height: 1_600),
