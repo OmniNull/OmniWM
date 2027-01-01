@@ -13,7 +13,7 @@ final class WelcomePractice {
     private(set) var card: NoticePanel?
     private(set) var overlay: NoticePanel?
     private var overlayStep: WelcomeStep?
-    private var focusObserver: (any NSObjectProtocol)?
+    private var observers: [any NSObjectProtocol] = []
 
     init(
         display: WelcomeDisplay, flow: WelcomeFlow, setup: WelcomeSetup,
@@ -46,8 +46,8 @@ final class WelcomePractice {
 
     func close() {
         model.endGapDrag()
-        if let focusObserver { NotificationCenter.default.removeObserver(focusObserver) }
-        focusObserver = nil
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
         controller.surfaceReconciler.onSceneApplied = nil
         card.map(discard)
         card = nil
@@ -62,11 +62,11 @@ final class WelcomePractice {
     }
 
     private func observe() {
-        guard focusObserver == nil else { return }
-        focusObserver = NotificationCenter.default.addObserver(
-            forName: .omniwmFocusChanged, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.changed() }
+        guard observers.isEmpty else { return }
+        observers = [Notification.Name.omniwmFocusChanged, .omniwmOverviewVisibilityChanged].map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.changed() }
+            }
         }
         controller.surfaceReconciler.onSceneApplied = { [weak self] in self?.changed() }
     }
@@ -85,6 +85,7 @@ final class WelcomePractice {
     private func overlayFrame(for step: WelcomeStep) -> CGRect? {
         switch step {
         case .focus,
+             .move,
              .width: model.monitor.frame
         case .gap: model.gapPlace.map(WelcomeGapHandle.frame)
         default: nil
@@ -106,10 +107,14 @@ final class WelcomePractice {
         let id = "welcome-practice-mark"
         let panel = switch step {
         case .focus: panel(id, frame: frame, content: WelcomeFocusMark(model: model))
+        case .move: panel(id, frame: frame, content: WelcomeMoveMark(model: model))
         case .gap: panel(id, frame: frame, content: WelcomeGapHandle(model: model))
         default: panel(id, frame: frame, content: WelcomeWidthFrame(model: model))
         }
-        if step == .focus { panel.letClicksThrough(registry: controller.ownedWindowRegistry, surfaceID: id) }
+        if step == .focus || step == .move { panel.letClicksThrough(
+            registry: controller.ownedWindowRegistry,
+            surfaceID: id
+        ) }
         orderFront(panel)
         overlay = panel
     }

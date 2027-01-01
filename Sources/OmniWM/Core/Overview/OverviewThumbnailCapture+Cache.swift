@@ -4,6 +4,16 @@
 import IOSurface
 
 extension OverviewThumbnailCapture {
+    var cachedByteCount: Int {
+        previewCache.values.reduce(0) { $0 + $1.frame.surface.allocationSize }
+    }
+
+    func withdrawAccess() {
+        retireSources()
+        releaseCache(reason: .accessWithdrawn)
+        onReadinessChange()
+    }
+
     var pinsAllRetainedPreviews: Bool {
         isPresenting && !usesStrictCoverage
     }
@@ -116,7 +126,8 @@ extension OverviewThumbnailCapture {
     }
 
     func releaseCache(reason: CacheReleaseReason = .explicitRelease) {
-        guard !isPresenting || usesStrictCoverage && reason == .memoryPressure else { return }
+        guard reason == .accessWithdrawn || !isPresenting || usesStrictCoverage && reason == .memoryPressure
+        else { return }
         let handles = Array(previewCache.keys)
         if traceRecorder.isActive {
             for cached in previewCache.values {
@@ -152,13 +163,14 @@ extension OverviewThumbnailCapture {
 
 extension OverviewThumbnailCapture {
     enum CacheReleaseReason {
-        case memoryPressure, shutdown, explicitRelease
+        case memoryPressure, shutdown, explicitRelease, accessWithdrawn
 
         var traceReason: OverviewFrameTrace.PreviewReason {
             switch self {
             case .memoryPressure: .memoryPressure
             case .shutdown: .shutdown
             case .explicitRelease: .explicitRelease
+            case .accessWithdrawn: .accessWithdrawn
             }
         }
     }

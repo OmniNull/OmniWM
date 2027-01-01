@@ -25,26 +25,26 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>OmniWM opens command sessions in your chosen terminal and shows the macOS log out, restart and shut down confirmations from shell widgets.</string>
+	<string>OmniWM runs commands in the terminal you chose, and asks macOS to log out, restart or shut down when you click that.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>OmniWM uses system audio recording to set the volume of individual apps and to show audio visualizers in shell widgets.</string>
+	<string>OmniWM sets the volume of single apps and draws the sound visualizers you add. It keeps no recordings.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>OmniWM shows paired devices and battery levels in widgets and can connect or disconnect a device when you click its control.</string>
+	<string>OmniWM shows your Bluetooth devices with their battery levels, and connects or disconnects one when you click it.</string>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>OmniWM shows your upcoming events in shell widgets.</string>
+	<string>OmniWM shows your upcoming events in its clock and calendar widgets.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>OmniWM shows your reminders in shell widgets and completes reminders you choose.</string>
+	<string>OmniWM shows your reminders in widgets you add, and adds or completes one when you ask it to.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSLocationUsageDescription</key>
-	<string>OmniWM shows the name of your Wi-Fi network in shell widgets.</string>
+	<string>OmniWM shows the name of your Wi-Fi network. macOS shares that name only with apps that may use your location.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>OmniWM shows the name of your Wi-Fi network in shell widgets.</string>
+	<string>OmniWM shows the name of your Wi-Fi network. macOS shares that name only with apps that may use your location.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>A program running within OmniWM's Quake Terminal would like to use your microphone.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>OmniWM uses screen capture for Overview thumbnails, window drag previews, and Hidden Bar icons.</string>
+	<string>OmniWM shows pictures of your windows in Overview, in the window switcher and while you drag or slide, and shows menu bar icons in its bar.</string>
 </dict>
 </plist>

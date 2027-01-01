@@ -122,7 +122,7 @@ final class SettingsIconTests: XCTestCase {
         settings.overview.enabled = true
         settings.windowSwitcher.enabled = true
         settings.quakeTerminal.enabled = true
-        XCTAssertEqual(view.subtitle(for: .overview), "Window previews")
+        XCTAssertEqual(view.subtitle(for: .overview), "All windows at once")
         XCTAssertEqual(view.subtitle(for: .switcher), "Keys & order")
         XCTAssertEqual(view.subtitle(for: .terminal), "Shell & size")
         let policy = fixture.controller.motionPolicy

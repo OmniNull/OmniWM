@@ -93,13 +93,17 @@ final class OverviewPreviewManualSleeper {
 
 @MainActor
 final class OverviewPreviewTestDriver {
-    let coordinator = PreviewCaptureCoordinator(ownedWindowRegistry: OwnedWindowRegistry())
+    let coordinator: PreviewCaptureCoordinator
     private(set) var streams: [OverviewPreviewTestStream] = []
     private var startedCount = 0
     private var startWaiters: [(Int, XCTestExpectation)] = []
     private var stoppedCount = 0
     private var stopWaiters: [(Int, XCTestExpectation)] = []
     private var isFinished = false
+
+    init(permission: ScreenCapturePermissionMonitor? = nil) {
+        coordinator = PreviewCaptureCoordinator(ownedWindowRegistry: OwnedWindowRegistry(), permission: permission)
+    }
 
     func makeCapture(
         consumer: OverviewFrameTrace.PreviewConsumer = .overview,

@@ -171,7 +171,9 @@ struct ToolSettingsPage: View {
                     "The shortcuts don’t work right now. If that stays, open Troubleshooting in All Settings."
                 )
             }
-            SettingsCaption("Pictures need Screen Recording. Turn off the same shortcuts in AltTab.")
+            SettingsCaption(
+                "Turn off the same shortcuts in AltTab. Without a permission for pictures you see app icons."
+            )
         } else if group.keys.contains(.quakeOpacity) {
             if settings.quakeTerminal.provider == .kitty, settings.quakeTerminal.kitty.opacity != nil,
                let problem = controller.kittyQuickAccessTerminal.problem, problem == .opacityNeedsRestart

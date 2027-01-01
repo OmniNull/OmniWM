@@ -156,9 +156,9 @@ final class OverviewWindowSession {
         window.onControl = { [weak controller] monitorId, control in
             controller?.input.press(control, on: monitorId)
         }
-        window.onUndo = { [weak controller, weak self] monitorId in
+        window.onNoticeButton = { [weak controller, weak self] monitorId, button in
             self?.projection.activeInteractionMonitorId = monitorId
-            controller?.stepBack(redo: false)
+            controller?.press(button)
         }
         window.onWorkspaceNamed = { [weak controller] monitorId, workspaceId in
             controller?.input.visit(workspaceId, on: monitorId)
@@ -202,6 +202,10 @@ final class OverviewWindowSession {
 
     func show(_ notice: OverviewNotice) {
         primaryOverviewWindow()?.show(notice)
+    }
+
+    func hideNotice() {
+        primaryOverviewWindow()?.hideNotice()
     }
 
     func primaryOverviewWindow() -> OverviewWindow? {

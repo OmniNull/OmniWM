@@ -39,6 +39,13 @@ struct WelcomeDisplay {
         return controller.workspaceManager.activeLayoutKind(for: workspaceId) == .niri
     }
 
+    func shortcut(for command: HotkeyCommand) -> String? {
+        guard controller.settings.hotkeysEnabled else { return nil }
+        return controller.hotkeys.configuration.bindings.first {
+            $0.command == command && !$0.binding.isUnassigned
+        }?.binding.humanReadableString
+    }
+
     private var hasOwnSplitGap: Bool {
         !isScrolling && !controller.resolvedDwindleSettings(for: monitor).useGlobalGaps
     }

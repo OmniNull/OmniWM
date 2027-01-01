@@ -31,6 +31,9 @@ final class WindowActionHandler {
             controller.layoutRefreshController.slidePictures?.endAll()
             controller.surfaceReconciler.noteOverviewVisibilityChanged(isOpen: controller.isOverviewOpen())
         }
+        oc.onPresentationChanged = {
+            NotificationCenter.default.post(name: .omniwmOverviewVisibilityChanged, object: nil)
+        }
         oc.onPrepareActivation = { [weak self] handle, workspaceId in
             self?.prepareOverviewSelection(handle: handle, workspaceId: workspaceId)
         }

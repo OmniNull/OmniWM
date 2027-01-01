@@ -24,6 +24,7 @@ extension Notification.Name {
     static let omniwmFocusChanged = Notification.Name("OmniWM.FocusChanged")
     static let omniwmFocusedWorkspaceChanged = Notification.Name("OmniWM.FocusedWorkspaceChanged")
     static let omniwmFocusedMonitorChanged = Notification.Name("OmniWM.FocusedMonitorChanged")
+    static let omniwmOverviewVisibilityChanged = Notification.Name("OmniWM.OverviewVisibilityChanged")
 }
 
 @MainActor

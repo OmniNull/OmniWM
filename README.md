@@ -1027,9 +1027,9 @@ Thank you to these creators for showing OmniWM in action.
 ## Requirements
 
 - macOS 27+ on Apple Silicon, SIP stays on
-- Accessibility and Input Monitoring
+- Permission to control all apps so OmniWM can arrange windows and hear shortcuts
 - `Displays have separate Spaces` turned on in System Settings > Desktop & Dock > Mission Control
-- Optional: Screen Recording (Overview thumbnails, drag previews) and Full Disk Access (Hidden Bar, Notifications widget)
+- [Window pictures and extra bar features](https://omniwm.app/guides/install/#optional-features) are optional
 
 Details and known limitations: [Compatibility, Requirements & Limitations](https://omniwm.app/help/known-limitations/).
 
@@ -1046,8 +1046,8 @@ OmniWM checks for new releases once a day and never installs anything on its own
 ## Quick Start
 
 1. Turn on `Displays have separate Spaces` and log out and back in if it was off
-2. Launch OmniWM and grant Accessibility and Input Monitoring. Click **Start OmniWM** or **Continue Without Screen Recording**.
-3. Choose a Welcome preset or click **Skip Setup** to keep the defaults on a fresh install. Use `Toggle Workspace Layout` to switch between Niri and Dwindle.
+2. Open OmniWM and pick a layout. Use `Toggle Workspace Layout` to switch between Niri and Dwindle later.
+3. [Give OmniWM control of all apps](https://omniwm.app/guides/install/#first-launch-setup), then click **Arrange My Windows**. You can skip all the extras.
 4. `Option + 1-9` switches workspaces and `Option + Shift + 1-9` moves the focused window; the rest is in [Keyboard Shortcuts](https://omniwm.app/guides/keyboard-shortcuts/)
 
 Settings live in `~/.config/omniwm/settings.luau` and reload when you save it. More in the [full quick start](https://omniwm.app/guides/quick-start/).

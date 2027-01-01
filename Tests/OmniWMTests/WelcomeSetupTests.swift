@@ -292,12 +292,38 @@ final class WelcomeSetupTests: XCTestCase {
     func testTheSummaryTellsWhenShortcutsAreOff() throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        let desk = WelcomeDesk(setup: WelcomeSetup(settings: fixture.settings), display: fixture.display)
+        let desk = WelcomeDesk(
+            setup: WelcomeSetup(settings: fixture.settings), display: fixture.display, adjust: { _ in }
+        )
         fixture.settings.hotkeysEnabled = false
         let keys = desk.sentences.joined().compactMap { piece in
             if case let .word(word, _) = piece, word.id == "keys" { word } else { nil }
         }
         XCTAssertEqual(keys.map(\.text), [WelcomeKeys.none.title])
+    }
+
+    func testTheSummaryNamesTheKeyThatReallyOpensOverview() throws {
+        let fixture = Fixture()
+        defer { fixture.cleanup() }
+        let desk = WelcomeDesk(
+            setup: WelcomeSetup(settings: fixture.settings), display: fixture.display, adjust: { _ in }
+        )
+        let written = try XCTUnwrap(fixture.settings.hotkeyBindings.first { $0.command == .presentation(.overview) })
+        let other = try XCTUnwrap(fixture.settings.hotkeyBindings.first {
+            !$0.binding.isUnassigned && $0.binding != written.binding
+        })
+        var registered = written
+        registered.binding = other.binding
+
+        for (bindings, expected) in [([written], written.binding), ([registered], other.binding), ([], nil)] {
+            fixture.display.controller.updateHotkeyBindings(bindings, force: true)
+            let named = desk.sentences.joined().contains { piece in
+                guard case let .words(text) = piece, let key = expected?.humanReadableString else { return false }
+                return text.contains(key)
+            }
+            XCTAssertEqual(named, expected != nil)
+        }
+        XCTAssertNotEqual(written.binding.humanReadableString, other.binding.humanReadableString)
     }
 
     func testTheGapFollowsThePointerWithinItsRange() {
@@ -363,7 +389,9 @@ final class WelcomeSetupTests: XCTestCase {
     func testEveryWordChangesWhatItSays() throws {
         let fixture = Fixture()
         defer { fixture.cleanup() }
-        let desk = WelcomeDesk(setup: WelcomeSetup(settings: fixture.settings), display: fixture.display)
+        let desk = WelcomeDesk(
+            setup: WelcomeSetup(settings: fixture.settings), display: fixture.display, adjust: { _ in }
+        )
         func words() -> [WelcomeWord] {
             desk.sentences.joined().compactMap { piece in
                 if case let .word(word, _) = piece { word } else { nil }

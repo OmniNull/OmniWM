@@ -95,7 +95,7 @@ A key mode gives keys and chords their own meaning until you leave it, like Hypr
 - While a mode is on, the indicator shows its name and keys, and the `keybinds.submap` event reports its name.
 - A name has up to 32 lowercase letters, digits, `-` and `_`, and starts with a letter. `normal`, `paused`, `prefix` and `window` are taken. A config declares at most 16 modes, each with 1 to 64 keys. An overlapping global chord in the same script rejects the load.
 - A mode chord masks a conflicting Settings shortcut while the script is loaded, including outside the mode. The config notice identifies the saved shortcut and the winning binding.
-- Key modes need Input Monitoring, like Prefix and Window mode.
+- Like Prefix and Window mode, key modes work only when [OmniWM can hear shortcuts](/guides/keyboard-shortcuts/#when-a-shortcut-does-not-fire).
 
 **Navigate with Control in a mode.** Enter with Control + Option + Shift + I, then use Control + H or Control + L to focus left or right. Escape leaves the mode.
 

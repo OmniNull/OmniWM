@@ -29,6 +29,7 @@ struct WelcomeDesk {
 
     let setup: WelcomeSetup
     let display: WelcomeDisplay
+    let adjust: @MainActor (WelcomeStep) -> Void
 
     private var settings: SettingsStore {
         setup.settings
@@ -51,11 +52,13 @@ struct WelcomeDesk {
                 .word(width, ".")
             ]
         }
+        let overview: [[WelcomePiece]] = display.shortcut(for: .presentation(.overview))
+            .map { [[.words("See all of them at once with \($0).")]] } ?? []
         return [
             first,
             [.words("The one you’re in has"), .word(border, "."), .words("Everything moves"), .word(motion, ".")],
             [.words("You go from window to window with"), .word(keys, ","), .words("and"), .word(bar, ".")]
-        ]
+        ] + overview
     }
 
     private func word(_ id: String, _ text: String, _ choices: [WelcomeWord.Choice]) -> WelcomeWord {
@@ -95,9 +98,10 @@ struct WelcomeDesk {
 
     private var gap: WelcomeWord {
         let size = Int(display.gap.rounded())
-        return word("gap", String(size), (Self.gaps + (Self.gaps.contains(size) ? [] : [size])).sorted().map { value in
+        let choices = (Self.gaps + (Self.gaps.contains(size) ? [] : [size])).sorted().map { value in
             choiceHere("\(value) points", isOn: value == size) { display.gap = Double(value) }
-        })
+        }
+        return WelcomeWord(id: "gap", text: String(size), choices: choices) { adjust(.gap) }
     }
 
     private var width: WelcomeWord {
@@ -109,15 +113,15 @@ struct WelcomeDesk {
         case .containerPrimarySpan: "stays a column"
         }
         let known = fit.mode != .widthPercent || Self.widths.contains(fit.widthPercent)
-        return word(
-            "width", title,
-            [choiceHere("Fills the screen", isOn: fit.mode == .fill) { display.setFit(SingleWindowFit(mode: .fill)) }]
-                + (Self.widths + (known ? [] : [fit.widthPercent])).sorted().map { percent in
-                    choiceHere("\(percent) % wide", isOn: fit.mode == .widthPercent && fit.widthPercent == percent) {
-                        display.setFit(SingleWindowFit(mode: .widthPercent, widthPercent: percent))
-                    }
-                }
-        )
+        let fill = choiceHere("Fills the screen", isOn: fit.mode == .fill) {
+            display.setFit(SingleWindowFit(mode: .fill))
+        }
+        let shares = (Self.widths + (known ? [] : [fit.widthPercent])).sorted().map { percent in
+            choiceHere("\(percent) % wide", isOn: fit.mode == .widthPercent && fit.widthPercent == percent) {
+                display.setFit(SingleWindowFit(mode: .widthPercent, widthPercent: percent))
+            }
+        }
+        return WelcomeWord(id: "width", text: title, choices: [fill] + shares) { adjust(.width) }
     }
 
     private var border: WelcomeWord {

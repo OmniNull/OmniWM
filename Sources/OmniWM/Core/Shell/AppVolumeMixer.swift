@@ -58,10 +58,11 @@ struct ShellAudioApp: Equatable, Sendable {
 }
 
 struct ShellAudioApps: Equatable, Sendable {
-    var access = AppVolumeAccess.unknown
+    var access: AppVolumeAccess?
     var apps: [ShellAudioApp] = []
 
     func write(into writer: inout ShellValueWriter) {
+        guard let access else { return writer.null() }
         writer.map(2)
         writer.key("access")
         writer.string(access.rawValue)
@@ -91,7 +92,7 @@ struct AppVolumeReport: Equatable, Sendable {
     }
 
     var sequence = 0
-    var access = AppVolumeAccess.unknown
+    var access: AppVolumeAccess?
     var apps: [App] = []
 }
 
@@ -137,6 +138,13 @@ final class AppVolumeMixer {
         guard self.listing != listing else { return }
         self.listing = listing
         sync()
+    }
+
+    func setUpVolume() {
+        Task { [engine] in
+            if !PrivacyAccess.questionsAreBlocked, await engine.requestAccess() { return }
+            PrivacyPage.systemAudio.open()
+        }
     }
 
     func perform(_ command: AppVolumeCommand, on bundle: String) {
@@ -185,7 +193,7 @@ actor AppVolumeEngine {
     private var taps: [String: AppVolumeTap] = [:]
     private var systemListeners: [AudioPropertyListener] = []
     private var processListeners: [AudioObjectID: AudioPropertyListener] = [:]
-    private var access = AppVolumeAccess.unknown
+    private var access: AppVolumeAccess?
     private var requestingAccess = false
     private var answeredAccess = false
     private var sequence = 0
@@ -204,7 +212,7 @@ actor AppVolumeEngine {
         let previous = self.request
         self.request = request
         guard Self.changesOnlyGains(from: previous, to: request, tapped: taps.keys) else {
-            reconcile()
+            reconcile(refreshAccess: request.listing && !previous.listing)
             return
         }
         for (bundle, tap) in taps {
@@ -218,9 +226,10 @@ actor AppVolumeEngine {
             && tapped.allSatisfy { attenuated[$0] != nil }
     }
 
-    private func reconcile() {
+    private func reconcile(refreshAccess: Bool = false) {
         guard request.listing || request.volumes.values.contains(where: { !$0.isUnity }) else {
             answeredAccess = false
+            access = nil
             removeListeners()
             for bundle in Array(taps.keys) {
                 taps.removeValue(forKey: bundle)?.stop()
@@ -238,7 +247,7 @@ actor AppVolumeEngine {
         let output = ShellAudio.defaultOutput().flatMap(ShellAudio.uid(of:))
         let groups = Dictionary(grouping: processes, by: \.app)
         let attenuated = request.volumes.filter { !$0.value.isUnity && groups[$0.key] != nil }
-        let permitted = !attenuated.isEmpty && output != nil && checkAccess()
+        let permitted = canStartTap(needed: !attenuated.isEmpty && output != nil, refreshAccess: refreshAccess)
         for bundle in Array(taps.keys) where !permitted || attenuated[bundle] == nil {
             taps.removeValue(forKey: bundle)?.stop()
         }
@@ -255,24 +264,36 @@ actor AppVolumeEngine {
         publish(request.listing ? processes : [])
     }
 
-    private func checkAccess() -> Bool {
-        guard let status = AudioCapturePermission.status else { return true }
+    private func canStartTap(needed: Bool, refreshAccess: Bool) -> Bool {
+        guard needed || refreshAccess else { return false }
+        guard let status = AudioCapturePermission.status else {
+            access = .unknown
+            return needed
+        }
         access = status == .unknown && answeredAccess ? .denied : status
-        if status == .unknown, !requestingAccess, !answeredAccess {
-            requestingAccess = AudioCapturePermission.request { [weak self] _ in
-                guard let engine = self else { return }
-                Task {
-                    await engine.accessAnswered()
-                }
+        if needed, status == .unknown { _ = requestAccess(status: status) }
+        return needed && status == .granted
+    }
+
+    func requestAccess(
+        status: AppVolumeAccess? = AudioCapturePermission.status,
+        ask: @Sendable (@escaping @Sendable (Bool) -> Void) -> Bool = AudioCapturePermission.request
+    ) -> Bool {
+        guard status == .unknown, !answeredAccess else { return false }
+        if requestingAccess { return true }
+        requestingAccess = ask { [weak self] _ in
+            guard let engine = self else { return }
+            Task {
+                await engine.accessAnswered()
             }
         }
-        return status == .granted
+        return requestingAccess
     }
 
     private func accessAnswered() {
         requestingAccess = false
         answeredAccess = true
-        reconcile()
+        reconcile(refreshAccess: true)
     }
 
     private func build(objects: [AudioObjectID], output: String, gain: Float) -> AppVolumeTap? {

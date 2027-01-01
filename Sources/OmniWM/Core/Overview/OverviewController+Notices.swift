@@ -10,7 +10,7 @@ extension OverviewController {
         windowSession.show(OverviewNotice(
             text: moved ? "\(title) is now in \(name(of: mutation.destinationWorkspaceId))\(place)." :
                 "\(title) moved.",
-            offersUndo: true
+            buttons: [.undo]
         ))
     }
 
@@ -26,6 +26,28 @@ extension OverviewController {
         }
         let title = title(of: mutation.selectedHandle)
         windowSession.show(OverviewNotice(text: "\(title) is back in \(name(of: mutation.destinationWorkspaceId))."))
+    }
+
+    func offerPictures() {
+        guard case .open = state, let wmController, let notice = environment.picturesNotice(wmController)
+        else { return }
+        windowSession.show(notice)
+    }
+
+    func press(_ button: OverviewNotice.Button) {
+        switch button {
+        case .undo: stepBack(redo: false)
+        case .pictures:
+            guard case .open = state else { return }
+            dismiss(animated: false)
+            if let wmController { environment.askForPictures(wmController) }
+        case .restart:
+            dismiss(animated: false)
+            FeatureAccess.restart()
+        case .notNow:
+            wmController?.settings.runtimeState.previewsOfferDeclined = true
+            windowSession.hideNotice()
+        }
     }
 
     private func title(of handle: WindowHandle) -> String {

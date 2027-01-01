@@ -42,7 +42,6 @@ enum HotkeyPane: Equatable {
         switch route.anchor {
         case "System Hyper Trigger",
              "Controls",
-             "Request Permission",
              "Hyper Key Modifiers": return .hyper
         case "Pause Timeout",
              "Keyboard Modes": return .modes

@@ -22,16 +22,17 @@ These guides follow current `main`. Features newer than the latest [GitHub relea
 ## First launch
 
 1. Launch OmniWM from your Applications folder. The first page opens the same window on two small desktops. One fits all windows in, the other keeps their width and scrolls. Take the one you like.
-2. macOS asks you two things: **Accessibility**, so OmniWM may move your windows, and **Input Monitoring**, so it hears your shortcuts. OmniWM goes on by itself once both are allowed. **Screen Recording** is optional and shows pictures of your windows in Overview.
-3. Practice with your own windows. Go to another window, pull the gap between two of them, pick a look, and choose how wide a window is when it’s the only one. **End Practice** skips the rest.
-4. The last page says in plain words how your desktop works now. Click a word to change it. An arrow shows where the OmniWM menu is.
+2. [Give OmniWM control of all apps](/guides/install/#first-launch-setup) so it can arrange your windows and hear shortcuts.
+3. Pick any [optional features](/guides/install/#optional-features) you’d like, such as pictures in Overview, or click **Next** to skip them. Then click **Arrange My Windows**.
+4. Practice with your own windows or click **End Practice**.
+5. The last page says in plain words how your desktop works now. Click a word to change it. An arrow shows where the OmniWM menu is.
 
-If you know tiling already, take **Quick Setup…** on the first page. It starts with the layout and keys you’re used to, from AeroSpace, yabai, i3 and Amethyst to niri and PaperWM. If you come from Rectangle or Magnet, windows share the display, you click and drag, and the macOS menu bar stays.
+If you know tiling already, take **Quick Setup…** on the first page. It picks a layout and keys for people who come from AeroSpace, yabai, i3 or Amethyst, or from niri or PaperWM. If you come from Rectangle or Magnet, windows share the display, you click and drag, and the macOS menu bar stays.
 
-**Undo Everything** brings back what your settings were before. **Skip Setup** changes nothing. On a fresh install that means Niri and the standard shortcuts. To go through it again, look under **More** in the OmniWM menu for **Welcome to OmniWM** or search for **Welcome** in the Command Palette.
+**Undo Setup Changes** restores your old settings. Mac permissions stay as you set them. **Skip Setup** keeps your settings and leaves out practice and extras. On a fresh install that means Niri and the standard shortcuts. To go through it again, look under **More** in the OmniWM menu for **Welcome to OmniWM** or search for **Welcome** in the Command Palette.
 
 :::note[Separate Spaces]
-OmniWM needs **Displays have separate Spaces**, which is on unless you changed it. If it’s off, the second page says so. Turn it on in **System Settings > Desktop & Dock > Mission Control**, then log out of macOS and back in. OmniWM pauses window management until then. The same page tells you when Stage Manager is on.
+OmniWM needs **Displays have separate Spaces**, which is on unless you changed it. If it’s off, the second page says so. Turn it on in **System Settings > Desktop & Dock > Mission Control**, then log out of macOS and back in. OmniWM arranges no windows until then. The same page tells you when Stage Manager is on.
 :::
 
 :::note[One Space per display]

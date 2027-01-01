@@ -4,75 +4,31 @@
 import SwiftUI
 
 struct WelcomeAllow: View {
+    static let size = NSSize(width: 820, height: 420)
+
     let flow: WelcomeFlow
     let quit: () -> Void
 
-    @State private var asked: Set<LaunchPermissionKind> = []
     @State private var watch: PrivacyAccessWatch?
 
     static func size(for flow: WelcomeFlow) -> NSSize {
-        NSSize(width: 760, height: flow.asksForPictures ? 280 : 400 + 78 * Double(flow.obstacles.count))
-    }
-
-    private var permissions: LaunchPermissionsModel {
-        flow.permissions
-    }
-
-    private var title: String {
-        if flow.asksForPictures { return "One more thing, if you like" }
-        return flow.obstacles.isEmpty ? "macOS asks you two things" : "Before OmniWM starts"
-    }
-
-    private var detail: String {
-        if flow.asksForPictures { return "OmniWM is ready. This is only about pictures." }
-        return flow.obstacles.isEmpty ? "OmniWM goes on by itself as soon as you’ve allowed them."
-            : "macOS asks you two things, and something else is still in the way."
+        guard flow.step == .ready || !flow.stage.isBesideSettings else { return WelcomeSettingsHelper.size }
+        return NSSize(width: size.width, height: size.height + 96 * Double(max(0, flow.obstacles.count - 1)))
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.system(size: 26, weight: .bold)).accessibilityAddTraits(.isHeader)
-            Text(detail).font(.system(size: 14)).foregroundStyle(.secondary).padding(.top, 4)
-            VStack(spacing: 10) {
-                if flow.asksForPictures {
-                    question(
-                        .screenRecording, "May Overview show pictures of your windows?",
-                        icon: "rectangle.on.rectangle", tint: .mint
-                    )
-                } else {
-                    question(
-                        .accessibility, "May OmniWM move your windows?", icon: "macwindow.on.rectangle", tint: .blue
-                    )
-                    question(.inputMonitoring, "May it hear your shortcuts?", icon: "keyboard", tint: .purple)
-                    ForEach(flow.obstacles) { obstacle in
-                        WelcomeQuestion(
-                            title: obstacle.title, detail: obstacle.detail, icon: obstacle.icon, tint: obstacle.tint
-                        ) {
-                            if let url = URL(string: WindowTilingSettingsProbe.desktopAndDockSettingsURLString) {
-                                Button("Open System Settings") { NSWorkspace.shared.open(url) }
-                                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-                            }
-                        }
-                    }
-                }
-            }
-            .padding(.top, 22)
-            if !flow.asksForPictures { notes }
-            Spacer(minLength: 14)
-            HStack {
-                Button("Quit OmniWM", action: quit).buttonStyle(.link)
-                Spacer()
-                Button("Check Again", action: flow.permissionsChanged).buttonStyle(.link)
-                if flow.asksForPictures || !flow.obstacles.isEmpty {
-                    Button(flow.asksForPictures ? "Continue Without Pictures" : "Continue Anyway") {
-                        flow.continueAfterPermissions()
-                    }
-                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
-                    .disabled(!permissions.snapshot.requiredGranted)
-                }
+        Group {
+            if flow.step == .ready {
+                ready
+            } else if flow.stage.isBesideSettings {
+                WelcomeSettingsHelper(
+                    guide: PrivacyGuide(for: flow.stage), wayOut: "Quit OmniWM", leave: quit,
+                    check: flow.permissionsChanged, open: flow.openSettings, restart: flow.restart
+                )
+            } else {
+                ask
             }
         }
-        .padding(EdgeInsets(top: 46, leading: 34, bottom: 24, trailing: 34))
         .frame(width: Self.size(for: flow).width, height: Self.size(for: flow).height)
         .onAppear {
             watch = PrivacyAccessWatch(flow.permissionsChanged)
@@ -88,39 +44,135 @@ struct WelcomeAllow: View {
         ) { _ in flow.permissionsChanged() }
     }
 
-    private var notes: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("""
-            OmniWM checks shortcuts and gestures on your Mac.
-            If you record a problem, the report can include key combinations.
-            """).foregroundStyle(.secondary)
-            if !permissions.snapshot.screenRecordingGranted {
-                HStack(spacing: 5) {
-                    Text("Overview can show pictures of your windows too.").foregroundStyle(.secondary)
-                    Button("Turn On Pictures…") { permissions.request(.screenRecording) }.buttonStyle(.link)
-                }
+    private var ask: some View {
+        WelcomePictured(profile: flow.layout, parts: flow.parts, current: .permission) {
+            Label("Needed to start", systemImage: "lock.shield").foregroundStyle(.tint)
+        } content: {
+            Text("Let OmniWM arrange your windows").font(.system(size: 25, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+            Text(
+                "OmniWM moves the windows of every app and listens for its shortcuts. macOS calls that “\(PrivacyPage.windowControl.name)”."
+            )
+            .font(.system(size: 14))
+            VStack(alignment: .leading, spacing: 5) {
+                Text("This is broad access").fontWeight(.semibold)
+                Text(
+                    "OmniWM can see what’s in other apps and act for you. A report you record about a problem can include shortcuts you pressed."
+                )
+                .foregroundStyle(.secondary)
             }
+            .font(.system(size: 13))
+            .padding(14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .settingsPanel(cornerRadius: 14)
+        } footer: {
+            Text("If macOS asks, choose Open System Settings. OmniWM shows you what to click there.")
+            Spacer(minLength: 16)
+            WelcomeMainButton(title: "Continue…", action: flow.ask)
         }
-        .font(.system(size: 12)).padding(.top, 18)
     }
 
-    private func question(
-        _ kind: LaunchPermissionKind, _ title: String, icon: String, tint: SettingsTint
-    ) -> some View {
-        WelcomeQuestion(title: title, detail: kind.title, icon: icon, tint: tint) {
-            if permissions.snapshot.isGranted(kind) {
-                Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(SettingsTint.mint.color)
-                    .fontWeight(.semibold)
-            } else if asked.contains(kind), let url = kind.settingsURL {
-                Button("Open System Settings") { NSWorkspace.shared.open(url) }
-                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
-            } else {
-                Button("Continue…") {
-                    asked.insert(kind)
-                    permissions.request(kind)
+    private var ready: some View {
+        let isClear = flow.obstacles.isEmpty
+        return WelcomePictured(profile: flow.layout, parts: flow.parts, current: flow.parts.last ?? .permission) {
+            Label("That’s all OmniWM needs", systemImage: "checkmark.circle.fill")
+                .foregroundStyle(SettingsTint.mint.color)
+        } content: {
+            Text(isClear ? "OmniWM is ready" : "Almost ready").font(.system(size: 25, weight: .bold))
+                .accessibilityAddTraits(.isHeader)
+            Text(readyDetail).font(.system(size: 14))
+            ForEach(flow.obstacles) { obstacle in
+                WelcomeQuestion(
+                    title: obstacle.title, detail: obstacle.detail, icon: obstacle.icon, tint: obstacle.tint
+                ) {
+                    if let url = URL(string: WindowTilingSettingsProbe.desktopAndDockSettingsURLString) {
+                        Button("Open…") { NSWorkspace.shared.open(url) }
+                            .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                    }
                 }
-                .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
             }
+        } footer: {
+            if flow.mustLogOutFirst, flow.start != nil {
+                Text("OmniWM goes on from here when you open it again.")
+            }
+            Spacer(minLength: 16)
+            if isClear {
+                WelcomeMainButton(title: "Arrange My Windows", action: flow.arrangeWindows)
+            } else if flow.mustLogOutFirst {
+                Button("Quit OmniWM", action: quit).buttonBorderShape(.capsule).controlSize(.large)
+            } else {
+                Button("Continue Anyway", action: flow.arrangeWindows)
+                    .buttonBorderShape(.capsule).controlSize(.large)
+            }
+        }
+    }
+}
+
+extension WelcomeAllow {
+    private var readyDetail: String {
+        switch flow.obstacles.count {
+        case 0:
+            let moves = "Your open windows move into place now. All of them stay open."
+            return flow.parts.contains(.practice) ? moves + " Then you try a few things with them." : moves
+        case 1: return "One macOS setting still gets in OmniWM’s way."
+        default: return "Two macOS settings still get in OmniWM’s way."
+        }
+    }
+}
+
+extension LaunchPermissionsModel.Stage {
+    var isBesideSettings: Bool {
+        switch self {
+        case .ask,
+             .ready: false
+        case .waiting,
+             .someApps,
+             .shortcutsBlocked,
+             .afterRestart: true
+        }
+    }
+}
+
+struct WelcomeMainButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(title, action: action).buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+            .controlSize(.large).keyboardShortcut(.defaultAction)
+    }
+}
+
+struct WelcomePictured<Eyebrow: View, Content: View, Footer: View>: View {
+    let profile: WelcomeProfile?
+    let parts: [WelcomePart]
+    let current: WelcomePart
+    @ViewBuilder let eyebrow: Eyebrow
+    @ViewBuilder let content: Content
+    @ViewBuilder let footer: Footer
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ZStack {
+                Canvas { context, size in
+                    var backdrop = context
+                    backdrop.drawBackdrop(.dusk, in: CGRect(origin: .zero, size: size), radius: 0)
+                }
+                WelcomeSampleDesktop(way: profile == .tiling ? .fit : .keep, hasOpened: true, ready: true)
+                    .shadow(color: .black.opacity(0.35), radius: 14, y: 6)
+                    .padding(.horizontal, 22)
+            }
+            .frame(width: 300)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 14) {
+                WelcomeSteps(current: current, parts: parts).padding(.bottom, 10)
+                eyebrow.font(.system(size: 13, weight: .semibold))
+                content.fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                HStack(alignment: .bottom, spacing: 0) { footer }
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+            }
+            .padding(EdgeInsets(top: 22, leading: 34, bottom: 24, trailing: 34))
         }
     }
 }

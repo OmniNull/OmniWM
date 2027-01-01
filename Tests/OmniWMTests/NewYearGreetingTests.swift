@@ -45,7 +45,7 @@ final class NewYearGreetingTests: XCTestCase {
     }
 
     func testLetterStaysAboveOrdinaryAppWindows() throws {
-        let fixture = Fixture()
+        let fixture = WelcomeFixture()
         defer { fixture.cleanup() }
         let presenter = try greetOnReleaseDay(fixture)
         fixture.delegate.newYearGreeting.showIfDue(fixture.runtimeState, animates: false) {}
@@ -57,7 +57,7 @@ final class NewYearGreetingTests: XCTestCase {
     }
 
     func testSomebodyNewIsGreetedBeforeTheWelcomeAndOnlyOnce() throws {
-        let fixture = Fixture()
+        let fixture = WelcomeFixture()
         defer { fixture.cleanup() }
         let presenter = try greetOnReleaseDay(fixture)
 
@@ -78,13 +78,13 @@ final class NewYearGreetingTests: XCTestCase {
     }
 
     func testQuittingDuringTheGreetingLeadsStraightToTheWelcomeNextTime() throws {
-        let fixture = Fixture()
+        let fixture = WelcomeFixture()
         defer { fixture.cleanup() }
         let presenter = try greetOnReleaseDay(fixture)
         fixture.delegate.greetThenWelcome(runtimeState: fixture.runtimeState, permissions: fixture.permissionsModel())
         XCTAssertTrue(fixture.delegate.newYearGreeting.isVisible)
 
-        let nextLaunch = Fixture()
+        let nextLaunch = WelcomeFixture()
         defer { nextLaunch.cleanup() }
         _ = try greetOnReleaseDay(nextLaunch)
         nextLaunch.delegate.greetThenWelcome(
@@ -96,7 +96,7 @@ final class NewYearGreetingTests: XCTestCase {
     }
 
     func testAMissingPermissionComesBeforeTheGreeting() throws {
-        let fixture = Fixture()
+        let fixture = WelcomeFixture()
         defer { fixture.cleanup() }
         fixture.runtimeState.welcomePresented = true
         fixture.permissions.accessibility = false
@@ -109,7 +109,7 @@ final class NewYearGreetingTests: XCTestCase {
     }
 
     func testEverythingAfterTheLaunchWaitsForTheGreetingWhichShowsOnce() throws {
-        let fixture = Fixture()
+        let fixture = WelcomeFixture()
         defer { fixture.cleanup() }
         fixture.runtimeState.welcomePresented = true
         let presenter = try greetOnReleaseDay(fixture)
@@ -131,7 +131,22 @@ final class NewYearGreetingTests: XCTestCase {
         XCTAssertFalse(fixture.delegate.newYearGreeting.isVisible)
     }
 
-    private func greetOnReleaseDay(_ fixture: Fixture) throws -> HostedWindowPresenter {
+    func testAnUnfinishedSetupContinuesAfterTheGreeting() throws {
+        let fixture = WelcomeFixture()
+        defer { fixture.cleanup() }
+        fixture.runtimeState.welcomePresented = true
+        fixture.runtimeState.featureAccessPlace = FeatureAccessPlace(selected: .previews)
+        let presenter = try greetOnReleaseDay(fixture)
+
+        fixture.finishLaunchOverlay()
+        XCTAssertTrue(fixture.delegate.newYearGreeting.isVisible)
+        XCTAssertFalse(fixture.welcome.isVisible)
+
+        presenter.close()
+        XCTAssertEqual(fixture.welcome.flow?.reason, .reopened)
+    }
+
+    private func greetOnReleaseDay(_ fixture: WelcomeFixture) throws -> HostedWindowPresenter {
         let presenter = HostedWindowPresenter(ownedWindowRegistry: OwnedWindowRegistry()) { _ in }
         let release = try date(NewYearGreeting.year - 1, 12, 31)
         fixture.delegate.newYearGreeting = NewYearGreetingController(presenter: presenter) { release }
@@ -142,67 +157,5 @@ final class NewYearGreetingTests: XCTestCase {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = utc
         return try XCTUnwrap(calendar.date(from: DateComponents(year: year, month: month, day: day)))
-    }
-}
-
-@MainActor
-private final class Fixture {
-    final class Permissions {
-        var accessibility = true
-    }
-
-    let permissions = Permissions()
-    let runtimeState: RuntimeStateStore
-    let controller: WMController
-    let welcome: WelcomeWindowController
-    let delegate = AppDelegate()
-    private let root: URL
-
-    init() {
-        root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("OmniWMNewYear-\(UUID().uuidString)", isDirectory: true)
-        runtimeState = RuntimeStateStore(directory: root.appendingPathComponent("state"), deferSaves: false)
-        let settings = SettingsStore(
-            persistence: SettingsFilePersistence(
-                directory: root.appendingPathComponent("config"), startWatching: false, deferSaves: false
-            ),
-            runtimeState: runtimeState,
-            autosaveEnabled: false
-        )
-        controller = WMController(
-            settings: settings,
-            clipboardHistoryDirectory: root.appendingPathComponent("clipboard"),
-            diagnosticsDirectory: root.appendingPathComponent("diagnostics"),
-            ownedWindowRegistry: OwnedWindowRegistry()
-        )
-        welcome = WelcomeWindowController(registry: controller.ownedWindowRegistry) { _ in }
-        delegate.welcomeWindowController = welcome
-    }
-
-    func permissionsModel() -> LaunchPermissionsModel {
-        let permissions = permissions
-        return LaunchPermissionsModel(
-            environment: LaunchPermissionEnvironment(
-                accessibilityGranted: { permissions.accessibility }, requestAccessibility: {},
-                inputMonitoringGranted: { true }, requestInputMonitoring: {},
-                screenRecordingGranted: { true }, requestScreenRecording: {}
-            ),
-            runtimeState: runtimeState
-        )
-    }
-
-    func finishLaunchOverlay() {
-        delegate.startMonitorSetupPresentationObservation()
-        delegate.launchOverlayDidFinish(runtimeState: runtimeState, controller: controller)
-    }
-
-    func reloadedRuntimeState() -> RuntimeStateStore {
-        RuntimeStateStore(directory: root.appendingPathComponent("state"), deferSaves: false)
-    }
-
-    func cleanup() {
-        welcome.close()
-        delegate.stopMonitorSetupPresentationObservation()
-        try? FileManager.default.removeItem(at: root)
     }
 }

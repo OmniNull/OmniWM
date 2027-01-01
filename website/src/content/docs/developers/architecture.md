@@ -242,13 +242,17 @@ While the warning is shown OmniWM rescans every second and dismisses the warning
 or service is gone; Check Again forces an immediate rescan. There is no bypass and no background conflict monitoring
 after bootstrap succeeds.
 
-The launch permission check requires Accessibility and Input Monitoring before bootstrap. `WelcomeWindowController`
-asks for them, on a first launch after the first page, where the user picks a layout. `WelcomeFlow` goes on to bootstrap
-by itself when both are granted, noticed through the notifications of `tccd` and the accessibility service and whenever
-OmniWM becomes active. The choice waits in runtime state as `welcomePlan`, so it survives the restart macOS may ask for,
-and is applied to `SettingsStore` before `WMController` is built. Screen Recording is optional and only controls
-capture-derived visuals. Going on without it is stored in runtime state, and later launches skip the window while
-Accessibility and Input Monitoring stay granted.
+After the first layout choice, `LaunchPermissionsModel` checks Accessibility for all apps and effective input access.
+macOS normally grants both through window control. OmniWM only shows Input Monitoring if listening is still blocked.
+macOS answers a running app from memory, and it asks about listening itself at every launch. So
+`HotkeyCenter.inputMonitoringAccess` asks again once window control is there, and `PrivacyAnswer.afterRestart` offers a
+restart for a switch that is on but that OmniWM hasn’t been told about. `PrivacyAccess.questionsAreBlocked` tells when
+macOS may not show questions at all, then `FeatureAccess.way` leads to System Settings instead.
+`WelcomeWindowController` rechecks on permission changes and when OmniWM becomes active.
+On first launch, **Arrange My Windows** starts bootstrap. The layout choice survives a restart in `welcomePlan`
+and is applied to `SettingsStore` before `WMController` is built. The optional permissions (`WelcomeExtras`,
+`FeatureAccessModel`) come before that click, so the practice can already use them. If macOS restarts OmniWM for one of
+them, `welcomePlan` and `featureAccessPlace` in runtime state bring the same page back.
 
 The potentially interfering resident-manager catalog covers a second OmniWM instance plus AeroSpace, Amethyst,
 bobrwm, Glide, komorebi for Mac, Nehir, Paneru, parket, Rift, Tangrid, TrimWM, yabai, and Yashiki. Dedicated
@@ -283,7 +287,7 @@ snapshot are outside scope.
 11. **Launch, Welcome and monitor-setup presentation** — starts monitor-readiness observation and plays
     `LaunchOverlayController` on the primary display the first time each version launches with animations enabled.
     When the overlay finishes or is skipped, `presentWelcomeIfNeeded` sets `RuntimeStateStore.welcomePresented` and
-    lets a first run go on with the practice on real windows (`WelcomePractice`) or the last page. Closing it schedules
+    lets a first run go on with the practice on real windows (`WelcomePractice`) and the last page. Closing the window schedules
     monitor-setup evaluation; later launches evaluate setup directly. Choosing **Welcome to OmniWM** under **More** in
     the OmniWM menu starts again at the first page.
 

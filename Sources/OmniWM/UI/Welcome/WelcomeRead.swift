@@ -18,6 +18,7 @@ struct WelcomeWord: Identifiable {
     let id: String
     let text: String
     let choices: [Choice]
+    var drag: (@MainActor () -> Void)?
 }
 
 enum WelcomePiece {
@@ -32,7 +33,7 @@ struct WelcomeRead: View {
     let undo: () -> Void
     let done: () -> Void
 
-    static let size = NSSize(width: 720, height: 430)
+    static let size = NSSize(width: 720, height: 480)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -49,7 +50,11 @@ struct WelcomeRead: View {
             .padding(.top, 26)
             Spacer(minLength: 14)
             HStack {
-                if canUndo { Button("Undo Everything", action: undo).buttonStyle(.link) }
+                if canUndo {
+                    Button("Undo Setup Changes", action: undo).buttonStyle(.link)
+                    Text("Your macOS permissions stay as they are.").font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button("Done", action: done)
                     .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
@@ -98,6 +103,10 @@ struct WelcomeRead: View {
                         Text(choice.title)
                     }
                 }
+            }
+            if let drag = word.drag {
+                Divider()
+                Button("Drag It on the Desktop…", action: drag)
             }
         } label: {
             Text(word.text).font(.system(size: 19, weight: .semibold, design: .serif))

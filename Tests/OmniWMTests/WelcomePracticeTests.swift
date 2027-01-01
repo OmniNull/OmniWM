@@ -47,6 +47,103 @@ final class WelcomePracticeTests: XCTestCase {
         XCTAssertNil(desk.model.reached)
     }
 
+    func testDroppingOnTheMarkEndsTheStepOnceItIsLetGo() throws {
+        for (dragged, goal) in [(0, Direction.right), (1, .left)] {
+            for corner in [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 1), CGPoint(x: 0.5, y: 0.5)] {
+                let desk = try makeDesk(columns: 2, inView: 2)
+                try desk.focusInView(dragged)
+                desk.model.refresh(for: .move)
+                let move = try XCTUnwrap(desk.model.move)
+                XCTAssertEqual(move.window.token, desk.windows[dragged].token)
+                XCTAssertEqual(move.goal, goal)
+
+                desk.pointer.isDown = true
+                try desk.drag(dragged, to: move.target.point(at: corner))
+                desk.model.refresh(for: .move)
+                XCTAssertTrue(desk.model.isHeld)
+                XCTAssertEqual(desk.model.move, move)
+                XCTAssertFalse(desk.model.hasMoved)
+
+                desk.pointer.isDown = false
+                desk.model.refresh(for: .move)
+                XCTAssertTrue(desk.model.hasMoved, "\(goal) \(corner)")
+                XCTAssertNil(desk.model.move)
+            }
+        }
+    }
+
+    func testStackingTheWindowsAsksForTheOtherSideAgain() throws {
+        let desk = try makeDesk(columns: 2, inView: 2)
+        desk.focus(0)
+        desk.model.refresh(for: .move)
+        let place = try XCTUnwrap(desk.model.move).place
+
+        try desk.drag(0, to: place.frame.center)
+        desk.model.refresh(for: .move)
+
+        XCTAssertEqual(desk.controller.niriEngine?.columns(in: desk.workspace).count, 1)
+        XCTAssertFalse(desk.model.hasMoved)
+        XCTAssertEqual(desk.model.move?.goal, .right)
+    }
+
+    func testTheMarkMeansItsSideInTheSplitsToo() {
+        for frame in [CGRect(x: 40, y: 20, width: 1_250, height: 1_360), CGRect(
+            x: 0,
+            y: 0,
+            width: 1_070,
+            height: 480
+        )] {
+            for goal in [Direction.left, .right, .up, .down] {
+                let target = WelcomePracticeModel.target(in: frame, toward: goal)
+                XCTAssertTrue(frame.contains(target))
+                for corner in [CGPoint(x: 0, y: 0), CGPoint(x: 1, y: 0), CGPoint(x: 0, y: 1), CGPoint(x: 1, y: 1)] {
+                    let inside = target.insetBy(dx: target.width / 100, dy: target.height / 100).point(at: corner)
+                    XCTAssertEqual(WindowMoveGeometry.insertionDirection(at: inside, in: frame), goal, "\(corner)")
+                }
+            }
+        }
+    }
+
+    func testSwitchingWindowsIsNoMove() throws {
+        let desk = try makeDesk(columns: 3, inView: 2)
+        for index in [0, 1, 0] {
+            desk.focus(index)
+            desk.model.refresh(for: .move)
+            XCTAssertEqual(desk.model.move?.window.token, desk.windows[index].token)
+            XCTAssertFalse(desk.model.hasMoved)
+        }
+    }
+
+    func testAMoveNeedsASecondWindow() throws {
+        let desk = try makeDesk(columns: 1, inView: 1)
+        desk.focus(0)
+        desk.model.refresh(for: .move)
+        XCTAssertNil(desk.model.move)
+        XCTAssertFalse(desk.model.hasMoved)
+    }
+
+    func testTurningBackBeforeOverviewOpensDoesNotFinishPractice() throws {
+        let desk = try makeDesk(columns: 1, inView: 1)
+        desk.model.noteOverview(.opening)
+        desk.model.noteOverview(.closing(targetWindow: nil))
+        desk.model.noteOverview(.closed)
+        XCTAssertFalse(desk.model.hasSeenOverview)
+    }
+
+    func testOverviewCountsOnceItHasBeenOpenAndIsClosedAgain() throws {
+        let desk = try makeDesk(columns: 2, inView: 2)
+        desk.model.noteOverview(.closed)
+        XCTAssertFalse(desk.model.hasSeenOverview)
+        desk.model.noteOverview(.open)
+        XCTAssertFalse(desk.model.hasSeenOverview)
+        desk.model.noteOverview(.closing(targetWindow: nil))
+        desk.model.noteOverview(.opening)
+        desk.model.noteOverview(.open)
+        XCTAssertFalse(desk.model.hasSeenOverview)
+        desk.model.noteOverview(.closed)
+        XCTAssertTrue(desk.model.hasSeenOverview)
+    }
+
     func testTheMarkFollowsTheLayoutsOwnFocusKeys() throws {
         for direction in [Direction.left, .right, .up, .down] {
             for index in 0 ..< 3 {
@@ -109,14 +206,53 @@ final class WelcomePracticeTests: XCTestCase {
         }
     }
 
+    private final class Pointer {
+        var isDown = false
+    }
+
     @MainActor private struct Desk {
         let controller: WMController
         let workspace: WorkspaceDescriptor.ID
         let windows: [NiriWindow]
         let model: WelcomePracticeModel
+        let pointer: Pointer
+
+        func drag(_ index: Int, to point: CGPoint) throws {
+            let engine = try XCTUnwrap(controller.niriEngine)
+            let context = try XCTUnwrap(controller.mouseEventHandler.liveColumnContext(for: workspace))
+            var state = manager.niriViewportState(for: workspace), time: TimeInterval = 0
+            engine.isMutationSanctioned = true
+            defer { engine.isMutationSanctioned = false }
+            XCTAssertTrue(engine.liveColumnMoveBegin(
+                windowId: windows[index].id, windowToken: windows[index].token, pullsTab: false, context: context,
+                state: &state
+            ))
+            var step = engine.liveColumnMoveUpdate(cursor: point, at: time, context: context, state: &state)
+            while let deadline = step.hoverDeadline, deadline > time {
+                if step.changesLayout { engine.liveColumnMoveSettled() }
+                time = deadline
+                step = engine.liveColumnMoveUpdate(cursor: point, at: time, context: context, state: &state)
+            }
+            if step.changesLayout { engine.liveColumnMoveSettled() }
+            XCTAssertTrue(engine.liveColumnMoveEnd(releasedAt: point, context: context, state: &state))
+            if engine.isLiveStackDropPending(in: workspace) {
+                XCTAssertTrue(engine.liveStackDropFinish(context: context, state: &state))
+            }
+            manager.updateNiriViewportState(state, for: workspace)
+        }
 
         var manager: WorkspaceManager {
             controller.workspaceManager
+        }
+
+        func focusInView(_ index: Int) throws {
+            let engine = try XCTUnwrap(controller.niriEngine)
+            let context = try XCTUnwrap(controller.mouseEventHandler.liveColumnContext(for: workspace))
+            var state = manager.niriViewportState(for: workspace)
+            let strip = engine.liveColumnStrip(context: context, state: state)
+            state.jumpOffset(to: state.viewOffset + strip[state.activeColumnIndex].minX - strip[index].minX)
+            manager.updateNiriViewportState(state, for: workspace)
+            focus(index)
         }
 
         func focus(_ index: Int) {
@@ -158,11 +294,20 @@ final class WelcomePracticeTests: XCTestCase {
             for: workspace
         )
         controller.layoutRefreshController.resetState()
+        let pointer = Pointer()
         return Desk(
             controller: controller, workspace: workspace, windows: windows,
             model: WelcomePracticeModel(
-                display: WelcomeDisplay(monitor, of: controller), setup: WelcomeSetup(settings: controller.settings)
-            )
+                display: WelcomeDisplay(monitor, of: controller), setup: WelcomeSetup(settings: controller.settings),
+                isDragging: { pointer.isDown }
+            ),
+            pointer: pointer
         )
+    }
+}
+
+extension CGRect {
+    fileprivate func point(at share: CGPoint) -> CGPoint {
+        CGPoint(x: minX + width * share.x, y: minY + height * share.y)
     }
 }

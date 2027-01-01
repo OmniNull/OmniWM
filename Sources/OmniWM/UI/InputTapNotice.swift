@@ -77,8 +77,8 @@ private struct InputTapNoticeView: View {
             HStack {
                 Button("Try Again", action: retry)
                 Button("Diagnostics…", action: diagnostics)
-                if let url = failure.missingPermission?.settingsURL {
-                    Button("Open Settings") { NSWorkspace.shared.open(url) }
+                if let page = failure.missingPermission {
+                    Button("Open System Settings", action: page.open)
                 } else {
                     Button("Restart OmniWM") {
                         do { try AppSelfUpdater().relaunch() } catch { failedToRestart = true }

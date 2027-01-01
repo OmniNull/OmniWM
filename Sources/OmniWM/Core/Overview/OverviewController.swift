@@ -8,13 +8,18 @@ import QuartzCore
 final class OverviewController {
     private(set) weak var wmController: WMController?
     let motionPolicy: MotionPolicy
-    private let environment: OverviewEnvironment
+    let environment: OverviewEnvironment
 
     private(set) var state: OverviewState = .closed {
         didSet { if state.isOpen != oldValue.isOpen { onVisibilityChanged?() } }
     }
 
     var onVisibilityChanged: (() -> Void)?
+    var onPresentationChanged: (() -> Void)?
+    private var hasPresented = false {
+        didSet { if hasPresented != oldValue { onPresentationChanged?() } }
+    }
+
     private let overviewSnapshot: OverviewSnapshot
     let drag: OverviewDragSession
     let move: OverviewMoveSession
@@ -190,6 +195,7 @@ extension OverviewController {
 
         updateWindowDisplays()
         windowSession.showWindows()
+        finishOpeningIfNeeded()
         return true
     }
 
@@ -368,6 +374,13 @@ extension OverviewController {
     func onAnimationComplete(state: OverviewState) {
         self.state = state
         updateWindowDisplays()
+        finishOpeningIfNeeded()
+    }
+
+    private func finishOpeningIfNeeded() {
+        guard case .open = state, !hasPresented else { return }
+        hasPresented = true
+        offerPictures()
     }
 
     func completeCloseTransition(targetWindow: WindowHandle?) {
@@ -375,6 +388,7 @@ extension OverviewController {
         focusSession.completeCloseTransition(targetWindow: targetWindow) {
             animator?.settle(at: 0)
             state = .closed
+            hasPresented = false
             cleanup()
             endOwnedSession()
             updateWindowDisplays()

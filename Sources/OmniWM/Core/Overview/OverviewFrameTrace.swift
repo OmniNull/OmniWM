@@ -25,7 +25,7 @@ enum OverviewFrameTrace {
 
     enum PreviewReason: String, Sendable {
         case cacheMiss, cachedRefresh, unrepresented, tokenChanged, removed, budget
-        case memoryPressure, shutdown, explicitRelease, retained, insufficientPixels
+        case memoryPressure, shutdown, explicitRelease, accessWithdrawn, retained, insufficientPixels
     }
 
     struct Preview: Sendable {

@@ -325,11 +325,8 @@ enum ShellAudio {
         case let .app(bundle, command):
             appVolumes?.perform(command, on: bundle)
         case .permission:
-            if let url = URL(
-                string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AudioCapture"
-            ) {
-                NSWorkspace.shared.open(url)
-            }
+            if let appVolumes { appVolumes.setUpVolume() }
+            else { PrivacyPage.systemAudio.open() }
         case let .change(percent):
             guard let device = defaultOutput() else { return }
             setLevel((scalarVolume(of: device) ?? 0) + percent / 100, on: device)

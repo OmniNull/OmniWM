@@ -21,7 +21,7 @@ Hidden Bar conceals selected menu-bar icons and lets you reach them from a panel
 - Secondary-click a revealed icon to forward a right-click to the native status item. The app determines what opens.
 
 :::caution
-Concealment requires Full Disk Access. Turn on OmniWM in System Settings → Privacy & Security → Full Disk Access, then quit and reopen OmniWM.
+Concealment requires Full Disk Access. Turn on OmniWM in System Settings → Privacy & Security → Full Disk Access, then quit and reopen OmniWM. If OmniWM isn’t in the list, click the plus sign and choose it.
 :::
 
 If you need more features for hiding status bar icons, we recommend [Thaw](https://github.com/thaw-app/Thaw).

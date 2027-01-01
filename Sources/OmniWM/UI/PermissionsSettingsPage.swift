@@ -4,22 +4,25 @@
 import SwiftUI
 
 struct PermissionsSettingsPage: View {
+    private static let mac = SettingsGroup(
+        title: "Mac permissions", icon: "lock.shield", tint: .blue, otherAnchors: [MacPermissionRows.anchor]
+    )
     private static let services = SettingsGroup(
         title: "Online services", icon: "globe", tint: .mint, keys: [.weatherService, .lyricsService]
     )
     private static let links = SettingsGroup(
         title: "Opening links", icon: "link", tint: .blue, otherAnchors: ["Opening Links"]
     )
-    private static let widgets = SettingsGroup(
+    fileprivate static let widgets = SettingsGroup(
         title: "What widgets can reach", icon: "square.grid.2x2", tint: .purple,
         otherAnchors: [NetworkPermissionsPage.widgetsAnchor], isTrailing: true
     )
-    private static let programs = SettingsGroup(
+    fileprivate static let programs = SettingsGroup(
         title: "Programs that come with widgets", icon: "terminal", tint: .orange,
         otherAnchors: [NetworkPermissionsPage.programsAnchor], isTrailing: true
     )
 
-    static let groups = [services, links, widgets, programs]
+    static let groups = [mac, services, links, widgets, programs]
 
     let settings: SettingsStore
     let controller: WMController
@@ -54,6 +57,7 @@ struct PermissionsSettingsPage: View {
                 navigation: navigation,
                 extra: { group in
                     switch group.id {
+                    case Self.mac.id: MacPermissionRows(settings: settings, controller: controller)
                     case Self.services.id: services(permissions)
                     case Self.links.id: links(page.links)
                     case Self.widgets.id: widgets(page)
@@ -133,8 +137,8 @@ struct PermissionsSettingsPage: View {
 extension NetworkPermissionsPage {
     fileprivate func anchors(in group: String) -> [String] {
         switch group {
-        case PermissionsSettingsPage.groups[2].id: widgets.compactMap(anchor(of:))
-        case PermissionsSettingsPage.groups[3].id: programs.compactMap(anchor(of:))
+        case PermissionsSettingsPage.widgets.id: widgets.compactMap(anchor(of:))
+        case PermissionsSettingsPage.programs.id: programs.compactMap(anchor(of:))
         default: []
         }
     }

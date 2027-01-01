@@ -241,7 +241,10 @@ extension WorkspaceBarManager {
     }
 
     func makeShellResources() -> ShellResources {
-        ShellResources(
+        controller?.calendarController.explainBlockedQuestion = { [weak self] in
+            self?.controller?.statusBarController?.openSettings(section: .network, anchor: MacPermissionRows.anchor)
+        }
+        return ShellResources(
             motion: motionPolicy,
             appVolumes: controller?.appVolumeMixer,
             media: controller?.mediaController,

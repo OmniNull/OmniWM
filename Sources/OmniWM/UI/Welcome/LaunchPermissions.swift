@@ -1,126 +1,105 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import AppKit
 import ApplicationServices
-import CoreGraphics
 import Observation
-import SwiftUI
-
-enum LaunchPermissionKind {
-    case accessibility
-    case inputMonitoring
-    case screenRecording
-
-    var title: String {
-        switch self {
-        case .accessibility: "Accessibility"
-        case .inputMonitoring: "Input Monitoring"
-        case .screenRecording: "Screen Recording"
-        }
-    }
-
-    var settingsURL: URL? {
-        let pane = switch self {
-        case .accessibility: "Privacy_Accessibility"
-        case .inputMonitoring: "Privacy_ListenEvent"
-        case .screenRecording: "Privacy_ScreenCapture"
-        }
-        return URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?\(pane)")
-    }
-}
 
 struct LaunchPermissionSnapshot: Equatable {
-    var accessibilityGranted: Bool
-    var inputMonitoringGranted: Bool
-    var screenRecordingGranted: Bool
-
-    var requiredGranted: Bool {
-        accessibilityGranted && inputMonitoringGranted
+    enum Control {
+        case none, someApps, everyApp
     }
 
-    var allGranted: Bool {
-        requiredGranted && screenRecordingGranted
+    let control: Control
+    let listening: PrivacyAnswer
+
+    init(control: Control, listening: @autoclosure () -> PrivacyAnswer) {
+        self.control = control
+        self.listening = control == .everyApp ? listening() : .unknown
     }
 
-    func needsPrompt(screenRecordingDeclined: Bool) -> Bool {
-        !requiredGranted || !(screenRecordingGranted || screenRecordingDeclined)
-    }
-
-    func isGranted(_ kind: LaunchPermissionKind) -> Bool {
-        switch kind {
-        case .accessibility: accessibilityGranted
-        case .inputMonitoring: inputMonitoringGranted
-        case .screenRecording: screenRecordingGranted
-        }
+    var isComplete: Bool {
+        control == .everyApp && listening == .granted
     }
 }
 
 struct LaunchPermissionEnvironment {
-    let accessibilityGranted: @MainActor () -> Bool
-    let requestAccessibility: @MainActor () -> Void
-    let inputMonitoringGranted: @MainActor () -> Bool
-    let requestInputMonitoring: @MainActor () -> Void
-    let screenRecordingGranted: @MainActor () -> Bool
-    let requestScreenRecording: @MainActor () -> Void
+    let snapshot: @MainActor () -> LaunchPermissionSnapshot
+    let askForControl: @MainActor () -> Void
+    let open: @MainActor (PrivacyPage) -> Void
+    var restart: @MainActor () -> Void = FeatureAccess.restart
 
     @MainActor
     static var live: Self {
         Self(
-            accessibilityGranted: { AccessibilityAccess.isGranted },
-            requestAccessibility: AccessibilityAccess.request,
-            inputMonitoringGranted: HotkeyCenter.inputMonitoringAccessGranted,
-            requestInputMonitoring: { _ = HotkeyCenter.requestInputMonitoringAccess() },
-            screenRecordingGranted: { ScreenCapturePermissionMonitor.shared.refresh() },
-            requestScreenRecording: { _ = CGRequestScreenCaptureAccess() }
+            snapshot: {
+                LaunchPermissionSnapshot(
+                    control: AccessibilityAccess.isGranted ? .everyApp : AXIsProcessTrusted() ? .someApps : .none,
+                    listening: listening
+                )
+            },
+            askForControl: AccessibilityAccess.request,
+            open: { $0.open() }
         )
     }
 
-    @MainActor
-    func snapshot() -> LaunchPermissionSnapshot {
-        LaunchPermissionSnapshot(
-            accessibilityGranted: accessibilityGranted(),
-            inputMonitoringGranted: inputMonitoringGranted(),
-            screenRecordingGranted: screenRecordingGranted()
+    private static var listening: PrivacyAnswer {
+        let here = HotkeyCenter.inputMonitoringAccess
+        return PrivacyAnswer(
+            here: here, listed: here == .granted ? nil : PrivacyAccess.listed(for: PrivacyAccess.listening)
         )
     }
 }
 
 @MainActor @Observable
 final class LaunchPermissionsModel {
-    private(set) var snapshot: LaunchPermissionSnapshot
-    var screenRecordingDeclined: Bool
-    @ObservationIgnored private let environment: LaunchPermissionEnvironment
-    @ObservationIgnored private let runtimeState: RuntimeStateStore
+    enum Stage {
+        case ask, waiting, someApps, shortcutsBlocked, afterRestart, ready
+    }
 
-    init(environment: LaunchPermissionEnvironment = .live, runtimeState: RuntimeStateStore) {
+    private(set) var snapshot: LaunchPermissionSnapshot
+    private(set) var hasAsked = false
+    @ObservationIgnored private let environment: LaunchPermissionEnvironment
+
+    init(environment: LaunchPermissionEnvironment = .live) {
         self.environment = environment
-        self.runtimeState = runtimeState
-        screenRecordingDeclined = runtimeState.screenRecordingPromptDeclined
         snapshot = environment.snapshot()
     }
 
-    var needsPrompt: Bool {
-        snapshot.needsPrompt(screenRecordingDeclined: runtimeState.screenRecordingPromptDeclined)
+    var stage: Stage {
+        switch snapshot.control {
+        case .none: hasAsked ? .waiting : .ask
+        case .someApps: .someApps
+        case .everyApp:
+            switch snapshot.listening {
+            case .granted: .ready
+            case .afterRestart: .afterRestart
+            default: .shortcutsBlocked
+            }
+        }
+    }
+
+    var page: PrivacyPage {
+        snapshot.control == .everyApp ? .inputMonitoring : .windowControl
     }
 
     func refresh() {
-        snapshot = environment.snapshot()
+        let next = environment.snapshot()
+        guard next != snapshot else { return }
+        snapshot = next
+        Log.welcome.notice("control: \(next.control), listening: \(next.listening)")
     }
 
-    func request(_ kind: LaunchPermissionKind) {
-        switch kind {
-        case .accessibility: environment.requestAccessibility()
-        case .inputMonitoring: environment.requestInputMonitoring()
-        case .screenRecording: environment.requestScreenRecording()
-        }
+    func ask() {
+        hasAsked = true
+        environment.askForControl()
         refresh()
     }
 
-    func confirmStart() -> Bool {
-        refresh()
-        guard snapshot.requiredGranted else { return false }
-        runtimeState.screenRecordingPromptDeclined = screenRecordingDeclined
-        return true
+    func openSettings() {
+        environment.open(page)
+    }
+
+    func restart() {
+        environment.restart()
     }
 }

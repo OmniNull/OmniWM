@@ -37,7 +37,7 @@ struct SystemActionName: Sendable {
         return match == .none ? fallback : match
     }
 
-    private static var systemLanguages: [String] {
+    static var systemLanguages: [String] {
         CFPreferencesCopyValue(
             "AppleLanguages" as CFString, kCFPreferencesAnyApplication, kCFPreferencesCurrentUser, kCFPreferencesAnyHost
         ) as? [String] ?? []

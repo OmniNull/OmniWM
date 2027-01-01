@@ -146,8 +146,11 @@ extension SettingsSearchIndex {
             words: ["Add Custom Template", "Template Placeholders"]
         ),
         setting(
-            "Allow the keyboard", section: .hotkeys, anchor: "Request Permission",
-            words: ["Request Permission", "Input Monitoring"]
+            "Mac permissions", section: .network, anchor: MacPermissionRows.anchor,
+            words: [
+                "Accessibility", "Input Monitoring", "Screen Recording", "Full Disk Access", "Location", "Bluetooth",
+                "Calendars", "System Audio Recording", "Request Permission", "keyboard"
+            ]
         ),
         setting(
             "Shortcuts back to the defaults",

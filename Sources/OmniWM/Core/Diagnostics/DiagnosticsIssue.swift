@@ -128,7 +128,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
 
     var title: String {
         switch kind {
-        case .accessibilityNotGranted: "Accessibility access required"
+        case .accessibilityNotGranted: "OmniWM may not arrange windows"
         case .inputTapUnavailable: "Some input features are unavailable"
         case let .hotkeyRegistration(command, _): "Hotkey unavailable: \(command)"
         case let .hotkeyCoFireAdvisory(_, command, _, _): "Hotkey may conflict: \(command)"
@@ -150,7 +150,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var message: String {
         switch kind {
         case .accessibilityNotGranted:
-            "OmniWM needs Accessibility access to observe and manage windows."
+            "OmniWM can’t see or arrange windows without this permission."
         case let .inputTapUnavailable(failure):
             "\(failure.message) \(failure.details) \(failure.remediation)"
         case let .hotkeyRegistration(_, reason):
@@ -194,7 +194,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var remediation: String {
         switch kind {
         case .accessibilityNotGranted:
-            "Open System Settings → Privacy & Security → Accessibility and let OmniWM control all apps. Newer versions of macOS 27 call that page System & App Protection Override."
+            "Open System Settings → Privacy & Security → \(PrivacyPage.windowControl.name) and let OmniWM control every app."
         case let .inputTapUnavailable(failure):
             failure.remediation
         case let .hotkeyRegistration(_, reason):
@@ -235,9 +235,9 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var systemSettingsURLString: String? {
         switch kind {
         case .accessibilityNotGranted:
-            "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+            PrivacyPage.windowControl.url.absoluteString
         case let .inputTapUnavailable(failure):
-            failure.missingPermission?.settingsURL?.absoluteString
+            failure.missingPermission?.url.absoluteString
         case .fixedDock:
             "x-apple.systempreferences:com.apple.Desktop-Settings.extension"
         case .horizontalDisplayArrangement:
@@ -280,7 +280,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
 extension DiagnosticsIssue {
     var localizedTitle: String {
         switch kind {
-        case .accessibilityNotGranted: "Accessibility access required"
+        case .accessibilityNotGranted: "OmniWM may not arrange windows"
         case .inputTapUnavailable: title
         case let .hotkeyRegistration(command, _):
             "Hotkey unavailable: \(localizedCommand(command))"
@@ -311,7 +311,7 @@ extension DiagnosticsIssue {
     var localizedMessage: String {
         switch kind {
         case .accessibilityNotGranted:
-            return "OmniWM needs Accessibility access to observe and manage windows."
+            return "OmniWM can’t see or arrange windows without this permission."
         case let .inputTapUnavailable(failure):
             return "\(failure.message) \(failure.details)"
         case let .hotkeyRegistration(_, reason):
@@ -366,7 +366,7 @@ extension DiagnosticsIssue {
         switch kind {
         case .inputTapUnavailable: remediation
         case .accessibilityNotGranted:
-            "Open System Settings → Privacy & Security → Accessibility and let OmniWM control all apps. Newer versions of macOS 27 call that page System & App Protection Override."
+            "Open System Settings → Privacy & Security → \(PrivacyPage.windowControl.name) and let OmniWM control every app."
         case let .hotkeyRegistration(_, reason):
             switch reason {
             case .duplicateBinding:

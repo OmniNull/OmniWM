@@ -7,7 +7,7 @@ import IOSurface
 
 @MainActor
 final class PreviewCaptureCoordinator {
-    static let shared = PreviewCaptureCoordinator()
+    static let shared = PreviewCaptureCoordinator(permission: .shared)
     static let workspaceSwipeBudget = 512 * 1_024 * 1_024
 
     struct SharedPreview {
@@ -139,9 +139,12 @@ final class PreviewCaptureCoordinator {
     private var swipeOwners = 0
     private var memoryPressureObservers: [UUID: @MainActor (Bool) -> Void] = [:]
     private(set) var isUnderMemoryPressure = false
+    private let permission: ScreenCapturePermissionMonitor?
+    private var permissionObserver: UUID?
 
-    init(ownedWindowRegistry: OwnedWindowRegistry = .shared) {
+    init(ownedWindowRegistry: OwnedWindowRegistry = .shared, permission: ScreenCapturePermissionMonitor? = nil) {
         self.ownedWindowRegistry = ownedWindowRegistry
+        self.permission = permission
         memoryPressure = DispatchSource.makeMemoryPressureSource(
             eventMask: [.normal, .warning, .critical],
             queue: .main
@@ -152,10 +155,15 @@ final class PreviewCaptureCoordinator {
             }
         }
         memoryPressure.activate()
+        permissionObserver = permission?.addChangeObserver { [weak self] granted in
+            guard !granted, let self else { return }
+            for capture in liveCaptures() { capture.withdrawAccess() }
+        }
     }
 
     isolated deinit {
         memoryPressure.cancel()
+        if let permissionObserver { permission?.removeChangeObserver(permissionObserver) }
     }
 
     func register(_ capture: OverviewThumbnailCapture) {

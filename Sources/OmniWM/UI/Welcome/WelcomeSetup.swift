@@ -102,7 +102,9 @@ struct WelcomePreset: Codable, Equatable {
         }
     }
 
-    private static let tourShortcuts: Set<String> = ["openCommandPalette", "openMenuAnywhere", "toggleQuakeTerminal"]
+    private static let tourShortcuts: Set<String> = [
+        "openCommandPalette", "openMenuAnywhere", "toggleOverview", "toggleQuakeTerminal"
+    ]
     static let tilingShortcuts = [
         "focus.left": kVK_ANSI_H,
         "focus.down": kVK_ANSI_J,
@@ -144,11 +146,17 @@ func retargetHyper(
     return .chord(KeyBinding(keyCode: key.keyCode, modifiers: key.modifiers & ~mask | current.carbonMask))
 }
 
+struct WelcomeSetupChange: Codable, Equatable {
+    let before: SettingsFileModel
+    let after: SettingsFileModel
+}
+
 @MainActor @Observable
 final class WelcomeSetup {
     let settings: SettingsStore
     private(set) var errorMessage: String?
     private var undoEdit: WelcomeSetupUndo?
+    @ObservationIgnored private var span: (before: SettingsExport, after: SettingsExport)?
 
     var canUndo: Bool {
         undoEdit != nil
@@ -159,8 +167,13 @@ final class WelcomeSetup {
             && settings.hotkeyBindings == settings.withDynamicHotkeys(HotkeyBindingRegistry.defaults())
     }
 
-    init(settings: SettingsStore) {
+    var change: WelcomeSetupChange? {
+        span.map { WelcomeSetupChange(before: SettingsFileModel(export: $0.before), after: .init(export: $0.after)) }
+    }
+
+    init(settings: SettingsStore, change: WelcomeSetupChange? = nil) {
         self.settings = settings
+        if let change { note(from: change.before.toSettingsExport(), to: change.after.toSettingsExport()) }
     }
 
     func dismissError() {
@@ -203,6 +216,7 @@ final class WelcomeSetup {
         guard before != after else { return }
         if undoEdit == nil { undoEdit = WelcomeSetupUndo(before) }
         undoEdit?.include(from: before, to: after)
+        span = (span?.before ?? before, after)
     }
 
     @discardableResult
@@ -213,6 +227,7 @@ final class WelcomeSetup {
         do {
             try settings.commitSettingsDraft(draft)
             self.undoEdit = nil
+            span = nil
             errorMessage = nil
             return true
         } catch {

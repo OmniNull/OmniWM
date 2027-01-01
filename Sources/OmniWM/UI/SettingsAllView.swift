@@ -83,7 +83,7 @@ struct SettingsAllView: View {
             }
             return count(total, "rule")
         case .colors: return "Colors & templates"
-        case .overview: return settings.overview.enabled ? "Window previews" : "Off"
+        case .overview: return settings.overview.enabled ? "All windows at once" : "Off"
         case .switcher: return settings.windowSwitcher.enabled ? "Keys & order" : "Off"
         case .palette: return "Find a command"
         case .launcher: return "Apps & commands"

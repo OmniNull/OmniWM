@@ -28,7 +28,7 @@ final class OverviewView: NSView {
     var onClearSearch: (() -> Void)?
     var onPan: ((CGVector) -> Void)?
     var onControl: ((OverviewControl) -> Void)?
-    var onUndo: (() -> Void)?
+    var onNoticeButton: ((OverviewNotice.Button) -> Void)?
     var onPlacePointed: ((CGPoint) -> Void)?
     var onPlacePressed: ((CGPoint) -> Void)?
     var onWorkspaceNamed: ((WorkspaceDescriptor.ID) -> Void)?
@@ -208,8 +208,8 @@ final class OverviewView: NSView {
     override func mouseDown(with event: NSEvent) {
         guard pinchPoint == nil else { return }
         let point = convert(event.locationInWindow, from: nil)
-        if layerRenderer.notice.offersUndo(at: point) {
-            onUndo?()
+        if let button = layerRenderer.notice.button(at: point) {
+            onNoticeButton?(button)
             return
         }
         if !searchQuery.isEmpty, layout.searchClearFrame.contains(point) {

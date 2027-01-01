@@ -29,7 +29,7 @@ final class OverviewWindow: NSPanel {
 
     var onPan: ((Monitor.ID, CGVector) -> Void)?
     var onControl: ((Monitor.ID, OverviewControl) -> Void)?
-    var onUndo: ((Monitor.ID) -> Void)?
+    var onNoticeButton: ((Monitor.ID, OverviewNotice.Button) -> Void)?
     var onPlacePointed: ((Monitor.ID, CGPoint) -> Void)?
     var onPlacePressed: ((Monitor.ID, CGPoint) -> Void)?
     var onWorkspaceNamed: ((Monitor.ID, WorkspaceDescriptor.ID) -> Void)?
@@ -163,9 +163,9 @@ final class OverviewWindow: NSPanel {
             guard let self else { return }
             self.onPlacePressed?(self.monitor.id, point)
         }
-        overlayView.onUndo = { [weak self] in
+        overlayView.onNoticeButton = { [weak self] button in
             guard let self else { return }
-            self.onUndo?(self.monitor.id)
+            self.onNoticeButton?(self.monitor.id, button)
         }
         overlayView.onWorkspaceNamed = { [weak self] workspaceId in
             guard let self else { return }
@@ -251,6 +251,10 @@ final class OverviewWindow: NSPanel {
 
     func show(_ notice: OverviewNotice) {
         overlayView.show(notice)
+    }
+
+    func hideNotice() {
+        overlayView.layerRenderer.notice.hide()
     }
 
     func show(_ moving: OverviewMoveState?) {

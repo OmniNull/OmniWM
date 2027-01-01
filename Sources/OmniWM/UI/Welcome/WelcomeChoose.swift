@@ -25,6 +25,7 @@ struct WelcomeChoose: View {
                 Button(action: quickSetup) { Label("Quick Setup…", systemImage: "bolt") }
                     .buttonStyle(.omniGlass)
             }
+            .overlay { WelcomeSteps(current: .choose) }
             VStack(spacing: 6) {
                 Text("How should your windows make room?").font(.system(size: 26, weight: .bold))
                     .accessibilityAddTraits(.isHeader)
@@ -35,7 +36,7 @@ struct WelcomeChoose: View {
             HStack(alignment: .top, spacing: 26) {
                 option(
                     .fit, "Fit them all", "The photo makes room for Calendar. All three stay in view.",
-                    button: "Use Tiling", profile: .tiling
+                    button: "Use Splits", profile: .tiling
                 )
                 option(
                     .keep, "Keep their width", "The story slides to the left. Move back to see it.",

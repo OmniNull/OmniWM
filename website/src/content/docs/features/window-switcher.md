@@ -74,7 +74,7 @@ alt + shift - tab : omniwmctl command window-switcher previous
 - A one-shot call with no target returns `not_found`. An unchanged selection, an already focused target with no pending focus change, or an open Command Palette returns `no_change`.
 - For a one-shot switch, `executed` means OmniWM accepted the request. When restoring a minimized window or unhiding an app, OmniWM can return before macOS gives the window focus. If the window does not reappear in time or you move focus elsewhere, the request can expire or be superseded. Scripts that depend on focus can check `omniwmctl query windows --fields id,is-focused` before continuing.
 
-Watching for the modifier release uses OmniWM's input event tap, which needs Input Monitoring permission. Without it, the command switches once.
+If OmniWM can’t tell when you release the modifier key, the command switches once.
 
 ## Configuration
 
@@ -100,6 +100,6 @@ return {
 
 ## If the switcher doesn’t open
 
-Close Overview or the Command Palette first. The built-in shortcuts need **Input Monitoring** permission.
+Close Overview or the Command Palette first. If OmniWM says shortcuts are still blocked, [check Input Monitoring](/guides/install/#first-launch-setup).
 
 If Command-Tab opens the macOS app switcher, OmniWM may have been unable to capture keyboard input at login. OmniWM retries automatically. If the warning persists, open **Settings → Troubleshooting** and choose **Try Again**. Check any permission named there. If permissions are enabled and shortcuts still fail, restart OmniWM.

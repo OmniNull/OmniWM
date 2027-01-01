@@ -83,8 +83,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let runtimeState = RuntimeStateStore(directory: OmniWMStoragePaths.live.stateDirectory)
         runtimeStateStore = runtimeState
         InactiveWindowDimmer.recover(runtimeState)
-        let permissions = LaunchPermissionsModel(runtimeState: runtimeState)
-        guard !runtimeState.welcomePresented || permissions.needsPrompt else {
+        let permissions = LaunchPermissionsModel()
+        guard !runtimeState.welcomePresented || !permissions.snapshot.isComplete else {
             finishBootstrap(runtimeState: runtimeState)
             return
         }
@@ -112,7 +112,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         flow.remember = { runtimeState.welcomePlan = $0 }
         welcomeWindowController.begin(
-            flow,
+            flow, runtimeState: runtimeState,
             start: { [weak self] in
                 NSApplication.shared.setActivationPolicy(.accessory)
                 self?.finishBootstrap(runtimeState: runtimeState)
@@ -413,12 +413,18 @@ extension AppDelegate {
     }
 
     private func presentWelcomeIfNeeded(runtimeState: RuntimeStateStore, controller: WMController) {
+        if welcomeWindowController.flow?.reason == .permissionsOnly { welcomeWindowController.close() }
         guard welcomeWindowController.isVisible else {
-            scheduleMonitorSetupEvaluation()
+            if runtimeState.featureAccessPlace == nil {
+                scheduleMonitorSetupEvaluation()
+            } else {
+                presentWelcome(settings: controller.settings, controller: controller)
+            }
             return
         }
         runtimeState.welcomePresented = true
         runtimeState.welcomePlan = nil
+        runtimeState.welcomeSetupChange = nil
         welcomeWindowController.continueAfterStart(with: controller) { [weak self] in
             self?.scheduleMonitorSetupEvaluation()
         }
@@ -427,10 +433,7 @@ extension AppDelegate {
     func presentWelcome(settings: SettingsStore, controller: WMController) {
         monitorSetupEvaluationTask?.cancel()
         monitorSetupEvaluationTask = nil
-        welcomeWindowController.show(
-            settings: settings, controller: controller,
-            permissions: LaunchPermissionsModel(runtimeState: settings.runtimeState)
-        ) { [weak self] in
+        welcomeWindowController.show(settings: settings, controller: controller) { [weak self] in
             self?.scheduleMonitorSetupEvaluation()
         }
     }

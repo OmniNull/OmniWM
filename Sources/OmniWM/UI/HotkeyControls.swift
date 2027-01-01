@@ -156,7 +156,7 @@ struct HotkeyOptions: View {
     let context: SettingsControlContext
     let pane: HotkeyPane?
     let open: (HotkeyPane) -> Void
-    @State private var granted = false
+    @State private var hearsKeys = true
     @State private var confirming = false
 
     private var settings: SettingsStore {
@@ -241,24 +241,31 @@ struct HotkeyOptions: View {
             .modifier(SettingsPinnable(block: .control(.hyperModifiers), display: nil))
             .settingsField(field.mark)
             SettingsCaption("Choose at least two. Other modifiers can combine with Hyper.")
-            Divider()
             permission
         }
     }
 
     private var permission: some View {
-        LabeledContent("Input Monitoring") {
-            if granted { Text("Granted").foregroundStyle(.secondary) }
-            else {
-                Button("Request Permission") {
-                    granted = HotkeyCenter.inputMonitoringAccessGranted() || HotkeyCenter.requestInputMonitoringAccess()
-                    context.controller.updateHotkeyBindings(settings.hotkeyBindings, force: true)
+        VStack(alignment: .leading, spacing: 8) {
+            if !hearsKeys {
+                Divider()
+                LabeledContent("macOS blocks OmniWM’s shortcuts") {
+                    Button("Open System Settings", action: PrivacyPage.inputMonitoring.open)
                 }
+                SettingsCaption("Turn on OmniWM under \(PrivacyPage.inputMonitoring.name).")
             }
-        }.onAppear { granted = HotkeyCenter.inputMonitoringAccessGranted() }
-            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                granted = HotkeyCenter.inputMonitoringAccessGranted()
-            }
+        }
+        .onAppear(perform: listenAgain)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            listenAgain()
+        }
+    }
+
+    private func listenAgain() {
+        let now = HotkeyCenter.inputMonitoringAccess == .granted
+        guard now != hearsKeys else { return }
+        hearsKeys = now
+        if now { context.controller.updateHotkeyBindings(settings.hotkeyBindings, force: true) }
     }
 
     private var modes: some View {
@@ -277,7 +284,6 @@ struct HotkeyOptions: View {
             Divider()
             option(.pauseTimeout)
             SettingsCaption("While paused, only Pause or Resume Shortcuts and Leave Keyboard Mode work.")
-            Divider()
             permission
         }
     }

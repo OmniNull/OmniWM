@@ -57,6 +57,18 @@ struct OverviewEnvironment {
         return AXWindowService.framePreferFast(axRef)
     }
 
+    var picturesNotice: (WMController) -> OverviewNotice? = { controller in
+        .aboutPictures(
+            ScreenCapturePermissionMonitor.shared.isGranted ? .granted : FeatureAccess.previews.current,
+            whilePracticing: WelcomeWindowController.shared.isVisible,
+            offerDeclined: controller.settings.runtimeState.previewsOfferDeclined
+        )
+    }
+
+    var askForPictures: (WMController) -> Void = { controller in
+        FeatureAccess.previews.ask(controller.workspaceBarManager.shellAppResources())
+    }
+
     var onThumbnailCaptureStarted: () -> Void = {}
     var onCachedProjectionRefreshed: (Set<WorkspaceDescriptor.ID>) -> Void = { _ in }
 }

@@ -83,7 +83,7 @@ final class RuntimeStateStoreTests: XCTestCase {
     func testWelcomePresentedDecodesMissingKeyAsFalseAndRoundTrips() throws {
         let directory = makeDirectory()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        try Data(#"{"screenRecordingPromptDeclined":true}"#.utf8)
+        try Data(#"{"previewsOfferDeclined":true}"#.utf8)
             .write(to: directory.appendingPathComponent(RuntimeStateStore.fileName))
         let store = RuntimeStateStore(directory: directory, deferSaves: false)
         XCTAssertFalse(store.welcomePresented)
@@ -94,15 +94,15 @@ final class RuntimeStateStoreTests: XCTestCase {
         XCTAssertTrue(RuntimeStateStore(directory: directory, deferSaves: false).welcomePresented)
     }
 
-    func testScreenRecordingPromptDeclinedDefaultsToFalseAndRoundTrips() throws {
+    func testThePicturesOfferIsMadeUntilItIsDeclined() throws {
         let directory = makeDirectory()
         let store = RuntimeStateStore(directory: directory, deferSaves: false)
-        XCTAssertFalse(store.screenRecordingPromptDeclined)
+        XCTAssertFalse(store.previewsOfferDeclined)
 
-        store.screenRecordingPromptDeclined = true
+        store.previewsOfferDeclined = true
 
-        XCTAssertEqual(try persistedState(store).screenRecordingPromptDeclined, true)
-        XCTAssertTrue(RuntimeStateStore(directory: directory, deferSaves: false).screenRecordingPromptDeclined)
+        XCTAssertEqual(try persistedState(store).previewsOfferDeclined, true)
+        XCTAssertTrue(RuntimeStateStore(directory: directory, deferSaves: false).previewsOfferDeclined)
     }
 
     func testDeferredSavesCoalesceAndWriteOffMainThread() async throws {

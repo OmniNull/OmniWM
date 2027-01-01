@@ -70,7 +70,7 @@ make run
 
 This builds your checked-out code, packages and signs **OmniWM Dev.app**, installs it at `~/Applications/OmniWM Dev.app`, and opens it. It builds before quitting the running OmniWM copy; if that copy cannot quit, installation stops with an error. Your normal OmniWM app remains installed. Only one copy runs at a time.
 
-On first launch, pick a layout or **Skip Setup**, then allow **Accessibility** and **Input Monitoring** for **OmniWM Dev**. **Screen Recording** is optional for capture-derived visuals such as Overview thumbnails. Dev has its own permissions, separate from your normal app. OmniWM Dev goes on by itself once both are allowed. Follow any restart prompt.
+**OmniWM Dev** has its own permissions. Follow the [first-launch steps](/guides/install/#first-launch-setup) for **OmniWM Dev**. Give it control of all apps, then click **Arrange My Windows**. Window pictures and the other extras are optional.
 
 Edit code in your preferred editor, then run `make run` again to rebuild. You can also launch the installed Dev app from Finder.
 

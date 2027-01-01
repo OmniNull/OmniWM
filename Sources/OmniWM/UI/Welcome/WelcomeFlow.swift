@@ -8,16 +8,20 @@ enum WelcomeReason: Equatable {
 }
 
 enum WelcomeStep: CaseIterable {
-    case choose, quick, allow, focus, gap, width, read
+    case choose, quick, allow, extras, ready, focus, move, overview, read, gap, width
 
-    var isPractice: Bool {
+    var isOnDesktop: Bool {
         switch self {
         case .focus,
+             .move,
+             .overview,
              .gap,
              .width: true
         case .choose,
              .quick,
              .allow,
+             .extras,
+             .ready,
              .read: false
         }
     }
@@ -28,20 +32,28 @@ struct WelcomePlan: Codable, Equatable {
 
     var preset: WelcomePreset?
     var practices: Bool
+    var isApplied: Bool?
+    var hasPassedExtras: Bool?
+
+    var isSkipped: Bool {
+        preset == nil && !practices
+    }
 }
 
 @MainActor @Observable
 final class WelcomeFlow {
     let reason: WelcomeReason
-    let permissions: LaunchPermissionsModel
-    let asksForPictures: Bool
     private(set) var step: WelcomeStep
+    private(set) var stage: LaunchPermissionsModel.Stage
     private(set) var obstacles: [WelcomeObstacle] = []
     private(set) var plan: WelcomePlan?
     private(set) var setup: WelcomeSetup?
     @ObservationIgnored private(set) var isStarting = false
     @ObservationIgnored private var origin: WelcomeStep
+    @ObservationIgnored private let permissions: LaunchPermissionsModel
+    @ObservationIgnored private var hasPassedExtras: Bool
     @ObservationIgnored private let findObstacles: @MainActor () -> [WelcomeObstacle]
+    @ObservationIgnored var offersExtras: @MainActor () -> Bool = { true }
     @ObservationIgnored var start: (@MainActor () -> Void)?
     @ObservationIgnored var remember: (@MainActor (WelcomePlan?) -> Void)?
     @ObservationIgnored var finish: (@MainActor () -> Void)?
@@ -56,14 +68,15 @@ final class WelcomeFlow {
         self.plan = plan
         self.setup = setup
         findObstacles = obstacles
-        asksForPictures = reason == .permissionsOnly && permissions.snapshot.requiredGranted
+        stage = permissions.stage
+        hasPassedExtras = plan?.hasPassedExtras == true
         origin = plan?.preset != nil && plan?.practices == false ? .quick : .choose
         step = reason == .permissionsOnly || plan != nil ? .allow : .choose
         look()
     }
 
-    var isReadyToStart: Bool {
-        reason == .firstRun && plan != nil && permissions.snapshot.requiredGranted && obstacles.isEmpty
+    var mustLogOutFirst: Bool {
+        obstacles.contains(.sharedSpaces)
     }
 
     var layout: WelcomeProfile? {
@@ -72,11 +85,25 @@ final class WelcomeFlow {
         return setup.settings.workspaces.defaultLayoutType == .dwindle ? .tiling : .scrolling
     }
 
+    var parts: [WelcomePart] {
+        guard reason != .permissionsOnly else { return [] }
+        guard plan?.isSkipped != true else { return [.choose, .permission] }
+        return WelcomePart.allCases.filter { plan?.practices != false || $0 != .practice }
+    }
+
+    var practiceSteps: [WelcomeStep] {
+        [.focus, .move] + (setup?.settings.overview.enabled == false ? [] : [.overview])
+    }
+
     var quickPreset: WelcomePreset {
         WelcomePreset(
             .tiling, animations: setup?.settings.animationsEnabled ?? true,
             replaceShortcuts: setup?.hasStandardShortcuts ?? true
         )
+    }
+
+    func resume() {
+        if step == .allow { step = nextStep() }
     }
 
     func choose(_ profile: WelcomeProfile) {
@@ -99,32 +126,59 @@ final class WelcomeFlow {
         go(to: .choose)
     }
 
-    func continueAfterPermissions() {
-        guard step == .allow, !isStarting else { return }
-        permissions.refresh()
-        permissions.screenRecordingDeclined = !permissions.snapshot.screenRecordingGranted
-        guard permissions.confirmStart() else { return }
-        begin()
+    func ask() {
+        permissions.ask()
+        permissionsChanged()
+    }
+
+    func openSettings() {
+        permissions.openSettings()
+    }
+
+    func restart() {
+        permissions.restart()
+    }
+
+    func arrangeWindows() {
+        guard step == .ready, !isStarting else { return }
+        look()
+        let next = nextStep()
+        if next == .ready, !mustLogOutFirst { begin() } else { show(next) }
     }
 
     func permissionsChanged() {
-        guard step == .allow, !isStarting else { return }
+        guard step == .allow || step == .ready, !isStarting else { return }
+        let shown = (stage, obstacles)
         look()
-        let isComplete = asksForPictures ? permissions.snapshot.allGranted : permissions.snapshot.requiredGranted
-        if isComplete, obstacles.isEmpty { continueAfterPermissions() }
+        let next = nextStep()
+        if next == .ready, reason == .permissionsOnly { begin() }
+        else if next != step || shown != (stage, obstacles) { show(next) }
     }
 
     func apply(to settings: SettingsStore) {
+        if plan?.isApplied == true {
+            setup = WelcomeSetup(settings: settings, change: settings.runtimeState.welcomeSetupChange)
+            return
+        }
         let setup = setup ?? WelcomeSetup(settings: settings)
         self.setup = setup
         setup.dismissError()
-        if let preset = plan?.preset, !setup.apply(preset) { plan = nil }
+        guard let preset = plan?.preset else { return }
+        guard setup.apply(preset) else {
+            plan = nil
+            return
+        }
+        guard reason == .firstRun else { return }
+        settings.runtimeState.welcomeSetupChange = setup.change
+        plan?.isApplied = true
+        remember?(plan)
     }
 
     func proceedAfterStart() {
         isStarting = false
+        remember?(nil)
         remember = nil
-        guard reason != .permissionsOnly, plan != .skipped else {
+        guard plan?.isSkipped != true else {
             finish?()
             return
         }
@@ -138,28 +192,52 @@ final class WelcomeFlow {
 
     func next() {
         switch step {
-        case .focus: go(to: .gap)
-        case .gap: go(to: .width)
-        case .width: go(to: .read)
+        case .focus,
+             .move,
+             .overview: go(to: practiceSteps.drop { $0 != step }.dropFirst().first ?? .read)
+        case .extras:
+            hasPassedExtras = true
+            plan?.hasPassedExtras = true
+            remember?(plan)
+            look()
+            show(nextStep())
+        case .gap,
+             .width: go(to: .read)
         case .read: finish?()
         case .choose,
              .quick,
-             .allow: break
+             .allow,
+             .ready: break
         }
     }
 
     func endPractice() {
-        if step.isPractice { go(to: .read) }
+        if step.isOnDesktop { go(to: .read) }
     }
 
-    func undoEverything() {
+    func adjust(_ step: WelcomeStep) {
+        guard self.step == .read else { return }
+        go(to: step)
+    }
+
+    func undoSetup() {
         guard setup?.undo() == true else { return }
         plan = nil
         go(to: .choose)
     }
 
+    private var showsExtras: Bool {
+        !hasPassedExtras && reason != .permissionsOnly && plan?.isSkipped != true && offersExtras()
+    }
+
+    private func nextStep() -> WelcomeStep {
+        guard permissions.snapshot.isComplete else { return .allow }
+        return showsExtras ? .extras : .ready
+    }
+
     private func look() {
         permissions.refresh()
+        stage = permissions.stage
         obstacles = reason == .permissionsOnly ? [] : findObstacles()
     }
 
@@ -167,13 +245,11 @@ final class WelcomeFlow {
         guard !isStarting else { return }
         if step == .choose || step == .quick { origin = step }
         self.plan = plan
-        remember?(plan)
+        if hasPassedExtras { self.plan?.hasPassedExtras = true }
+        remember?(self.plan)
         look()
-        guard permissions.snapshot.requiredGranted, obstacles.isEmpty else {
-            go(to: .allow)
-            return
-        }
-        begin()
+        let next = nextStep()
+        if next == .ready, plan.isSkipped, obstacles.isEmpty { begin() } else { show(next) }
     }
 
     private func begin() {
@@ -188,8 +264,13 @@ final class WelcomeFlow {
     }
 
     private func go(to next: WelcomeStep) {
-        guard step != next else { return }
+        if step != next { show(next) }
+    }
+
+    private func show(_ next: WelcomeStep) {
         step = next
+        let stage = stage
+        Log.welcome.notice("page: \(next), permission: \(stage)")
         stepChanged?(next)
     }
 }

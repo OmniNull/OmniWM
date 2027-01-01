@@ -16,13 +16,13 @@ installing so you can decide whether it fits your system and workflow.
 
 ## Required macOS permissions
 
-- **Accessibility** is required to discover, focus, move, and resize application windows. macOS 27.3 and later can limit it to chosen apps. OmniWM needs it for all apps.
-- **Input Monitoring** is required for global hotkeys and optional Hyper key keys or mouse buttons.
-- **Screen Recording is optional.** Without it, OmniWM still tiles windows. Overview thumbnails, drag previews, and
-  captured Hidden Bar glyphs are unavailable. Wallpaper previews fall back to macOS's image URL, which may show the system default image instead of a native solid colour.
-- **Full Disk Access is optional.** Hidden Bar concealment and the [OmniShell Notifications widget](/features/workspace-bar/#notifications) use it. Without it, Hidden Bar is unavailable and the notification feed can report a storage-access error. Notification replies and dismissal also require Accessibility.
+OmniWM needs [control of all apps](/guides/install/#first-launch-setup) to arrange windows. This normally covers shortcuts too. If OmniWM says shortcuts are still blocked, check **Input Monitoring** in **System Settings > Privacy & Security**.
 
-See the [installation guide](/guides/install/) for the exact setup sequence.
+[Other permissions](/guides/install/#optional-features) are optional.
+
+- Without **Screen & System Audio Recording**, Overview and the window switcher show icons. Hidden Bar can’t capture menu bar icons, and wallpaper previews may show the default image in place of a solid color.
+- Without **Full Disk Access**, Hidden Bar can’t hide icons. The [bell](/features/workspace-bar/#notifications) can open the macOS list instead of showing notifications in the bar.
+- If you switched off macOS’s protection for apps (AMFI, `amfi_get_out_of_my_way`), macOS can’t show any app’s permission question. Add OmniWM with the plus sign in System Settings instead. **Calendars** has no plus sign, so the clock can’t show events there.
 
 ## Spaces configuration
 

@@ -91,19 +91,17 @@ enum ShellSettingsPane: String, Sendable {
     case appearance
 
     var url: URL? {
-        if self == .screenshot {
-            return URL(fileURLWithPath: "/System/Applications/Utilities/Screenshot.app")
-        }
-        let pane = switch self {
-        case .battery: "com.apple.Battery-Settings.extension"
-        case .inputSource: "com.apple.Keyboard-Settings.extension"
-        case .wifi: "com.apple.wifi-settings-extension"
-        case .bluetooth: "com.apple.BluetoothSettings"
-        case .brightness: "com.apple.Displays-Settings.extension"
-        case .notifications: "com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles"
-        case .focus: "com.apple.Focus-Settings.extension"
-        case .screenshot: ""
-        case .appearance: "com.apple.Appearance-Settings.extension"
+        let pane: String
+        switch self {
+        case .battery: pane = "com.apple.Battery-Settings.extension"
+        case .inputSource: pane = "com.apple.Keyboard-Settings.extension"
+        case .wifi: pane = "com.apple.wifi-settings-extension"
+        case .bluetooth: pane = "com.apple.BluetoothSettings"
+        case .brightness: pane = "com.apple.Displays-Settings.extension"
+        case .notifications: return PrivacyPage.fullDiskAccess.url
+        case .focus: pane = "com.apple.Focus-Settings.extension"
+        case .screenshot: return URL(fileURLWithPath: "/System/Applications/Utilities/Screenshot.app")
+        case .appearance: pane = "com.apple.Appearance-Settings.extension"
         }
         return URL(string: "x-apple.systempreferences:\(pane)")
     }

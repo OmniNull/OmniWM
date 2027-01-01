@@ -7,6 +7,10 @@ import XCTest
 
 @MainActor
 final class OverviewPreviewRetentionTests: XCTestCase {
+    private final class Access {
+        var isAllowed = true
+    }
+
     func testSelectedRequestStartsFirstAndReprioritizesQueuedSourcesWithoutRestarting() async throws {
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture()
@@ -75,6 +79,39 @@ final class OverviewPreviewRetentionTests: XCTestCase {
         XCTAssertNil(capture.preview(for: handles[2]))
         capture.releaseCache()
         XCTAssertEqual(capture.cachedByteCount, 0)
+    }
+
+    func testWithdrawnPermissionDropsEveryPictureAndEndsItsStreamWhileOverviewIsOpen() async throws {
+        let access = Access()
+        let permission = ScreenCapturePermissionMonitor(
+            preflight: { access.isAllowed }, notificationCenter: NotificationCenter()
+        )
+        XCTAssertTrue(permission.isGranted)
+        let driver = OverviewPreviewTestDriver(permission: permission)
+        let capture = driver.makeCapture(hasCaptureAccess: { permission.isGranted })
+        let other = driver.makeCapture(consumer: .windowSwitcher, hasCaptureAccess: { permission.isGranted })
+        defer { driver.finish() }
+        let handle = try XCTUnwrap(handles(count: 1).first)
+        let frame = try makeOverviewPreviewFrame()
+        capture.reconcile(represented: [handle], visible: requests(for: [handle]))
+        try await driver.waitForStarts(1)
+        driver.completeAllStarts()
+        try await publish(frame, through: driver.streams[0], into: capture)
+        other.reconcile(represented: [handle], visible: requests(for: [handle]), firstFrameOnly: true)
+        XCTAssertTrue(capture.preview(for: handle) === frame)
+        XCTAssertTrue(other.preview(for: handle) === frame)
+        var removed: [WindowHandle] = []
+        capture.onPreview = { handle, frame in if frame == nil { removed.append(handle) } }
+
+        access.isAllowed = false
+        permission.applicationDidDeactivate(bundleIdentifier: "com.apple.systempreferences")
+
+        XCTAssertNil(capture.preview(for: handle))
+        XCTAssertNil(other.preview(for: handle))
+        XCTAssertEqual(removed, [handle])
+        try await driver.waitForStops(1)
+        driver.streams[0].output.offer(frame)
+        XCTAssertNil(driver.streams[0].output.take())
     }
 
     func testBudgetUsesReplacementAllocationAndSkipsOversizedRecentFrame() async throws {

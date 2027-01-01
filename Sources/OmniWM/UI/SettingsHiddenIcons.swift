@@ -35,13 +35,6 @@ enum HiddenBarSettingsEdits {
             hiddenBar.nativeMenuBundleIDs.removeAll { $0 == bundleID }
         }
     }
-
-    static func openFullDiskAccessSettings() {
-        guard let url = URL(
-            string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles"
-        ) else { return }
-        NSWorkspace.shared.open(url)
-    }
 }
 
 struct SettingsHiddenIcons: View {
@@ -72,9 +65,9 @@ struct SettingsHiddenIcons: View {
                 )
             } else {
                 SettingsCaption(
-                    "Needs Full Disk Access. Turn on OmniWM there, then quit and open it again."
+                    "OmniWM can’t read the menu bar’s settings. In System Settings, open \(PrivacyPage.fullDiskAccess.name) and add OmniWM with the plus sign. Then quit OmniWM and open it again."
                 )
-                Button("Open Full Disk Access…", action: HiddenBarSettingsEdits.openFullDiskAccessSettings)
+                Button("Open System Settings", action: PrivacyPage.fullDiskAccess.open)
             }
             if hidden.resolvedEnabled {
                 VStack(alignment: .leading, spacing: 10) {

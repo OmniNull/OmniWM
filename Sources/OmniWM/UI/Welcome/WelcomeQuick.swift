@@ -15,7 +15,8 @@ struct WelcomeQuick: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("What do you know already?").font(.system(size: 26, weight: .bold))
                 .accessibilityAddTraits(.isHeader)
-            Text("OmniWM starts with the layout and the keys you’re used to.").font(.system(size: 14))
+            Text("Pick a starting point. OmniWM sets the layout and keys, and skips the practice.")
+                .font(.system(size: 14))
                 .foregroundStyle(.secondary).padding(.top, 4)
             VStack(spacing: 10) {
                 ForEach(WelcomeProfile.allCases) { profile in choice(profile) }

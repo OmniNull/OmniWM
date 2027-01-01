@@ -19,9 +19,10 @@ struct ShellCalendarRows: View {
             switch choices?.access {
             case nil: ProgressView().controlSize(.small)
             case .fullAccess: calendars(choices?.calendars ?? [])
+            case .notDetermined where PrivacyAccess.questionsAreBlocked: note(FeatureAccess.outOfReach)
             case .notDetermined:
-                note("OmniWM can show your events once you allow it.")
-                Button("Allow Calendar Access…") {
+                note("OmniWM can show your events once macOS lets it.")
+                Button("Set Up Calendar Events…") {
                     choices = nil
                     Task {
                         await controller.requestCalendarAccess()
@@ -30,8 +31,8 @@ struct ShellCalendarRows: View {
                 }
                 .buttonStyle(BarButtonStyle())
             default:
-                note("OmniWM isn’t allowed to see your calendars.")
-                Button("Open Privacy Settings…") { controller.perform(ShellCalendarCommand.settings) }
+                note("macOS keeps your calendars from OmniWM.")
+                Button("Open System Settings…") { controller.perform(ShellCalendarCommand.settings) }
                     .buttonStyle(BarButtonStyle())
             }
         }

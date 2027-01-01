@@ -74,7 +74,9 @@ struct RuntimeState: Codable, Equatable, Sendable {
     var quakeTerminalCustomFrame: RuntimeQuakeTerminalFrame?
     var welcomePresented: Bool?
     var welcomePlan: WelcomePlan?
-    var screenRecordingPromptDeclined: Bool?
+    var featureAccessPlace: FeatureAccessPlace?
+    var welcomeSetupChange: WelcomeSetupChange?
+    var previewsOfferDeclined: Bool?
     var monitorSetupStatus: MonitorSetupStatus?
     var answeredDisplayArrangements: [String]?
     var launchOverlayPlayedVersion: String?
@@ -285,12 +287,7 @@ final class RuntimeStateStore {
 
     var launcherHiddenSuggestions: Set<String> {
         get { Set(state.launcherHiddenSuggestions ?? []) }
-        set {
-            let values = newValue.sorted()
-            guard state.launcherHiddenSuggestions != values else { return }
-            state.launcherHiddenSuggestions = values
-            scheduleSave()
-        }
+        set { keep(newValue.sorted(), in: \.launcherHiddenSuggestions) }
     }
 
     var quakeTerminalUseCustomFrame: Bool {
@@ -328,6 +325,21 @@ final class RuntimeStateStore {
         set { keep(newValue, in: \.welcomePlan) }
     }
 
+    var featureAccessPlace: FeatureAccessPlace? {
+        get { state.featureAccessPlace }
+        set { keep(newValue, in: \.featureAccessPlace) }
+    }
+
+    var welcomeSetupChange: WelcomeSetupChange? {
+        get { state.welcomeSetupChange }
+        set { keep(newValue, in: \.welcomeSetupChange) }
+    }
+
+    var previewsOfferDeclined: Bool {
+        get { state.previewsOfferDeclined ?? false }
+        set { keep(newValue, in: \.previewsOfferDeclined) }
+    }
+
     private func keep<Value: Equatable>(_ value: Value?, in path: WritableKeyPath<RuntimeState, Value?>) {
         guard state[keyPath: path] != value else { return }
         state[keyPath: path] = value
@@ -341,11 +353,7 @@ final class RuntimeStateStore {
 
     var menuBarHideHold: MenuBarHideHold? {
         get { state.menuBarHideHold }
-        set {
-            guard menuBarHideHold != newValue else { return }
-            state.menuBarHideHold = newValue
-            scheduleSave()
-        }
+        set { keep(newValue, in: \.menuBarHideHold) }
     }
 
     var launchOverlayPlayedVersion: String? {
@@ -360,12 +368,7 @@ final class RuntimeStateStore {
 
     var appVolumes: [String: AppVolumeSetting] {
         get { state.appVolumes ?? [:] }
-        set {
-            let stored = newValue.isEmpty ? nil : newValue
-            guard state.appVolumes != stored else { return }
-            state.appVolumes = stored
-            scheduleSave()
-        }
+        set { keep(newValue.isEmpty ? nil : newValue, in: \.appVolumes) }
     }
 
     nonisolated static func writeState(_ state: RuntimeState, to fileURL: URL) throws {
@@ -441,30 +444,12 @@ extension RuntimeStateStore {
 
     var statusItemDisplay: CGDirectDisplayID? {
         get { state.statusItemDisplay }
-        set {
-            guard state.statusItemDisplay != newValue else { return }
-            state.statusItemDisplay = newValue
-            scheduleSave()
-        }
+        set { keep(newValue, in: \.statusItemDisplay) }
     }
 
     var inactiveDimmingRecords: [InactiveDimmingRecord] {
         get { state.inactiveDimmingRecords ?? [] }
-        set {
-            let stored = newValue.isEmpty ? nil : newValue
-            guard state.inactiveDimmingRecords != stored else { return }
-            state.inactiveDimmingRecords = stored
-            scheduleSave()
-        }
-    }
-
-    var screenRecordingPromptDeclined: Bool {
-        get { state.screenRecordingPromptDeclined ?? false }
-        set {
-            guard screenRecordingPromptDeclined != newValue else { return }
-            state.screenRecordingPromptDeclined = newValue
-            scheduleSave()
-        }
+        set { keep(newValue.isEmpty ? nil : newValue, in: \.inactiveDimmingRecords) }
     }
 
     func recordUnifiedSearchPick(query: String, key: UnifiedSearchPickKey, date: Date = Date()) {

@@ -10,18 +10,25 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
 
     private(set) var flow: WelcomeFlow?
     private(set) var practice: WelcomePractice?
+    private(set) var extras: FeatureAccessModel?
     private var window: NSWindow?
     private(set) var pointer: NoticePanel?
     private weak var controller: WMController?
+    private var runtimeState: RuntimeStateStore?
     private var chosenDisplay: CGDirectDisplayID?
     private var display: WelcomeDisplay?
     private var quit: @MainActor () -> Void = {}
     private var onDismiss: (@MainActor () -> Void)?
     private let registry: OwnedWindowRegistry
+    private let permissions: @MainActor () -> LaunchPermissionsModel
     private let orderFront: @MainActor (NSWindow) -> Void
+    private let access: @MainActor (WMController?) -> FeatureAccessModel.Environment
 
     init(
         registry: OwnedWindowRegistry = .shared,
+        permissions: @escaping @MainActor () -> LaunchPermissionsModel = { LaunchPermissionsModel() },
+        access: @escaping @MainActor (WMController?) -> FeatureAccessModel.Environment = FeatureAccessModel.Environment
+            .live,
         orderFront: @escaping @MainActor (NSWindow) -> Void = { window in
             guard !(window is NSPanel) else {
                 window.orderFrontRegardless()
@@ -32,7 +39,9 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         }
     ) {
         self.registry = registry
+        self.permissions = permissions
         self.orderFront = orderFront
+        self.access = access
         super.init()
     }
 
@@ -40,19 +49,20 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         flow != nil
     }
 
-    func begin(_ flow: WelcomeFlow, start: @escaping @MainActor () -> Void, quit: @escaping @MainActor () -> Void) {
+    func begin(
+        _ flow: WelcomeFlow, runtimeState: RuntimeStateStore, start: @escaping @MainActor () -> Void,
+        quit: @escaping @MainActor () -> Void
+    ) {
         flow.start = { [weak self] in
             self?.chosenDisplay = self?.window?.screen?.displayId
             self?.window?.orderOut(nil)
             start()
         }
         self.quit = quit
+        self.runtimeState = flow.reason == .permissionsOnly ? nil : runtimeState
         adopt(flow)
-        if flow.isReadyToStart {
-            flow.continueAfterPermissions()
-        } else {
-            show(flow.step)
-        }
+        flow.resume()
+        show(flow.step)
     }
 
     func continueAfterStart(
@@ -64,27 +74,35 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     }
 
     func show(
-        settings: SettingsStore, controller: WMController, permissions: LaunchPermissionsModel,
-        onDismiss: @escaping @MainActor () -> Void
+        settings: SettingsStore, controller: WMController, onDismiss: @escaping @MainActor () -> Void
     ) {
         guard flow == nil else {
-            if let window, let flow, !flow.isStarting, !flow.step.isPractice { orderFront(window) }
+            if let window, let flow, !flow.isStarting, !flow.step.isOnDesktop { orderFront(window) }
             return
         }
         settle(on: controller, onDismiss: onDismiss)
+        let runtimeState = settings.runtimeState
+        self.runtimeState = runtimeState
         quit = { NSApplication.shared.terminate(nil) }
         let flow = WelcomeFlow(
-            reason: .reopened, permissions: permissions, setup: WelcomeSetup(settings: settings)
+            reason: .reopened, permissions: permissions(), plan: runtimeState.welcomePlan,
+            setup: WelcomeSetup(settings: settings)
         )
+        flow.remember = { runtimeState.welcomePlan = $0 }
         adopt(flow)
+        flow.resume()
         show(flow.step)
     }
 
     func close() {
+        runtimeState?.featureAccessPlace = nil
+        if flow?.reason == .reopened { runtimeState?.welcomePlan = nil }
+        runtimeState = nil
         let onDismiss = onDismiss
         self.onDismiss = nil
         practice?.close()
         practice = nil
+        extras = nil
         hidePointer()
         flow = nil
         if let window {
@@ -105,6 +123,20 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         chooseDisplay()
     }
 
+    private func prepareExtras() -> Bool {
+        let withBar = flow?.plan?.preset?.showBar ?? controller?.settings.workspaceBar.enabled ?? true
+        let model = FeatureAccessModel(
+            features: FeatureAccess.offered(withBar: withBar), environment: access(controller),
+            place: runtimeState?.featureAccessPlace
+        )
+        model.remember = { [weak self] in self?.runtimeState?.featureAccessPlace = $0 }
+        model.waitingChanged = { [weak self] in
+            if self?.flow?.step == .extras { self?.place(for: .extras) }
+        }
+        extras = model
+        return !model.missing.isEmpty
+    }
+
     private func chooseDisplay() {
         guard display?.isConnected != true, let controller else { return }
         let monitor = controller.workspaceManager.monitors.first { $0.displayId == chosenDisplay }
@@ -114,13 +146,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
 
     func windowShouldClose(_: NSWindow) -> Bool {
         guard let flow else { return true }
-        switch flow.step {
-        case .allow where flow.asksForPictures: flow.continueAfterPermissions()
-        case .allow: quit()
-        case .choose where flow.reason == .firstRun,
-             .quick where flow.reason == .firstRun: flow.skip()
-        default: close()
-        }
+        if flow.start == nil { close() } else { quit() }
         return false
     }
 
@@ -128,11 +154,13 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         self.flow = flow
         flow.finish = { [weak self] in self?.close() }
         flow.stepChanged = { [weak self] in self?.show($0) }
+        flow.offersExtras = { [weak self] in self?.prepareExtras() == true }
     }
 
     private func show(_ step: WelcomeStep) {
         chooseDisplay()
-        guard step.isPractice else {
+        if step != .extras, step != .allow { runtimeState?.featureAccessPlace = nil }
+        guard step.isOnDesktop else {
             practice?.close()
             practice = nil
             place(for: step)
@@ -142,6 +170,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         window?.orderOut(nil)
         guard let display, let flow, let setup = flow.setup else { return }
         if practice == nil {
+            hidePointer()
             practice = WelcomePractice(display: display, flow: flow, setup: setup, orderFront: orderFront)
         }
         practice?.show(step)
@@ -152,11 +181,23 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         let screen = window.isVisible ? window.screen
             : NSScreen.screens.first { $0.displayId == display?.monitor.displayId } ?? NSScreen.main
         let area = screen?.visibleFrame ?? window.frame
-        let natural = WelcomeView.size(of: step, in: flow)
+        let wasBeside = window.level == .floating
+        let isBeside = switch step {
+        case .allow: flow.stage.isBesideSettings
+        case .extras: extras?.waiting != nil
+        default: false
+        }
+        window.level = isBeside ? .floating : .normal
+        let asks = step == .allow && flow.stage == .ask
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window.standardWindowButton(button)?.isHidden = asks
+        }
+        let natural = WelcomeView.size(of: step, in: flow, extras: extras)
         let scale = min(1, (area.width - 40) / natural.width, (area.height - 40) / natural.height)
         let content = NSRect(x: 0, y: 0, width: natural.width * scale, height: natural.height * scale)
         let size = window.frameRect(forContentRect: content).size
-        let center = window.isVisible ? CGPoint(x: window.frame.midX, y: window.frame.midY)
+        let center = isBeside ? CGPoint(x: area.minX + 20 + size.width / 2, y: area.midY)
+            : window.isVisible && !wasBeside ? CGPoint(x: window.frame.midX, y: window.frame.midY)
             : CGPoint(x: area.midX, y: area.midY)
         let frame = FloatingFrameGeometry.clamped(
             CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height),
@@ -169,7 +210,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     private func makeWindow() -> NSWindow? {
         guard let flow else { return nil }
         let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: WelcomeView.size(of: flow.step, in: flow)),
+            contentRect: NSRect(origin: .zero, size: WelcomeView.size(of: flow.step, in: flow, extras: extras)),
             styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false
         )
         window.title = "Welcome to OmniWM"
@@ -179,9 +220,11 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.collectionBehavior = [.moveToActiveSpace]
         window.delegate = self
-        let view = WelcomeView(flow: flow, quit: { [weak self] in self?.quit() }, sentences: { [weak self] in
+        let view = WelcomeView(flow: flow, extras: { [weak self] in self?.extras }, quit: { [weak self] in
+            self?.quit()
+        }, sentences: { [weak self] in
             guard let display = self?.display, let setup = flow.setup else { return [] }
-            return WelcomeDesk(setup: setup, display: display).sentences
+            return WelcomeDesk(setup: setup, display: display, adjust: flow.adjust).sentences
         })
         let host = NSHostingView(rootView: view)
         host.sizingOptions = []
@@ -228,16 +271,21 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
 
 struct WelcomeView: View {
     let flow: WelcomeFlow
+    let extras: () -> FeatureAccessModel?
     let quit: () -> Void
     let sentences: () -> [[WelcomePiece]]
 
-    static func size(of step: WelcomeStep, in flow: WelcomeFlow) -> NSSize {
+    static func size(of step: WelcomeStep, in flow: WelcomeFlow, extras: FeatureAccessModel?) -> NSSize {
         switch step {
         case .choose: WelcomeChoose.size
         case .quick: WelcomeQuick.size
-        case .allow: WelcomeAllow.size(for: flow)
+        case .allow,
+             .ready: WelcomeAllow.size(for: flow)
+        case .extras: extras?.waiting == nil ? WelcomeExtras.size : WelcomeSettingsHelper.size
         case .read,
              .focus,
+             .move,
+             .overview,
              .gap,
              .width: WelcomeRead.size
         }
@@ -245,7 +293,7 @@ struct WelcomeView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let natural = Self.size(of: flow.step, in: flow)
+            let natural = Self.size(of: flow.step, in: flow, extras: extras())
             page.frame(width: natural.width, height: natural.height)
                 .scaleEffect(min(1, proxy.size.width / natural.width), anchor: .topLeading)
         }
@@ -263,14 +311,19 @@ struct WelcomeView: View {
             )
         case .quick:
             WelcomeQuick(preset: flow.quickPreset, problem: problem, use: flow.use, back: flow.back)
-        case .allow:
+        case .allow,
+             .ready:
             WelcomeAllow(flow: flow, quit: quit)
+        case .extras:
+            if let extras = extras() { WelcomeExtras(model: extras, parts: flow.parts, next: flow.next) }
         case .read:
             WelcomeRead(
                 sentences: sentences(), canUndo: flow.setup?.canUndo == true, problem: problem,
-                undo: flow.undoEverything, done: flow.next
+                undo: flow.undoSetup, done: flow.next
             )
         case .focus,
+             .move,
+             .overview,
              .gap,
              .width:
             EmptyView()

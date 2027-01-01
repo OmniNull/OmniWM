@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 import Observation
 import SwiftUI
 
@@ -23,6 +24,17 @@ final class WelcomePracticeModel {
         let isBetweenRows: Bool
     }
 
+    struct Move: Equatable {
+        let window: Spot
+        let place: Spot
+        let name: String
+        let goal: Direction
+
+        var target: CGRect {
+            WelcomePracticeModel.target(in: place.frame, toward: goal)
+        }
+    }
+
     private struct GapDrag {
         let gap: Double
         let pointer: CGFloat
@@ -34,18 +46,28 @@ final class WelcomePracticeModel {
 
     let display: WelcomeDisplay
     @ObservationIgnored private let setup: WelcomeSetup
+    @ObservationIgnored private let isDragging: @MainActor () -> Bool
     @ObservationIgnored private var gapDrag: GapDrag?
     @ObservationIgnored private var focused: WindowToken?
     private(set) var neighbor: Neighbor?
     private(set) var reached: String?
+    private(set) var move: Move?
+    private(set) var isHeld = false
+    private(set) var hasMoved = false
+    private(set) var isOverviewOpen = false
+    private(set) var hasSeenOverview = false
     private(set) var gapPlace: Gap?
     private(set) var gap: Double
     private(set) var look: WelcomeLook?
     var widthPercent = widthRange.upperBound
 
-    init(display: WelcomeDisplay, setup: WelcomeSetup) {
+    init(
+        display: WelcomeDisplay, setup: WelcomeSetup,
+        isDragging: @escaping @MainActor () -> Bool = { NSEvent.pressedMouseButtons != 0 }
+    ) {
         self.display = display
         self.setup = setup
+        self.isDragging = isDragging
         gap = display.gap
         if display.fit.mode == .widthPercent { widthPercent = display.fit.widthPercent.clamped(to: Self.widthRange) }
     }
@@ -65,25 +87,29 @@ final class WelcomePracticeModel {
     func refresh(for step: WelcomeStep) {
         switch step {
         case .focus: refreshNeighbor()
+        case .move: refreshMove()
+        case .overview: noteOverview(controller.windowActionHandler.overviewState)
         case .gap:
-            let place = Self.largestGap(between: spots().map(\.frame), around: monitor.frame.center)
+            let place = Self.largestGap(between: spots().inView.map(\.frame), around: monitor.frame.center)
             if place != gapPlace { gapPlace = place }
         default: break
         }
     }
 
-    private func spots() -> [Spot] {
+    private func spots() -> (all: [Spot], inView: [Spot]) {
         let bounds = monitor.frame.insetBy(dx: -1, dy: -1)
-        return (display.workspaceId.map(controller.workspaceManager.entries) ?? []).compactMap { entry in
-            guard entry.mode == .tiling, entry.hiddenState == nil,
-                  let frame = controller.settledFrame(of: entry.token), bounds.contains(frame)
-            else { return nil }
-            return Spot(token: entry.token, frame: frame)
+        var all: [Spot] = [], inView: [Spot] = []
+        for entry in display.workspaceId.map(controller.workspaceManager.entries) ?? [] where entry.mode == .tiling {
+            guard let frame = controller.settledFrame(of: entry.token) else { continue }
+            let spot = Spot(token: entry.token, frame: frame)
+            all.append(spot)
+            if entry.hiddenState == nil, bounds.contains(frame) { inView.append(spot) }
         }
+        return (all, inView)
     }
 
     private func refreshNeighbor() {
-        let last = focused, spots = spots()
+        let last = focused, spots = spots().inView
         focused = controller.workspaceManager.renderableFocusToken ?? last
         if let focused, focused != last {
             if reached == nil, focused == neighbor?.spot.token, let last,
@@ -106,10 +132,69 @@ final class WelcomePracticeModel {
         let next = (choices.first { $0.1.token == marked } ?? choices.first).map { direction, spot in
             Neighbor(
                 spot: spot, name: name(of: spot.token, among: spots), direction: direction,
-                shortcut: shortcut(for: direction)
+                shortcut: display.shortcut(for: .focus(direction))
             )
         }
         if next != neighbor { neighbor = next }
+    }
+
+    private func refreshMove() {
+        guard !hasMoved else { return }
+        let held = isDragging()
+        if held != isHeld { isHeld = held }
+        guard !held else { return }
+        let (all, spots) = spots()
+        if let move, let window = all.first(where: { $0.token == move.window.token }),
+           let place = all.first(where: { $0.token == move.place.token }),
+           Self.side(of: window.frame, from: place.frame) == move.goal
+        {
+            hasMoved = true
+            self.move = nil
+            return
+        }
+        let token = controller.workspaceManager.renderableFocusToken
+        let next = (spots.first { $0.token == token } ?? spots.first).flatMap { window in
+            spots.filter { $0.token != window.token }
+                .max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+                .map { place in
+                    Move(
+                        window: window, place: place, name: name(of: window.token, among: spots),
+                        goal: goal(at: place.frame, from: window.frame)
+                    )
+                }
+        }
+        if next != move { move = next }
+    }
+
+    private func goal(at place: CGRect, from window: CGRect) -> Direction {
+        let side = Self.side(of: place, from: window)
+        let runsAcross = controller.settings.monitors.effectiveOrientation(for: monitor) == .horizontal
+        return (side == .left || side == .right) == runsAcross ? side : runsAcross ? .right : .down
+    }
+
+    nonisolated static func target(in place: CGRect, toward goal: Direction) -> CGRect {
+        switch goal {
+        case .left,
+             .right:
+            place.divided(atDistance: place.width / 4, from: goal == .left ? .minXEdge : .maxXEdge).slice
+                .insetBy(dx: 0, dy: place.height / 4)
+        case .up,
+             .down:
+            place.divided(atDistance: place.height / 4, from: goal == .up ? .maxYEdge : .minYEdge).slice
+                .insetBy(dx: place.width / 3, dy: 0)
+        }
+    }
+
+    func noteOverview(_ state: OverviewState) {
+        guard !state.isAnimating, state.isOpen != isOverviewOpen else { return }
+        isOverviewOpen = state.isOpen
+        if !state.isOpen { hasSeenOverview = true }
+    }
+
+    static func side(of other: CGRect, from window: CGRect) -> Direction {
+        let across = other.midX - window.midX, along = other.midY - window.midY
+        if abs(across) >= abs(along) { return across < 0 ? .left : .right }
+        return along < 0 ? .down : .up
     }
 
     private func name(of token: WindowToken, among spots: [Spot]) -> String {
@@ -138,13 +223,6 @@ final class WelcomePracticeModel {
         }.max { first, second in
             (first.height.rounded(), -abs(first.midX - center)) < (second.height.rounded(), -abs(second.midX - center))
         }
-    }
-
-    private func shortcut(for direction: Direction) -> String? {
-        guard controller.settings.hotkeysEnabled else { return nil }
-        return controller.hotkeys.configuration.bindings.first {
-            $0.command == .focus(direction) && !$0.binding.isUnassigned
-        }?.binding.humanReadableString
     }
 
     func dragGap(to location: CGPoint) {

@@ -99,10 +99,6 @@ final class OverviewThumbnailCapture {
         sources.values.contains { !$0.published && $0.status != .failed && $0.status != .completed }
     }
 
-    var cachedByteCount: Int {
-        previewCache.values.reduce(0) { $0 + $1.frame.surface.allocationSize }
-    }
-
     var usesStrictCoverage: Bool {
         consumer == .workspaceSwipe
     }
@@ -134,8 +130,7 @@ final class OverviewThumbnailCapture {
         }
         retireStaleSources(for: requests, firstFrameOnly: firstFrameOnly, firstFrameHandles: firstFrameHandles)
         guard !requests.isEmpty, hasCaptureAccess() else {
-            for source in sources.values { retire(source) }
-            sources.removeAll()
+            retireSources()
             onReadinessChange()
             return
         }
@@ -196,13 +191,17 @@ final class OverviewThumbnailCapture {
     func clear() {
         generation &+= 1
         isPresenting = false
-        for source in sources.values { retire(source) }
-        sources.removeAll()
+        retireSources()
         sourceOrder.removeAll()
         coordinator.trimRetainedPreviews()
         if traceRecorder.isActive {
             traceRecorder.record(record(.previewCacheCleared, reason: .retained, bytes: cachedByteCount))
         }
+    }
+
+    func retireSources() {
+        for source in sources.values { retire(source) }
+        sources.removeAll()
     }
 
     private func retire(_ source: Source) {

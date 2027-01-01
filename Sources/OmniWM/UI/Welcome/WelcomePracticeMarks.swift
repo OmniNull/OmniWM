@@ -5,27 +5,68 @@ import SwiftUI
 
 private let mark = SettingsTint.orange.color
 
+struct WelcomeWindowMark: View {
+    let monitor: Monitor
+    let frame: CGRect
+    let title: String
+    let icon: String
+    var isTarget = false
+
+    var body: some View {
+        let frame = monitor.flipped(frame)
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 18)
+                .strokeBorder(mark, style: StrokeStyle(lineWidth: 4, dash: isTarget ? [14, 10] : []))
+                .background(mark.opacity(isTarget ? 0.16 : 0), in: .rect(cornerRadius: 18))
+                .shadow(color: mark.opacity(0.6), radius: 10)
+                .frame(width: frame.width + 8, height: frame.height + 8)
+                .offset(x: frame.minX - 4, y: frame.minY - 4)
+            Label(title, systemImage: icon)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(.black.opacity(0.85))
+                .padding(.horizontal, 16)
+                .frame(height: 38)
+                .background(mark, in: .capsule)
+                .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
+                .fixedSize()
+                .frame(width: frame.width)
+                .offset(x: frame.minX, y: isTarget ? frame.midY - 19 : frame.minY + 56)
+        }
+    }
+}
+
 struct WelcomeFocusMark: View {
     let model: WelcomePracticeModel
 
     var body: some View {
         GeometryReader { _ in
             if model.reached == nil, let neighbor = model.neighbor {
-                let frame = model.monitor.flipped(neighbor.spot.frame)
-                RoundedRectangle(cornerRadius: 18).strokeBorder(mark, lineWidth: 4)
-                    .shadow(color: mark.opacity(0.6), radius: 10)
-                    .frame(width: frame.width + 8, height: frame.height + 8)
-                    .offset(x: frame.minX - 4, y: frame.minY - 4)
-                Label("Switch here", systemImage: "cursorarrow.click")
-                    .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(.black.opacity(0.85))
-                    .padding(.horizontal, 16)
-                    .frame(height: 38)
-                    .background(mark, in: .capsule)
-                    .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
-                    .fixedSize()
-                    .frame(width: frame.width)
-                    .offset(x: frame.minX, y: frame.minY + 56)
+                WelcomeWindowMark(
+                    monitor: model.monitor, frame: neighbor.spot.frame, title: "Switch here", icon: "cursorarrow.click"
+                )
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .accessibilityHidden(true)
+    }
+}
+
+struct WelcomeMoveMark: View {
+    let model: WelcomePracticeModel
+
+    var body: some View {
+        GeometryReader { _ in
+            if let move = model.move {
+                WelcomeWindowMark(
+                    monitor: model.monitor, frame: move.target, title: "Drop it here",
+                    icon: "square.and.arrow.down", isTarget: true
+                )
+                if !model.isHeld {
+                    WelcomeWindowMark(
+                        monitor: model.monitor, frame: move.window.frame, title: "Drag it from the top edge",
+                        icon: "arrow.up"
+                    )
+                }
             }
         }
         .environment(\.colorScheme, .dark)
