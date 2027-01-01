@@ -44,6 +44,8 @@ Keep one macOS Space per display and navigate with OmniWM workspaces instead. Ex
 
 ## First hotkeys to try
 
+These are the standard shortcuts. Quick Setup can use `Option` with H, J, K and L for focus instead, or keep only four shortcuts. **Settings > Shortcuts** shows yours.
+
 | Shortcut | What it does |
 |----------|--------------|
 | `Option + 1-9` | Switch to workspace 1-9 |

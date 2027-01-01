@@ -33,7 +33,7 @@ On a horizontal strip, aim with the centre of the title bar, even if you grabbed
 - **Quick release:** you can sweep across several windows. If you let go before a gap or hint opens, the left half of the target lands your window to its left and the right half to its right. This also applies to the window next to you.
 - **Changing your mind:** move back over the home spot, or over the half of a window that faces it, and the window goes back to its old place. Or press `Escape` while you still hold the button: everything goes back at once, and the window follows the pointer until you let go.
 - **The view stays:** after a drop, the strip goes back to where it was before the drag if the dropped window is visible there.
-- **Keys don't change a drag:** holding `Option`, `Command`, `Control` or `Shift` while dragging a title bar makes no difference. Use the title bar to move a window. Modified drags inside window content are left to the app.
+- **Drag a window by its title bar.** Drags inside a window are left to the app. In **Settings → Mouse** you can choose keys that let you move a window with the left button, or resize it with the right one, from anywhere inside it.
 - **Clicking doesn't scroll:** pressing on a window that is only partly on screen doesn't move the strip. A plain click scrolls it into view when you let go.
 
 ## Reaching windows off screen

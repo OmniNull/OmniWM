@@ -238,7 +238,7 @@ Options for the Dwindle (BSP) layout.
 | `moveToRootStable` | boolean | `true` | Keeps a window on the same screen side when moving it to the root. |
 | `resizeStepPercent` *(optional)* | integer | `5` | Increment for Dwindle grow/shrink actions in percentage points, clamped to 1–100. |
 
-Use **One key press resizes by** under **Splits** in **Settings → Windows** to change the step for axis, focused-window and directional resizing. Dwindle resize shortcuts start unassigned. Assign them in **Settings → Shortcuts**.
+Use **One key press resizes by** under **Splits** in **Settings → Windows** to change the step for axis, focused-window and directional resizing. `Option + Equal` and `Option + Minus` resize windows in both layouts. The other resize commands for splits have no keys at first. Assign them in **Settings → Shortcuts**.
 
 ## borders
 
@@ -759,13 +759,13 @@ Array of workspace definitions.
 
 For `specificDisplay`, `displayUUID` takes precedence when present. Without it, `displayId` and `name` must match a monitor that has no display UUID. A name alone cannot identify the target monitor.
 
-Default: nine workspaces named `1`–`9`, all Niri — `1`–`5` and `8`–`9` on the main monitor, `6` (shown as ❤️) and `7` (shown as 🚀) on the secondary, matching the default `Option + 1`–`9` bindings.
+Default: nine workspaces named `1`–`9`, all Niri — `1`–`5` and `8`–`9` on the main monitor, `6` and `7` on the secondary, matching the default `Option + 1`–`9` bindings.
 
 ```lua
 return {
     workspaces = {
         {
-            displayName = "❤️",
+            displayName = "Mail",
             id = "5953F2BF-A378-4266-91B2-287174C4FA4D",
             layoutType = "niri",
             name = "6",
