@@ -7,7 +7,7 @@ import XCTest
 
 final class SystemStatsSamplerTests: XCTestCase {
     @MainActor
-    func testTheFeedDeliversDiskUsageAndTotal() async throws {
+    func testTheFeedDeliversDiskUsageAndTotal() async {
         final class Latest {
             var data: ShellWidgetData?
         }
@@ -23,13 +23,21 @@ final class SystemStatsSamplerTests: XCTestCase {
         feed.setDemand(keys, cadence: .of([(keys, nil)]))
         await changes.wait { latest.data?.disk != nil && (latest.data?.system?.diskTotal ?? 0) > 0 }
         XCTAssertNotNil(latest.data?.disk)
-        let system = try XCTUnwrap(latest.data?.system)
-        XCTAssertGreaterThan(system.diskTotal, 0)
+        XCTAssertGreaterThan(latest.data?.system?.diskTotal ?? 0, 0)
+    }
 
-        let attributes = try FileManager.default.attributesOfFileSystem(forPath: "/")
-        let available = try XCTUnwrap(attributes[.systemFreeSize] as? NSNumber).doubleValue
-        // Free space can change between the feed sample and the filesystem read.
-        XCTAssertEqual(Double(system.diskTotal - system.diskUsed), available, accuracy: Double(1 << 30))
+    func testFreeDiskSpaceFallsBackWhenMacOSReportsNothingToClear() {
+        func free(_ plain: Int?, clearing: Int64?, of total: Int? = 100) -> Int64? {
+            let disk = SystemStatsSampler.diskUsage(total: total, free: plain, freeWithClearing: clearing)
+            return disk.total > 0 ? disk.total - disk.used : nil
+        }
+        XCTAssertEqual(free(30, clearing: 40), 40)
+        XCTAssertEqual(free(30, clearing: 0), 30)
+        XCTAssertEqual(free(30, clearing: nil), 30)
+        XCTAssertEqual(free(0, clearing: 0), 0)
+        XCTAssertEqual(free(30, clearing: 120), 100)
+        XCTAssertNil(free(nil, clearing: nil))
+        XCTAssertNil(free(30, clearing: 40, of: nil))
     }
 
     @MainActor

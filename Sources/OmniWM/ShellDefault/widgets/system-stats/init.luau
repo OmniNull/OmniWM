@@ -140,8 +140,10 @@ local function model(ctx: Context)
         end
         local disk = system.disk
         m.disk.value = fraction(disk.used, disk.total)
-        m.disk.detail = ctx.format.bytes(disk.used, "file") .. " / " .. ctx.format.bytes(disk.total, "file")
-            .. " · " .. ctx.format.bytes(rounded(math.max(disk.total - disk.used, 0)), "file") .. " free"
+        m.disk.detail = if disk.total > 0
+            then ctx.format.bytes(disk.used, "file") .. " / " .. ctx.format.bytes(disk.total, "file")
+                .. " · " .. ctx.format.bytes(rounded(math.max(disk.total - disk.used, 0)), "file") .. " free"
+            else "Unavailable"
         m.host = { name = system.host.name, chip = system.host.chip, model = system.host.model, os = system.host.os,
             uptime = uptime(system.uptime) }
         m.displays = {}

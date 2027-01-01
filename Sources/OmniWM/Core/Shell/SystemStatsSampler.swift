@@ -335,17 +335,21 @@ enum SystemStatsSampler {
     }
 
     static func diskSample() -> (used: Int64, total: Int64) {
-        let url = URL(fileURLWithPath: "/")
-        guard let values = try? url.resourceValues(forKeys: [
-            .volumeTotalCapacityKey,
-            .volumeAvailableCapacityKey
-        ]),
-            let total = values.volumeTotalCapacity, total > 0,
-            let available = values.volumeAvailableCapacity, available >= 0
-        else {
+        let values = try? URL(fileURLWithPath: "/").resourceValues(forKeys: [
+            .volumeTotalCapacityKey, .volumeAvailableCapacityKey, .volumeAvailableCapacityForImportantUsageKey
+        ])
+        return diskUsage(
+            total: values?.volumeTotalCapacity, free: values?.volumeAvailableCapacity,
+            freeWithClearing: values?.volumeAvailableCapacityForImportantUsage
+        )
+    }
+
+    static func diskUsage(total: Int?, free: Int?, freeWithClearing: Int64?) -> (used: Int64, total: Int64) {
+        let clearable = freeWithClearing.flatMap { $0 > 0 ? $0 : nil }
+        guard let total = total.map(Int64.init), let free = clearable ?? free.map(Int64.init), free >= 0 else {
             return (0, 0)
         }
-        return (Int64(total - min(available, total)), Int64(total))
+        return (total - min(free, total), total)
     }
 
     static func hostInfo() -> SystemStatsHostInfo {
