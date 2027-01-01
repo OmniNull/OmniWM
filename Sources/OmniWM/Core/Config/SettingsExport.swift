@@ -276,6 +276,7 @@ struct SettingsExport: Equatable {
     struct Scratchpads: Codable, Equatable {
         var labels: [String: String]
         var autoHide = false
+        var backdrop: ScratchpadBackdropSettings?
     }
 
     struct Clipboard: Codable, Equatable {
@@ -334,6 +335,7 @@ extension SettingsExport.Scratchpads {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         labels = try container.decode([String: String].self, forKey: .labels)
         autoHide = try container.decodeIfPresent(Bool.self, forKey: .autoHide) ?? false
+        backdrop = try container.decodeIfPresent(ScratchpadBackdropSettings.self, forKey: .backdrop)
     }
 }
 

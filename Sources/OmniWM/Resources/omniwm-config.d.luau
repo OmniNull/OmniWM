@@ -477,6 +477,11 @@ export type OmniWMSettings = {
     }?,
     scratchpads: {
         autoHide: boolean?,
+        backdrop: {
+            blur: number?,
+            dim: number?,
+            enabled: boolean?,
+        }?,
         labels: { [string]: string }?,
     }?,
     shellPermissions: {

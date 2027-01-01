@@ -29,6 +29,7 @@ enum SurfaceDerivation {
             bars: world.barSurfaces(),
             islands: world.islandSurfaces(),
             parkingEdgeMasks: world.parkingEdgeMasks(),
+            scratchpadBackdrops: world.scratchpadBackdrops(),
             niriColumns: niriColumnsForIPC || niriColumnsAreFlexOnly
                 ? world.niriColumnSummaries(usesLiveBackingScale: niriColumnsForIPC) : [:],
             niriColumnsAreFlexOnly: niriColumnsAreFlexOnly

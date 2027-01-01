@@ -34,7 +34,7 @@ enum SettingsControlKey: String, CaseIterable, Codable, Sendable {
     case launcherShell, launcherTerminal, terminalColors
     case statusItem, statusShows, statusAllDisplays, statusBadges, statusNumber, statusAppName, statusLayout, statusIcon
     case menuControls, menuControlHelp, menuItems
-    case workspaceLayout, workspaceWrap, workspaceBack, restoreWindows, scratchpadHide
+    case workspaceLayout, workspaceWrap, workspaceBack, restoreWindows, scratchpadHide, scratchpadBlur
     case arrangeDisplays, focusAcross, moveAcross, followWindow, mouseWarp, lineUp, warpMargin, constrainPointer
     case customMap
     case hyperTrigger, hyperModifiers, pauseTimeout, pausePaste, explainSecure

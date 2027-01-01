@@ -33,6 +33,11 @@ extension SettingsControlKey {
             caption: "Hovering, scrolling and switching workspaces leave them open.", section: .workspaces,
             tint: .orange
         ),
+        .scratchpadBlur: Info(
+            title: "Blur what's behind an open scratchpad", short: "Scratchpad blur", icon: "drop.halffull",
+            undo: "Scratchpads", anchors: ["Scratchpad Backdrop"], words: ["backdrop", "dim", "special workspace"],
+            caption: "Click the blurred area to put the scratchpad away.", section: .workspaces, tint: .orange
+        ),
         .arrangeDisplays: Info(
             title: "Keep hidden windows out of sight", short: "Arrange displays", icon: "display.2",
             undo: "Arrangement", anchors: ["Arrange Displays Automatically"], words: ["corner", "park"],
@@ -129,6 +134,10 @@ extension SettingsControlContext {
             ))
         case .scratchpadHide:
             .toggle(everywhere(settings, \.scratchpadAutoHide, field: .init(.scratchpadsAutoHide)))
+        case .scratchpadBlur:
+            .toggle(everywhere(
+                settings, \.scratchpadBackdrop.enabled, field: .init(.scratchpadsBackdropEnabled)
+            ) { controller.surfaceReconciler.noteWorldChanged() })
         case .arrangeDisplays:
             .toggle(everywhere(
                 settings.monitors, \.arrangesAutomatically, field: .init(.monitorsArrangeAutomatically)

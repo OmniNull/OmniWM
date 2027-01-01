@@ -19,7 +19,7 @@ struct WorkspacesSettingsPage: View {
         SettingsGroup(
             title: "Apps that come back", icon: "clock.arrow.circlepath", tint: .blue, keys: [.restoreWindows]
         ),
-        SettingsGroup(title: "Scratchpads", icon: "tray", tint: .orange, keys: [.scratchpadHide])
+        SettingsGroup(title: "Scratchpads", icon: "tray", tint: .orange, keys: [.scratchpadHide, .scratchpadBlur])
     ]
 
     var body: some View {

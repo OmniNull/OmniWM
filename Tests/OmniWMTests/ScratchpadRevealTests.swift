@@ -2335,6 +2335,33 @@ final class ScratchpadRevealTests: XCTestCase {
         XCTAssertEqual(controller.toggleScratchpad(1), .notFound)
     }
 
+    func testBackdropFollowsTheRevealedSlotAndAClickPutsItAway() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let world = WorldView(controller: controller)
+        let token = addFloatingWindow(pid: 971_901, windowId: 971_951, to: fixture)
+        XCTAssertEqual(assign(token, to: 1, in: fixture), .executed)
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+        XCTAssertTrue(world.scratchpadBackdrops().isEmpty)
+        try completeReveal(token, in: fixture)
+        XCTAssertTrue(world.scratchpadBackdrops().isEmpty)
+
+        controller.settings.scratchpadBackdrop.enabled = true
+
+        XCTAssertEqual(world.scratchpadBackdrops(), [
+            DesiredScratchpadBackdrop(
+                monitorId: fixture.monitor.id, frame: fixture.monitor.frame, members: [token],
+                blurRadius: 30, dim: 0.25
+            )
+        ])
+
+        controller.dismissScratchpad(on: fixture.monitor.id)
+
+        XCTAssertNil(controller.workspaceManager.revealedScratchpadIndex())
+        XCTAssertEqual(controller.workspaceManager.hiddenState(for: token)?.isScratchpad, true)
+        XCTAssertTrue(world.scratchpadBackdrops().isEmpty)
+    }
+
     private struct Fixture {
         let controller: WMController
         let monitor: Monitor

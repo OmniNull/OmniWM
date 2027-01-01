@@ -19,6 +19,9 @@ final class SettingsControlCoverageTests: XCTestCase {
             .generalHotkeysEnabled,
             .scratchpadsLabels
         ],
+        "The scratchpad backdrop has a switch. Its look is set with file preferences.": [
+            .scratchpadsBackdropBlur, .scratchpadsBackdropDim
+        ],
         "The Hidden Bar page edits the active shell profile. Its base values can be set in the file.": [
             .hiddenBarEnabled, .hiddenBarRehideIntervalSeconds
         ],

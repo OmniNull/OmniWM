@@ -30,6 +30,7 @@ final class SurfaceReconciler {
     var frameRegistrationsAvailableForTesting: Bool?
     fileprivate let borderApplier: BorderSurfaceApplier
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
+    private let scratchpadBackdropManager = ScratchpadBackdropManager()
     private let statusBarSettings: StatusBarSettings
     private let applyTabRails: TabRailApply
     private let applyNativeFullscreenPlaceholders: NativeFullscreenPlaceholderApply
@@ -84,6 +85,7 @@ final class SurfaceReconciler {
             self?.noteBorderChanged()
         }
         configureParkingEdgeCallbacks(parkingEdgeMaskManager)
+        configureScratchpadBackdrop(scratchpadBackdropManager)
     }
 
     func noteBorderChanged() {
@@ -274,6 +276,7 @@ extension SurfaceReconciler {
         if forceOrdering {
             applyTabRails(controller, appliedScene.tabRails, true)
             applyNativeFullscreenPlaceholders(controller, appliedScene.placeholders, true)
+            scratchpadBackdropManager.apply(appliedScene.scratchpadBackdrops, forceOrdering: true)
         }
         appliedScene.border = outcome.didApply ? desiredBorder : nil
         if outcome.needsWindowLevelRetry {
@@ -320,6 +323,7 @@ extension SurfaceReconciler {
             applyNativeFullscreenPlaceholders(controller, desired.placeholders, forceOrdering)
         }
         parkingEdgeMaskManager.apply(desired.parkingEdgeMasks)
+        scratchpadBackdropManager.apply(desired.scratchpadBackdrops, forceOrdering: forceOrdering)
         if showsDragSign { controller.mouseEventHandler.refreshDragLanding() }
         appliedScene = desired
         controller.publishPointerEdgeTopology()
@@ -447,6 +451,7 @@ extension SurfaceReconciler {
         restoreInactiveDimming()
         cleanupBorder()
         parkingEdgeMaskManager.removeAll()
+        scratchpadBackdropManager.removeAll()
         nativeFullscreenState.cleanup()
         appliedScene = .empty
         controller?.scriptLayoutObserver?.layoutBaseline = .waitingForServices
