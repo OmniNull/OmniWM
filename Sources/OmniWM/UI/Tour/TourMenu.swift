@@ -8,6 +8,7 @@ struct TourMenu: View {
         var tiles: [StatusMenuTile]
         var on: Set<StatusMenuTile>
         var shelf: [StatusMenuTile]
+        var hasBar = true
         var isEditing = false
     }
 
@@ -93,6 +94,7 @@ struct TourMenu: View {
             }
             HStack(spacing: Self.spacing) {
                 home("Settings", "gearshape")
+                if content.hasBar { home("Edit Bar", "slider.horizontal.below.rectangle") }
                 home("Community", "storefront")
                 home("More", "ellipsis")
             }

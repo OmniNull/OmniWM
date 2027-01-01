@@ -99,6 +99,7 @@ struct TourPage: View {
         }
         .padding(EdgeInsets(top: 20, leading: Self.margin, bottom: 20, trailing: Self.margin))
         .onChange(of: lesson.film) { _, film in tour.adopt(film) }
+        .onChange(of: tour.isStill) { tour.play() }
     }
 
     private var footer: some View {
@@ -130,15 +131,22 @@ private struct TourStage: View {
     let tour: TourModel
     let film: TourFilm
 
+    private var title: String {
+        switch tour.pace {
+        case .playing: "Pause"
+        case .paused: "Continue"
+        case .ended: tour.isStill ? "Start Over" : "Play Again"
+        }
+    }
+
     var body: some View {
         let ready = SettingsPictureLibrary.preparation == nil
-        if tour.isStill {
+        if tour.isStill, tour.part != .widgets {
             TourStills(film: film, ready: ready)
         } else {
-            TourDesk(scene: tour.scene, ready: ready).overlay(alignment: .bottomTrailing) {
+            TourDesk(scene: tour.scene, ready: ready, change: tour.take).overlay(alignment: .bottomTrailing) {
                 Button(action: tour.togglePause) {
-                    Text(tour.pace == .playing ? "Pause" : tour.pace == .paused ? "Continue" : "Play Again")
-                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
                         .padding(.horizontal, 12).frame(height: 27)
                         .background(.black.opacity(0.62), in: .capsule)
                 }
@@ -160,7 +168,10 @@ private struct TourRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if let keys = row.keys {
+            if let icon = row.icon {
+                Image(systemName: icon).font(.system(size: 15, weight: .medium)).frame(width: 26)
+                    .foregroundStyle(isPressed ? AnyShapeStyle(Color.tourAccent) : AnyShapeStyle(.primary))
+            } else if let keys = row.keys {
                 TourKeys(shortcut: keys, isPressed: isPressed)
             } else {
                 Text("No key yet").font(.system(size: 12)).foregroundStyle(.tertiary)
@@ -187,7 +198,7 @@ private struct TourStills: View {
         HStack(spacing: Self.gap) {
             ForEach([("Before", film.opening), ("After", film.peak)], id: \.0) { title, scene in
                 VStack(spacing: 9) {
-                    TourDesk(scene: scene, ready: ready).scaleEffect(scale)
+                    TourDesk(scene: scene, ready: ready).transaction { $0.disablesAnimations = true }.scaleEffect(scale)
                         .frame(width: width, height: TourScene.size.height * scale)
                     Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
                 }

@@ -5,7 +5,7 @@ import AppKit
 
 enum TourTarget: Equatable {
     case settings(SettingsDestination)
-    case store, sponsors
+    case bar, store, sponsors
 
     @MainActor func open(_ controller: WMController) {
         switch self {
@@ -13,6 +13,10 @@ enum TourTarget: Equatable {
             controller.settingsWindowController.show(
                 settings: controller.settings, controller: controller, destination: destination
             )
+        case .bar:
+            let bars = controller.workspaceBarManager
+            guard bars.canEditBar else { return Self.settings(.page(.init(section: .styles))).open(controller) }
+            bars.editBar()
         case .store: controller.openCommunityWindow()
         case .sponsors: controller.openSponsorsWindow()
         }

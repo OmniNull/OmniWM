@@ -17,7 +17,7 @@ extension TourCourse {
             tiles: [
                 bar, borders, dim, awake, .control(.focusFollowsMouse), .control(.moveMouseToFocusedWindow)
             ],
-            on: [bar, borders], shelf: [.columnWidth]
+            on: [bar, borders], shelf: [.columnWidth], hasBar: settings.workspaceBar.enabled
         )
         var film = TourFilm(desk())
         film.move(to: TourMenu.icon)
@@ -124,6 +124,78 @@ extension TourCourse {
         )
     }
 
+    var widgets: TourLesson {
+        var content = TourWidgets.Content(BarOrder(leading: ["apple-menu", "workspaces"], trailing: [
+            "weather", "notifications", "volume", "clock"
+        ]))
+        var start = TourScene()
+        start.displays[0].bar = TourWidgets.bar.height
+        start.arrange([.init(0.5, .story), .init(0.5, .photo)], focus: .story, runsAcross: runsAcross)
+        start.pointer = CGPoint(x: TourScene.size.width / 2, y: TourScene.size.height * 0.7)
+        start.panel = .widgets(content)
+        var film = TourFilm(start)
+        film.move(to: TourWidgets.empty)
+        content.menu = .open
+        film.cut(hold: .milliseconds(900)) {
+            $0.panel = .widgets(content)
+            $0.caption = "Right-click your bar"
+        }
+        content.menu = .onEditBar
+        film.cut(hold: .milliseconds(700)) {
+            $0.pointer = TourWidgets.editBar
+            $0.panel = .widgets(content)
+        }
+        content.menu = nil
+        content.isEditing = true
+        film.cut(hold: .milliseconds(700)) {
+            $0.panel = .widgets(content)
+            $0.caption = nil
+        }
+        let home = TourWidgets.middle(of: "clock", in: content)
+        let bell = TourWidgets.middle(of: "notifications", in: content)
+        film.move(to: home)
+        for (x, hold) in [(home.x, 450), (TourWidgets.middle(of: "volume", in: content).x, 450), (bell.x, 1_100)] {
+            let point = CGPoint(x: x - 6, y: home.y)
+            content.drag("clock", to: point)
+            film.cut(row: 0, hold: .milliseconds(hold)) {
+                $0.pointer = point
+                $0.isHolding = true
+                $0.panel = .widgets(content)
+                $0.caption = "Drag a widget, the others make room"
+            }
+        }
+        content.drop()
+        film.cut(row: 0, hold: .milliseconds(1_500), isPeak: true) {
+            $0.isHolding = false
+            $0.pointer?.y += TourWidgets.bar.height
+            $0.panel = .widgets(content)
+            $0.caption = "Let go, and it stays there"
+        }
+        film.move(to: TourWidgetsPanel.plus(of: "media", in: content))
+        content.add("media")
+        film.cut(row: 1, hold: .milliseconds(1_500)) {
+            $0.panel = .widgets(content)
+            $0.caption = "Plus adds one"
+        }
+        film.cut {
+            $0.pointer = nil
+            $0.caption = "Your turn. Drag any widget here, your own bar stays as it is"
+        }
+        let isOn = settings.workspaceBar.enabled
+        return TourLesson(
+            text: isOn
+                ? "The clock and the weather are widgets, and you decide which ones are there and where. Right-click the bar, or choose Edit Bar in OmniWM’s menu."
+                :
+                "The clock and the weather on OmniWM’s bar are widgets, and you decide which ones are there and where. Your bar is turned off, turn it on here.",
+            rows: [
+                .init(icon: "hand.draw", text: "Drag a widget to its new place"),
+                .init(icon: "plus.circle.fill", text: "Add one from the panel"),
+                .init(icon: "minus.circle.fill", text: "Take one off")
+            ],
+            control: isOn ? .open("Edit My Bar…", .bar) : .settings(.barOn), film: film
+        )
+    }
+
     var community: TourLesson {
         var content = TourStore.Content()
         var start = desk()
@@ -151,13 +223,19 @@ extension TourCourse {
     }
 
     var sponsors: TourLesson {
-        var film = TourFilm(opening(.init(0.5, .story), .init(0.5, .photo), focus: .story))
-        film.cut(isPeak: true) { $0.panel = .sponsors(nil) }
-        for person in 0 ..< 3 { film.cut(hold: .milliseconds(900)) { $0.panel = .sponsors(person) } }
-        film.cut { $0.panel = .sponsors(nil) }
+        var start = desk()
+        start.panel = .sponsors(.init())
+        var film = TourFilm(start)
+        film.cut(hold: .milliseconds(1_200)) { _ in }
+        film.move(to: TourSponsors.firstName)
+        film.cut { $0.panel = .sponsors(.init(chosen: 0)) }
+        film.cut(isPeak: true) {
+            $0.panel = .sponsors(.init(chosen: 0, isClose: true))
+            $0.pointer = nil
+        }
         return TourLesson(
-            text: "OmniWM is free for everyone because people sponsor it. They stand around the letter, and each of them gets their own.",
-            control: .open("Open Sponsors…", .sponsors), film: film
+            text: "Our sponsors help keep OmniWM free for everyone. Choose a name to read our thank-you letter to them. In OmniWM’s menu, it’s under More.",
+            control: .open("Open Omni Sponsors…", .sponsors), film: film
         )
     }
 }

@@ -6,7 +6,8 @@ import Foundation
 @MainActor
 struct TourLesson {
     struct Row: Equatable {
-        let keys: String?
+        var icon: String?
+        var keys: String?
         let text: String
     }
 
@@ -70,6 +71,7 @@ struct TourCourse {
         case .terminal: "A terminal one key away"
         case .menu: "Your menu"
         case .pins: "Your favorite settings"
+        case .widgets: "Widgets on your bar"
         case .community: "Add what others made"
         case .sponsors: "Meet our sponsors"
         }
@@ -85,6 +87,7 @@ struct TourCourse {
         case .terminal: terminal
         case .menu: menu
         case .pins: pins
+        case .widgets: widgets
         case .community: community
         case .sponsors: sponsors
         }

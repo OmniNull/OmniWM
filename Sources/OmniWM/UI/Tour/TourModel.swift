@@ -97,6 +97,7 @@ final class TourModel {
         row = nil
         scene = film.opening
         guard !isStill else {
+            if part == .widgets, let last = film.shots.last { scene = last.scene }
             pace = .ended
             seen.insert(part)
             return
@@ -118,6 +119,19 @@ final class TourModel {
         case .ended:
             play()
         }
+    }
+
+    func take(_ widgets: TourWidgets.Content) {
+        if pace != .ended {
+            stop()
+            row = nil
+            seen.insert(part)
+        }
+        var next = scene
+        next.panel = .widgets(widgets)
+        next.pointer = nil
+        next.caption = nil
+        withAnimation(isStill ? nil : Self.motion) { scene = next }
     }
 
     func stop() {

@@ -54,6 +54,7 @@ struct TourScene: Equatable {
         var frame: CGRect
         var workspaces: [String]
         var current = 0
+        var bar = TourScene.menuBar
         var additions: Set<TourStore.Item> = []
     }
 
@@ -64,8 +65,9 @@ struct TourScene: Equatable {
         case terminal(String, staysOnTop: Bool = false)
         case menu(TourMenu.Content)
         case pins(TourPins.Content)
+        case widgets(TourWidgets.Content)
         case store(TourStore.Content)
-        case sponsors(Int?)
+        case sponsors(TourSponsors.Content)
     }
 
     static let size = CGSize(width: 752, height: 432)
@@ -85,6 +87,7 @@ struct TourScene: Equatable {
     )
     var caption: String?
     var pointer: CGPoint?
+    var isHolding = false
     var dimsOthers = false
 
     var terminalFrame: CGRect {
@@ -100,8 +103,8 @@ struct TourScene: Equatable {
         return CGRect(origin: CGPoint(x: origin.x, y: Self.size.height - origin.y - size.height), size: size)
     }
 
-    static func area(of display: CGRect) -> CGRect {
-        display.divided(atDistance: menuBar, from: .minYEdge).remainder.insetBy(dx: gap, dy: gap)
+    static func area(of display: Display) -> CGRect {
+        display.frame.divided(atDistance: display.bar, from: .minYEdge).remainder.insetBy(dx: gap, dy: gap)
     }
 
     mutating func arrange(
@@ -113,7 +116,7 @@ struct TourScene: Equatable {
             frames = [:]
         }
         if let focus { focused = focus }
-        let area = Self.area(of: displays[display].frame)
+        let area = Self.area(of: displays[display])
         let length = runsAcross ? area.width : area.height, depth = runsAcross ? area.height : area.width
         func place(_ along: CGFloat, _ span: CGFloat, _ across: CGFloat, _ height: CGFloat) -> CGRect {
             let start = along.rounded(), end = (along + span).rounded()
@@ -121,7 +124,7 @@ struct TourScene: Equatable {
             guard !runsAcross else {
                 return CGRect(x: area.minX + start, y: area.minY + top, width: end - start, height: bottom - top)
             }
-            let hidden = area.maxY - start <= area.minY ? Self.menuBar + Self.gap : 0
+            let hidden = area.maxY - start <= area.minY ? displays[display].bar + Self.gap : 0
             return CGRect(
                 x: area.minX + top, y: area.maxY - end - hidden, width: bottom - top, height: end - start
             )
@@ -163,7 +166,7 @@ struct TourScene: Equatable {
     }
 
     mutating func waitOutside(_ window: Window, runsAcross: Bool) {
-        let area = Self.area(of: displays[0].frame)
+        let area = Self.area(of: displays[0])
         let edge: CGRectEdge = runsAcross ? .maxXEdge : .minYEdge
         let half = area.divided(atDistance: (runsAcross ? area.width : area.height) / 2, from: edge).slice
         frames[window] = runsAcross ? half.offsetBy(dx: Self.size.width / 2, dy: 0)

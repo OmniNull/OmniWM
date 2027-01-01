@@ -66,6 +66,7 @@ final class TourTrial: NSObject {
              .switcher,
              .menu,
              .pins,
+             .widgets,
              .community,
              .sponsors: return false
         }

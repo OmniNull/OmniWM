@@ -11,6 +11,12 @@ struct BarOrder: Equatable, Sendable {
     private var center: [String]
     private var trailing: [String]
 
+    init(leading: [String], center: [String] = [], trailing: [String]) {
+        self.leading = leading
+        self.center = center
+        self.trailing = trailing
+    }
+
     init(_ config: ShellConfig) {
         leading = config.leading
         center = config.center

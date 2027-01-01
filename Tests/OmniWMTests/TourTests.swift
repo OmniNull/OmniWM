@@ -52,7 +52,7 @@ final class TourTests: XCTestCase {
                 XCTAssertTrue(film.shots.contains { $0.scene == film.peak }, "\(layout) \(part)")
                 XCTAssertNotEqual(film.peak, film.opening, "\(layout) \(part)")
                 for scene in [film.opening] + film.shots.map(\.scene) {
-                    let areas = scene.displays.map { TourScene.area(of: $0.frame) }
+                    let areas = scene.displays.map { TourScene.area(of: $0) }
                     let tabbed = scene.tabs.map(\.frame)
                     let frames = scene.frames.values.filter { frame in
                         !tabbed.contains { $0.maxX < frame.minX && $0.minY == frame.minY && $0.height == frame.height }
@@ -204,7 +204,7 @@ final class TourTests: XCTestCase {
             return hasField(view)
         }
         XCTAssertTrue(takesKeys(SettingsSearchBox(text: .constant("")) {}))
-        XCTAssertFalse(takesKeys(TourSponsors(chosen: nil)))
+        XCTAssertFalse(takesKeys(TourSponsors(content: .init())))
     }
 
     func testTheSwitcherPlaysInTheChosenLook() {
@@ -241,7 +241,7 @@ final class TourTests: XCTestCase {
                 for scene in [film.opening] + film.shots.map(\.scene) {
                     for frame in scene.frames.values where frame.intersects(bar) {
                         XCTAssertGreaterThan(
-                            frame.maxY, TourScene.area(of: scene.displays[0].frame).minY, "\(layout) \(part)"
+                            frame.maxY, TourScene.area(of: scene.displays[0]).minY, "\(layout) \(part)"
                         )
                     }
                 }
@@ -510,6 +510,8 @@ final class TourTests: XCTestCase {
             for isOn in [true, false] {
                 fixture.settings.windowSwitcher.enabled = isOn
                 fixture.settings.quakeTerminal.enabled = isOn
+                fixture.settings.workspaceBar.enabled = isOn
+                fixture.settings.statusMenu.showControls = isOn
                 fixture.settings.niri.moveWindowStacksIntoColumn = isOn
                 fixture.settings.commandPalette.disabledModes = isOn ? [] : CommandPaletteMode.allCases
                 let tour = tour(fixture)

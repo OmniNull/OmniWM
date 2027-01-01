@@ -6,6 +6,7 @@ import SwiftUI
 struct TourDesk: View {
     let scene: TourScene
     let ready: Bool
+    var change: ((TourWidgets.Content) -> Void)?
 
     private var corner: CGFloat {
         scene.displays.count > 1 ? 10 : 0
@@ -29,12 +30,14 @@ struct TourDesk: View {
                 .clipShape(.rect(cornerRadius: corner))
                 .placed(at: display.frame)
                 .transition(.opacity)
-                TourMenuBar(display: display)
-                    .clipShape(.rect(topLeadingRadius: corner, topTrailingRadius: corner))
-                    .geometryGroup()
-                    .placed(at: display.frame.divided(atDistance: TourScene.menuBar, from: .minYEdge).slice)
-                    .transition(.opacity)
-                    .zIndex(2)
+                if display.bar == TourScene.menuBar {
+                    TourMenuBar(display: display)
+                        .clipShape(.rect(topLeadingRadius: corner, topTrailingRadius: corner))
+                        .geometryGroup()
+                        .placed(at: display.frame.divided(atDistance: display.bar, from: .minYEdge).slice)
+                        .transition(.opacity)
+                        .zIndex(2)
+                }
             }
             ForEach(TourScene.Window.allCases.filter { scene.frames[$0] != nil }, id: \.self) { window in
                 let frame = scene.frames[window] ?? .zero
@@ -72,12 +75,7 @@ struct TourDesk: View {
                     .zIndex(4)
             }
             if let pointer = scene.pointer {
-                Image(systemName: "cursorarrow").font(.system(size: 20, weight: .medium)).foregroundStyle(.black)
-                    .background {
-                        Image(systemName: "cursorarrow").font(.system(size: 24, weight: .bold)).foregroundStyle(.white)
-                    }
-                    .offset(x: pointer.x, y: pointer.y)
-                    .zIndex(5)
+                cursor.offset(x: pointer.x, y: pointer.y).zIndex(5)
             }
         }
         .frame(width: TourScene.size.width, height: TourScene.size.height, alignment: .topLeading)
@@ -85,6 +83,18 @@ struct TourDesk: View {
         .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.white.opacity(0.18)) }
         .environment(\.colorScheme, .dark)
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var cursor: some View {
+        if scene.isHolding {
+            let hand = NSCursor.closedHand
+            Image(nsImage: hand.image).offset(x: -hand.hotSpot.x, y: -hand.hotSpot.y)
+        } else {
+            Image(systemName: "cursorarrow").font(.system(size: 20, weight: .medium)).foregroundStyle(.black)
+                .background {
+                    Image(systemName: "cursorarrow").font(.system(size: 24, weight: .bold)).foregroundStyle(.white)
+                }
+        }
     }
 
     @ViewBuilder private var panel: some View {
@@ -101,8 +111,9 @@ struct TourDesk: View {
         case let .menu(content):
             TourMenu(content: content).transition(.opacity.combined(with: .offset(y: -8)))
         case let .pins(content): TourPins(content: content).transition(.opacity)
+        case let .widgets(content): TourWidgets(content: content, change: change).transition(.opacity)
         case let .store(content): TourStore(content: content).transition(.opacity)
-        case let .sponsors(chosen): TourSponsors(chosen: chosen).transition(.opacity)
+        case let .sponsors(content): TourSponsors(content: content).transition(.opacity)
         case nil:
             EmptyView()
         }

@@ -4,24 +4,41 @@
 import SwiftUI
 
 struct TourSponsors: View {
-    private static let scale: CGFloat = 0.5
+    struct Content: Equatable {
+        var chosen: Int?
+        var isClose = false
+    }
 
-    let chosen: Int?
+    private static let natural = SponsorsWindowController.contentSize
+    private static let scale: CGFloat = 0.47
+    private static let origin = CGPoint(
+        x: (TourScene.size.width - natural.width * scale) / 2, y: TourScene.menuBar + 8
+    )
+    private static let closeOrigin = CGPoint(
+        x: 0,
+        y: TourScene.size.height / 2 + 24 - SponsorRings.center.y
+    )
+
+    static let firstName = CGPoint(
+        x: origin.x + (SponsorRings.size.width + SponsorGuestBook.firstRow.midX) * scale,
+        y: origin.y + SponsorGuestBook.firstRow.midY * scale
+    )
+
+    let content: Content
 
     @State private var model = SponsorsModel()
     @State private var motion = MotionPolicy()
 
     var body: some View {
-        let natural = SponsorsWindowController.contentSize
-        let size = CGSize(width: natural.width * Self.scale, height: natural.height * Self.scale)
+        let origin = content.isClose ? Self.closeOrigin : Self.origin
         SponsorsView(motionPolicy: motion, model: model, isSample: true)
-            .frame(width: natural.width, height: natural.height)
-            .scaleEffect(Self.scale, anchor: .topLeading)
-            .frame(width: size.width, height: size.height, alignment: .topLeading)
-            .clipShape(.rect(cornerRadius: 12))
-            .shadow(color: .black.opacity(0.5), radius: 18, y: 9)
-            .offset(x: (TourScene.size.width - size.width) / 2, y: TourScene.menuBar + 8)
-            .onChange(of: chosen, initial: true) { _, chosen in
+            .frame(width: Self.natural.width, height: Self.natural.height)
+            .clipShape(.rect(cornerRadius: 24))
+            .shadow(color: .black.opacity(0.5), radius: 36, y: 18)
+            .scaleEffect(content.isClose ? 1 : Self.scale, anchor: .topLeading)
+            .frame(width: 0, height: 0, alignment: .topLeading)
+            .offset(x: origin.x, y: origin.y)
+            .onChange(of: content.chosen, initial: true) { _, chosen in
                 if let chosen, model.people.indices.contains(chosen) { model.choose(chosen) } else { model.clear() }
             }
     }

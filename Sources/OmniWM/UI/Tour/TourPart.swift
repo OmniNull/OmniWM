@@ -5,7 +5,7 @@ import SwiftUI
 
 enum TourPart: Int, CaseIterable, Identifiable {
     case find, together, columns, workspaces, switcher, terminal
-    case menu, pins, community, sponsors
+    case menu, pins, widgets, community, sponsors
 
     static let groups = [
         ("Your windows", allCases.filter { $0.rawValue < menu.rawValue }),
@@ -26,6 +26,7 @@ enum TourPart: Int, CaseIterable, Identifiable {
         case .terminal: "terminal"
         case .menu: "menubar.rectangle"
         case .pins: "pin"
+        case .widgets: "slider.horizontal.below.rectangle"
         case .community: "storefront"
         case .sponsors: "heart"
         }
