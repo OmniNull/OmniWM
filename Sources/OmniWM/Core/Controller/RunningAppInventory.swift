@@ -114,11 +114,11 @@ enum RunningAppInventory {
         runningApplications: [NSRunningApplication] = NSWorkspace.shared.runningApplications
     ) -> [RunningAppInfo] {
         let systemApplications = runningApplications.compactMap { app -> RunningAppInfo? in
-            guard app.activationPolicy == .regular else { return nil }
-            let bundleId = app.bundleIdentifier
+            let bundleId = app.bundleIdentifier, pid = app.processIdentifier > 0 ? app.processIdentifier : nil
+            guard app.activationPolicy == .regular, let id = bundleId ?? pid.map({ "pid:\($0)" }) else { return nil }
             return RunningAppInfo(
-                id: bundleId ?? "pid:\(app.processIdentifier)",
-                pid: app.processIdentifier,
+                id: id,
+                pid: pid,
                 bundleId: bundleId,
                 appName: app.localizedName
                     ?? app.executableURL?.deletingPathExtension().lastPathComponent
@@ -140,9 +140,8 @@ enum RunningAppInventory {
             applicationsById[application.id] = application
         }
         let applicationIdByPidId = Dictionary(
-            uniqueKeysWithValues: systemApplications.compactMap { app in
-                app.pid.map { ("pid:\($0)", app.id) }
-            }
+            systemApplications.compactMap { app in app.pid.map { ("pid:\($0)", app.id) } },
+            uniquingKeysWith: { first, _ in first }
         )
 
         for tracked in trackedApplications {
