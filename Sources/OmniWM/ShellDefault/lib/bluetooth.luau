@@ -78,7 +78,7 @@ function bluetooth.model(ctx)
     end
     m.actions = {}
     if not m.granted then
-        m.actions[#m.actions + 1] = { symbol = "lock.fill", text = "Allow Bluetooth access to list devices",
+        m.actions[#m.actions + 1] = { symbol = "lock.fill", text = "Set Up the Bluetooth Device List…",
             command = "bluetooth authorize", wrap = true, prompt = true }
     end
     m.actions[#m.actions + 1] = { symbol = "gearshape", text = "Bluetooth Settings…",

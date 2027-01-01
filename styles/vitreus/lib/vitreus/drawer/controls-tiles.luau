@@ -42,6 +42,7 @@ local function state(ctx, name)
     if name == "bluetooth" then
         local data = ctx.data.bluetooth
         if not data then return false, "Unavailable", false end
+        if data.access ~= "granted" then return false, "Devices", true end
         if not data.power then return false, "Off", true end
         for _, device in data.devices do
             if device.connected then return true, device.name, true end
@@ -60,8 +61,7 @@ local function state(ctx, name)
     end
     if name == "notifications" then
         local data = ctx.data.notifications
-        if not data then return false, "History", true end
-        if data.state == "accessDenied" then return false, "Access denied", true end
+        if not data or data.state == "accessDenied" or data.state == "unavailable" then return false, "History", true end
         if data.state ~= "ready" and data.state ~= "empty" then return false, "Unavailable", true end
         local count = #data.items
         return false, if count == 0 then "No notifications" else tostring(count) .. " saved", true

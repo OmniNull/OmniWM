@@ -396,7 +396,7 @@ local function audioPanel(ctx, m)
             hover = "focus/0.14", onClick = m.permission,
             ui.stack{ w = 26, h = 26, radius = 13, fill = "warning/0.18",
                 ui.symbol{ name = "lock.fill", size = 11, color = "warning" } },
-            ui.text{ text = "Allow System Audio Recording to set app volumes", size = 14,
+            ui.text{ text = m.permissionText, size = 14,
                 maxWidth = AUDIO_CARD - 46, lines = 2 } }
     end
     for _, app in m.apps do

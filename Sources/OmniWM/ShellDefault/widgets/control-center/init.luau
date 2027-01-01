@@ -161,7 +161,7 @@ local function overview(ctx)
         elseif wired then "Connected"
         else network.power and network.ssid or network.connectionStatus
     local devices = if not radio then "Unavailable"
-        elseif not radio.granted then "Allow Access"
+        elseif not radio.granted then "Set Up…"
         elseif not radio.power then "Off"
         elseif radio.connected > 0 then tostring(radio.connected) .. " · " .. "Connected"
         else "On"

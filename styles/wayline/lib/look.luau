@@ -1179,7 +1179,7 @@ return require("./skin")({
             apps[#apps + 1] = ui.row{ w = AUDIO_CARD, h = 44, gap = 10, radius = 7, hover = HOVER,
                 onClick = m.permission,
                 audioWell(28, false, ui.symbol{ name = "lock.fill", size = 12, color = "warning" }),
-                ui.text{ text = "Allow System Audio Recording to set app volumes", size = 12,
+                ui.text{ text = m.permissionText, size = 12,
                     weight = "medium", color = "foreground", maxWidth = AUDIO_CARD - 40, lines = 2 } }
         end
         for _, app in ipairs(m.apps) do

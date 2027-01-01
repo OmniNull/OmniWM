@@ -1397,6 +1397,8 @@ final class ShellStyleLayoutTests: XCTestCase {
                     widget.strings(OMNI_VIEW_POPOUT).contains("Network name hidden"),
                     context
                 ) }
+                let setup = name == "wifi" ? "Set Up Wi-Fi Names with Location Services…" : "Set Up the Bluetooth Device List…"
+                XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(setup), context)
                 try clickCommand(name + " authorize", widget: widget, context: context)
                 for state in name == "wifi" ? ["off", "disconnected"] : ["off", "empty"] {
                     radioFixture(widget, name: name, state: state)
@@ -2799,6 +2801,11 @@ final class ShellStyleLayoutTests: XCTestCase {
                         widget.strings(OMNI_VIEW_POPOUT).contains("Open Calendar"),
                         !celestialPanel || access == "full", context
                     )
+                    XCTAssertEqual(
+                        widget.strings(OMNI_VIEW_POPOUT).contains("Set Up Calendar Events…"),
+                        access != "full",
+                        context
+                    )
                     if access == "full" {
                         XCTAssertFalse(actions.contains("calendar authorize"), context)
                         XCTAssertEqual(actions.filter { $0.hasPrefix("calendar open ") }.count, 2, context)
@@ -3610,10 +3617,16 @@ final class ShellStyleLayoutTests: XCTestCase {
                 )
                 let demand = ShellDataKey.outputs.bit | ShellDataKey.audioApps.bit
                 XCTAssertEqual(stats.deps & demand, demand, context)
-                audioFixture(widget, access: .denied)
-                XCTAssertEqual(widget.renderPopout().filter { $0.kind == .slider }.count, 1, context)
-                widget.layoutPopout()
-                try clickCommand("volume permission", widget: widget, context: context)
+                for access in [AppVolumeAccess.unknown, .denied] {
+                    audioFixture(widget, access: access)
+                    XCTAssertEqual(widget.renderPopout().filter { $0.kind == .slider }.count, 1, context)
+                    widget.layoutPopout()
+                    XCTAssertTrue(
+                        widget.strings(OMNI_VIEW_POPOUT).contains("Set Up App Volume with System Audio Recording…"),
+                        context
+                    )
+                    try clickCommand("volume permission", widget: widget, context: context)
+                }
                 widget.set("volume") { $0.null() }
                 widget.set("outputs") { $0.null() }
                 widget.set("audioApps") { $0.null() }
@@ -3646,7 +3659,7 @@ final class ShellStyleLayoutTests: XCTestCase {
                 widget.text.string($0.action) == "volume permission"
             }.first, name)
             let label = try XCTUnwrap(widget.surface.layout.core.elements {
-                widget.text.string($0.text) == "Allow System Audio Recording to set app volumes"
+                widget.text.string($0.text) == "Set Up App Volume with System Audio Recording…"
             }.first, name)
             let actionFrame = CGRect(widget.surface.layout.core.absoluteFrame(of: action))
             let labelFrame = CGRect(widget.surface.layout.core.absoluteFrame(of: label))

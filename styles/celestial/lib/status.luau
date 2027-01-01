@@ -174,7 +174,7 @@ local function audioPanel(ctx: Context, m)
                 color = device.default and "secondaryContainerForeground" or "foreground" } }
     end
     if m.permission then
-        rows[#rows + 1] = action("Allow System Audio Recording to set app volumes", m.permission,
+        rows[#rows + 1] = action(m.permissionText, m.permission,
             inner, true)
     end
     for _, app in m.apps do

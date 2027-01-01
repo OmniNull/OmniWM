@@ -349,6 +349,26 @@ final class ShellReferenceComponentTests: XCTestCase {
         XCTAssertTrue(fixture.drain().isEmpty)
     }
 
+    func testSetupRowsShowTheFeatureAndSendTheRightCommandAfterRefusal() throws {
+        let devices = try Fixture("devices")
+        let agenda = try Fixture("calendar")
+        for access in ["notDetermined", "denied"] {
+            devices.set("bluetooth", bluetooth([], access: access))
+            agenda.set("calendar", calendar(access: access))
+            try devices.update()
+            try agenda.update()
+            XCTAssertFalse(devices.captions.contains { $0.contains(access) })
+            XCTAssertFalse(agenda.captions.contains { $0.contains(access) })
+            let bluetoothAction = try devices.action(containing: "Set Up the Bluetooth Device List…")
+            let calendarAction = try agenda.action(containing: "Set Up Calendar Events…")
+            XCTAssertEqual(devices.invoke(bluetoothAction), ["bluetooth authorize"])
+            XCTAssertEqual(
+                agenda.invoke(calendarAction),
+                [access == "denied" ? "calendar settings" : "calendar authorize"]
+            )
+        }
+    }
+
     func testPrivacyUsesOnlyActualBooleanStateAndHasNoActions() throws {
         let fixture = try Fixture("privacy")
         for microphone in [false, true] {

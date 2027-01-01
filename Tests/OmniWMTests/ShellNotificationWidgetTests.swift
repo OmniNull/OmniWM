@@ -151,19 +151,31 @@ final class ShellNotificationWidgetTests: XCTestCase {
         }
     }
 
-    func testNativeBellHidesOnlyTheFullDiskAccessIssue() throws {
+    func testBellOffersTheMacListBeforeSetupWithoutAnErrorBadgeOrDatabaseMessage() throws {
         let widget = try ShellRenderedWidget("notifications")
-        let denied = "Notification database access is denied. Check Full Disk Access in System Settings."
-        set(widget, state: "accessDenied")
-        widget.render(ShellBarData())
-        XCTAssertTrue(widget.strings().contains(denied))
-        setNativeClick(widget)
-        widget.render(ShellBarData())
-        XCTAssertFalse(widget.strings().contains(denied))
-        XCTAssertTrue(widget.strings().contains("Notifications"))
-        set(widget, state: "unavailable")
-        widget.render(ShellBarData())
-        XCTAssertTrue(widget.strings().contains("The notification database is unavailable."))
+        let error = "Raw notification database error"
+        for native in [false, true] {
+            if native { setNativeClick(widget) }
+            for state in ["accessDenied", "unavailable"] {
+                widget.set("notifications") {
+                    ShellNotificationsData(state: state, complete: false, error: error).write(into: &$0)
+                }
+                widget.render(ShellBarData())
+                XCTAssertTrue(widget.strings().contains("Notifications"))
+                XCTAssertFalse(widget.strings().contains("bell.badge"))
+                _ = try bell(widget, opensCenter: native)
+                let actions = widget.renderPopout().map { widget.text.string($0.content.action) }
+                XCTAssertEqual(actions.filter { !$0.isEmpty }, ["notifications center", "notifications settings"])
+                let words = widget.strings(OMNI_VIEW_POPOUT)
+                XCTAssertTrue(words.contains("Open macOS’s List"))
+                XCTAssertTrue(words.contains("Set Up…"))
+                XCTAssertTrue(words.contains { $0.contains("Full Disk Access") })
+                XCTAssertFalse(words.contains { $0.contains("database") || $0 == error })
+            }
+            set(widget, state: "queryError")
+            widget.render(ShellBarData())
+            XCTAssertTrue(widget.strings().contains("The notification database could not be read."))
+        }
     }
 
     func testCardsKeepReadableCommunicationAndHideRawMetadata() throws {
@@ -943,7 +955,7 @@ final class ShellNotificationWidgetTests: XCTestCase {
             var bar = ShellBarData()
             bar.style.height = config.barOverride?.settings.height ?? bar.style.height
             widget.render(bar)
-            for state in ["accessDenied", "empty"] {
+            for state in ["accessDenied", "unavailable", "empty"] {
                 set(widget, state: state)
                 widget.layoutPopout()
                 let strings = widget.strings(OMNI_VIEW_POPOUT)
@@ -953,7 +965,11 @@ final class ShellNotificationWidgetTests: XCTestCase {
                     profile
                 )
                 XCTAssertFalse(strings.contains("Refresh"))
-                for action in ["notifications settings"] {
+                let actions = state == "empty" ? ["notifications settings"] : [
+                    "notifications center",
+                    "notifications settings"
+                ]
+                for action in actions {
                     let target = try XCTUnwrap(
                         widget.surface.layout.core
                             .elements { widget.text.string($0.action) == action }.first

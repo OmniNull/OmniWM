@@ -109,7 +109,7 @@ function wifi.model(ctx)
         end
         if data.power and data.location ~= "authorized" then
             m.actions[#m.actions + 1] = { symbol = "location.fill",
-                text = "Allow Location Access to show the network name", command = "wifi authorize",
+                text = "Set Up Wi-Fi Names with Location Services…", command = "wifi authorize",
                 wrap = true, prompt = true }
         end
     end
