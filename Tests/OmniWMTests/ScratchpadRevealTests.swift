@@ -2413,7 +2413,25 @@ final class ScratchpadRevealTests: XCTestCase {
 
         XCTAssertFalse(handler.shouldBlockOwnWindowInput(at: point, windowIdUnderPointer: above.windowId))
         XCTAssertTrue(handler.shouldBlockOwnWindowInput(at: point, windowIdUnderPointer: backdropNumber))
+
+        for (windowOnTop, blocks) in [(backdropNumber, true), (0, true), (above.windowId, false)] {
+            handler.mouseWindowIdProvider = { _ in windowOnTop }
+            XCTAssertEqual(handler.shouldBlockOwnWindowInput(at: point), blocks, "\(windowOnTop)")
+            XCTAssertEqual(handler.shouldBlockOwnWindowGestureInput(at: point), blocks, "\(windowOnTop)")
+        }
+
+        let panelId = "scratchpad-backdrop-panel-test"
+        registry.registerWindowNumber(
+            surfaceId: panelId,
+            policy: SurfacePolicy(
+                kind: .utility, hitTestPolicy: .interactive, capturePolicy: .excluded,
+                suppressesManagedFocusRecovery: false
+            ),
+            windowNumber: 971_962, frameProvider: { area }, visibilityProvider: { true }
+        )
+        defer { registry.unregister(surfaceId: panelId) }
         XCTAssertTrue(handler.shouldBlockOwnWindowInput(at: point))
+        XCTAssertTrue(handler.shouldBlockOwnWindowGestureInput(at: point))
     }
 
     private struct Fixture {
