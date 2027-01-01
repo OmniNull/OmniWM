@@ -44,6 +44,23 @@ final class NewYearGreetingTests: XCTestCase {
         )
     }
 
+    func testWindowIsExactlyAsLargeAsThePicture() throws {
+        let fixture = WelcomeFixture()
+        defer { fixture.cleanup() }
+        let presenter = try greetOnReleaseDay(fixture)
+        fixture.delegate.newYearGreeting.showIfDue(fixture.runtimeState, animates: false) {}
+        let window = try XCTUnwrap(presenter.window)
+        window.contentView?.updateConstraintsForSubtreeIfNeeded()
+        window.layoutIfNeeded()
+        let picture = NewYearGreetingController.pictureSize
+        let scale = NewYearGreetingController.scale(fitting: NSScreen.main?.visibleFrame.size ?? picture)
+        XCTAssertEqual(
+            window.contentRect(forFrameRect: window.frame).size,
+            CGSize(width: picture.width * scale, height: picture.height * scale)
+        )
+        presenter.close()
+    }
+
     func testLetterStaysAboveOrdinaryAppWindows() throws {
         let fixture = WelcomeFixture()
         defer { fixture.cleanup() }

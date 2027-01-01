@@ -31,17 +31,19 @@ struct NewYearGreetingView: View {
     }
 
     var body: some View {
-        picture
-            .overlay(alignment: .topLeading) {
-                letter
-                    .frame(width: Self.page.width * scale, height: Self.page.height * scale)
-                    .offset(x: Self.page.minX * scale, y: Self.page.minY * scale)
-            }
-            .foregroundStyle(ink)
-            .ignoresSafeArea()
-            .allowsWindowActivationEvents()
-            .environment(\.appearsActive, true)
-            .onExitCommand(perform: close)
+        GeometryReader { _ in
+            picture
+                .overlay(alignment: .topLeading) {
+                    letter
+                        .frame(width: Self.page.width * scale, height: Self.page.height * scale)
+                        .offset(x: Self.page.minX * scale, y: Self.page.minY * scale)
+                }
+        }
+        .foregroundStyle(ink)
+        .ignoresSafeArea()
+        .allowsWindowActivationEvents()
+        .environment(\.appearsActive, true)
+        .onExitCommand(perform: close)
     }
 
     private var picture: some View {
