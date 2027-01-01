@@ -7,7 +7,7 @@ import XCTest
 
 final class SystemStatsSamplerTests: XCTestCase {
     @MainActor
-    func testTheFeedDeliversDiskUsageAndTotal() async {
+    func testTheFeedDeliversDiskUsageAndTotal() async throws {
         final class Latest {
             var data: ShellWidgetData?
         }
@@ -23,7 +23,13 @@ final class SystemStatsSamplerTests: XCTestCase {
         feed.setDemand(keys, cadence: .of([(keys, nil)]))
         await changes.wait { latest.data?.disk != nil && (latest.data?.system?.diskTotal ?? 0) > 0 }
         XCTAssertNotNil(latest.data?.disk)
-        XCTAssertGreaterThan(latest.data?.system?.diskTotal ?? 0, 0)
+        let system = try XCTUnwrap(latest.data?.system)
+        XCTAssertGreaterThan(system.diskTotal, 0)
+
+        let attributes = try FileManager.default.attributesOfFileSystem(forPath: "/")
+        let available = try XCTUnwrap(attributes[.systemFreeSize] as? NSNumber).doubleValue
+        // Free space can change between the feed sample and the filesystem read.
+        XCTAssertEqual(Double(system.diskTotal - system.diskUsed), available, accuracy: Double(1 << 30))
     }
 
     @MainActor

@@ -338,14 +338,14 @@ enum SystemStatsSampler {
         let url = URL(fileURLWithPath: "/")
         guard let values = try? url.resourceValues(forKeys: [
             .volumeTotalCapacityKey,
-            .volumeAvailableCapacityForImportantUsageKey
+            .volumeAvailableCapacityKey
         ]),
-            let total = values.volumeTotalCapacity
+            let total = values.volumeTotalCapacity, total > 0,
+            let available = values.volumeAvailableCapacity, available >= 0
         else {
             return (0, 0)
         }
-        let available = values.volumeAvailableCapacityForImportantUsage ?? 0
-        return (Int64(total) - available, Int64(total))
+        return (Int64(total - min(available, total)), Int64(total))
     }
 
     static func hostInfo() -> SystemStatsHostInfo {
