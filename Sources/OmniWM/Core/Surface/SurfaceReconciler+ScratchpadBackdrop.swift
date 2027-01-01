@@ -50,6 +50,18 @@ extension SurfaceReconciler {
 }
 
 extension WMController {
+    func bringForwardOverScratchpadBackdrop(_ token: WindowToken) {
+        guard settings.scratchpadBackdrop.enabled, workspaceManager.hiddenState(for: token) == nil,
+              !workspaceManager.isWindowSuppressedByMacOS(token), let entry = workspaceManager.entry(for: token)
+        else { return }
+        if let axRef = entry.axRef {
+            windowFocusOperations.raiseWindow(axRef.element)
+        } else {
+            _ = shellAppWindowManager.orderFront(token)
+        }
+        surfaceReconciler.noteRestackOccurred()
+    }
+
     func dismissScratchpad(on monitorId: Monitor.ID) {
         guard let index = workspaceManager.revealedScratchpadIndex(),
               let monitor = workspaceManager.monitor(byId: monitorId)

@@ -2362,6 +2362,35 @@ final class ScratchpadRevealTests: XCTestCase {
         XCTAssertTrue(world.scratchpadBackdrops().isEmpty)
     }
 
+    func testWindowJoiningAnOpenSlotComesForwardOverTheBackdropWithoutFocus() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let recorder = fixture.focusRecorder
+        let tokens = (0 ..< 4).map {
+            addFloatingWindow(pid: 971_905 + pid_t($0), windowId: 971_955 + $0, to: fixture)
+        }
+        XCTAssertEqual(assign(tokens[0], to: 1, in: fixture), .executed)
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+        try completeReveal(tokens[0], in: fixture)
+        recorder.reset()
+
+        func join(_ token: WindowToken) {
+            XCTAssertEqual(
+                controller.assignWindowToScratchpad(token, to: 1, preferredMonitor: fixture.monitor), .executed
+            )
+        }
+        join(tokens[1])
+        XCTAssertEqual(recorder.raisedPIDs, [])
+
+        controller.settings.scratchpadBackdrop.enabled = true
+        join(tokens[2])
+        XCTAssertTrue(controller.ensureScratchpadMembership(tokens[3], in: 1))
+
+        XCTAssertEqual(recorder.raisedPIDs, tokens[2...].map(\.pid))
+        XCTAssertEqual(recorder.focusedWindowIds, [])
+        XCTAssertEqual(controller.workspaceManager.selectedManagedToken, tokens[0])
+    }
+
     private struct Fixture {
         let controller: WMController
         let monitor: Monitor
@@ -2372,6 +2401,7 @@ final class ScratchpadRevealTests: XCTestCase {
     private final class FocusRecorder {
         var focusedWindowIds: [UInt32] = []
         var orderedWindowIds: [UInt32] = []
+        var raisedPIDs: [pid_t] = []
         var omniWMActivations = 0
         var frontmostPID: pid_t?
         var focusedTokenByPID: [pid_t: WindowToken] = [:]
@@ -2381,6 +2411,7 @@ final class ScratchpadRevealTests: XCTestCase {
         func reset() {
             focusedWindowIds.removeAll()
             orderedWindowIds.removeAll()
+            raisedPIDs.removeAll()
         }
     }
 
@@ -2410,7 +2441,10 @@ final class ScratchpadRevealTests: XCTestCase {
                     focusRecorder.frontmostPID = pid
                     focusRecorder.focusedWindowIds.append(windowId)
                 },
-                raiseWindow: { _ in },
+                raiseWindow: { element in
+                    var pid: pid_t = 0
+                    if AXUIElementGetPid(element, &pid) == .success { focusRecorder.raisedPIDs.append(pid) }
+                },
                 orderWindow: { windowId in
                     focusRecorder.orderedWindowIds.append(windowId)
                 }
