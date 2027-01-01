@@ -2391,6 +2391,31 @@ final class ScratchpadRevealTests: XCTestCase {
         XCTAssertEqual(controller.workspaceManager.selectedManagedToken, tokens[0])
     }
 
+    func testBackdropBlocksPointerInputOnlyWhereItIsOnTop() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let registry = controller.ownedWindowRegistry
+        let surfaceId = "scratchpad-backdrop-input-test"
+        let backdropNumber = 971_960
+        let area = fixture.monitor.frame
+        registry.registerWindowNumber(
+            surfaceId: surfaceId,
+            policy: SurfacePolicy(
+                kind: .scratchpadBackdrop, hitTestPolicy: .interactive, capturePolicy: .excluded,
+                suppressesManagedFocusRecovery: false
+            ),
+            windowNumber: backdropNumber, frameProvider: { area }, visibilityProvider: { true }
+        )
+        defer { registry.unregister(surfaceId: surfaceId) }
+        let above = addTilingWindow(pid: 971_909, windowId: 971_961, to: fixture)
+        let point = CGPoint(x: area.midX, y: area.midY)
+        let handler = controller.mouseEventHandler
+
+        XCTAssertFalse(handler.shouldBlockOwnWindowInput(at: point, windowIdUnderPointer: above.windowId))
+        XCTAssertTrue(handler.shouldBlockOwnWindowInput(at: point, windowIdUnderPointer: backdropNumber))
+        XCTAssertTrue(handler.shouldBlockOwnWindowInput(at: point))
+    }
+
     private struct Fixture {
         let controller: WMController
         let monitor: Monitor
