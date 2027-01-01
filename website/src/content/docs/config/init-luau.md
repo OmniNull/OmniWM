@@ -306,8 +306,8 @@ Other rows omit it. No row is marked if the window list is unavailable or the wi
 Reading the order does not change focus or require a focus policy.
 
 ```luau
-omniwm.on("window.close", function(ctx)
-    for _, window in ctx.windows do
+omniwm.on("window.close", function(ctx: ConfigWindowEdge)
+    for _, window in ctx.windows or {} do
         if window.topmost then
             omniwm.log(window.id)
             break
