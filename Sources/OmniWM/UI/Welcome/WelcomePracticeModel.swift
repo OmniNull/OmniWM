@@ -121,14 +121,14 @@ final class WelcomePracticeModel {
                 reached = name(of: focused, among: spots)
             }
         }
-        guard reached == nil else { return }
+        let marked = neighbor?.spot.token
+        guard reached == nil, marked == nil || marked != controller.workspaceManager.pendingFocusedToken else { return }
         let choices = [Direction.left, .right, .up, .down].compactMap { direction -> (Direction, Spot)? in
             guard let token = display.destination(of: direction), token != focused,
                   let spot = spots.first(where: { $0.token == token })
             else { return nil }
             return (direction, spot)
         }
-        let marked = neighbor?.spot.token
         let next = (choices.first { $0.1.token == marked } ?? choices.first).map { direction, spot in
             Neighbor(
                 spot: spot, name: name(of: spot.token, among: spots), direction: direction,

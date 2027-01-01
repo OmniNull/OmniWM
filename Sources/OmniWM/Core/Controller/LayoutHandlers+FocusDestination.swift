@@ -18,6 +18,13 @@ extension NiriLayoutHandler {
         }
         return (target as? NiriWindow)?.token
     }
+
+    func selectedToken(in workspaceId: WorkspaceDescriptor.ID) -> WindowToken? {
+        guard let controller,
+              let selected = controller.workspaceManager.niriViewportState(for: workspaceId).selectedNodeId
+        else { return nil }
+        return (controller.niriEngine?.findNode(by: selected, in: workspaceId) as? NiriWindow)?.token
+    }
 }
 
 extension DwindleLayoutHandler {

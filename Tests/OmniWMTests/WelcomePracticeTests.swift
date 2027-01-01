@@ -33,6 +33,33 @@ final class WelcomePracticeTests: XCTestCase {
         XCTAssertEqual(desk.model.reached, desk.controller.windowName(of: desk.windows[0].token))
     }
 
+    func testASwitchFromAFloatingWindowCountsOnceItArrives() throws {
+        let desk = try makeDesk(columns: 2, inView: 2)
+        let floating = WindowToken(pid: pid_t.max, windowId: Int(pid_t.max) - desk.windows.count - 1)
+        _ = WindowAdmissionTestSupport.track(floating, in: desk.workspace, controller: desk.controller)
+        XCTAssertTrue(desk.manager.setWindowMode(.floating, for: floating))
+        try desk.focusInView(1)
+        XCTAssertTrue(desk.manager.setManagedFocus(floating, in: desk.workspace))
+        XCTAssertEqual(desk.manager.renderableFocusToken, floating)
+        desk.model.refresh(for: .focus)
+        let target = desk.windows[0].token
+        XCTAssertEqual(desk.model.neighbor?.spot.token, target)
+
+        XCTAssertTrue(desk.controller.niriLayoutHandler.focusNeighbor(direction: .left))
+        XCTAssertNotEqual(desk.manager.renderableFocusToken, target)
+        desk.model.refresh(for: .focus)
+        XCTAssertEqual(desk.model.neighbor?.spot.token, target)
+        XCTAssertNil(desk.model.reached)
+
+        let request = try XCTUnwrap(desk.controller.intentLedger.activeManagedRequest)
+        XCTAssertTrue(desk.manager.confirmManagedFocus(
+            target, in: desk.workspace, activateWorkspaceOnMonitor: false, requestId: request.requestId
+        ))
+        XCTAssertEqual(desk.manager.renderableFocusToken, target)
+        desk.model.refresh(for: .focus)
+        XCTAssertEqual(desk.model.reached, desk.controller.windowName(of: target))
+    }
+
     func testClosingTheWindowInFrontDoesNotCountAsSwitching() throws {
         let desk = try makeDesk(columns: 2, inView: 2)
         desk.focus(0)
