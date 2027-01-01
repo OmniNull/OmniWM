@@ -925,23 +925,23 @@ struct PolicyParser {
         }
     }
 
-    omni_config_span name() {
+    omni_config_span name(const char *label = "placement names") {
         const auto value = token(L, vm, -1, site);
         if (!value.length || value.length > OMNI_CONFIG_PLACEMENT_NAME_BYTE_LIMIT) {
-            std::snprintf(vm.failure, sizeof vm.failure, "placement names need 1 to %u UTF-8 bytes",
+            std::snprintf(vm.failure, sizeof vm.failure, "%s need 1 to %u UTF-8 bytes", label,
                 OMNI_CONFIG_PLACEMENT_NAME_BYTE_LIMIT);
             reject(L, vm, site, vm.failure);
         }
         for (size_t offset = 0; offset < value.length;) {
             const size_t width = utf8Width(value.data + offset, value.length - offset);
             if (!width) {
-                reject(L, vm, site, "placement names must be valid UTF-8");
+                std::snprintf(vm.failure, sizeof vm.failure, "%s must be valid UTF-8", label);
+                reject(L, vm, site, vm.failure);
             }
             offset += width;
         }
         return value;
     }
-
 };
 
 struct PlacementParser : PolicyParser {
@@ -1086,7 +1086,7 @@ int addFocusPolicy(lua_State *L) {
                 if (field != "bundleId") {
                     reject(L, vm, site, "unknown focusPolicy match field");
                 }
-                policy.bundle_id = parser.name();
+                policy.bundle_id = parser.name("focusPolicy bundle IDs");
             });
             if (!policy.bundle_id.data) {
                 reject(L, vm, site, "focusPolicy match requires bundleId");
