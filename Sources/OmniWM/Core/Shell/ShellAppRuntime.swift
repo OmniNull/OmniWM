@@ -2,6 +2,7 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
+import Synchronization
 
 @MainActor
 final class ShellAppRuntime {
@@ -12,8 +13,11 @@ final class ShellAppRuntime {
     final class Slot {
         let surface: ShellWidgetSurface
         var context: ShellWindowContext
+        var offer: ShellWindowOffer?
         var renderedSequence = 0
         var desktopFocus: UInt64?
+        var failure: ShellScriptFailure?
+        var failureLabel: NSTextField?
 
         init(id: UUID, viewName: String, window: NSWindow, resources: ShellResources, folder: URL) {
             let size = window.contentRect(forFrameRect: window.frame).size
@@ -25,6 +29,7 @@ final class ShellAppRuntime {
             surface.view.autoresizingMask = [.width, .height]
             surface.view.layer?.masksToBounds = true
             window.contentView = surface.view
+            surface.layout.fillRootLimit()
             surface.setRootLimit(size)
         }
     }
@@ -50,7 +55,13 @@ final class ShellAppRuntime {
     weak var desktopPrompts: ShellPermissionPrompts?
     var desktopServices: ShellDesktopServices?
     private(set) var closed = false
-    private(set) var failure: ShellScriptFailure?
+    private(set) var failure: ShellScriptFailure? {
+        didSet {
+            guard let failure, failure != oldValue else { return }
+            Log.shell.error("App \(definition.id): \(failure.message)")
+        }
+    }
+
     var onRender: (() -> Void)?
     var onApprovalsChange: (() -> Void)?
     private(set) var descriptors: [ShellComponentDescriptor] = []
@@ -63,11 +74,13 @@ final class ShellAppRuntime {
     }
 
     let permissions: ShellNetworkPermissions
+    var missingPictures: Set<String> = []
     private var text = ShellTextStore()
     private var epoch = 0
     private var snapshot: ShellAppSnapshot?
     var networkApprovalAdmissionHeld = false
     private var mailbox: AsyncStream<ShellWidgetMessage>.Continuation?
+    private var latestOffer: ShellWindowOffer?
     private var loading: Task<Void, Never>?
     private lazy var outbox = ShellWidgetOutbox { [weak self] deliveries in
         guard let self, !closed, let delivery = deliveries[definition.id],
@@ -108,17 +121,23 @@ final class ShellAppRuntime {
         let rootID = slot.context.id
         let surface = slot.surface
         slots[rootID] = slot
+        surface.onMissingPicture = { [weak self] in self?.note(missingPicture: $0) }
         surface.onAction = { [weak self, weak surface] click in
             guard let self, !closed, let surface, slots[rootID]?.surface === surface else { return }
             var event = click.event
             event.sourceID = surface.sourceID
             if event.grantsFlexCommand { event.invocationID = ShellInvocation.next() }
-            mailbox?.yield(.invoke(
+            post(.invoke(
                 .window(rootID), .window, action: click.action,
                 sequence: click.sequence ?? surface.sequence, event: event
             ))
         }
-        mailbox?.yield(.window(slot.context))
+        post(.window(slot.context))
+    }
+
+    private func post(_ message: ShellWidgetMessage) {
+        guard let mailbox else { return }
+        package.post(message, to: mailbox)
     }
 
     func removeRoot(_ rootID: UUID) {
@@ -127,15 +146,14 @@ final class ShellAppRuntime {
         slot.surface.onUnhandledEscape = nil
         slot.surface.setVisible(false)
         desktopServices?.cancelPresentations(from: slot.surface.sourceID)
-        mailbox?.yield(.removeWindow(rootID))
+        post(.removeWindow(rootID))
     }
 
     func start() {
         guard loading == nil, mailbox == nil, !closed else { return }
         let source: ShellWidgetSource
         do { source = try definition.source() } catch {
-            failure = ShellScriptFailure(kind: .compile, message: error.localizedDescription)
-            onRender?()
+            stop(ShellScriptFailure(kind: .compile, message: error.localizedDescription))
             return
         }
         descriptors = source.componentDescriptors
@@ -147,13 +165,18 @@ final class ShellAppRuntime {
             }
             loading = nil
             if let failure {
-                self.failure = failure
-                onRender?()
+                stop(failure)
                 return
             }
             mailbox = ShellWidgetHost.connect(package)
-            for slot in slots.values { mailbox?.yield(.window(slot.context)) }
+            for slot in slots.values { post(.window(slot.context)) }
         }
+    }
+
+    private func stop(_ failure: ShellScriptFailure) {
+        self.failure = failure
+        for slot in slots.values { slot.failure = failure }
+        finishRender()
     }
 
     func resize(_ size: CGSize, rootID: UUID? = nil) {
@@ -161,7 +184,20 @@ final class ShellAppRuntime {
         guard !closed, let slot = slots[key], size.width.isFinite, size.height.isFinite,
               size.width > 0, size.height > 0 else { return }
         slot.surface.setRootLimit(size)
-        update(key, width: size.width, height: size.height, visible: slot.context.visible)
+        guard slot.context.width != size.width || slot.context.height != size.height else { return }
+        slot.context.width = size.width
+        slot.context.height = size.height
+        guard let mailbox else { return }
+        let posted = package.posted.load(ordering: .acquiring)
+        if let offer = slot.offer, offer.posted == posted, offer === latestOffer || !offer.withdraw() {
+            latestOffer = offer
+            if !offer.merge(size) { mailbox.yield(.window(offer)) }
+            return
+        }
+        let offer = ShellWindowOffer(slot.context, after: posted)
+        slot.offer = offer
+        latestOffer = offer
+        mailbox.yield(.window(offer))
     }
 
     func setVisible(_ visible: Bool, rootID: UUID? = nil) {
@@ -170,7 +206,9 @@ final class ShellAppRuntime {
         let hidesSurface = !visible && slot.context.visible
         slot.surface.setVisible(visible)
         if hidesSurface { desktopServices?.cancelPresentations(from: slot.surface.sourceID) }
-        update(key, width: slot.context.width, height: slot.context.height, visible: visible)
+        guard slot.context.visible != visible else { return }
+        slot.context.visible = visible
+        post(.window(slot.context))
     }
 
     func close() {
@@ -202,17 +240,23 @@ final class ShellAppRuntime {
         guard !closed, delivery.generation == Self.generation else { return }
         if let effects = delivery.effects, !deliverEffects(effects) { return }
         failure = delivery.failure
-        if delivery.epoch != epoch {
-            epoch = delivery.epoch
-            text = ShellTextStore()
+        if !delivery.trees.isEmpty {
+            if delivery.epoch != epoch {
+                epoch = delivery.epoch
+                text = ShellTextStore()
+            }
+            text.ingest(delivery.strings, count: delivery.stringCount, shaped: delivery.shaped)
         }
-        text.ingest(delivery.strings, count: delivery.stringCount)
         for (key, tree) in delivery.trees {
             guard key.view == .window, case let .window(rootID) = key.instance,
                   let slot = slots[rootID] else { continue }
             slot.surface.sequence = tree.sequence
             _ = slot.surface.apply(tree.nodes, text: text)
-            slots[rootID]?.renderedSequence = tree.sequence
+            slot.renderedSequence = tree.sequence
+            slot.failure = nil
+        }
+        for (key, failed) in delivery.failures?.trees ?? [:] {
+            if case let .window(rootID) = key.instance { slots[rootID]?.failure = failed.failure }
         }
         for request in delivery.windowRequests where package.services.contains(request.id) {
             let error: String?
@@ -223,7 +267,7 @@ final class ShellAppRuntime {
             }
             package.services.complete(ShellWindowRequest.completion(id: request.id, error: error))
         }
-        onRender?()
+        finishRender()
     }
 
     func permissionsChanged() {
@@ -254,15 +298,5 @@ final class ShellAppRuntime {
         {
             providerApprovals[approval.key] = approval
         }
-    }
-
-    private func update(_ rootID: UUID, width: Double, height: Double, visible: Bool) {
-        guard let previous = slots[rootID]?.context else { return }
-        let next = ShellWindowContext(
-            id: rootID, width: width, height: height, visible: visible, viewName: previous.viewName
-        )
-        guard next != previous else { return }
-        slots[rootID]?.context = next
-        mailbox?.yield(.window(next))
     }
 }

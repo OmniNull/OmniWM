@@ -9,20 +9,20 @@ Bar widgets and popouts use the same widget package. `render(ctx)` supplies the 
 
 ## Bar lanes
 
-`leading`, `center` and `trailing` are the bar's three groups, in order; widgets in a split bar's active island come from `leading` and `center`. With **Full Width** on, the bar spans the screen edge and the groups sit at its start, center and end; **Notch Mode** then picks where `center` goes on a notched display.
+`leading`, `center` and `trailing` are the bar's three groups, in order; widgets in a split bar's active island come from `leading` and `center`. With **Full width** on, the bar spans the screen edge and the groups sit at its start, center and end; **Around the notch** then picks where `center` goes on a notched display.
 
-When a full-width bar is too crowded, widgets never draw over each other, nor under the notch when **Notch Mode** places `center` beside it. The gaps between widgets tighten first. `priority` lists widgets from most to least important, and the least important widget on the crowded side then gives way. On a horizontal bar, a widget whose root row scrolls, such as the bundled `workspaces`, keeps the room that is left and scrolls inside it: its clipped edge fades and it keeps the focused workspace in view. A plain row of items drops whole items, keeping its start, or its end in `trailing`. A widget with a marquee outside `trailing` is shortened to the room that is left. Any other widget is hidden. On a vertical bar the widget that gives way is cut by just the amount that doesn't fit, keeping its start, or its end in `trailing`, and is hidden when even that isn't enough. Widgets missing from the list rank after it, from the outer edges inward, then `center`.
+When a full-width bar is too crowded, widgets never draw over each other, nor under the notch when **Around the notch** places `center` beside it. The gaps between widgets tighten first. `priority` lists widgets from most to least important, and the least important widget on the crowded side then gives way. The Apple Menu and Privacy widgets show macOS's privacy indicators, so they always give way last. On a horizontal bar, a widget whose root row scrolls, such as the bundled `workspaces`, keeps the room that is left and scrolls inside it: its clipped edge fades and it keeps the focused workspace in view. A plain row of items drops whole items, keeping its start, or its end in `trailing`. A widget with a marquee outside `trailing` is shortened to the room that is left. Any other widget is hidden. On a vertical bar the widget that gives way is cut by just the amount that doesn't fit, keeping its start, or its end in `trailing`, and is hidden when even that isn't enough. Widgets missing from the list rank after it, from the outer edges inward, then `center`.
 
-An enabled full-width bar requests macOS menu-bar auto-hide only at **Overlapping Menu Bar**; **Below Menu Bar**, **Bottom**, **Left** and **Right** leave the preference alone. Moving the last requesting bar to another position, disabling it or quitting OmniWM normally restores the previous preference if it still matches the value OmniWM applied. Another display's full-width bar over the menu bar can keep automatic hiding active because the preference is system-wide. See [Full Width](/features/workspace-bar/#layout-and-appearance-options) for manual hiding and crash recovery. At overlapping top placement, the bar stays above the native menu bar unless its **Window Level** is **Normal** or **Floating**, which lets the revealed menu bar take clicks. **Fill Left of Notch** keeps the bar above the menu bar at every window level. The themed presets reserve their occupied space for tiled windows; **Reserve Space for Workspace Bar** controls this, and an automatically hidden workspace bar does not reserve space.
+An enabled full-width bar requests macOS menu-bar auto-hide only at **Overlapping Menu Bar**; **Below Menu Bar**, **Bottom**, **Left** and **Right** leave the preference alone. Moving the last requesting bar to another position, disabling it or quitting OmniWM normally restores the previous preference if it still matches the value OmniWM applied. Another display's full-width bar over the menu bar can keep automatic hiding active because the preference is system-wide. See [Full Width](/features/workspace-bar/#layout-and-appearance-options) for manual hiding and crash recovery. At overlapping top placement, the bar stays above the native menu bar unless its **Level** is **Normal** or **Floating**, which lets the revealed menu bar take clicks. **Fill Left of Notch** keeps the bar above the menu bar at every window level. The themed presets reserve their occupied space for tiled windows; **Keep windows clear of the bar** controls this, and an automatically hidden workspace bar does not reserve space.
 
-**Settings > Styles & Widgets > Bar** edits them for the selected style: drag to reorder, select **Add Widget…** to choose a group, and select a widget for its options or **Remove from Bar**. Under **Priority**, drag widgets into the order they keep their place on a crowded bar. **Use Style Layout…** restores all three groups and the style's priority together. Right-click a widget on the bar to move it, take it off the bar or open these settings; when the widget uses right-click itself, Option + right-click opens the same menu. Your own widgets in `widgets/` are listed there to add.
+**Edit Bar…** edits them right on the bar, for the style you use: right-click the bar to open it, drag widgets to their place, add more with **Add Widget**, and click one for its options or **Remove from Bar**. Your own widgets in `widgets/` are listed under **My Widgets**. **Put the Style’s Widgets Back** restores all three groups and the style's priority together. Right-click a single widget to edit, move or remove it; when the widget uses right-click itself, Option + right-click opens the same menu. Under **Settings > Bar > When widgets don’t fit**, drag widgets into the order they keep their place on a crowded bar.
 
 ```lua
 -- In ~/.config/omniwm/shell/shell.luau, for the default profile:
 return {
     profiles = {
         default = {
-            leading = { "omniwm", "workspaces", "scratchpads" },
+            leading = { "apple-menu", "app-menu", "omniwm", "workspaces", "scratchpads" },
             center = { "clock" },
             trailing = { "volume", "system-stats" },
             priority = { "workspaces", "clock", "volume", "omniwm", "system-stats" },
@@ -35,17 +35,17 @@ Use the active profile’s name instead of `default`. In that profile folder’s
 
 ### Component buttons
 
-A component package can expose a bar button by listing `"bar"` in `component.manifest.luau`'s `views` and implementing `views.bar(ctx)` in `component.luau`. Place its folder name in `leading`, `center` or `trailing`, or choose it in **Add Widget**. For example, `trailing = { "vpn", "tmux" }` hosts one instance of each component alongside any configured island root. Each instance uses its folder name as its `id`. Its options are the manifest's defaults, replaced by any values for them in `profiles.<profile>.widgets.<name>`. Select the component in **Settings > Styles & Widgets > Bar** to edit these options. Choose **Save** to apply the changes together. An existing widget entry point (`init.luau`) takes precedence for the same name.
+A component package can expose a bar button by listing `"bar"` in `component.manifest.luau`'s `views` and implementing `views.bar(ctx)` in `component.luau`. Place its folder name in `leading`, `center` or `trailing`, or choose it in **Add Widget**. For example, `trailing = { "vpn", "tmux" }` hosts one instance of each component alongside any configured island root. Each instance uses its folder name as its `id`. Its options are the manifest's defaults, replaced by any values for them in `profiles.<profile>.widgets.<name>`. Click the component in **Edit Bar** to edit these options. An existing widget entry point (`init.luau`) takes precedence for the same name.
 
 All displays share the component instance and its optional [provider](/omnishell/reference/providers/). Removing the component from the lanes or disabling the last workspace bar retires the instance and stops its provider. Adding it back uses the existing approval for the same program.
 
 ## Widget options
 
-**Add Widget…** also offers `launcher`, `active-window`, `input-source`, `wifi`, `wifi-networks`, `bluetooth`, `battery-details`, `world-clock`, `privacy` and `control-center`. `wifi-networks` is `wifi` with a list of nearby networks in its popout: click a Known Network or an open network to join it. Long lists scroll. Unsaved secured and enterprise networks, and any network OmniWM cannot join directly, open Wi-Fi Settings, where OmniWM uses Accessibility to select the exact network and start Apple's join flow. It only does so when the row's security in Settings matches the network you clicked. Any password or identity is entered only in macOS; OmniWM does not read credential fields. If the network cannot be selected safely within eight seconds, Settings stays open for a manual join and the widget reports the failed handoff. The handoff continues if its popout closes.
+**Add Widget** also offers `launcher`, `active-window`, `input-source`, `wifi`, `wifi-networks`, `bluetooth`, `battery-details`, `world-clock`, `privacy` and `control-center`. `wifi-networks` is `wifi` with a list of nearby networks in its popout: click a Known Network or an open network to join it. Long lists scroll. Unsaved secured and enterprise networks, and any network OmniWM cannot join directly, open Wi-Fi Settings, where OmniWM uses Accessibility to select the exact network and start Apple's join flow. It only does so when the row's security in Settings matches the network you clicked. Any password or identity is entered only in macOS; OmniWM does not read credential fields. If the network cannot be selected safely within eight seconds, Settings stays open for a manual join and the widget reports the failed handoff. The handoff continues if its popout closes.
 
-With **Transparent Background** and **Show Item Backgrounds** both on, the default widgets draw their own capsules and palette popouts.
+With **Background** set to **None** and **Boxes behind the items** on, the default widgets draw their own capsules and palette popouts.
 
-Select a widget to change supported choices visually. Options follow the actual widget implementation in the selected style; a style that does not use an option does not show it. World Clock provides a location list, and Weather provides city or coordinates, units, and refresh interval. The default widgets also read these values from `profiles.<profile>.widgets.<name>` in `shell.luau`:
+Click a widget in **Edit Bar** to change supported choices visually. Options follow the actual widget implementation in the selected style; a style that does not use an option does not show it. World Clock provides a location list, and Weather provides city or coordinates, units, and refresh interval. The default widgets also read these values from `profiles.<profile>.widgets.<name>` in `shell.luau`:
 
 | Widget | Settings |
 |---|---|
@@ -73,9 +73,9 @@ Use stable element keys for interactive controls. The [UI elements](/omnishell/r
 
 ## Drawers
 
-Configure drawers under **Settings > Styles & Widgets > Drawers**: add a drawer, choose its edge and widgets, arrange them, and adjust hover, close, hover area, and background behavior. **Configure Shortcut…** opens the registered Toggle action; enable the bar or island first if the drawer has not been loaded.
+Set up drawers under **Settings > Bar > Drawers**: add one, choose the edge it comes from and its widgets, drag them into order, and choose how it opens and closes. **Shortcut** leads to its key; turn on the bar or the island first if the drawer has not been loaded.
 
-A `drawer.<id>` stacks the popouts of its widgets in one panel on a screen edge, like a control center. Open it with `shell toggle <id>`, from a click, with **Settings > Keyboard Shortcuts > Toggle \<id\>**, or by moving the pointer to that edge when `hover = true`. Only one drawer or popout is open at a time. `width = 900` limits the hover to that stretch of the edge's middle, and `reach = 10` lets the pointer open it from up to 10 points away from the edge. `close = "leave"` closes it as soon as the pointer leaves it; opened by a click or hotkey, it stays until the pointer has been inside and left. `chrome = false` drops the panel's own background, padding and slide, so the widget draws the whole panel flush against the edge, beside the bar, with room to overshoot.
+A `drawer.<id>` stacks the popouts of its widgets in one panel on a screen edge, like a control center. Open it with `shell toggle <id>`, from a click, with **Settings > Shortcuts > Toggle \<id\>**, or by moving the pointer to that edge when `hover = true`. Only one drawer or popout is open at a time. If its popouts don't fit the screen together, the tallest are limited to one common height and scroll where they have `scroll = true`; the others keep their size. `width = 900` limits the hover to that stretch of the edge's middle, and `reach = 10` lets the pointer open it from up to 10 points away from the edge. `close = "leave"` closes it as soon as the pointer leaves it; opened by a click or hotkey, it stays until the pointer has been inside and left. `chrome = false` drops the panel's own background, padding and slide, so the widget draws the whole panel flush against the edge, beside the bar, with room to overshoot.
 
 ```lua
 -- In ~/.config/omniwm/shell/shell.luau:
@@ -107,6 +107,7 @@ You can also bind `onRightClick = "hidden-bar activate " .. item.id` to forward 
 `ctx.data.hiddenBar.items` stays current while the drawer is closed, so a bar widget can put hidden apps inline, beside the system controls:
 
 ```luau
+--!strict
 -- In ~/.config/omniwm/shell/widgets/menu-extras/init.luau:
 function render(ctx: Context)
     local row = { gap = 2 }
@@ -124,7 +125,7 @@ See [Hidden Bar](/features/hidden-bar/) for concealment setup and Full Disk Acce
 
 ## Menu bar apps
 
-In **Settings > Styles & Widgets > Bar**, choose **Add Widget…** and pick a running app under **Menu Bar Apps**. Choose a lane for its item. You can add more items from the same app or different apps. Each **Menu Bar Item** gets its own slot and settings. Select the item in the bar editor, change its **Options**, then choose **Save**.
+Right-click the bar, choose **Edit Bar… > Add Widget**, and pick a running app under **Menu Bar Items**. You can add more items from the same app or different apps. Each **Menu Bar Item** gets its own slot and settings. Click the item on the bar to change its options.
 
 | Option | Default | Effect |
 | --- | --- | --- |

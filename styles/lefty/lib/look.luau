@@ -7,12 +7,12 @@ local DURATION = 0.18
 local PANEL_GLOW = { 0.35, 0.7, 1.4, 0.35 }
 
 local function scale(ctx): number
-    local height = ctx.data.bar.style.height
+    local height = ctx.select("bar", "style", "height")
     return math.max(height / 40, math.min(1, height / 30))
 end
 
 local function bar(ctx, props)
-    local style = ctx.data.bar.style
+    local style = ctx.select("bar", "style")
     local s = scale(ctx)
     props.gap = props.gap or 5 * s
     props.pad = props.pad or 4 * s
@@ -71,7 +71,7 @@ local function button(name: string, action, props)
 end
 
 local function clockBar(ctx, m)
-    if ctx.data.bar.style.vertical then
+    if ctx.select("bar", "style", "vertical") then
         return nil
     end
     local s = scale(ctx)

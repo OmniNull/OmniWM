@@ -29,7 +29,7 @@ return {
         },
         label = {
             type = "string",
-            title = "Custom label (optional)",
+            title = "Name on the bar",
             default = "",
         },
         clickMode = {
@@ -40,12 +40,12 @@ return {
         },
         reanchorPopover = {
             type = "boolean",
-            title = "Anchor app popovers to bar",
+            title = "Open its window at the bar",
             default = true,
         },
         hideWhenInactive = {
             type = "boolean",
-            title = "Hide when app is not running",
+            title = "Hide it while the app isn’t running",
             default = false,
         },
     },

@@ -130,7 +130,7 @@ extension NiriLayoutEngine {
                     orientation: orientation,
                     availableSpace: horizontal ? workingFrame.width : workingFrame.height,
                     gaps: gap,
-                    contentInset: horizontal ? tabContentInset(for: column) : 0
+                    contentInset: tabPrimaryInset(for: column, orientation: orientation)
                 )
             }
             firstRoom = StripEndPeekRoom(

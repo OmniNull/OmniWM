@@ -10,6 +10,7 @@ GUIDE = ROOT / "website/src/content/docs/config/init-luau.md"
 FIXTURES = ROOT / "Tests/DevToolingTests/Fixtures/luau-check"
 SHELL_DEFINITIONS = ROOT / "Sources/OmniWM/Resources/omniwm.d.luau"
 SHELL_EXAMPLES = ROOT / "website/public/examples/omnishell"
+EXAMPLE_APP = ROOT / "Sources/OmniWM/ShellApps/example"
 STRICT = "--!strict"
 LUA = {"lua", "luau"}
 OPENING_FENCE = re.compile(r"^(?P<indent> {0,3})(?:(?P<fence>`{3,})(?P<info>[^`]*)|(?P<tilde>~{3,})(?P<tildeinfo>.*))$")
@@ -56,10 +57,11 @@ def run(command, files, definitions=DEFINITIONS):
     return subprocess.run([*command, str(definitions), *map(str, files)], capture_output=True, text=True)
 
 
-def check_examples(command, examples=SHELL_EXAMPLES, definitions=SHELL_DEFINITIONS):
-    files = sorted(examples.rglob("*.luau"))
-    if not files:
-        return 0, [f"{examples} has no Luau example files"]
+def check_examples(command, folders=(SHELL_EXAMPLES, EXAMPLE_APP), definitions=SHELL_DEFINITIONS):
+    empty = [f"{folder} has no Luau example files" for folder in folders if not any(folder.rglob("*.luau"))]
+    if empty:
+        return 0, empty
+    files = sorted(path for folder in folders for path in folder.rglob("*.luau"))
     result = run(command, files, definitions)
     if result.returncode != 0 or result.stdout or result.stderr:
         return len(files), [f"OmniShell examples reported diagnostics (exit {result.returncode}):\n{result.stdout}{result.stderr}"]

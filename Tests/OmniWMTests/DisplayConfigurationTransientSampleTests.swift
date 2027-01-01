@@ -161,14 +161,18 @@ final class DisplayConfigurationTransientSampleTests: XCTestCase {
         sampledMonitors = [first, second]
         let observer = DisplayConfigurationObserver(initialMonitors: sampledMonitors) { self.sampledMonitors }
         var events: [DisplayConfigurationObserver.DisplayEvent] = []
+        var samplesWithoutChange = 0
         observer.setEventHandler { events.append($0) }
+        observer.onSampleWithoutChange = { samplesWithoutChange += 1 }
 
         sampledMonitors = [makeMonitor(displayId: 1, name: "First", originX: 0, width: 1), second]
         observer.sampleNow()
+        XCTAssertEqual(samplesWithoutChange, 0)
         sampledMonitors = [first, second]
         observer.sampleNow()
 
         XCTAssertTrue(events.isEmpty)
+        XCTAssertEqual(samplesWithoutChange, 1)
     }
 
     func testSafeApertureChangeResamplesNotchMetadata() async {

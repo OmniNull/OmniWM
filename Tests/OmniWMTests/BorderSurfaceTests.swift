@@ -110,7 +110,7 @@ final class BorderSurfaceTests: XCTestCase {
             BorderWindow.Operations(
                 createLayerPanel: { [weak self] frame in
                     _ = NSApplication.shared
-                    guard let panel = RecordingLayerPanel(frame: frame, prefersNativeRim: true) else { return nil }
+                    guard let panel = RecordingLayerPanel(frame: frame) else { return nil }
                     panel.invalidWindowNumber = self?.failsNextCreation == true
                     self?.failsNextCreation = false
                     self?.layerPanels.append(panel)
@@ -1140,14 +1140,12 @@ final class BorderSurfaceTests: XCTestCase {
         XCTAssertEqual(fade.fromValue as? Double, hiddenOpacity)
         XCTAssertEqual(fade.toValue as? Double, visibleOpacity)
         XCTAssertEqual(root.opacity, Float(visibleOpacity))
-        if panel.usesNativeRim {
-            let rimFade = try XCTUnwrap(panel.borderLayer.animation(forKey: key) as? CABasicAnimation)
-            XCTAssertEqual(rimFade.duration, chosenDuration)
-            XCTAssertEqual(rimFade.keyPath, "rimOpacity")
-            XCTAssertTrue(rimFade.isAdditive)
-            XCTAssertEqual(rimFade.fromValue as? Double, hiddenOpacity - visibleOpacity)
-            XCTAssertEqual(rimFade.toValue as? Double, .zero)
-        }
+        let rimFade = try XCTUnwrap(panel.borderLayer.animation(forKey: key) as? CABasicAnimation)
+        XCTAssertEqual(rimFade.duration, chosenDuration)
+        XCTAssertEqual(rimFade.keyPath, "rimOpacity")
+        XCTAssertTrue(rimFade.isAdditive)
+        XCTAssertEqual(rimFade.fromValue as? Double, hiddenOpacity - visibleOpacity)
+        XCTAssertEqual(rimFade.toValue as? Double, .zero)
         reconciler.noteBorderChanged()
         reconciler.reconcileNow()
         XCTAssertEqual(root.animationKeys(), [key])
@@ -2317,7 +2315,7 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
-    func testFallbackCornerRadiiUsesSystemDefaultOnMacOS26PlusWhenCornersUnavailable() async {
+    func testFallbackCornerRadiiUsesSystemDefaultWhenCornersUnavailable() async {
         let recorder = BorderOperationsRecorder()
         let applier = makeApplier(recorder) { _ in nil }
         defer { applier.cleanup() }
@@ -2325,9 +2323,6 @@ final class BorderSurfaceTests: XCTestCase {
         _ = applier.apply(desired(configRed), forceOrdering: false)
         let panel = recorder.layerPanels.first
         XCTAssertEqual(panel?.renderedCornerRadii, WindowCornerRadii.systemDefault)
-        if ProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 26 {
-            XCTAssertEqual(panel?.renderedCornerRadii, WindowCornerRadii(uniform: 16))
-        }
     }
 }
 

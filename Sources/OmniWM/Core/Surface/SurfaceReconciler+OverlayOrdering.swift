@@ -5,6 +5,23 @@ import CoreGraphics
 import OmniWMLayerCorners
 
 extension SurfaceReconciler {
+    func applyAcceptedTabRailGeometry(
+        _ commands: [TabRailGeometryCommand],
+        workspaceId: WorkspaceDescriptor.ID,
+        displayId: CGDirectDisplayID
+    ) {
+        guard !commands.isEmpty,
+              let controller,
+              controller.hasStartedServices,
+              let monitor = controller.workspaceManager.monitor(for: workspaceId),
+              monitor.displayId == displayId,
+              controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == workspaceId
+        else {
+            return
+        }
+        controller.tabRailManager.applyAnimationGeometry(commands, in: workspaceId)
+    }
+
     static func liveOverlaysBelow(
         _ target: CGWindowID, ring: CGWindowID?, rail: CGWindowID?
     ) -> (ring: Bool, rail: Bool)? {
@@ -19,7 +36,7 @@ extension SurfaceReconciler {
     }
 
     func noteTabSelection(_ token: WindowToken) {
-        guard controller?.settings.tabRailModeUntracked == .overlay else { return }
+        guard controller?.effectiveTabRailMode == .overlay else { return }
         overlayOrderCheckTask?.cancel()
         overlayOrderCheckTask = nil
         pendingOverlaySelection = token
@@ -48,7 +65,7 @@ extension SurfaceReconciler {
         in controller: WMController,
         at location: CGPoint? = nil
     ) -> TabRailWindow? {
-        guard controller.settings.tabRailModeUntracked == .overlay else { return nil }
+        guard controller.effectiveTabRailMode == .overlay else { return nil }
         return controller.tabRailManager.rail(orderedAbove: token.windowId, at: location)
     }
 

@@ -293,6 +293,7 @@ extension LayoutRefreshController {
         )
         applyLayoutMutations(plan, controller: controller)
         publishAcceptedLayoutSurfaces(plan, controller: controller)
+        slidePictures?.follow(plan)
         controller.niriLayoutHandler.followColumnMessage(in: plan.workspaceId)
         controller.niriLayoutHandler.scheduleOverflowCheck()
         if let disposition = plan.dwindleAnimationTargetDisposition {

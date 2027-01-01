@@ -48,7 +48,7 @@ enum CLITableRenderer {
         return lines.joined(separator: "\n")
     }
 
-    private static func sanitizedCell(_ value: String) -> String {
+    static func sanitizedCell(_ value: String) -> String {
         var result = String.UnicodeScalarView()
         result.reserveCapacity(value.unicodeScalars.count)
 

@@ -6,6 +6,7 @@
 #include "OmniWMLuau.h"
 #include "OmniWMScriptHost.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <dispatch/dispatch.h>
@@ -61,11 +62,84 @@ struct ShellPackage {
     bool hasComponentTrees = false;
     uint64_t secondsBit = 0;
     uint64_t componentsBit = 0;
+    uint64_t barBit = 0;
     std::unordered_map<std::string, std::string> modules;
     std::unordered_map<const std::string *, std::vector<const std::string *>> moduleDependencies;
     std::vector<const std::string *> rootModules;
     std::vector<omni_instance *> instances;
     std::vector<uint16_t> generations;
+};
+
+struct ProblemOrigin {
+    uint32_t owner = 0;
+    uint32_t instance = 0;
+    uint64_t view = 0;
+
+    bool operator==(const ProblemOrigin &other) const {
+        return owner == other.owner && instance == other.instance && view == other.view;
+    }
+};
+
+struct ScriptProblem {
+    std::string message;
+    std::vector<ProblemOrigin> origins;
+
+    void note(const ProblemOrigin &origin) {
+        if (std::find(origins.begin(), origins.end(), origin) == origins.end()) { origins.push_back(origin); }
+    }
+};
+
+struct ScriptProblems {
+    std::vector<std::pair<uint64_t, size_t>> keys;
+    std::vector<ScriptProblem> found;
+    std::vector<ScriptProblem> kept;
+    std::vector<std::string> evaluated;
+    std::vector<std::string> listed;
+    uint64_t revision = 0;
+    ProblemOrigin origin;
+
+    bool isNew(uint64_t key) {
+        auto known = std::find_if(keys.begin(), keys.end(), [&](const auto &entry) { return entry.first == key; });
+        if (known == keys.end()) { return found.size() < OMNI_PROBLEM_LIMIT && keys.size() < 4 * OMNI_PROBLEM_LIMIT; }
+        found[known->second].note(origin);
+        return false;
+    }
+
+    void add(uint64_t key, std::string message) {
+        ScriptProblem &problem = entry(found, std::move(message));
+        problem.note(origin);
+        keys.emplace_back(key, &problem - found.data());
+        revision++;
+    }
+
+    void recheck() {
+        for (ScriptProblem &problem : found) {
+            ScriptProblem &same = entry(kept, std::move(problem.message));
+            for (const ProblemOrigin &origin : problem.origins) { same.note(origin); }
+        }
+        found.clear();
+        keys.clear();
+    }
+
+    template <typename Predicate>
+    void drop(Predicate matches) {
+        for (ScriptProblem &problem : kept) {
+            auto gone = std::remove_if(problem.origins.begin(), problem.origins.end(), matches);
+            problem.origins.erase(gone, problem.origins.end());
+        }
+        auto gone = std::remove_if(kept.begin(), kept.end(), [](const ScriptProblem &problem) { return problem.origins.empty(); });
+        if (gone != kept.end()) { revision++; }
+        kept.erase(gone, kept.end());
+    }
+
+    static ScriptProblem &entry(std::vector<ScriptProblem> &problems, std::string message) {
+        auto same = std::find_if(problems.begin(), problems.end(), [&](const ScriptProblem &problem) {
+            return problem.message == message;
+        });
+        if (same != problems.end()) { return *same; }
+        problems.push_back({std::move(message), {}});
+        return problems.back();
+    }
 };
 
 struct ScriptRuntime {
@@ -96,6 +170,7 @@ struct omni_vm : omni_detail::ScriptRuntime {
     std::vector<std::pair<std::string, uint8_t>> fonts;
     std::vector<std::string> unknownFonts;
     bool longFontReported = false;
+    omni_detail::ScriptProblems problems;
     omni_detail::ShellPackage package;
     omni_capture_stats capture{};
     omni_owner_token clickGrant{};

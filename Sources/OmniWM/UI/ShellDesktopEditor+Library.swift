@@ -24,8 +24,7 @@ extension ShellDesktopEditor {
     }
 
     var metadataProblem: String? {
-        let shell = scope == .active ? configuration.metadataError : nil
-        let problems = [shell].compactMap { $0 } + controller.shellAppCatalog.problems
+        let problems = [configuration.metadataError].compactMap(\.self) + controller.shellAppCatalog.problems
         return problems.isEmpty ? nil : problems.joined(separator: "\n")
     }
 
@@ -46,22 +45,6 @@ extension ShellDesktopEditor {
         case let .drawer(id):
             return drawerCandidates(id).map(libraryEntry)
         }
-    }
-
-    @discardableResult
-    func libraryAdd(_ name: String, to target: LibraryTarget, lane: ShellLane = .trailing) async -> Bool {
-        switch target {
-        case .bar: await add(name, to: lane)
-        case .island: await addComponent(name)
-        case let .drawer(id): await addDrawerWidget(name, to: id)
-        }
-    }
-
-    @discardableResult
-    func showOptions(_ widget: String) async -> Bool {
-        let next = Destination(surface: .bar, widget: widget, component: selectedComponent, drawer: selectedDrawer)
-        guard next != destination else { return true }
-        return await request(.destination(next))
     }
 
     private func libraryEntry(_ name: String) -> LibraryEntry {

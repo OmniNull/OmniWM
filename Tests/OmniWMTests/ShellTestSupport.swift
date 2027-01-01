@@ -10,6 +10,19 @@ import XCTest
 
 let failureBound: TimeInterval = 30
 
+func assertRepeatsForever(
+    _ animation: CAAnimation?, file: StaticString = #filePath, line: UInt = #line
+) throws {
+    let animation = try XCTUnwrap(animation, file: file, line: line)
+    let range = animation.preferredFrameRateRange
+    let expected = CAAnimation.endlessFrameRates
+    XCTAssertEqual(animation.repeatCount, .infinity, file: file, line: line)
+    XCTAssertEqual(
+        [range.minimum, range.maximum, range.preferred], [expected.minimum, expected.maximum, expected.preferred],
+        file: file, line: line
+    )
+}
+
 func serialTestQueue(_ label: String) -> DispatchSerialQueue {
     DispatchSerialQueue(label: label, qos: .unspecified, attributes: [], autoreleaseFrequency: .workItem, target: nil)
 }
@@ -133,12 +146,19 @@ func waitForWidgetReport(
     until condition: () -> Bool
 ) async {
     let (changes, changed) = boundedChanges()
-    let published = host.onWidgetsChange
+    let published = host.onWidgetsChange, demanded = host.onVisibleContainersDemandChange
     host.onWidgetsChange = {
         published?()
         changed.yield()
     }
-    defer { host.onWidgetsChange = published }
+    host.onVisibleContainersDemandChange = {
+        demanded?($0)
+        changed.yield()
+    }
+    defer {
+        host.onWidgetsChange = published
+        host.onVisibleContainersDemandChange = demanded
+    }
     await changes.wait(description(), file: file, line: line, until: condition)
 }
 
@@ -236,5 +256,15 @@ extension ShellTextStore {
                 + Int(header.node_count) * MemoryLayout<omni_wire_node>.stride
             ingest(Array(buffer[offset...]), count: Int(header.string_count))
         }
+    }
+}
+
+extension ShellWidgetHost {
+    func failure(of widget: String) -> ShellWidgetFailure? {
+        failures.first { $0.widget == widget }
+    }
+
+    func widgetSlots(for monitor: Monitor.ID) -> [WorkspaceBarShellWidget] {
+        slots(for: monitor).filter { $0.id != ShellFailureBadge.slot }
     }
 }

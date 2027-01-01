@@ -297,6 +297,27 @@ final class ShellStatsSamplingTests: XCTestCase {
         XCTAssertEqual(deliveries.data.last?.cpuDetail, feed.current.cpuDetail)
     }
 
+    func testDiskUsageIsReadAgainWhateverTheTicksAddUpTo() async {
+        let feed = ShellDataFeed(deliver: { _ in })
+        feed.start()
+        defer { feed.stop() }
+        feed.setDemand(ShellDataKey.disk.bit, cadence: .of([]))
+        await samplesFinished(feed)
+        XCTAssertNotNil(feed.diskBytes)
+
+        let read = feed.tick
+        let pace = 2
+        for elapsed in stride(from: 1, to: ShellDataFeed.diskInterval, by: pace) {
+            feed.tick = read + elapsed
+            XCTAssertFalse(feed.sampleSystem(), "after \(elapsed) seconds")
+        }
+        feed.tick = read + ShellDataFeed.diskInterval + 1
+        XCTAssertTrue(feed.sampleSystem())
+        await samplesFinished(feed)
+        feed.tick += pace
+        XCTAssertFalse(feed.sampleSystem())
+    }
+
     func testFailingReadersClearTheirFeedsUntilTheyReadAgain() async throws {
         let disk = try ShellStorageCounters(
             id: 7, name: XCTUnwrap(ShellDiskName("disk0")), isInternal: true, read: 1 << 30, written: 1 << 29

@@ -168,16 +168,15 @@ enum CLIParser {
                     direction: try CLIArgumentParser.parseDirection(positionals[1]),
                     force: flags.contains("--force")
                 )
-            case .rename:
+            case .moveWindows,
+                 .rename:
                 guard remaining.count == descriptor.arguments.count,
                       !remaining.contains(where: { $0.hasPrefix("--") })
-                else {
-                    continue
-                }
-                workspace = .rename(
-                    target: WorkspaceTarget(resolvingInput: remaining[0]),
-                    displayName: remaining[1]
-                )
+                else { continue }
+                let target = WorkspaceTarget(resolvingInput: remaining[0])
+                workspace = descriptor.name == .moveWindows
+                    ? .moveWindows(target: target, destination: WorkspaceTarget(resolvingInput: remaining[1]))
+                    : .rename(target: target, displayName: remaining[1])
             }
             return IPCRequest(id: id, workspace: workspace)
         }

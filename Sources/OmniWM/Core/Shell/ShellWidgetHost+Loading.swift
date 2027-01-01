@@ -7,7 +7,7 @@ import OmniWMIPC
 import OmniWMScriptHost
 
 extension ShellWidgetHost {
-    func load(_ state: WidgetState) {
+    func load(_ state: WidgetState, from package: ShellSourceScan.Package? = nil) {
         guard let outbox else { return }
         guard !configurationCoordinator.packageAdmissionHeld else {
             state.fingerprint.removeAll()
@@ -15,12 +15,16 @@ extension ShellWidgetHost {
         }
         let source: ShellWidgetSource
         do {
-            source = try widgetSource(of: state)
+            source = try package?.source?.get() ?? widgetSource(of: state)
         } catch {
             Self.close(state.loadingPackage)
             state.loadingPackage = nil
             state.loadingGeneration = state.generation
-            report(state, error as? ShellScriptFailure ?? .init(kind: .compile, message: error.localizedDescription))
+            report(
+                state,
+                error as? ShellScriptFailure ?? .init(kind: .compile, message: error.localizedDescription),
+                during: .loading
+            )
             return
         }
         setDeclarations(source, of: state)
@@ -29,6 +33,7 @@ extension ShellWidgetHost {
         nextGeneration += 1
         state.loadingGeneration = nextGeneration
         state.loadingAdmissionGeneration = configurationCoordinator.packageAdmissionGeneration
+        state.loadingComponents = config.island?.components
         let package = ShellWidgetPackage(
             name: state.name, generation: nextGeneration, outbox: outbox, permissions: permissions,
             latestData: latestData, resourceStore: resourceStore,
@@ -96,36 +101,14 @@ extension ShellWidgetHost {
     }
 
     func sourceInput(of sourceURL: URL, name: String, settings: [UInt8]? = nil) -> ShellWidgetSourceLoader.Input {
-        ShellWidgetSourceLoader.Input(
-            name: name, shellDirectory: shellDirectory, sourceURL: sourceURL,
-            directories: config.directories, profile: config.profile,
-            components: sourceURL.deletingLastPathComponent().lastPathComponent == config.island?.root
-                ? config.island?.components : nil,
-            settings: settings
-        )
-    }
-
-    func packageFiles(of sourceURL: URL) -> [(url: URL, path: String)] {
-        let input = sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent)
-        return ShellWidgetSourceLoader.packageFiles(
-            input,
-            components: (try? input.resolveComponents())?.descriptors ?? []
-        )
-    }
-
-    func packageDirectories(of sourceURL: URL) -> [URL] {
-        let input = sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent)
-        return ShellWidgetSourceLoader.packageDirectories(
-            input,
-            components: (try? input.resolveComponents())?.descriptors ?? []
-        )
+        config.sourceInput(of: sourceURL, name: name, settings: settings, in: shellDirectory)
     }
 
     func fingerprint(of sourceURL: URL) -> [String: SettingsFileAccess.Fingerprint] {
-        let input = sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent)
+        var listing = ShellSourceListing()
         return ShellWidgetSourceLoader.fingerprint(
-            input,
-            components: (try? input.resolveComponents())?.descriptors ?? []
+            sourceInput(of: sourceURL, name: sourceURL.deletingLastPathComponent().lastPathComponent),
+            sharing: &listing
         )
     }
 
@@ -154,16 +137,21 @@ extension ShellWidgetHost {
             if state.package == nil, hasFallback(state) {
                 trip(state, failure)
             } else {
-                report(state, failure)
+                report(state, failure, during: .loading)
             }
             return
         }
         let latest: ShellWidgetSource
         do {
-            latest = state.name == config.island?.root ? try widgetSource(of: state) : source
+            latest = state.name == config.island?.root && state.loadingComponents != config.island?.components
+                ? try widgetSource(of: state) : source
         } catch {
             Self.close(package)
-            report(state, ShellScriptFailure(kind: .compile, message: error.localizedDescription))
+            report(
+                state,
+                ShellScriptFailure(kind: .compile, message: error.localizedDescription),
+                during: .loading
+            )
             return
         }
         installPackage(package, source: source, latest: latest, declaration: declaration, for: state)
@@ -181,11 +169,13 @@ extension ShellWidgetHost {
         state.assetPackages = latest.assetPackages
         setDeclarations(latest, of: state)
         for instance in state.instances.values {
-            instance.surface?.assetFolders = latest.assetPackages
+            instance.surface?.replaceAssets(latest.assetPackages)
         }
-        let cleared = clearFailure(state)
-        if popout?.widget == state.name {
-            closePopout()
+        state.problems = ShellWidgetProblems()
+        clearFailure(state, through: .loading)
+        if let popout, popout.widget == state.name {
+            popout.surface.replaceAssets(latest.assetPackages)
+            if !declaration.hasPopout || popout.drawerPlacement != nil { closePopout() }
         }
         if drawer?.sections.contains(where: { $0.widget == state.name }) == true {
             closeDrawer()
@@ -199,6 +189,7 @@ extension ShellWidgetHost {
         state.backgroundDemand = 0
         publishConfigurationCatalog(to: state)
         state.failures = 0
+        state.forgetFailedTrees { _ in true }
         if latest.components != source.components || latest.modules.map(\.path) != source.modules.map(\.path)
             || latest.consent != source.consent
             || latest.componentDescriptors.map(\.consent) != source.componentDescriptors.map(\.consent)
@@ -211,10 +202,12 @@ extension ShellWidgetHost {
         Log.shell.notice("Loaded widget \(state.name)")
         state.mailbox?.yield(.settings(config.widgetSettings[state.name] ?? []))
         state.mailbox?.yield(.interval(interval(of: state)))
-        if place(state) || cleared {
+        if place(state) {
             refreshSlots()
             onLayoutChange()
         }
+        if !willDraw(state) { showFailures() }
+        reopenPopout(of: state)
         publishDemand()
         publishToggleNames(forceWidgetReport: triggerChanged)
     }
@@ -231,9 +224,9 @@ extension ShellWidgetHost {
         let (messages, mailbox) = AsyncStream.makeStream(of: ShellWidgetMessage.self)
         package.capture.attach(mailbox)
         joinTraceCapture(package)
-        package.services.attachWake { mailbox.yield(.services) }
-        package.providerInbox.attachWake { mailbox.yield(.providers) }
-        package.resourceInbox.attachWake { mailbox.yield(.resources) }
+        package.services.attachWake { package.post(.services, to: mailbox) }
+        package.providerInbox.attachWake { package.post(.providers, to: mailbox) }
+        package.resourceInbox.attachWake { package.post(.resources, to: mailbox) }
         package.nativeInput.attach(mailbox)
         Task.detached(priority: .userInitiated) {
             for await message in messages {

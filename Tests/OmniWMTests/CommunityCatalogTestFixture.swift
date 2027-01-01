@@ -64,7 +64,8 @@ extension CommunityCatalogTests {
         in context: Context,
         description: String? = nil, author: String? = nil, tags: [String] = [], stars: Int = 0,
         listed: Date = Date(timeIntervalSinceReferenceDate: 0), published: Date? = nil,
-        capabilities: CatalogCapabilities = .init(), api: Int = CatalogPackage.defaultAPI, minOmniWM: String? = nil
+        capabilities: CatalogCapabilities = .init(), api: Int = CatalogPackage.defaultAPI, minOmniWM: String? = nil,
+        repository: CatalogRepository? = nil, previews: [URL] = [], icon: String? = nil, sponsor: String? = nil
     ) throws -> CatalogPackage {
         let id = id ?? "omniwm-tests/\(name)"
         let data = try CatalogCodec.encode(CatalogPayload(
@@ -80,9 +81,11 @@ extension CommunityCatalogTests {
         try data.write(to: url)
         return CatalogPackage(
             id: id, kind: kind, name: name, version: version, description: description, tags: tags, author: author,
-            license: "MIT", repository: CatalogRepository(id: 0, fullName: id), minOmniWM: minOmniWM, api: api,
+            license: "MIT", repository: repository ?? CatalogRepository(id: 0, fullName: id), minOmniWM: minOmniWM,
+            api: api,
             stars: stars,
-            firstListedAt: listed, lastPublishedAt: published, capabilities: capabilities,
+            firstListedAt: listed, lastPublishedAt: published, capabilities: capabilities, previews: previews,
+            icon: icon, sponsor: sponsor,
             files: files.map {
                 CatalogFile(path: $0.path, size: $0.data.count, sha256: CatalogVerification.sha256($0.data))
             },
@@ -145,8 +148,23 @@ extension CommunityCatalogTests {
 }
 
 extension CommunityCatalog {
-    func installConfirmed(_ listing: CommunityListing) async {
-        await requestInstall(listing)
-        await install(listing)
+    @discardableResult
+    func installConfirmed(_ listing: CommunityListing) async -> Outcome? {
+        guard let review = await requestReview([listing]) else { return nil }
+        return await install(review, approved: [listing.id])[listing.id]
+    }
+}
+
+extension CommunityCatalog {
+    @discardableResult
+    func takeOrNote(_ listing: CommunityListing) async -> Removal? {
+        guard let thing = thing(listing) else {
+            notice = "\(listing.name) isn't installed from here"
+            return nil
+        }
+        do { return try await take(thing) } catch {
+            notice = Self.message(for: error)
+            return nil
+        }
     }
 }

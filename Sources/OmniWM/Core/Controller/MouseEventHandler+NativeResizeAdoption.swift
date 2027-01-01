@@ -64,7 +64,7 @@ extension MouseEventHandler {
         entry: WindowState,
         observedFrame: CGRect?
     ) -> Bool {
-        guard let controller else { return false }
+        guard let controller, entry.axRef != nil else { return false }
         if drag.dwindleResizeWorkspaceId != nil
             || controller.workspaceManager.activeLayoutKind(for: entry.workspaceId) == .dwindle
         {
@@ -118,8 +118,9 @@ extension MouseEventHandler {
         drag.adoptionStartFrame = start
         updateNativeDwindleResize(&drag, entry: entry, observedFrame: observed, renderOnChange: false)
         guard drag.dwindleResizeWorkspaceId != nil else { return false }
+        let changed = controller.dwindleEngine?.interactiveResize?.didChange == true
         finishNativeDwindleResize(&drag)
-        return true
+        return changed
     }
 
     private func nativeResizeStartFrame(

@@ -6,6 +6,7 @@ import Foundation
 
 @MainActor
 final class OverviewWindow: NSPanel {
+    private let desktop = NSVisualEffectView()
     private let overlayView: OverviewView
     private let monitor: Monitor
 
@@ -26,23 +27,26 @@ final class OverviewWindow: NSPanel {
         overlayView.isTabPickerOpen
     }
 
-    var onStripPan: ((Monitor.ID, CGPoint, CGFloat) -> Void)?
+    var onPan: ((Monitor.ID, CGVector) -> Void)?
+    var onControl: ((Monitor.ID, OverviewControl) -> Void)?
+    var onNoticeButton: ((Monitor.ID, OverviewNotice.Button) -> Void)?
+    var onPlacePointed: ((Monitor.ID, CGPoint) -> Void)?
+    var onPlacePressed: ((Monitor.ID, CGPoint) -> Void)?
+    var onWorkspaceNamed: ((Monitor.ID, WorkspaceDescriptor.ID) -> Void)?
     var onWorkspaceSelected: ((Monitor.ID, WorkspaceDescriptor.ID) -> Void)?
-    var onOverflowPillPressed: ((Monitor.ID, OverviewOverflowPill) -> Void)?
+    var onMagnify: ((Monitor.ID, OverviewPinch, CGPoint) -> Void)?
     var onDismiss: ((Monitor.ID) -> Void)?
-    var onScroll: ((Monitor.ID, CGFloat) -> Void)?
     var onScrollEvent: ((Monitor.ID, OverviewScrollInput.Event) -> Void)?
     var onDragBegin: ((Monitor.ID, WindowHandle, CGPoint) -> Void)?
     var onDragUpdate: ((Monitor.ID, CGPoint) -> Void)?
     var onDragEnd: ((Monitor.ID, CGPoint) -> Void)?
+    var contentsScale: CGFloat {
+        overlayView.layerRenderer.contentsScale
+    }
+
     var previewForHandle: ((WindowHandle) -> OverviewPreviewFrame?)? {
         get { overlayView.layerRenderer.previewForHandle }
         set { overlayView.layerRenderer.previewForHandle = newValue }
-    }
-
-    var wallpaperForDisplay: ((CGDirectDisplayID, Int) -> CGImage?)? {
-        get { overlayView.layerRenderer.wallpaperForDisplay }
-        set { overlayView.layerRenderer.wallpaperForDisplay = newValue }
     }
 
     init(monitor: Monitor, palette: OverviewRenderPalette = .default) {
@@ -56,11 +60,11 @@ final class OverviewWindow: NSPanel {
             defer: false
         )
 
-        configurePanel()
+        configurePanel(isDark: palette.style.isDark)
         bindOverlayEvents()
     }
 
-    private func configurePanel() {
+    private func configurePanel(isDark: Bool) {
         isFloatingPanel = true
         isOpaque = false
         backgroundColor = .clear
@@ -78,22 +82,24 @@ final class OverviewWindow: NSPanel {
 
         let bounds = CGRect(origin: .zero, size: monitor.frame.size)
         let container = NSView(frame: bounds)
-        let glass = NSGlassEffectView(frame: bounds)
-        glass.style = .regular
-        glass.appearance = NSAppearance(named: .darkAqua)
-        glass.wantsLayer = true
-        glass.layer?.opacity = 0
-        glass.autoresizingMask = [.width, .height]
+        desktop.frame = bounds
+        desktop.material = .fullScreenUI
+        desktop.blendingMode = .behindWindow
+        desktop.state = .active
+        desktop.appearance = NSAppearance(named: isDark ? .darkAqua : .aqua)
+        desktop.wantsLayer = true
+        desktop.layer?.opacity = 0
+        desktop.autoresizingMask = [.width, .height]
         overlayView.frame = bounds
         overlayView.autoresizingMask = [.width, .height]
-        container.addSubview(glass)
+        container.addSubview(desktop)
         container.addSubview(overlayView)
-        overlayView.layerRenderer.glassLayer = glass.layer
+        overlayView.layerRenderer.desktopLayer = desktop.layer
         contentView = container
     }
 
     private func bindOverlayEvents() {
-        bindRibbonEvents()
+        bindMapEvents()
         overlayView.onWindowSelected = { [weak self] handle in
             guard let self else { return }
             self.onWindowSelected?(self.monitor.id, handle)
@@ -106,17 +112,9 @@ final class OverviewWindow: NSPanel {
             guard let self else { return }
             self.onWorkspaceSelected?(self.monitor.id, workspaceId)
         }
-        overlayView.onOverflowPillPressed = { [weak self] pill in
-            guard let self else { return }
-            self.onOverflowPillPressed?(self.monitor.id, pill)
-        }
         overlayView.onDismiss = { [weak self] in
             guard let self else { return }
             self.onDismiss?(self.monitor.id)
-        }
-        overlayView.onScroll = { [weak self] delta in
-            guard let self else { return }
-            self.onScroll?(self.monitor.id, delta)
         }
         overlayView.onScrollEvent = { [weak self] event in
             guard let self else { return }
@@ -136,7 +134,7 @@ final class OverviewWindow: NSPanel {
         }
     }
 
-    private func bindRibbonEvents() {
+    private func bindMapEvents() {
         overlayView.onClearSearch = { [weak self] in
             guard let self else { return }
             self.onClearSearch?(self.monitor.id)
@@ -149,9 +147,33 @@ final class OverviewWindow: NSPanel {
             guard let self else { return }
             self.onTabSelected?(self.monitor.id, handle)
         }
-        overlayView.onStripPan = { [weak self] point, delta in
+        overlayView.onPan = { [weak self] delta in
             guard let self else { return }
-            self.onStripPan?(self.monitor.id, point, delta)
+            self.onPan?(self.monitor.id, delta)
+        }
+        overlayView.onControl = { [weak self] control in
+            guard let self else { return }
+            self.onControl?(self.monitor.id, control)
+        }
+        overlayView.onPlacePointed = { [weak self] point in
+            guard let self else { return }
+            self.onPlacePointed?(self.monitor.id, point)
+        }
+        overlayView.onPlacePressed = { [weak self] point in
+            guard let self else { return }
+            self.onPlacePressed?(self.monitor.id, point)
+        }
+        overlayView.onNoticeButton = { [weak self] button in
+            guard let self else { return }
+            self.onNoticeButton?(self.monitor.id, button)
+        }
+        overlayView.onWorkspaceNamed = { [weak self] workspaceId in
+            guard let self else { return }
+            self.onWorkspaceNamed?(self.monitor.id, workspaceId)
+        }
+        overlayView.onMagnify = { [weak self] pinch, point in
+            guard let self else { return }
+            self.onMagnify?(self.monitor.id, pinch, point)
         }
     }
 
@@ -189,8 +211,8 @@ final class OverviewWindow: NSPanel {
         _ layout: OverviewLayout,
         state: OverviewState,
         searchQuery: String,
+        isSearchTextSelected: Bool = false,
         selectedWindowHandle: WindowHandle?,
-        palette: OverviewRenderPalette? = nil,
         animationsEnabled: Bool = true,
         selection: OverviewSelection? = nil,
         update: OverviewLayoutUpdate = .preserve
@@ -199,12 +221,16 @@ final class OverviewWindow: NSPanel {
             layout,
             state: state,
             searchQuery: searchQuery,
+            isSearchTextSelected: isSearchTextSelected,
             selectedWindowHandle: selectedWindowHandle,
-            palette: palette,
             animationsEnabled: animationsEnabled,
             selection: selection,
             update: update
         )
+    }
+
+    func scroll(to layout: OverviewLayout) -> OverviewScrollOutcome {
+        overlayView.scroll(to: layout)
     }
 
     func updatePreview(_ frame: OverviewPreviewFrame?, for handle: WindowHandle, animated: Bool = true) {
@@ -223,7 +249,28 @@ final class OverviewWindow: NSPanel {
         overlayView.presentProgress(progress)
     }
 
+    func show(_ notice: OverviewNotice) {
+        overlayView.show(notice)
+    }
+
+    func hideNotice() {
+        overlayView.layerRenderer.notice.hide()
+    }
+
+    func show(_ moving: OverviewMoveState?) {
+        overlayView.moving = moving
+    }
+
+    func updateDropTarget(_ target: OverviewDragTarget?) {
+        overlayView.updateDropTarget(target)
+    }
+
+    func outline(_ handle: WindowHandle?) {
+        overlayView.takenHandle = handle
+    }
+
     func updatePalette(_ palette: OverviewRenderPalette) {
+        desktop.appearance = NSAppearance(named: palette.style.isDark ? .darkAqua : .aqua)
         overlayView.updatePalette(palette)
     }
 }

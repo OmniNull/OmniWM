@@ -58,7 +58,6 @@ final class FocusPolicyWindowFrontingTests: XCTestCase {
         XCTAssertTrue(engine.evaluate(.windowFronting).allowsFocusChange)
         for source: ActivationEventSource in [
             .workspaceDidActivateApplication,
-            .cgsFrontAppChanged,
             .focusedWindowChanged
         ] {
             XCTAssertTrue(engine.evaluate(.managedAppActivation(source: source)).allowsFocusChange)
@@ -78,7 +77,10 @@ final class FocusPolicyWindowFrontingTests: XCTestCase {
         XCTAssertFalse(engine.evaluate(.focusFollowsMouse).allowsFocusChange)
         XCTAssertTrue(engine.evaluate(.managedFocusRecovery).allowsFocusChange)
         XCTAssertTrue(engine.evaluate(.windowFronting).allowsFocusChange)
-        XCTAssertTrue(engine.evaluate(.managedAppActivation(source: .cgsFrontAppChanged)).allowsFocusChange)
+        XCTAssertTrue(
+            engine.evaluate(.managedAppActivation(source: .workspaceDidActivateApplication))
+                .allowsFocusChange
+        )
 
         selectionActive = false
 
@@ -94,7 +96,10 @@ final class FocusPolicyWindowFrontingTests: XCTestCase {
 
         XCTAssertEqual(engine.activeLease?.owner, .nativeMenu)
         XCTAssertFalse(engine.evaluate(.focusFollowsMouse).allowsFocusChange)
-        XCTAssertFalse(engine.evaluate(.managedAppActivation(source: .cgsFrontAppChanged)).allowsFocusChange)
+        XCTAssertFalse(
+            engine.evaluate(.managedAppActivation(source: .workspaceDidActivateApplication))
+                .allowsFocusChange
+        )
         XCTAssertTrue(engine.evaluate(.managedFocusRecovery).allowsFocusChange)
 
         engine.beginLease(owner: .statusPanel, reason: "status_panel", duration: nil)
@@ -103,7 +108,10 @@ final class FocusPolicyWindowFrontingTests: XCTestCase {
         XCTAssertEqual(engine.activeLease?.owner, .statusPanel)
         XCTAssertFalse(engine.evaluate(.focusFollowsMouse).allowsFocusChange)
         XCTAssertFalse(engine.evaluate(.managedFocusRecovery).allowsFocusChange)
-        XCTAssertTrue(engine.evaluate(.managedAppActivation(source: .cgsFrontAppChanged)).allowsFocusChange)
+        XCTAssertTrue(
+            engine.evaluate(.managedAppActivation(source: .workspaceDidActivateApplication))
+                .allowsFocusChange
+        )
 
         engine.endLease(owner: .statusPanel)
 
@@ -124,9 +132,8 @@ final class FocusPolicyWindowFrontingTests: XCTestCase {
         controller.focusPolicyEngine.beginLease(owner: .statusPanel, reason: "status_panel", duration: nil)
 
         controller.axEventHandler.handleAppActivation(pid: pid, source: .workspaceDidActivateApplication)
-        controller.axEventHandler.handleAppActivation(pid: pid, source: .cgsFrontAppChanged)
 
-        XCTAssertEqual(resolvedPids, [pid, pid])
+        XCTAssertEqual(resolvedPids, [pid])
         XCTAssertTrue(controller.workspaceManager.nativeFocusOwner.isExternal)
         XCTAssertTrue(controller.shouldSuppressManagedFocusRecovery)
     }

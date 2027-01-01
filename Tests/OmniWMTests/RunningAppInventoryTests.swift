@@ -1,11 +1,65 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import Foundation
+import AppKit
 @testable import OmniWM
 import XCTest
 
 final class RunningAppInventoryTests: XCTestCase {
+    private final class AppWithoutProcess: NSRunningApplication, @unchecked Sendable {
+        private let bundle: String?
+
+        init(bundle: String?) {
+            self.bundle = bundle
+            super.init()
+        }
+
+        override var processIdentifier: pid_t {
+            -1
+        }
+
+        override var activationPolicy: NSApplication.ActivationPolicy {
+            .regular
+        }
+
+        override var bundleIdentifier: String? {
+            bundle
+        }
+
+        override var localizedName: String? {
+            bundle
+        }
+
+        override var executableURL: URL? {
+            nil
+        }
+
+        override var icon: NSImage? {
+            nil
+        }
+    }
+
+    @MainActor
+    func testAppsWithoutAProcessNumberAreListedOnceEach() {
+        let bundles = ["com.example.first", "com.example.second"]
+        let running = (bundles + [nil]).map(AppWithoutProcess.init)
+
+        let result = RunningAppInventory.rulePickerCandidates(trackedApplications: [], runningApplications: running)
+
+        XCTAssertEqual(result.map(\.id), bundles)
+        XCTAssertEqual(result.map(\.pid), [nil, nil])
+    }
+
+    func testMergeKeepsApplicationsThatShareAProcessNumber() {
+        let applications = ["com.example.first", "com.example.second"].map {
+            application(id: $0, pid: 49, bundleId: $0, name: $0)
+        }
+
+        let result = RunningAppInventory.merge(systemApplications: applications, trackedApplications: [])
+
+        XCTAssertEqual(result.map(\.id), applications.map(\.id))
+    }
+
     func testMergeKeepsSystemOnlyApplication() throws {
         let system = application(
             id: "com.example.system",

@@ -92,7 +92,8 @@ extension CrossDisplayDragTests {
                 ? dwindleHistoryFrames(fixture, tokens: tokens, cut: area.height / 2, horizontal: false)
                 : dwindleHistoryFrames(
                     fixture, tokens: tokens,
-                    cut: area.width * fixture.dwindle.settings.ratioToFraction(1 + fixture.dwindle.settings.resizeStep)
+                    cut: area.width * fixture.dwindle.settings
+                        .ratioToFraction(1 + fixture.controller.settings.dwindle.resizeStepRatio)
                 )
             stepDwindleHistoryCommand(command, fixture)
             XCTAssertEqual(fixture.dwindle.currentFrames(in: fixture.source), resized)
@@ -211,7 +212,7 @@ extension CrossDisplayDragTests {
         defer { unblockDwindleHistoryRefreshes(fixture, blocker) }
         focusDwindleHistoryToken(tokens[0], fixture)
         stepDwindleHistoryCommand(.dwindle(.resizeAlongAxis(.horizontal, true)), fixture)
-        let grownRatio = 1 + fixture.dwindle.settings.resizeStep
+        let grownRatio = 1 + fixture.controller.settings.dwindle.resizeStepRatio
         XCTAssertEqual(fixture.controller.commandHandler.setWorkspaceLayout(.niri, forWorkspaceNamed: "1"), .executed)
         fixture.manager.withBatchedLayoutBuild {
             fixture.controller.niriLayoutHandler.layoutWithNiriEngine(activeWorkspaces: [fixture.source])
@@ -249,7 +250,7 @@ extension CrossDisplayDragTests {
             defer { unblockDwindleHistoryRefreshes(fixture, blocker) }
             focusDwindleHistoryToken(tokens[0], fixture)
             stepDwindleHistoryCommand(.dwindle(.resizeAlongAxis(.horizontal, true)), fixture)
-            let ratio = 1 + fixture.dwindle.settings.resizeStep
+            let ratio = 1 + fixture.controller.settings.dwindle.resizeStepRatio
             let start = try XCTUnwrap(fixture.frame(tokens[0]))
             if resize {
                 XCTAssertTrue(fixture.dwindle.interactiveResizeBegin(

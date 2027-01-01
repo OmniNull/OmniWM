@@ -15,6 +15,7 @@ The documentation now lives at [omniwm.app](https://omniwm.app) — user guides,
 - [OmniFlex scripting](https://omniwm.app/config/init-luau/) and [OmniShell](https://omniwm.app/features/luau-shell/)
 - [Publish to Community](https://omniwm.app/omnishell/guides/publish/)
 - [Architecture Guide](https://omniwm.app/developers/architecture/)
+- [External Claims protocol](../website/src/content/docs/developers/external-claims.md)
 - [CLI & IPC Reference](https://omniwm.app/reference/cli/overview/)
 - [Contributing](https://omniwm.app/developers/contributing/)
 - [Latest Release](https://github.com/OmniNull/OmniWM/releases/latest)

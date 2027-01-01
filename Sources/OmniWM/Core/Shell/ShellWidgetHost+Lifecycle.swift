@@ -23,10 +23,11 @@ extension ShellWidgetHost {
         failedConfigHelpers = []
         var inputs = ShellConfig.SourceFiles(versions: [:])
         config = ShellConfig.resolve(shellDirectory: shellDirectory, problems: &configProblems, inputs: &inputs)
+        configVersions = inputs.versions
         onConfigChange?(config)
         refreshPalettes()
         resources.shaders.onChange = { [weak self] in
-            self?.shadersChanged(includingAssets: false)
+            self?.shadersChanged(motionChanged: false)
         }
         resources.images.onAssetChange = { [weak self] url in
             self?.refreshAssets(at: url)
@@ -39,28 +40,49 @@ extension ShellWidgetHost {
                 self?.watchFiles()
             }
         }
-        outbox = ShellWidgetOutbox { [weak self] batch in
-            self?.receive(batch)
-        }
-        observation = ShellDirectoryObservation(watchLinks: true) { [weak self] in
-            guard let self, !configurationCoordinator.packageAdmissionHeld else { return }
-            onSourceFilesChanged?()
-            rescan()
-        }
+        outbox = ShellWidgetOutbox(
+            problems: { [weak self] name, generation, problems in
+                self?.receive(problems, from: generation, of: name)
+            },
+            drain: { [weak self] batch in self?.receive(batch) }
+        )
+        observation = ShellDirectoryObservation(
+            watchLinks: true,
+            settlesOwnWrites: { [weak self] in self?.settlesOwnWrites(at: $0) ?? false },
+            onChange: { [weak self] in self?.sourceFilesChanged() }
+        )
         observeSystem()
-        rescan(reusing: inputs.versions)
+        rescan()
+    }
+
+    private func sourceFilesChanged() {
+        guard started, !configurationCoordinator.packageAdmissionHeld else { return }
+        onSourceFilesChanged?()
+        scanSources()
+    }
+
+    func settlesOwnWrites(at paths: [String]) -> Bool {
+        guard changesOnlyConfiguration(paths) else { return false }
+        guard configurationCoordinator.isSaving else { return configVersions?.isCurrent == true }
+        Task { [weak self, configurationCoordinator] in
+            await configurationCoordinator.flush()
+            guard let self, configVersions?.isCurrent != true else { return }
+            sourceFilesChanged()
+        }
+        return true
+    }
+
+    private func changesOnlyConfiguration(_ paths: [String]) -> Bool {
+        let files = Set((configVersions ?? [:]).keys.compactMap { try? SettingsFileAccess.canonicalURL(for: $0).path })
+        let folders = Set(files.map { ($0 as NSString).deletingLastPathComponent })
+        return paths.allSatisfy {
+            files.contains($0) || folders.contains(($0 as NSString).deletingLastPathComponent)
+                && !FileManager.default.fileExists(atPath: $0)
+        }
     }
 
     private func observeSystem() {
-        powerStateObserver = NotificationCenter.default.addObserver(
-            forName: .NSProcessInfoPowerStateDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.shadersChanged()
-            }
-        }
+        powerState = PowerStateListener { [weak self] in self?.shadersChanged() }
         systemColorsObserver = NotificationCenter.default.addObserver(
             forName: NSColor.systemColorsDidChangeNotification,
             object: nil,
@@ -74,6 +96,7 @@ extension ShellWidgetHost {
 
     func stop() {
         started = false
+        stopScanning()
         removeBarShaders()
         if let focusedSurface { releaseShellFocus(from: focusedSurface, restore: true) }
         stopConfiguration()
@@ -86,10 +109,7 @@ extension ShellWidgetHost {
             NotificationCenter.default.removeObserver(systemColorsObserver)
             self.systemColorsObserver = nil
         }
-        if let powerStateObserver {
-            NotificationCenter.default.removeObserver(powerStateObserver)
-            self.powerStateObserver = nil
-        }
+        powerState = nil
         displaysAsleep = false
         outbox = nil
         closePopout()
@@ -113,13 +133,14 @@ extension ShellWidgetHost {
         desiredIslands = []
         islandData = [:]
         widgets.removeAll()
+        missingWidgets = []
         linkApprovals = []
         publishHostDemands(0)
         publishStatusItemsDemand()
         publishToggleNames()
         bars = [:]
         hasBarComponentPackages = false
-        placedSlots = [:]
+        clearSlots()
         clearPermissionApprovals()
     }
 
@@ -138,27 +159,25 @@ extension ShellWidgetHost {
         if config.themeName == "native" {
             appearanceDidChange()
         } else {
-            onPaletteChange?(Self.paletteTheme(config: config, accent: accent, foreground: foreground))
+            onPaletteChange?(Self.paletteTheme(config: config, accent: accent))
         }
     }
 
-    static func paletteTheme(config: ShellConfig, accent: SettingsColor?, foreground: SettingsColor?) -> ShellTheme {
-        var theme = config.theme
+    static func paletteTheme(config: ShellConfig, accent: SettingsColor?) -> ShellTheme {
         let profile = config.barOverride
-        let accent = profile?.accentColor ?? (profile?.usesThemeColors == true ? nil : accent)
-        let foreground = profile?.textColor ?? (profile?.usesThemeColors == true ? nil : foreground)
-        for (role, color) in [(ShellRole.accent, accent), (.foreground, foreground)] {
-            guard let color else { continue }
-            let resolved = NSColor(deviceRed: color.red, green: color.green, blue: color.blue, alpha: color.alpha)
-            theme.light[role.rawValue] = resolved
-            theme.dark[role.rawValue] = resolved
-        }
+        var theme = config.theme
+        theme.set(.accent, to: profile?.accentColor ?? (profile?.usesThemeColors == true ? nil : accent))
         return theme
     }
 
     private func refreshPalettes() {
-        let theme = Self.paletteTheme(config: config, accent: barColors.accent, foreground: barColors.foreground)
-        resources.refreshPalettes(theme: theme)
+        let profile = config.barOverride
+        let theme = Self.paletteTheme(config: config, accent: barColors.accent)
+        resources.refreshPalettes(
+            theme: theme,
+            barText: profile?.textColor ?? (profile?.usesThemeColors == true ? nil : barColors.foreground)
+        )
+        syncBarPalettes(redraws: false)
         onPaletteChange?(theme)
     }
 
@@ -182,14 +201,18 @@ extension ShellWidgetHost {
         }
     }
 
-    func rescan(
-        reloadConfiguration: Bool = true, reusing inputs: SettingsFileVersions? = nil,
-        barSnapshot: [ShellBarKey: ShellBarData]? = nil
-    ) {
+    func rescan(reloadConfiguration: Bool = true, barSnapshot: [ShellBarKey: ShellBarData]? = nil) {
         guard started, outbox != nil, !configurationCoordinator.packageAdmissionHeld else { return }
-        let (packages, directories) = discoverPackages()
+        if reloadConfiguration, configVersions?.isCurrent != true, reloadConfig() { return }
+        let scan = scanning.prepared ?? ShellSourceScan(scanRequest(barSnapshot: barSnapshot))
+        scanning.prepared = nil
+        scanning.revision &+= 1
+        ownWidgets = scan.ownWidgets
+        adopt(missingWidgets: scan.missingWidgets)
+        for name in scan.retriedTrips { trips[name] = nil }
+        let packages = scan.packages.mapValues(\.sourceURL)
         hasBarComponentPackages = packages.values.contains { $0.lastPathComponent == ShellComponentCatalog.sourceName }
-        let barSnapshot = packages.isEmpty ? [:] : barSnapshot ?? barData()
+        let barSnapshot = packages.isEmpty && scan.missingWidgets.isEmpty ? [:] : barSnapshot ?? barData()
         let found = if barSnapshot.isEmpty, hasBarComponentPackages {
             packages.filter { $0.value.lastPathComponent != ShellComponentCatalog.sourceName }
         } else {
@@ -197,32 +220,29 @@ extension ShellWidgetHost {
         }
         syncDiscoveredPackages(found)
         syncBars(barSnapshot)
-        for (name, sourceURL) in found {
-            guard let state = widgets[name] else { continue }
+        for name in found.keys {
+            guard let state = widgets[name], let package = scan.packages[name] else { continue }
             place(state)
-            let fingerprint = fingerprint(of: sourceURL)
-            if fingerprint != state.fingerprint {
-                state.fingerprint = fingerprint
+            if package.fingerprint != state.fingerprint {
+                state.fingerprint = package.fingerprint
                 if state.isBarComponent || name == config.island?.root,
-                   state.package != nil, state.loadingPackage == nil
+                   state.package != nil, state.loadingPackage == nil, !missesPictures(state)
                 {
-                    syncComponents(of: state)
+                    syncComponents(of: state, from: package)
                 } else {
-                    load(state)
+                    load(state, from: package)
                 }
             }
         }
         reconcileIslandWindows()
-        watchedPaths = configPaths() + directories
-            + found.values.flatMap { packageFiles(of: $0).map(\.url) + packageDirectories(of: $0) }
+        watchedPaths = scan.watchedPaths
         updateFeed()
         resources.shaders.refresh()
-        if resources.images.refresh() {
-            redrawInstances()
-        }
-        shadersChanged(includingAssets: false)
+        resources.images.refresh()
+        retryMissingFiles()
+        showFailures()
+        shadersChanged(motionChanged: false)
         refreshSlots()
-        if reloadConfiguration, inputs?.isCurrent != true { reloadConfig() }
         refreshConfigurationCatalog()
         publishToggleNames()
     }
@@ -261,19 +281,25 @@ extension ShellWidgetHost {
         var paths = watchedPaths + resources.shaders.files + resources.images.files + configurationMetadataPaths
         if !config.helperFiles.isEmpty || !failedConfigHelpers.isEmpty {
             paths += ShellConfigurationInputs.helperPaths(config.helperFiles.union(failedConfigHelpers))
+                .sorted { $0.path < $1.path }
         }
-        observation?.sync(paths: paths, recursivePaths: paths)
+        guard let observation, observation.paths != paths else { return }
+        observation.sync(paths: paths, recursivePaths: paths)
     }
 
-    private func shadersChanged(includingAssets: Bool = true) {
+    private func shadersChanged(motionChanged: Bool = true) {
         refreshBarShaders()
         watchFiles()
         for state in widgets.values {
             for instance in state.instances.values {
-                instance.surface?.refreshShaders(includingAssets: includingAssets)
+                instance.surface?.refreshShaders(motionChanged: motionChanged)
             }
         }
-        popout?.surface.refreshShaders(includingAssets: includingAssets)
+        popout?.surface.refreshShaders(motionChanged: motionChanged)
+        hiddenBarMenu?.popout.surface.refreshShaders(motionChanged: motionChanged)
+        for section in drawer?.sections ?? [] {
+            section.surface.refreshShaders(motionChanged: motionChanged)
+        }
         let previous = placedSlots
         refreshSlots()
         if placedSlots != previous {
@@ -303,57 +329,6 @@ extension ShellWidgetHost {
         }
     }
 
-    private func configPaths() -> [URL] {
-        config.directories.flatMap { directory -> [URL] in
-            let themes = directory.appendingPathComponent("themes", isDirectory: true)
-            let files = (try? FileManager.default.contentsOfDirectory(
-                at: themes,
-                includingPropertiesForKeys: nil,
-                options: [.skipsHiddenFiles]
-            )) ?? []
-            return [
-                directory,
-                directory.appendingPathComponent("shell.luau"),
-                directory.appendingPathComponent("widgets", isDirectory: true),
-                directory.appendingPathComponent("shaders", isDirectory: true),
-                directory.appendingPathComponent("fonts", isDirectory: true),
-                themes
-            ] + files.filter { $0.pathExtension == "luau" }
-        }
-    }
-
-    private func discoverPackages() -> ([String: URL], [URL]) {
-        var packages: [String: URL] = [:]
-        var directories: [URL] = []
-        ownWidgets = []
-        for layer in config.directories {
-            for entry in ShellConfig.widgetFolders(in: layer) {
-                directories.append(entry)
-                let source = entry.appendingPathComponent("init.luau")
-                if layer == shellDirectory, FileManager.default.fileExists(atPath: source.path) {
-                    packages[entry.lastPathComponent] = source
-                    ownWidgets.insert(entry.lastPathComponent)
-                }
-            }
-        }
-        for name in config.widgetReferences where packages[name] == nil {
-            packages[name] = config.resolvedWidget(name)
-            if packages[name] == nil, reportedMissing.insert(name).inserted {
-                Log.shell.error("shell.luau names a widget \(name) that is not in any widgets folder")
-            }
-        }
-        for (name, trip) in trips {
-            guard packages[name] == trip.source, fingerprint(of: trip.source) == trip.fingerprint else {
-                trips[name] = nil
-                continue
-            }
-            if let builtIn = config.builtInWidget(name, replacing: trip.source) {
-                packages[name] = builtIn
-            }
-        }
-        return (packages, directories)
-    }
-
     private func updateFeed() {
         defer { publishDemand() }
         if widgets.isEmpty {
@@ -378,6 +353,7 @@ extension ShellWidgetHost {
             feed.setWorld(world())
             feed.setVars(vars())
             feed.setWeatherLocation(config.weather)
+            feed.calendar?.setHiddenCalendars(config.hiddenCalendars)
             feed.setPaused(isPaused)
             feed.start()
         }
@@ -399,5 +375,26 @@ extension ShellWidgetHost {
         feed?.setPaused(isPaused)
         pauseBarShaders()
         publishStatusItemsDemand()
+    }
+}
+
+extension ShellWidgetHost.InstanceState {
+    func reset(text: ShellTextStore) {
+        nodes = []
+        if let surface {
+            surface.scene.holdCommits()
+            surface.reset(text: text)
+        } else {
+            unmountedLayout?.reset(text: text)
+        }
+    }
+
+    func redraw(text: ShellTextStore) {
+        guard !nodes.isEmpty, let surface else { return }
+        surface.scene.holdCommits()
+        defer { surface.scene.releaseCommits() }
+        surface.reset(text: text)
+        surface.sequence = sequences[ShellWidgetView.bar.rawValue]
+        surface.apply(nodes, text: text)
     }
 }

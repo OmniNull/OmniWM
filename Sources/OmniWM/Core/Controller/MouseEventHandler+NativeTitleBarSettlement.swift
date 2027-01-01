@@ -230,7 +230,8 @@ extension MouseEventHandler {
               let start = drag.resizeReferenceFrame,
               abs(observedFrame.width - start.width) > FrameTolerance.screenMatch
               || abs(observedFrame.height - start.height) > FrameTolerance.screenMatch,
-              drag.pressLocation != nil, drag.releaseLocation != nil, entry.axRef != nil
+              drag.pressLocation != nil, drag.releaseLocation != nil, entry.axRef != nil,
+              !hasOrderedSize(of: observedFrame, for: entry.token, controller: controller)
         else { return false }
         let edges = Self.nativeResizeEdges(from: start, to: observedFrame, allowsCentred: true)
         guard !edges.isEmpty else { return false }
@@ -243,6 +244,15 @@ extension MouseEventHandler {
             "title-bar drag adopted late token=\(TraceFormat.token(drag.token)) observed=\(TraceFormat.rect(observedFrame))"
         )
         return true
+    }
+
+    private func hasOrderedSize(of observed: CGRect, for token: WindowToken, controller: WMController) -> Bool {
+        let writes = controller.axManager
+        let ordered = [
+            writes.awaitedFrameWrite(for: token.windowId), writes.inFlightFrameWrite(for: token)?.frame,
+            writes.lastAppliedFrame(for: token.windowId)
+        ]
+        return ordered.contains { $0.map { axFrameMatches(observed, target: $0, components: .size) } == true }
     }
 
     private func awaitNativeTitleBarDragFrameWrite(
@@ -282,7 +292,7 @@ extension MouseEventHandler {
     }
 
     func fastNativeWindowFrame(for entry: WindowState) -> CGRect? {
-        guard let axRef = entry.axRef else { return controller?.shellAppWindowManager.frame(for: entry.token) }
+        guard let axRef = entry.axRef else { return hostedWindowFrameProvider(entry.token) }
         return nativeWindowFrameProvider(axRef)
     }
 
@@ -338,6 +348,8 @@ extension MouseEventHandler {
         drag.phase = .awaitingFrameChange
         drag.receivedFrameChange = retainUnreadableFrameChange
         drag.adoptionStartFrame = nil
+        drag.pendingWriteStartFrame = nil
+        drag.liveStartFrame = nil
         state.nativeTitleBarDrag = drag
     }
 

@@ -52,10 +52,14 @@ extension AXEventHandler {
               let departingEntry = manager.entry(for: departingToken),
               let monitorId = manager.monitorId(for: departingEntry.workspaceId),
               manager.activeWorkspace(on: monitorId)?.id == departingEntry.workspaceId,
-              let preferredTiledToken = appTerminationFocusTarget(for: departingEntry, manager: manager),
-              preferredTiledToken.pid != pid,
               controller.intentLedger.activeManagedRequest == nil,
               !hasRecentMouseFocusIntent(forPID: pid)
+        else {
+            return false
+        }
+        let hasEnded = applicationIsTerminatedProvider(departingToken.pid)
+        guard let preferredToken = appTerminationFocusTarget(for: departingEntry, hasEnded: hasEnded, manager: manager),
+              hasEnded || preferredToken.pid != pid
         else {
             return false
         }
@@ -64,7 +68,7 @@ extension AXEventHandler {
             AppTerminationFocusRecoveryPayload(
                 departingToken: departingToken,
                 workspaceId: departingEntry.workspaceId,
-                preferredTiledToken: preferredTiledToken,
+                preferredTiledToken: preferredToken,
                 departedFromFloating: departingEntry.mode == .floating,
                 phase: .verifying(
                     candidatePID: pid,
@@ -93,7 +97,7 @@ extension AXEventHandler {
         guard let departingToken = manager.nativeManagedFocusToken ?? manager.activeNativeFullscreenFocusOwnerToken,
               departingToken.pid == pid,
               let departingEntry = manager.entry(for: departingToken),
-              let preferredTiledToken = appTerminationFocusTarget(for: departingEntry, manager: manager)
+              let preferredTiledToken = appTerminationFocusTarget(for: departingEntry, hasEnded: true, manager: manager)
         else {
             return nil
         }
@@ -183,10 +187,20 @@ extension AXEventHandler {
         return payload.departedFromFloating || preferredFrame.map { monitorFrame.contains($0) } == true
     }
 
+    func leavesAppTerminationWorkspace(_ token: WindowToken) -> Bool {
+        guard let controller, let recovery = controller.intentLedger.openAppTerminationFocusRecovery()?.payload,
+              token.pid == recovery.preferredTiledToken.pid,
+              let workspaceId = controller.workspaceManager.workspace(for: token), workspaceId != recovery.workspaceId
+        else { return false }
+        return controller.workspaceManager.systemModalFocusToken != token && !hasRecentMouseFocusIntent(for: token)
+    }
+
     private func appTerminationFocusTarget(
         for departing: WindowState,
+        hasEnded: Bool,
         manager: WorkspaceManager
     ) -> WindowToken? {
+        if hasEnded { return manager.lastUsedToken(in: departing.workspaceId, outside: departing.pid) }
         if departing.mode == .floating {
             guard let target = manager.preferredFocusToken(in: departing.workspaceId),
                   target.pid != departing.pid

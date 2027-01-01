@@ -5,8 +5,9 @@ import Foundation
 
 extension NiriLayoutHandler {
     @discardableResult
-    func focusAdjacentColumn(
+    func focusColumnBeyondView(
         step: Int,
+        showing expected: WindowToken? = nil,
         in workspaceId: WorkspaceDescriptor.ID,
         on monitor: Monitor
     ) -> Bool {
@@ -20,19 +21,19 @@ extension NiriLayoutHandler {
 
         let manager = controller.workspaceManager
         let columns = engine.projectedColumns(in: workspaceId)
-        let targetIndex = engine.projectedActiveColumnIndex(
-            state: manager.niriViewportState(for: workspaceId),
-            columns: columns,
-            in: workspaceId
-        ) + step
-        guard columns.indices.contains(targetIndex) else { return false }
-
         let geometry = controller.niriInteractionGeometry(for: monitor)
         let context = NiriInteractionContext(
             workspaceId: workspaceId, motion: controller.motionPolicy.snapshot(),
             workingFrame: geometry.workingFrame, gaps: geometry.innerGap,
             orientation: resolvedOrientation(for: workspaceId, monitor: monitor, engine: engine)
         )
+        engine.resolvePrimaryContainerSpans(in: workspaceId, geometry: context.sizingGeometry)
+        guard let targetIndex = engine.columnBeyondView(
+                  step: step, columns: columns, state: manager.niriViewportState(for: workspaceId),
+                  geometry: context.sizingGeometry, in: workspaceId
+              ),
+              expected == nil || engine.projectedActiveWindow(in: columns[targetIndex])?.token == expected
+        else { return false }
         var didAdvance = false
         var shouldStartAnimation = false
         manager.withNiriViewportState(for: workspaceId) { state in

@@ -1,16 +1,14 @@
 ---
 title: Installation
-description: Install OmniWM with Homebrew, Nix, or a GitHub release, grant the required permissions, and keep it updated.
+description: Install OmniWM with Homebrew, Nix, or a GitHub release, set up window control, and keep it updated.
 sidebar:
   order: 2
 ---
 
 ## Requirements
 
-- macOS 26+ (Tahoe) on Apple Silicon
-- Accessibility and Input Monitoring permissions (required at launch)
-- Screen Recording permission for Overview thumbnails, rendered wallpaper previews, drag previews, and captured Hidden Bar glyphs (optional)
-- Full Disk Access permission for Hidden Bar concealment and the OmniShell Notifications widget (optional); notification replies and dismissal also use Accessibility
+- macOS 27 or later on Apple Silicon. [v0.9.7](https://github.com/OmniNull/OmniWM/releases/tag/v0.9.7) is the last release for macOS 26.
+- [Permission to control all apps](#first-launch-setup) so OmniWM can arrange windows and hear shortcuts
 - `Displays have separate Spaces` **ON** (the macOS default; OmniWM pauses window management until it is enabled)
 
 ## Homebrew
@@ -72,7 +70,7 @@ After either installation, finish with the [first-launch setup](#first-launch-se
 
 ## GitHub Releases
 
-1. Download the `OmniWM-v<version>.zip` app archive from the [latest release](https://github.com/OmniNull/OmniWM/releases/latest).
+1. Download the OmniWM app ZIP from the [latest release](https://github.com/OmniNull/OmniWM/releases/latest).
 2. Extract and move `OmniWM.app` to `/Applications`.
 3. Continue with the first-launch setup.
 
@@ -80,13 +78,33 @@ After either installation, finish with the [first-launch setup](#first-launch-se
 
 1. In **System Settings > Desktop & Dock > Mission Control**, turn **ON** `Displays have separate Spaces`.
 2. Log out of macOS and log back in for that change to take effect, unless you had it on already.
-3. Launch OmniWM and grant **Accessibility** and **Input Monitoring** when prompted. Both are required at launch.
-4. Optionally grant **Screen Recording** for capture-derived visuals: Overview thumbnails, rendered wallpaper previews, drag previews, and captured Hidden Bar glyphs.
-5. Return to OmniWM’s permissions window and click **Start OmniWM** or **Continue Without Screen Recording**. If a required permission still appears missing, click **Check Again**.
+3. Open OmniWM, pick a layout and click **Continue…**. macOS warns you because this gives OmniWM control of your Mac.
+4. In **System Settings > Privacy & Security**, turn on **OmniWM**. Look under **System & App Protection Override** on macOS 27.3 and later, or **Device Control and Data Access** on 27.0 to 27.2.
+5. If asked, choose **Override System Protections** and review the warning. **Choose Apps** limits control to the apps you select. OmniWM needs all apps to start. If you already chose a few, click **ⓘ** beside OmniWM and turn on **Control Your Entire Mac and All Apps**.
+6. Back in OmniWM, pick any [optional features](#optional-features) or click **Next**. Then click **Arrange My Windows** when you’re ready for your windows to move.
 
-:::note
-An optional **System Hyper Trigger** (acting as the `Hyper` chord while a key or mouse button is held) also needs the Input Monitoring permission. See [Keyboard Shortcuts](/guides/keyboard-shortcuts/).
-:::
+Window control normally covers shortcuts too. If OmniWM says **Shortcuts are still blocked**, turn on **OmniWM** under **System Settings > Privacy & Security > Input Monitoring**.
+
+### Optional features
+
+Pick the extras you want or click **Next** to skip them. OmniWM moves your windows only after that. **Set Up Everything…** takes you through them one by one. You can skip any of them. If macOS asks to quit and reopen OmniWM, it remembers your place.
+
+macOS doesn’t let apps open **Full Disk Access** for you. Click it in the list, then click the plus sign and choose OmniWM.
+
+If you turned off the bar, setup offers only window pictures. You can find all six options later in **OmniWM Settings > Permissions**.
+
+| To do this | Permission in System Settings |
+| --- | --- |
+| See pictures in Overview, the window switcher and workspace slides | Screen & System Audio Recording |
+| Adjust volume per app or show a sound visualizer | System Audio Recording Only |
+| See your Wi-Fi network’s name | Location Services |
+| See events in the clock | Calendars |
+| See paired devices and their battery levels | Bluetooth |
+| Read notifications in the bar or hide menu bar icons | Full Disk Access |
+
+If you skip everything, Overview shows app icons and the bell can open the macOS notification list.
+
+A widget with tasks may ask for **Reminders**. macOS may also ask for **Automation** when you run a terminal command or log out from the bar, and **Microphone** if a program in OmniWM’s terminal records sound.
 
 ## Canary builds
 
@@ -106,10 +124,11 @@ To return to stable, quit OmniWM. If you installed `omniwm@canary`, run `brew un
 
 OmniWM checks for updates by default:
 
-- On launch, OmniWM polls the latest GitHub release at most once per day.
-- OmniWM never installs anything on its own. `Install and Relaunch` downloads the release's app zip from GitHub, checks it against the SHA-256 digest GitHub publishes for it, checks that the new app carries the release's version and is signed and notarized by the same Developer ID as the running copy, swaps the bundle in place and relaunches. If you cancel the quit, the new version starts on the next launch. The button only appears when the release has an app zip and OmniWM can write to its own bundle, so Nix store and other read-only installs keep the manual actions.
+- On launch, OmniWM polls the latest GitHub release at most once per day. If GitHub is limiting requests from your network, OmniWM checks again on the next launch. A manual check shows when the limit resets.
+- OmniWM never installs anything on its own. `Install and Relaunch` downloads the release's app zip from GitHub, checks it against the SHA-256 digest GitHub publishes for it, checks that the new app carries the release's version, is signed and notarized by the same Developer ID as the running copy and supports your macOS version, swaps the bundle in place and relaunches. If you cancel the quit, the new version starts on the next launch. The button only appears when the release has an app zip and OmniWM can write to its own bundle, so Nix store and other read-only installs keep the manual actions.
+- v0.9.7 and earlier, and Canary builds from before macOS 27 became the minimum, can't install newer releases themselves. Update those once with Homebrew, or choose `Open Release Page`, download the app ZIP, quit OmniWM and replace `OmniWM.app`.
 - The update popup shows release notes and lets you install the update (when available), open the release page, or copy the Homebrew command for your channel.
 - `Skip This Version` stops automatic reminders for that release. You can still check for it manually.
-- You can control this from **Settings > General > Updates** or trigger a manual check from the status bar menu with `Check for Updates...`.
+- Change automatic checks in **Settings > General**. To check now, click OmniWM’s menu bar icon and choose **More > Check for Updates**.
 
 Choose `Not Now`, press Escape, or close the popup to dismiss it until the next check. The `Copy Command` button now sits beside the Homebrew command.

@@ -225,7 +225,7 @@ extension CrossDisplayDragTests {
         }
     }
 
-    func makeLiveCrossDisplayFixture() throws -> LiveCrossDisplayFixture {
+    func makeLiveCrossDisplayFixture(topMargin: Double = 0) throws -> LiveCrossDisplayFixture {
         let base = try makeNativeFixture(
             [.dwindle, .dwindle], orientations: [.horizontal, .horizontal],
             frames: [
@@ -235,6 +235,7 @@ extension CrossDisplayDragTests {
         )
         base.controller.motionPolicy.animationsEnabled = false
         base.controller.settings.focus.followsWindowToMonitor = false
+        base.controller.settings.gaps.outerGapTop = topMargin
         let stays = addWindow(1, to: base.source, base)
         base.manager.withEngineMutationScope(in: base.source) {
             _ = base.dwindle.setPreselection(.right, in: base.source)
@@ -308,6 +309,61 @@ extension CrossDisplayDragTests {
         fixture.command(.sizing(.redo))
         fixture.assertLayout(transferred: true)
         fixture.assertHistory(index: 0, undo: 1, redo: 0)
+    }
+
+    func testTheSignNamesThePlaceOnTheOtherDisplayAndEscapeBringsTheWindowHome() throws {
+        let fixture = try makeLiveCrossDisplayFixture()
+        let sign = fixture.handler.dragSign
+        let point = try fixture.crossingPoint()
+        try fixture.begin()
+        try fixture.move(to: point)
+        let landing = try XCTUnwrap(fixture.handler.dragLanding)
+        XCTAssertEqual(landing.workspaceId, fixture.base.target)
+        XCTAssertNotEqual(landing.place, .home)
+        fixture.handler.showDragLanding(landing)
+        XCTAssertEqual(sign.display, fixture.base.monitors[1].frame)
+
+        fixture.handler.cancelDragWithEscape()
+        fixture.completeLayout()
+        fixture.assertLayout(transferred: false)
+        XCTAssertEqual(sign.words, DragLanding.putBack)
+        XCTAssertEqual(sign.display, fixture.base.monitors[1].frame)
+        fixture.handler.dispatchMouseDragged(at: fixture.base.monitors[0].frame.center)
+        XCTAssertEqual(sign.words, DragLanding.putBack)
+        XCTAssertEqual(sign.display, fixture.base.monitors[0].frame)
+
+        fixture.handler.dispatchMouseUp(at: point)
+        fixture.completeLayout()
+        fixture.assertLayout(transferred: false)
+        XCTAssertNil(sign.landing)
+        XCTAssertNil(fixture.handler.state.nativeCrossDisplayMove)
+        for index in fixture.base.workspaces.indices { fixture.assertHistory(index: index, undo: 0, redo: 0) }
+    }
+
+    func testADisplayThatTakesNothingSaysSoAndLettingGoThereBringsTheWindowHome() throws {
+        let fixture = try makeLiveCrossDisplayFixture(topMargin: 64)
+        let sign = fixture.handler.dragSign, neighbour = fixture.tokens[0]
+        let area = fixture.controller.insetWorkingFrame(for: fixture.base.monitors[1])
+        let above = CGPoint(x: area.midX, y: (area.maxY + fixture.base.monitors[1].frame.maxY) / 2)
+        XCTAssertFalse(area.contains(above))
+        let home = try XCTUnwrap(fixture.expectedFrames(index: 0, transferred: false)[neighbour])
+        try fixture.begin()
+        try fixture.move(to: home.center)
+        fixture.handler.showDragLanding(fixture.handler.dragLanding)
+        XCTAssertEqual(sign.landing?.place, .swap(neighbour))
+
+        try fixture.move(to: above)
+        XCTAssertEqual(sign.landing, .putBack(fixture.dragged, seenIn: fixture.base.target))
+        XCTAssertEqual(sign.words, DragLanding.putBack)
+        try fixture.move(to: home.center)
+        XCTAssertEqual(sign.landing?.place, .swap(neighbour))
+        try fixture.move(to: above)
+        XCTAssertEqual(sign.words, DragLanding.putBack)
+
+        try fixture.release(at: above, transferred: false)
+        fixture.assertLayout(transferred: false)
+        XCTAssertNil(sign.landing)
+        for index in fixture.base.workspaces.indices { fixture.assertHistory(index: index, undo: 0, redo: 0) }
     }
 
     func testCancellingNativeDwindleCrossingReturnsHomeWithoutHistory() throws {

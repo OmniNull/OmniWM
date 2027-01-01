@@ -519,6 +519,45 @@ class CanaryWorkflowTests(unittest.TestCase):
         self.assertIn("          TAG: ${{ steps.build.outputs.tag }}", publish.splitlines())
         self.assertNotIn('TAG="canary-', publish)
 
+    def test_publish_uploads_the_archive_the_updater_accepts(self):
+        step = self.step("Publish the canary prerelease")
+        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        tag = "canary-20261208-0400-100-2"
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            repo = GitRepo(root)
+            repo.git("init", "-q", "--initial-branch=main")
+            repo.git("config", "user.name", "Test")
+            repo.git("config", "user.email", "test@example.com")
+            repo.commit("fixture")
+            (root / "Scripts").symlink_to(SOURCE / "Scripts", target_is_directory=True)
+            tools = root / "bin"
+            tools.mkdir()
+            ditto = tools / "ditto"
+            ditto.write_text("#!/bin/bash\nexit 0\n")
+            ditto.chmod(0o755)
+            gh = tools / "gh"
+            gh.write_text('#!/bin/bash\nprintf "%s\\n" "$@" > "$GH_CAPTURE"\nprintf "%s\\n" "https://example.com/release"\n')
+            gh.chmod(0o755)
+            capture = root / "gh-args"
+            output = root / "output"
+            env = {
+                **os.environ,
+                "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}",
+                "TAG": tag,
+                "STAMP": "20261208-0400",
+                "RUNNER_TEMP": str(root),
+                "GH_CAPTURE": str(capture),
+                "GITHUB_OUTPUT": str(output),
+                "PYTHONDONTWRITEBYTECODE": "1",
+            }
+            subprocess.run(["bash", "-c", script], cwd=root, check=True, capture_output=True, env=env)
+            updater = (SOURCE / "Sources/OmniWM/App/AppSelfUpdater.swift").read_text()
+            accepted = re.search(r'isCanaryTag\(tag\) \? "(.+?)"', updater)[1]
+            upload = "dist/" + accepted.replace(r"\(tag)", tag)
+            self.assertEqual(capture.read_text().splitlines()[:6], ["release", "create", tag, upload, "--target", repo.git("rev-parse", "HEAD")])
+            self.assertIn(f"tag={tag}", output.read_text().splitlines())
+
     def test_forced_rebuild_still_requires_passing_ci(self):
         gate = self.step("Require passing CI for the checked-out commit")
         self.assertEqual(re.findall(r"^        if: (.+)$", gate, re.MULTILINE), [

@@ -29,6 +29,8 @@ float4 shade(float2 uv, constant OmniShader& shader) {
 
 With `fps` at 0, animations off or Low Power Mode, a shader draws once, with `progress` at its end value.
 
+A shader wider or higher than 4,096 pixels draws at that limit and is stretched to fit. `size` stays its real size, and `scale` is lowered to match.
+
 A profile can also draw a shader behind the entire workspace bar, underneath all three widget lanes:
 
 ```lua

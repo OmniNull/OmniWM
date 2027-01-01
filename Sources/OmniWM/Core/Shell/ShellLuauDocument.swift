@@ -9,10 +9,84 @@ struct ShellLuauConfirmation: LocalizedError, Sendable {
     fileprivate let target: URL
     fileprivate let files: SettingsFileVersions
     fileprivate let changes: [([String], SettingsLuauValue?)]
+    fileprivate let original: Data
     fileprivate let replacement: Data
 
     var errorDescription: String? {
         message
+    }
+
+    private static let conflict = SettingsLuauError(
+        message: "The shell settings changed elsewhere. Your newer changes were kept."
+    )
+
+    static func restore(_ writes: [Self], in directory: URL) throws -> Bool {
+        guard let last = writes.last else { return false }
+        let url = directory.appendingPathComponent("shell.luau")
+        guard writes.allSatisfy({ $0.url == url && $0.target == last.target }),
+              try SettingsFileAccess.settingsTarget(for: url) == last.target else { throw conflict }
+        let file = try ShellLuauDocument.load(at: url)
+        var source = file.source, dependencies = file.files
+        for write in writes.reversed() {
+            if source == write.replacement {
+                source = write.original
+            } else {
+                let current = try source == file.source ? file : ShellLuauDocument(source, at: url)
+                if let inverse = try write.inverse(in: directory, basedOn: current) {
+                    dependencies.merge(inverse.files) { first, _ in first }
+                    source = inverse.replacement
+                }
+            }
+        }
+        guard source != file.source else { return false }
+        guard dependencies.isCurrent,
+              try SettingsFileAccess.settingsTarget(for: url) == last.target else { throw conflict }
+        try SettingsFileAccess.writeAtomically(source, at: last.target)
+        return true
+    }
+
+    private func inverse(in directory: URL, basedOn current: ShellLuauDocument) throws -> Self? {
+        guard message.isEmpty else { throw Self.conflict }
+        let prior = try ShellLuauDocument(original, at: url).value
+        let edits = changes.flatMap { path, after in
+            Self.edits(at: path, from: path.reduce(Optional(prior)) { $0?[$1] }, to: after)
+        }
+        let inverse = try edits.map { edit in
+            let now = edit.path.reduce(Optional(current.value)) { $0?[$1] }
+            guard now?.representsSameTable(as: edit.after) ?? (edit.after == nil) else { throw Self.conflict }
+            return (edit.path, edit.before)
+        }
+        do {
+            return try ShellLuauDocument.prepareWrite(inverse, in: directory, basedOn: current)
+        } catch is ShellLuauConfirmation {
+            throw Self.conflict
+        }
+    }
+
+    private struct Edit {
+        let path: [String]
+        let before: SettingsLuauValue?
+        let after: SettingsLuauValue?
+    }
+
+    private static func edits(
+        at path: [String], from before: SettingsLuauValue?, to after: SettingsLuauValue?
+    ) -> [Edit] {
+        if before?.representsSameTable(as: after) ?? (after == nil) { return [] }
+        guard case let .record(old)? = before, case let .record(new)? = after else {
+            return [Edit(path: path, before: before, after: after)]
+        }
+        return Set(old.keys).union(new.keys).sorted().flatMap { edits(at: path + [$0], from: old[$0], to: new[$0]) }
+    }
+
+    func followed(by next: Self) -> Self? {
+        guard url == next.url, target == next.target, replacement == next.original,
+              changes.elementsEqual(next.changes, by: { $0.0 == $1.0 }) else { return nil }
+        return Self(
+            url: url, message: message.isEmpty ? next.message : message, target: target, files: next.files,
+            changes: next.changes, original: original,
+            replacement: next.replacement
+        )
     }
 
     func checkCurrent() throws {
@@ -32,6 +106,7 @@ struct ShellLuauDocument {
     }
 
     @TaskLocal static var approved: ShellLuauConfirmation?
+    @TaskLocal static var undoStep: ShellUndoStep?
     #if DEBUG
         @TaskLocal static var onEvaluate: (@Sendable (URL) -> Void)?
     #endif
@@ -181,6 +256,7 @@ struct ShellLuauDocument {
             target: target,
             files: patch.dependencies,
             changes: changes,
+            original: document.source,
             replacement: patch.source
         )
         if patch.question != nil { throw request }
@@ -198,6 +274,7 @@ struct ShellLuauDocument {
             request.replacement,
             at: request.target
         ) } else { try SettingsFileAccess.writeAtomically(request.replacement, at: request.target) }
+        undoStep?.record(request)
     }
 }
 
@@ -225,6 +302,9 @@ extension SettingsLuauValue {
             return lhs.count == rhs.count && lhs.allSatisfy { key, value in value.representsSameTable(as: rhs[key]) }
         case let (.list(lhs), .list(rhs)):
             return lhs.elementsEqual(rhs) { $0.representsSameTable(as: $1) }
+        case let (.integer(whole), .number(number)),
+             let (.number(number), .integer(whole)):
+            return Double(whole) == number
         default: return self == other
         }
     }

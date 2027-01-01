@@ -71,7 +71,7 @@ extension WorkspaceManager {
         return descriptor(for: defaultWorkspaceId)
     }
 
-    private func adjacentWorkspaceInOrder(
+    func adjacentWorkspaceInOrder(
         on monitorId: Monitor.ID,
         from workspaceId: WorkspaceDescriptor.ID,
         offset: Int,

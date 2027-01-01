@@ -94,6 +94,19 @@ extension SkyLight {
     }
 
     @discardableResult
+    func setWindowEventShape(_ wid: UInt32, _ rects: [CGRect]?) -> Bool {
+        guard let setEventShape = surfaces.setWindowEventShape else { return false }
+        var region: CFTypeRef?
+        if let rects {
+            guard surfaces.newRegionWithRectList?(rects, Int32(rects.count), &region) == .success, region != nil
+            else { return false }
+        }
+        let ok = setEventShape(getMainConnectionID(), wid, region) == .success
+        if !ok { FallbackFiringRecorder.shared.note(.skylight, "setWindowEventShapeFailed") }
+        return ok
+    }
+
+    @discardableResult
     func configureWindow(_ wid: UInt32, resolution: Float, opaque: Bool) -> (resolution: Bool, opacity: Bool) {
         let cid = getMainConnectionID()
         guard cid != 0 else { return (false, false) }

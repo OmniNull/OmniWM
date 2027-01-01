@@ -82,32 +82,45 @@ final class ShellDevicesTests: XCTestCase {
         XCTAssertTrue(widget.strings().contains("ABC German"))
     }
 
-    func testPrivacyListensOnlyWhileReadAndIgnoresOurOwnProcess() throws {
+    func testPrivacyListensWhileAWidgetReadsItEvenAsleepAndIgnoresOurOwnProcess() async throws {
         XCTAssertFalse(ShellAudio.otherProcesses().contains { ShellAudio.pid(of: $0) == getpid() })
         let devices = ShellDevices()
-        let feed = ShellDataFeed(devices: devices, deliver: { _ in })
+        let told = expectation(description: "The hardware was read")
+        told.assertForOverFulfill = false
+        let feed = ShellDataFeed(devices: devices, deliver: { if $0.privacy != nil { told.fulfill() } })
         defer { feed.stop() }
         feed.start()
-        XCTAssertEqual(devices.privacy.listenerCount, 0)
+        XCTAssertNil(devices.privacy.value)
         let reading = read([.privacy])
         feed.setDemand(reading.deps, cadence: reading.cadence)
-        XCTAssertGreaterThanOrEqual(devices.privacy.listenerCount, 2)
+        await fulfillment(of: [told], timeout: failureBound)
         XCTAssertEqual(feed.current.privacy, devices.privacy.value)
-        XCTAssertNotNil(feed.current.privacy)
+        feed.setPaused(true)
+        XCTAssertNotNil(devices.privacy.value)
+        XCTAssertEqual(feed.current.privacy, devices.privacy.value)
+        feed.setPaused(false)
         let other = read([.clock])
         feed.setDemand(other.deps, cadence: other.cadence)
-        XCTAssertEqual(devices.privacy.listenerCount, 0)
+        XCTAssertNil(devices.privacy.value)
         XCTAssertNil(feed.current.privacy)
 
         let widget = try ShellRenderedWidget(name: "privacy", source: """
         function render(ctx)
             local privacy = ctx.data.privacy
-            return ui.text{ text = tostring(privacy.microphone) .. " " .. tostring(privacy.camera) }
+            return ui.text{ text = table.concat({
+                tostring(privacy.microphone), tostring(privacy.camera), tostring(privacy.screenRecording),
+                tostring(privacy.location), table.concat(privacy.apps.camera, "+"), privacy.recent.location[1],
+            }, " ") }
         end
         """)
-        widget.set("privacy") { ShellPrivacy(microphone: false, camera: true).write(into: &$0) }
+        widget.set("privacy") {
+            ShellPrivacy(
+                microphone: false, camera: true, location: false, apps: [.camera: ["FaceTime", "Zoom"]],
+                recent: [.location: ["Weather"]]
+            ).write(into: &$0)
+        }
         widget.render(ShellBarData())
-        XCTAssertTrue(widget.strings().contains("false true"))
+        XCTAssertTrue(widget.strings().contains("false true nil false FaceTime+Zoom Weather"))
     }
 
     func testBluetoothDescribesDevicesAndWaitsForAccess() throws {

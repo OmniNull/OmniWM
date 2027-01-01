@@ -3,6 +3,7 @@
 
 import AppKit
 @testable import OmniWM
+import OmniWMScriptHost
 import OmniWMShellCore
 import XCTest
 
@@ -30,9 +31,7 @@ final class HostedAppInstanceTests: XCTestCase {
         assertContent(secondText, in: second.session)
         let contentSize = fixture.definition.minimumContentSize
         let frame = first.window.frameRect(forContentRect: CGRect(origin: .zero, size: contentSize))
-        await render(first.session, after: {
-            XCTAssertTrue(fixture.manager.setFrame(frame, for: first.token))
-        })
+        XCTAssertTrue(fixture.manager.setFrame(frame, for: first.token))
         XCTAssertEqual(first.session.surface.size, contentSize)
         assertContent(firstText, in: first.session)
         assertContent(secondText, in: second.session)
@@ -55,6 +54,105 @@ final class HostedAppInstanceTests: XCTestCase {
         second.session.receive(late)
         XCTAssertEqual(second.session.renderedSequence, sequence)
         assertContent(survivingText, in: second.session)
+        fixture.close()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
+    func testADeliveryWithoutADrawingKeepsTheWindowsText() async throws {
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        let window = try fixture.open(.shellAppOpen(fixture.definition.id))
+        await ready(window.session)
+        let text = "Still readable after a click that draws nothing"
+        try await apply(text, to: window.session)
+        assertContent(text, in: window.session)
+
+        var silent = ShellWidgetDelivery(generation: ShellAppRuntime.generation)
+        silent.epoch += 1
+        window.session.receive(silent)
+
+        assertContent(text, in: window.session)
+        fixture.close()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
+    func testTheExampleFillsItsWindowBeforeItsScriptKnowsTheNewSize() async throws {
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        let session = try fixture.open(.shellAppOpen(fixture.definition.id)).session
+        await ready(session)
+        let layout = session.surface.layout
+        let page = try XCTUnwrap(layout.core.elements { _ in true }.first {
+            layout.core.parent(of: $0) == layout.core.rootHandle
+        })
+        let sequence = session.renderedSequence
+        let natural = fixture.definition.contentSize
+        for size in [
+            natural, fixture.definition.minimumContentSize, CGSize(width: natural.width * 2, height: natural.height)
+        ] {
+            session.resize(size)
+            XCTAssertEqual(CGRect(layout.core.absoluteFrame(of: page)), CGRect(origin: .zero, size: size))
+        }
+        XCTAssertEqual(session.renderedSequence, sequence)
+        fixture.close()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
+    func testATitleInAWindowRestsWhileMotionIsOffOrPowerIsSaved() async throws {
+        ShellWidgetSurface.savesPowerOverride = false
+        defer { ShellWidgetSurface.savesPowerOverride = nil }
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        let controller = fixture.controller
+        controller.setAnimationsEnabled(true, persist: false)
+        let session = try fixture.open(.shellAppOpen(fixture.definition.id)).session
+        await ready(session)
+        let title = try ShellRenderedWidget(name: "title", source: """
+        function window(ctx)
+            return ui.row{ w = 20, scroll = true, marquee = true, ui.text{ text = "A title wider than its place" } }
+        end
+        """)
+        _ = title.renderWindow()
+        XCTAssertTrue(session.surface.apply(title.output(OMNI_VIEW_WINDOW), text: title.text))
+        let runs = { ShellLayerScene.engineQueue.sync { !session.surface.scene.marquees.isEmpty } }
+        XCTAssertTrue(runs())
+        for hold in [
+            { controller.setAnimationsEnabled(!$0, persist: false) },
+            {
+                ShellWidgetSurface.savesPowerOverride = $0
+                NotificationCenter.default.post(name: .NSProcessInfoPowerStateDidChange, object: nil)
+            }
+        ] as [(Bool) -> Void] {
+            hold(true)
+            XCTAssertFalse(runs())
+            hold(false)
+            XCTAssertTrue(runs())
+        }
+        fixture.close()
+        await ShellWidgetHost.flushRetiredWork()
+    }
+
+    func testAWindowKeepsItsTextWhileAnotherWindowsDrawingRestartsTheTable() async throws {
+        let fixture = try Fixture()
+        defer { fixture.close() }
+        let window = try fixture.open(.shellAppOpen(fixture.definition.id))
+        await ready(window.session)
+        let text = "Still readable after another window was drawn"
+        try await apply(text, to: window.session)
+        weak let store = window.session.surface.text
+
+        var other = ShellWidgetDelivery(generation: ShellAppRuntime.generation)
+        other.epoch += 1
+        other.trees[ShellTreeKey(instance: .window(UUID()), view: .window)] = .init()
+        window.session.receive(other)
+        XCTAssertNotNil(store)
+        let size = CGSize(
+            width: window.session.surface.size.width + 40, height: window.session.surface.size.height + 40
+        )
+        window.session.surface.setRootLimit(size)
+
+        XCTAssertTrue(window.session.surface.text === store)
+        assertContent(text, in: window.session)
         fixture.close()
         await ShellWidgetHost.flushRetiredWork()
     }

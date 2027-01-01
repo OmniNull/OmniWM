@@ -35,9 +35,10 @@ extension NiriWindow {
         applyResolvedLayout(layout, orientation: geometry.orientation)
         let frame = animatedFrame(
             from: layout.renderedBaseFrame,
-            within: geometry.renderedRect,
+            within: geometry.renderedClampRect,
             at: time,
-            orientation: geometry.orientation
+            orientation: geometry.orientation,
+            staysBelowTopBar: geometry.topBarReserve > 0
         )
         return applyRenderedFrame(frame, within: geometry)
     }
@@ -70,7 +71,8 @@ extension NiriWindow {
         from renderedBaseFrame: CGRect,
         within containerRect: CGRect,
         at time: TimeInterval,
-        orientation: Monitor.Orientation
+        orientation: Monitor.Orientation,
+        staysBelowTopBar: Bool
     ) -> CGRect {
         let windowOffset = renderOffset(at: time)
         var offsetFrame = renderedBaseFrame.offsetBy(dx: windowOffset.x, dy: windowOffset.y)
@@ -83,11 +85,15 @@ extension NiriWindow {
         if let transferResize, transferResize.orientation == orientation {
             transferResize.apply(to: &offsetFrame, at: time)
         }
+        if staysBelowTopBar {
+            offsetFrame.size.height = min(offsetFrame.size.height, renderedBaseFrame.size.height)
+        }
         switch orientation {
         case .horizontal:
             let minY = containerRect.minY
-            let maxY = containerRect.maxY - offsetFrame.height
-            if maxY >= minY, columnExitOrientation != .horizontal {
+            let top = staysBelowTopBar ? min(containerRect.maxY, renderedBaseFrame.maxY) : containerRect.maxY
+            let maxY = top - offsetFrame.height
+            if columnExitOrientation != .horizontal, staysBelowTopBar || maxY >= minY {
                 offsetFrame.origin.y = min(max(offsetFrame.origin.y, minY), maxY)
             }
         case .vertical:

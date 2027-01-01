@@ -46,35 +46,21 @@ extension DwindleLayoutEngine {
     ) -> Bool {
         assertSanctionedMutation()
         guard let move = interactiveMove, liveTabMoveToken == move.token else { return false }
-        return withLiveMoveSource { source, state in
-            if let railTarget {
-                liveMove?.acceptedRegion = nil
-                return joinLiveTab(move.token, target: railTarget, state: state, in: move.workspaceId)
-            }
-            if liveMove?.acceptedRegion?.contains(currentLocation) == true { return false }
-            liveMove?.acceptedRegion = nil
-            guard workspaceFrame.contains(currentLocation) else { return false }
-            let hit = updateInteractiveMoveTarget(
-                move, source: source, currentLocation: currentLocation, at: time, workspaceFrame: workspaceFrame
-            )
-            guard let pending = interactiveMove else { return false }
-            if case let .tile(target, nil) = pending.target,
-               let tile = state.leafByToken[target]?.tile,
-               let frame = presentedFrame(for: target, in: move.workspaceId, at: time)
-            {
-                let changed = joinLiveTab(
-                    move.token, target: .init(token: target, index: tile.activeIndex + 1), state: state,
-                    in: move.workspaceId
-                )
-                if changed { liveMove?.acceptedRegion = frame }
-                interactiveMoveClearTarget()
-                return changed
-            }
-            return insertLiveTab(pending, source: source, region: hit.region, location: currentLocation, at: time)
-        } ?? false
+        if let railTarget {
+            liveMove?.accepted = nil
+            liveMove?.entry = nil
+            return withLiveMoveSource { _, state in
+                guard joinLiveTab(move.token, target: railTarget, state: state, in: move.workspaceId)
+                else { return false }
+                let peer = state.leafByToken[move.token]?.tile?.activeToken ?? railTarget.token
+                acceptLiveMove(.tab(peer), zone: nil, state: state)
+                return true
+            } ?? false
+        }
+        return liveMoveUpdate(currentLocation: currentLocation, at: time, workspaceFrame: workspaceFrame)
     }
 
-    private func joinLiveTab(
+    func joinLiveTab(
         _ token: WindowToken,
         target: DwindleTabMoveTarget,
         state: DwindleWorkspaceState,
@@ -92,30 +78,6 @@ extension DwindleLayoutEngine {
         if let peer { _ = tile.activate(peer) }
         keepLiveTabPeerVisible(tile, token: token, state: state)
         return joined || changed
-    }
-
-    private func insertLiveTab(
-        _ move: DwindleInteractiveMove,
-        source: borrowing DwindleNode,
-        region: CGRect?,
-        location: CGPoint,
-        at time: TimeInterval
-    ) -> Bool {
-        let frame = source.presentedFrame(at: time)
-        let targetRegion = region ?? interactiveMoveTargetFrame(at: time)
-        var detached = false
-        if source.tile?.isGrouped == true {
-            guard let frame else { return false }
-            let direction = move.targetDirection
-                ?? WindowMoveGeometry.insertionDirection(at: location, in: frame)
-                ?? (location.x < frame.midX ? .left : .right)
-            detached = ungroupWindow(move.token, direction: direction, in: move.workspaceId)
-            guard detached else { return false }
-        }
-        let changed = applyInteractiveMoveTarget(move) != nil
-        interactiveMoveClearTarget()
-        if changed || detached { liveMove?.acceptedRegion = targetRegion ?? frame }
-        return changed || detached
     }
 
     private func keepLiveTabPeerVisible(

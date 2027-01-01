@@ -6,53 +6,16 @@ import Foundation
 import XCTest
 
 final class ShellWidgetSettingsModelTests: XCTestCase {
-    func testChoiceTitlesUseEnglishNamesAndKeepFallbacks() {
-        let choices = [
-            ("icon_and_text", "Icon and Title"),
-            ("icon_only", "Icon Only"),
-            ("text_only", "Title Only"),
-            ("meters", "Meters"),
-            ("gauge", "Gauges"),
-            ("graph", "Graphs"),
-            ("beside", "Beside Icon"),
-            ("inside", "Inside Icon"),
-            ("off", "Off"),
-            ("pills", "Pills"),
-            ("underline", "Underline"),
-            ("dots", "Dots"),
-            ("numbers", "Numbers"),
-            ("minimal", "Minimal"),
-            ("solid", "Solid"),
-            ("translucent", "Translucent"),
-            ("up", "Up"),
-            ("down", "Down"),
-            ("left", "Left"),
-            ("right", "Right"),
-            ("both", "Both"),
-            ("pointer", "Pointer"),
-            ("scroll", "Scroll"),
-            ("overview", "Overview"),
-            ("audio", "Audio"),
-            ("media", "Media"),
-            ("calendar", "Calendar"),
-            ("weather", "Weather"),
-            ("system", "System"),
-            ("commands", "Commands"),
-            ("windows", "Windows"),
-            ("menu", "Menu"),
-            ("clipboard", "Clipboard"),
-            ("applications", "Applications"),
-            ("files", "Files")
-        ]
-        for (value, english) in choices {
-            XCTAssertEqual(ShellWidgetSettingsModel.title(value), english, value)
-        }
+    func testChoicesAndOptionsWithoutATitleGetReadableNames() {
         for (value, title) in [
-            ("png", "Png"), ("jpeg", "Jpeg"), ("tiff", "Tiff"),
-            ("my_custom-choice", "MY Custom Choice"), ("Custom %@ threshold 75%", "Custom %@ threshold 75%")
+            ("icon_and_text", "Icon and title"), ("beside", "Beside the icon"), ("off", "Off"), ("none", "Off"),
+            ("numbers", "Numbers"), ("png", "Png"), ("my_custom-choice", "My custom choice"),
+            ("rollDigits", "Roll digits"), ("bundleID", "Bundle ID"), ("", "")
         ] {
             XCTAssertEqual(ShellWidgetSettingsModel.title(value), title, value)
         }
+        XCTAssertEqual(ShellWidgetSettingsModel.title("menu", for: "clickMode"), "OmniWM’s menu")
+        XCTAssertEqual(ShellWidgetSettingsModel.title("native", for: "clickMode"), "Its own menu")
     }
 
     func testWidgetSettingsDecodeWithoutDiscardingStructuredWorldClockLocations() throws {
@@ -71,18 +34,11 @@ final class ShellWidgetSettingsModelTests: XCTestCase {
         let clocks = ShellWidgetSettingsModel.clocks(config: config)
         XCTAssertEqual(clocks.map(\.label), ["Toronto", "Tokyo"])
         XCTAssertEqual(clocks.map(\.zone), ["America/Toronto", "Asia/Tokyo"])
-        XCTAssertTrue(ShellWidgetSettingsModel.validClocks(clocks))
         let encoded = try JSONSerialization.jsonObject(with: JSONEncoder().encode(clocks)) as? [[String: String]]
         XCTAssertEqual(
             encoded,
             [["label": "Toronto", "zone": "America/Toronto"], ["label": "Tokyo", "zone": "Asia/Tokyo"]]
         )
-    }
-
-    func testWorldClockValidationRejectsEmptyOrInvalidZones() {
-        XCTAssertFalse(ShellWidgetSettingsModel.validClocks([]))
-        XCTAssertFalse(ShellWidgetSettingsModel.validClocks([.init(label: "", zone: "Europe/London")]))
-        XCTAssertFalse(ShellWidgetSettingsModel.validClocks([.init(label: "Invalid", zone: "Mars/Olympus")]))
     }
 
     func testChangingComponentRegionPreservesOtherConfiguredRegionsAndDropsRemovedIDs() {

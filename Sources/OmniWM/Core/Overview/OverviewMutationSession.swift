@@ -43,6 +43,7 @@ final class OverviewMutationSession {
     }
 
     func reset() {
+        structuralActions.history = OverviewPlacementHistory()
         releaseViewportPreservation()
         activeStructuralTransferGeneration = nil
         projectionMutationGeneration &+= 1
@@ -51,6 +52,14 @@ final class OverviewMutationSession {
 
     func releaseViewportPreservation() {
         wmController?.niriLayoutHandler.preservedOverviewViewports.removeAll()
+    }
+
+    func revealAfterHistory(_ mutation: StructuralMutation) {
+        guard !projection.searchQuery.isEmpty else { return }
+        if projection.layoutsByMonitor.values.contains(where: {
+            $0.window(for: mutation.selectedHandle)?.matchesSearch == true
+        }) { return }
+        overview?.input.searchQuery = ""
     }
 
     func completeStructuralMutation(_ mutation: StructuralMutation, floatingPlacement: CGRect? = nil) {
@@ -302,5 +311,40 @@ extension OverviewMutationSession {
             preservingViewport: mutation.sourceWorkspaceId == mutation.destinationWorkspaceId,
             update: update
         )
+    }
+}
+
+extension OverviewMutationSession {
+    func place(_ session: OverviewStructuralActions.DragSession, at target: OverviewDragTarget) -> StructuralMutation? {
+        guard case .open = state, !isTransferring else { return nil }
+        switch structuralActions.performOverviewPlacement(session: session, target: target) {
+        case let .changed(mutation):
+            completeStructuralMutation(mutation)
+            return mutation
+        case let .placedFloating(mutation, frame):
+            completeStructuralMutation(mutation, floatingPlacement: frame)
+            return mutation
+        case let .awaitingAdmission(mutation, deferredTarget):
+            completeDeferredDragMutation(mutation, target: deferredTarget)
+            return mutation
+        case .unchanged:
+            return nil
+        }
+    }
+}
+
+extension OverviewController {
+    func placements(in layout: borrowing OverviewLayout, for handle: WindowHandle) -> OverviewPlacements {
+        guard let source = wmController?.workspaceManager.workspace(for: handle.id) else { return OverviewPlacements() }
+        return OverviewPlacements(
+            layout: layout, draggedHandle: handle, sourceWorkspaceId: source, actions: structuralActions
+        )
+    }
+
+    @discardableResult
+    func placeWindow(_ handle: WindowHandle, at target: OverviewDragTarget) -> StructuralMutation? {
+        guard !hasActiveDragSession, let source = wmController?.workspaceManager.workspace(for: handle.id)
+        else { return nil }
+        return mutationSession.place(.init(handle: handle, workspaceId: source), at: target)
     }
 }

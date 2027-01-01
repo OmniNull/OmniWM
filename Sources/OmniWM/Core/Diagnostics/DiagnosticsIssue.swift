@@ -128,7 +128,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
 
     var title: String {
         switch kind {
-        case .accessibilityNotGranted: "Accessibility access required"
+        case .accessibilityNotGranted: "OmniWM may not arrange windows"
         case .inputTapUnavailable: "Some input features are unavailable"
         case let .hotkeyRegistration(command, _): "Hotkey unavailable: \(command)"
         case let .hotkeyCoFireAdvisory(_, command, _, _): "Hotkey may conflict: \(command)"
@@ -150,7 +150,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var message: String {
         switch kind {
         case .accessibilityNotGranted:
-            "OmniWM needs Accessibility access to observe and manage windows."
+            "OmniWM can’t see or arrange windows without this permission."
         case let .inputTapUnavailable(failure):
             "\(failure.message) \(failure.details) \(failure.remediation)"
         case let .hotkeyRegistration(_, reason):
@@ -194,19 +194,19 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var remediation: String {
         switch kind {
         case .accessibilityNotGranted:
-            "Open System Settings → Privacy & Security → Accessibility and enable OmniWM."
+            "Open System Settings → Privacy & Security → \(PrivacyPage.windowControl.name) and let OmniWM control every app."
         case let .inputTapUnavailable(failure):
             failure.remediation
         case let .hotkeyRegistration(_, reason):
             switch reason {
-            case .duplicateBinding: "Assign a unique chord to one of the commands in Hotkeys."
-            case .systemReserved: "Reassign this command to a free chord in Hotkeys."
-            case .eventTapUnavailable: "Open Diagnostics to retry input capture."
+            case .duplicateBinding: "Give one of the commands another shortcut in Settings › Shortcuts."
+            case .systemReserved: "Choose a free shortcut for this command in Settings › Shortcuts."
+            case .eventTapUnavailable: "Try input capture again in Settings › Troubleshooting."
             }
         case .hotkeyCoFireAdvisory:
-            "Reassign this command in Hotkeys, or clear the conflicting shortcut in System Settings → Keyboard."
+            "Choose another shortcut in Settings › Shortcuts, or clear the one macOS uses in System Settings → Keyboard."
         case .hotkeySidedHyper:
-            "In Hotkeys, set this shortcut's modifier side to “Either”, or re-record it without a side restriction. "
+            "In Settings › Shortcuts, set this shortcut's modifier side to “Either”, or re-record it without a side restriction. "
                 + "A single Hyper key emits generic modifier flags, so a left- or right-restricted binding cannot match it."
         case .fixedDock:
             "Enable Dock auto-hide in System Settings → Desktop & Dock, or move the Dock off the parking edge."
@@ -235,16 +235,16 @@ struct DiagnosticsIssue: Identifiable, Equatable {
     var systemSettingsURLString: String? {
         switch kind {
         case .accessibilityNotGranted:
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+            PrivacyPage.windowControl.url.absoluteString
         case let .inputTapUnavailable(failure):
-            failure.missingPermission?.settingsURL?.absoluteString
+            failure.missingPermission?.url.absoluteString
         case .fixedDock:
-            "x-apple.systempreferences:com.apple.preference.dock"
+            "x-apple.systempreferences:com.apple.Desktop-Settings.extension"
         case .horizontalDisplayArrangement:
-            "x-apple.systempreferences:com.apple.preference.displays"
+            "x-apple.systempreferences:com.apple.Displays-Settings.extension"
         case .hotkeyRegistration,
              .hotkeyCoFireAdvisory:
-            "x-apple.systempreferences:com.apple.preference.keyboard"
+            "x-apple.systempreferences:com.apple.Keyboard-Settings.extension"
         case .hotkeySidedHyper,
              .settingsPersistenceBlocked,
              .settingsInvalidRejected,
@@ -280,7 +280,7 @@ struct DiagnosticsIssue: Identifiable, Equatable {
 extension DiagnosticsIssue {
     var localizedTitle: String {
         switch kind {
-        case .accessibilityNotGranted: "Accessibility access required"
+        case .accessibilityNotGranted: "OmniWM may not arrange windows"
         case .inputTapUnavailable: title
         case let .hotkeyRegistration(command, _):
             "Hotkey unavailable: \(localizedCommand(command))"
@@ -311,7 +311,7 @@ extension DiagnosticsIssue {
     var localizedMessage: String {
         switch kind {
         case .accessibilityNotGranted:
-            return "OmniWM needs Accessibility access to observe and manage windows."
+            return "OmniWM can’t see or arrange windows without this permission."
         case let .inputTapUnavailable(failure):
             return "\(failure.message) \(failure.details)"
         case let .hotkeyRegistration(_, reason):
@@ -366,20 +366,20 @@ extension DiagnosticsIssue {
         switch kind {
         case .inputTapUnavailable: remediation
         case .accessibilityNotGranted:
-            "Open System Settings → Privacy & Security → Accessibility and enable OmniWM."
+            "Open System Settings → Privacy & Security → \(PrivacyPage.windowControl.name) and let OmniWM control every app."
         case let .hotkeyRegistration(_, reason):
             switch reason {
             case .duplicateBinding:
-                "Assign a unique chord to one of the commands in Hotkeys."
+                "Give one of the commands another shortcut in Settings › Shortcuts."
             case .systemReserved:
-                "Reassign this command to a free chord in Hotkeys."
+                "Choose a free shortcut for this command in Settings › Shortcuts."
             case .eventTapUnavailable:
-                "Open Diagnostics to retry input capture."
+                "Try input capture again in Settings › Troubleshooting."
             }
         case .hotkeyCoFireAdvisory:
-            "Reassign this command in Hotkeys, or clear the conflicting shortcut in System Settings → Keyboard."
+            "Choose another shortcut in Settings › Shortcuts, or clear the one macOS uses in System Settings → Keyboard."
         case .hotkeySidedHyper:
-            "In Hotkeys, set this shortcut's modifier side to “Either”, or re-record it without a side restriction. A single Hyper key emits generic modifier flags, so a left- or right-restricted binding cannot match it."
+            "In Settings › Shortcuts, set this shortcut's modifier side to “Either”, or re-record it without a side restriction. A single Hyper key emits generic modifier flags, so a left- or right-restricted binding cannot match it."
         case .fixedDock:
             "Enable Dock auto-hide in System Settings → Desktop & Dock, or move the Dock off the parking edge."
         case .horizontalDisplayArrangement:

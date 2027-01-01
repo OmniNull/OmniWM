@@ -64,6 +64,7 @@ final class ShellDocumentationExampleTests: XCTestCase {
             XCTAssertEqual(
                 omni_instance_render(instance, view, 100_000_000, &stats, &error, error.count), OMNI_OK, message
             )
+            XCTAssertEqual(ShellVM.problems(in: vm), [])
             var size = 0
             let output = try XCTUnwrap(omni_instance_output(instance, view, &size))
             let bytes = Array(UnsafeBufferPointer(start: output, count: size))
@@ -156,6 +157,45 @@ final class ShellDocumentationExampleTests: XCTestCase {
         XCTAssertEqual(
             fixture.invoke(try fixture.action(containing: "OmniWM menu"), view: OMNI_VIEW_POPOUT), ["shell menu"]
         )
+    }
+
+    func testFittedCardFindsItsLayoutAtBothWidths() throws {
+        let url = examples.appendingPathComponent("widgets/fitted-card/init.luau")
+        let widget = try ShellRenderedWidget(name: "fitted-card", source: String(contentsOf: url, encoding: .utf8))
+        widget.render(ShellBarData())
+        let layout = widget.surface.layout
+        func label(_ prefix: String) throws -> ElementHandle {
+            try XCTUnwrap(layout.core.elements { $0.text != 0 }.first {
+                layout.core.kind(of: $0) == .label && widget.text.string(layout.core.content(of: $0).text)
+                    .hasPrefix(prefix)
+            }, prefix)
+        }
+        var widths: [CGFloat] = []
+        for _ in 0 ..< 2 {
+            widget.layoutPopout()
+            XCTAssertEqual(ShellVM.problems(in: widget.vm), [])
+            let story = try label("Click this paragraph")
+            let headline = try label("This headline")
+            let padding = layout.core.layoutStyle(of: layout.core.rootHandle).padding
+            let inner = Float(widget.surface.size.width) - padding.left - padding.right
+            widths.append(widget.surface.size.width)
+            XCTAssertEqual(layout.core.absoluteFrame(of: story).width, inner)
+            let cards = try ["TODAY", "TOMORROW"]
+                .map { layout.core.absoluteFrame(of: layout.core.parent(of: try label($0))) }
+            XCTAssertEqual(cards[0].height, cards[1].height)
+            XCTAssertEqual(cards[0].width, cards[1].width)
+            XCTAssertEqual(cards[1].x + cards[1].width, padding.left + inner)
+            let close = try XCTUnwrap(
+                layout.core.elements { $0.text != 0 }
+                    .first { layout.core.kind(of: $0) == .symbol }
+            )
+            let button = layout.core.absoluteFrame(of: close)
+            XCTAssertEqual(button.x + button.width, padding.left + inner)
+            let title = layout.core.absoluteFrame(of: headline)
+            XCTAssertLessThanOrEqual(title.x + title.width, button.x)
+            widget.invoke(layout.core.content(of: story).action, view: OMNI_VIEW_POPOUT)
+        }
+        XCTAssertLessThan(widths[0], widths[1])
     }
 
     func testStyleProfileLoadsDeclaredPaletteAndBar() throws {

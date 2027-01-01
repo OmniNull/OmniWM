@@ -232,6 +232,22 @@ extension ShellVitreusDrawerTests {
         }
     }
 
+    func testCalendarSetupKeepsRemindersAvailable() throws {
+        let fixture = try fixture()
+        trigger(fixture, "drawer-calendar")
+        XCTAssertFalse(has(fixture, "calendar-events-setup"))
+        for (access, command) in [("notDetermined", "calendar authorize"), ("denied", "calendar settings")] {
+            fixture.widget.set("calendar") {
+                ShellCalendar(access: access, reminders: .init(access: "full")).write(into: &$0)
+            }
+            show(fixture)
+            XCTAssertTrue(fixture.widget.tree().contains { $0.kind == .input })
+            XCTAssertTrue(fixture.widget.strings().contains("Set Up Calendar Events…"))
+            try VitreusFixture.click(fixture.widget, key: "calendar-events-setup")
+            XCTAssertEqual(fixture.widget.clicks.last?.action, command)
+        }
+    }
+
     func testWeatherAndSelectedDayEventsComeFromProviderSnapshots() throws {
         let fixture = try fixture()
         fixture.widget.set("weather") { writer in

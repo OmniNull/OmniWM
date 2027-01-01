@@ -8,6 +8,7 @@ import OmniWMIPC
 @MainActor
 struct WindowFocusOperations {
     let activateApp: (pid_t) -> Void
+    let activateOmniWM: () -> Void
     let focusSpecificWindow: (pid_t, UInt32, AXUIElement) -> Void
     let submitFocusSpecificWindow: (pid_t, UInt32, AXUIElement) -> Void
     let afterSubmittedFocus: (@escaping @MainActor () -> Void) -> Void
@@ -15,11 +16,13 @@ struct WindowFocusOperations {
     let activateAndFocusSameAppWindow: (pid_t, UInt32, AXUIElement) -> Bool
     let raiseWindow: (AXUIElement) -> Void
     let orderWindow: (UInt32) -> Void
+    let visitWindowsAbove: @MainActor (Int, @MainActor (Int) -> Bool) -> Bool
     let hasOverlappingWindowsAbove: (UInt32, Set<UInt32>, CGRect?) -> Bool?
     let enqueueRetryRaise: (pid_t, AXWindowRef, RunLoopJob, Bool, @escaping @MainActor @Sendable () -> Void) -> Bool
 
     init(
         activateApp: @escaping (pid_t) -> Void,
+        activateOmniWM: @escaping () -> Void = {},
         focusSpecificWindow: @escaping (pid_t, UInt32, AXUIElement) -> Void,
         submitFocusSpecificWindow: ((pid_t, UInt32, AXUIElement) -> Void)? = nil,
         afterSubmittedFocus: ((@escaping @MainActor () -> Void) -> Void)? = nil,
@@ -27,6 +30,7 @@ struct WindowFocusOperations {
         activateAndFocusSameAppWindow: @escaping (pid_t, UInt32, AXUIElement) -> Bool = { _, _, _ in false },
         raiseWindow: @escaping (AXUIElement) -> Void,
         orderWindow: @escaping (UInt32) -> Void = { _ in },
+        visitWindowsAbove: @escaping @MainActor (Int, @MainActor (Int) -> Bool) -> Bool = { _, _ in false },
         hasOverlappingWindowsAbove: @escaping (UInt32, Set<UInt32>, CGRect?) -> Bool? = { _, _, _ in nil },
         enqueueRetryRaise: @escaping (
             pid_t, AXWindowRef, RunLoopJob, Bool, @escaping @MainActor @Sendable () -> Void
@@ -42,6 +46,7 @@ struct WindowFocusOperations {
         }
     ) {
         self.activateApp = activateApp
+        self.activateOmniWM = activateOmniWM
         self.focusSpecificWindow = focusSpecificWindow
         self.submitFocusSpecificWindow = submitFocusSpecificWindow ?? focusSpecificWindow
         self.afterSubmittedFocus = afterSubmittedFocus ?? { $0() }
@@ -49,6 +54,7 @@ struct WindowFocusOperations {
         self.activateAndFocusSameAppWindow = activateAndFocusSameAppWindow
         self.raiseWindow = raiseWindow
         self.orderWindow = orderWindow
+        self.visitWindowsAbove = visitWindowsAbove
         self.hasOverlappingWindowsAbove = hasOverlappingWindowsAbove
         self.enqueueRetryRaise = enqueueRetryRaise
     }
@@ -60,6 +66,12 @@ struct WindowFocusOperations {
                 if let runningApp = NSRunningApplication(processIdentifier: pid) {
                     runningApp.activate(options: [])
                 }
+            }
+        },
+        activateOmniWM: {
+            WindowFocusDispatcher.shared.drain()
+            MainThreadAXSpanTrace.measure(.activateApp, pid: getpid()) {
+                NSApp.activate(ignoringOtherApps: true)
             }
         },
         focusSpecificWindow: { pid, windowId, _ in
@@ -100,6 +112,7 @@ struct WindowFocusOperations {
                 SkyLight.shared.orderWindow(windowId, relativeTo: 0, order: .above)
             }
         },
+        visitWindowsAbove: { SkyLight.shared.visitWindowsAbove($0, $1) },
         hasOverlappingWindowsAbove: { windowId, candidates, landingFrame in
             let target = landingFrame.flatMap { ScreenCoordinateSpace.toWindowServerIfCached(rect: $0) }
             return SkyLight.shared.hasOverlappingWindowsAbove(windowId, among: candidates, landingFrame: target)

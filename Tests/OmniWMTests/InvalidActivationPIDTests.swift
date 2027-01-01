@@ -19,7 +19,6 @@ final class InvalidActivationPIDTests: XCTestCase {
         let sources: [ActivationEventSource] = [
             .workspaceDidActivateApplication,
             .workspaceDidUnhideApplication,
-            .cgsFrontAppChanged,
             .focusedWindowChanged
         ]
 
@@ -37,7 +36,7 @@ final class InvalidActivationPIDTests: XCTestCase {
         XCTAssertTrue(requestedPIDs.isEmpty)
 
         let externalPID = fixture.token.pid + 1
-        controller.axEventHandler.handleAppActivation(pid: externalPID, source: .cgsFrontAppChanged)
+        controller.axEventHandler.handleAppActivation(pid: externalPID, source: .workspaceDidActivateApplication)
 
         XCTAssertEqual(requestedPIDs, [externalPID])
         XCTAssertEqual(controller.axEventHandler.latestNativeActivationPID, externalPID)

@@ -479,7 +479,7 @@ final class MacOSHiddenAppTests: XCTestCase {
         XCTAssertFalse(AppAXContextRegistry.isMacOSAppHidden(pid: token.pid))
     }
 
-    func testHiddenParkPlanDoesNotPublishFalseSkyLightPosition() throws {
+    func testParkPlanOfAHiddenAppRecordsNoParkIntent() throws {
         let controller = makeController()
         let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(for: "1", createIfMissing: true))
         let token = addWindow(pid: 880_019, windowId: 880_119, to: workspaceId, controller: controller)
@@ -492,11 +492,10 @@ final class MacOSHiddenAppTests: XCTestCase {
 
         controller.layoutRefreshController.applyParkPositionPlans(
             [plan],
-            movablePlans: [plan],
             animationTick: true
         )
 
-        XCTAssertNil(controller.axManager.skyLightLivePosition(for: token.windowId))
+        XCTAssertNil(controller.axManager.parkIntentOrigin(for: token.windowId))
         XCTAssertNil(controller.axManager.pendingParkFrameRequest(for: token.windowId))
     }
 

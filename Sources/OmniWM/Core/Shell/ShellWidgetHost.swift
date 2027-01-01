@@ -91,19 +91,17 @@ enum ShellSettingsPane: String, Sendable {
     case appearance
 
     var url: URL? {
-        if self == .screenshot {
-            return URL(fileURLWithPath: "/System/Applications/Utilities/Screenshot.app")
-        }
-        let pane = switch self {
-        case .battery: "com.apple.Battery-Settings.extension"
-        case .inputSource: "com.apple.Keyboard-Settings.extension"
-        case .wifi: "com.apple.wifi-settings-extension"
-        case .bluetooth: "com.apple.BluetoothSettings"
-        case .brightness: "com.apple.Displays-Settings.extension"
-        case .notifications: "com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles"
-        case .focus: "com.apple.Focus-Settings.extension"
-        case .screenshot: ""
-        case .appearance: "com.apple.Appearance-Settings.extension"
+        let pane: String
+        switch self {
+        case .battery: pane = "com.apple.Battery-Settings.extension"
+        case .inputSource: pane = "com.apple.Keyboard-Settings.extension"
+        case .wifi: pane = "com.apple.wifi-settings-extension"
+        case .bluetooth: pane = "com.apple.BluetoothSettings"
+        case .brightness: pane = "com.apple.Displays-Settings.extension"
+        case .notifications: return PrivacyPage.fullDiskAccess.url
+        case .focus: pane = "com.apple.Focus-Settings.extension"
+        case .screenshot: return URL(fileURLWithPath: "/System/Applications/Utilities/Screenshot.app")
+        case .appearance: pane = "com.apple.Appearance-Settings.extension"
         }
         return URL(string: "x-apple.systempreferences:\(pane)")
     }
@@ -255,21 +253,6 @@ final class ShellWidgetHost {
             (size, parts) = next
             return true
         }
-
-        func redraw(text: ShellTextStore) {
-            guard !nodes.isEmpty, let surface else { return }
-            surface.reset(text: text)
-            surface.sequence = sequences[ShellWidgetView.bar.rawValue]
-            surface.apply(nodes, text: text)
-        }
-
-        func reset(text: ShellTextStore) {
-            if let surface {
-                surface.reset(text: text)
-            } else {
-                unmountedLayout?.reset()
-            }
-        }
     }
 
     @MainActor
@@ -282,15 +265,24 @@ final class ShellWidgetHost {
         var generation = 0
         var loadingGeneration = 0
         var loadingAdmissionGeneration: UInt64 = 0
+        var loadingComponents: [ShellComponentInstance]?
         var renderedGeneration = 0
+        var checkedGeneration = -1
         var renderedEpoch = 0
         var fingerprint: [String: SettingsFileAccess.Fingerprint] = [:]
         var text = ShellTextStore()
         var instances: [ShellBarKey: InstanceState] = [:]
         var lastFailure: ShellScriptFailure?
+        var failureStage = FailureStage.running
         var fallback: ShellScriptFailure?
         var failures = 0
+        var problems = ShellWidgetProblems()
         var failedDeps: UInt64 = 0
+        var hasFailedTrees = false
+        var failedTrees: [ShellTreeKey: ShellWidgetDelivery.FailedTree] = [:] {
+            didSet { noteFailedTrees() }
+        }
+
         var backgroundDemand: UInt64 = 0
         var declaration = ShellWidgetDeclaration()
         var assetPackages: [String: URL] = [:]
@@ -339,6 +331,8 @@ final class ShellWidgetHost {
     var onApprovalsChange: (@MainActor () -> Void)?
     weak var desktopPrompts: ShellPermissionPrompts?
     var config = ShellConfig()
+    var configVersions: SettingsFileVersions?
+    var scanning = SourceScanning()
     let configurationCatalogLoader = ShellConfigurationCatalogLoader()
     var configurationCatalog: ShellConfigurationCatalog?
     var configurationCatalogError: String?
@@ -385,13 +379,15 @@ final class ShellWidgetHost {
     var feed: ShellDataFeed?
     var observation: ShellDirectoryObservation?
     var systemColorsObserver: NSObjectProtocol?
-    var powerStateObserver: NSObjectProtocol?
+    var powerState: PowerStateListener?
     var watchedPaths: [URL] = []
     var failedConfigHelpers: Set<URL> = []
     var barColors: (accent: SettingsColor?, foreground: SettingsColor?) = (nil, nil)
     let latestData = ShellLatestWidgetData()
     var outbox: ShellWidgetOutbox?
     var bars: [ShellBarKey: ShellBarData] = [:]
+    var displayScaleRevision: UInt64?
+    var displayScales: [Monitor.ID: CGFloat] = [:]
     var hasBarComponentPackages = false
     var barShaderViews: [ShellBarKey: ShellBarShaderView] = [:]
     var desiredIslands: [DesiredIslandSurface] = []
@@ -409,6 +405,7 @@ final class ShellWidgetHost {
     var islandWindows: [Monitor.ID: ShellIsland] = [:]
     var islandLevel = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue + 3)
     var placedSlots: [Monitor.ID: [WorkspaceBarShellWidget]] = [:]
+    var failures: [ShellWidgetFailure] = []
     var popout: ShellPopout?
     var hiddenBarMenu: ShellHiddenBarMenu?
     var hiddenBarMenuProgramKeys: Set<ShellProviderApproval.Key> = []
@@ -433,7 +430,7 @@ final class ShellWidgetHost {
     var publishedToggleNames: [String] = []
     var publishedReport: ShellWidgetReport?
     var configProblems: [String] = []
-    var reportedMissing: Set<String> = []
+    var missingWidgets: [String] = []
     var ownWidgets: Set<String> = []
     var headless: (widget: String, key: ShellBarKey)?
     private(set) lazy var tooltip = ShellTooltip()

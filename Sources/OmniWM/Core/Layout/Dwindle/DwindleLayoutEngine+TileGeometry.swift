@@ -17,13 +17,24 @@ extension DwindleLayoutEngine {
         else {
             return tileFrame
         }
-        let railWidth = min(tabRailWidth, tileFrame.width)
-        return CGRect(
-            x: tileFrame.minX + railWidth,
-            y: tileFrame.minY,
-            width: max(0, tileFrame.width - railWidth),
-            height: tileFrame.height
-        )
+        switch tabRailEdge {
+        case .left:
+            let railWidth = min(tabRailWidth, tileFrame.width)
+            return CGRect(
+                x: tileFrame.minX + railWidth,
+                y: tileFrame.minY,
+                width: max(0, tileFrame.width - railWidth),
+                height: tileFrame.height
+            )
+        case .top:
+            let barHeight = min(tabRailWidth, tileFrame.height)
+            return CGRect(
+                x: tileFrame.minX,
+                y: tileFrame.minY,
+                width: tileFrame.width,
+                height: max(0, tileFrame.height - barHeight)
+            )
+        }
     }
 
     func visibleMember(

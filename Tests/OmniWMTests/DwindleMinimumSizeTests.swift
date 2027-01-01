@@ -186,6 +186,15 @@ final class DwindleMinimumSizeTests: XCTestCase {
         XCTAssertEqual(screen.contains(frame ?? .zero), true)
     }
 
+    func testSingleWindowWidthPercentIsFlooredToMin() {
+        let (engine, ws, token) = makeSingleWindowEngine(minWidth: 600, minHeight: 500)
+        engine.settings.singleWindowFit = SingleWindowFit(mode: .widthPercent, widthPercent: 40)
+
+        let frame = engine.calculateLayout(for: ws, screen: screen)[token]
+
+        XCTAssertEqual(frame, CGRect(x: 200, y: 0, width: 600, height: 800))
+    }
+
     func testSingleWindowOversizedMinStaysInsideWorkArea() {
         let (engine, ws, token) = makeSingleWindowEngine(minWidth: 1300, minHeight: 900)
         engine.settings.singleWindowFit = SingleWindowFit(mode: .custom, width: 400, height: 300)

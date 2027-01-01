@@ -260,18 +260,21 @@ extension WorldStore {
     func refreshProjectionExclusions(
         in workspaceIds: Set<WorkspaceDescriptor.ID>
     ) {
+        guard niriEngine != nil || dwindleEngine != nil else { return }
         for workspaceId in workspaceIds {
-            let tiledEntries = windows.windows(in: workspaceId).filter { $0.mode == .tiling }
-            let authoritativeTokens = Set(tiledEntries.lazy.map(\.token))
-            let excludedTokens = Set(tiledEntries.lazy.filter {
-                self.hiddenAppPIDs.contains($0.pid) || $0.observedState.isNativeSuppressed
-            }.map(\.token))
-            niriEngine?.setProjectionExclusions(excludedTokens, in: workspaceId)
-            dwindleEngine?.setExcludedTokens(
-                excludedTokens,
-                authoritativeTokens: authoritativeTokens,
-                in: workspaceId
-            )
+            var excluded: Set<WindowToken> = []
+            windows.forEachWindowForLayoutSnapshot(in: workspaceId, mode: .tiling) { entry in
+                if self.hiddenAppPIDs.contains(entry.pid) || entry.observedState.isNativeSuppressed {
+                    excluded.insert(entry.token)
+                }
+            }
+            niriEngine?.setProjectionExclusions(excluded, in: workspaceId)
+            guard let dwindleEngine else { continue }
+            for token in dwindleEngine.excludedTokens(in: workspaceId) {
+                let isCurrentTile = windows.withEntry(token) { $0.workspaceId == workspaceId && $0.mode == .tiling }
+                if isCurrentTile != true { excluded.insert(token) }
+            }
+            dwindleEngine.setExcludedTokens(excluded, in: workspaceId)
         }
     }
 

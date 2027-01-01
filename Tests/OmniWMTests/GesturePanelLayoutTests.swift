@@ -52,13 +52,15 @@ final class GesturePanelLayoutTests: XCTestCase {
         editor: GestureAssignmentEditor,
         name: String
     ) throws {
-        let controller = NSHostingController(rootView: Form {
-            TrackpadGesturesSettingsPanel(settings: settings, monitors: [monitor], editor: editor)
-        }.formStyle(.grouped))
-        XCTAssertLessThanOrEqual(controller.sizeThatFits(in: CGSize(width: 499, height: 560)).width, 499)
+        let size = CGSize(width: 760, height: 560)
+        let controller = NSHostingController(rootView: TrackpadSettingsPage(
+            settings: settings, controller: WMController(settings: settings), navigation: SettingsNavigationModel(),
+            editor: editor
+        ))
+        XCTAssertLessThanOrEqual(controller.sizeThatFits(in: size).width, size.width)
         let hosting = controller.view
         let window = NSWindow(
-            contentRect: CGRect(x: 0, y: 0, width: 499, height: 560),
+            contentRect: CGRect(origin: .zero, size: size),
             styleMask: [.titled],
             backing: .buffered,
             defer: false

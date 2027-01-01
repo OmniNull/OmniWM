@@ -19,6 +19,12 @@ final class ShellWidgetLayout {
 
     private(set) var core = SurfaceCore(capacity: 128)
     private(set) var patches = PatchBuffer(capacity: 256)
+    private(set) var text: ShellTextStore?
+
+    isolated deinit {
+        core.forgetText()
+        returnShapedText()
+    }
 
     var size: CGSize {
         let frame = core.rootFrame
@@ -38,12 +44,19 @@ final class ShellWidgetLayout {
         }
         guard count > 0 else { return false }
         patches.removeAll()
+        if self.text !== text {
+            core.forgetText()
+            returnShapedText()
+            self.text = text
+        }
         core.apply(
             UnsafeBufferPointer(start: nodes, count: count),
             measure: shellMeasureText,
+            shape: shellShapeText,
             context: UnsafeMutableRawPointer(text.table),
             into: &patches
         )
+        returnShapedText()
         if let visibleBounds {
             core.setRootLimit(
                 limit(showing: visibleBounds) ?? Size2(width: .infinity, height: .infinity),
@@ -76,6 +89,10 @@ final class ShellWidgetLayout {
         return hash == 0 ? 1 : hash
     }
 
+    func fillRootLimit() {
+        core.rootFillsLimit = true
+    }
+
     func setRootBleed(_ bleed: Insets) {
         patches.removeAll()
         core.setRootBleed(bleed, into: &patches)
@@ -86,7 +103,7 @@ final class ShellWidgetLayout {
         core.setRootLimit(limit, into: &patches)
     }
 
-    func reset() {
+    func reset(text next: ShellTextStore) {
         patches.removeAll()
         core.apply(
             UnsafeBufferPointer(start: Self.scratch, count: 0),
@@ -94,6 +111,12 @@ final class ShellWidgetLayout {
             context: nil,
             into: &patches
         )
+        returnShapedText()
+        text = next
+    }
+
+    private func returnShapedText() {
+        core.takeReleasedText { text?.release($0) }
     }
 }
 
@@ -167,9 +190,17 @@ struct ShellPreviewEvent {
     let anchor: ShellAnchor?
 }
 
+extension ShellWidgetSurface {
+    struct ShaderFailure: Equatable {
+        let message: String
+        let source: URL?
+    }
+}
+
 struct ShellTooltipEvent {
     let text: String
     let location: CGPoint
+    let level: NSWindow.Level
 }
 
 enum ShellDragEvent {

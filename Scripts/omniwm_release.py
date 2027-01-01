@@ -19,7 +19,7 @@ DEFAULT_MAIN_REPO = Path("/Users/barut/OmniWM/OmniWM")
 DEFAULT_GITHUB_REPO = "OmniNull/OmniWM"
 SIGNING_IDENTITY = "Developer ID Application: Oliver Nikolic (VF8LDJRGFM)"
 NOTARIZE_PROFILE = "OmniWM-Notarize"
-MANIFEST_SCHEMA = 4
+MANIFEST_SCHEMA = 5
 PUBLIC_STAGES = ("tag", "release", "main")
 PREVIOUS_PUBLIC_STAGES = ("main", "tag", "release")
 LEGACY_PUBLIC_STAGES = (*PREVIOUS_PUBLIC_STAGES, "tap")
@@ -54,6 +54,7 @@ LEGACY_MANIFEST_KEYS = {
     1: MANIFEST_KEYS | LEGACY_TAP_KEYS,
     2: MANIFEST_KEYS | LEGACY_TAP_KEYS | {"tap_checkout"},
     3: MANIFEST_KEYS,
+    4: MANIFEST_KEYS,
 }
 
 
@@ -170,7 +171,7 @@ def parse_version(version):
 
 
 def manifest_stages(manifest):
-    if manifest["schema"] == MANIFEST_SCHEMA:
+    if manifest["schema"] in {4, MANIFEST_SCHEMA}:
         return PUBLIC_STAGES
     return PREVIOUS_PUBLIC_STAGES if manifest["schema"] == 3 else LEGACY_PUBLIC_STAGES
 
@@ -278,7 +279,7 @@ class ReleaseManager:
         validate_version(version)
         dist = self.main / "dist"
         return {
-            "app": dist / f"OmniWM-v{version}.zip",
+            "app": dist / f"OmniWM-v{version}-macos.zip",
             "ghostty": dist / f"GhosttyKit.xcframework-v{version}.zip",
             "notes": dist / f"release-notes-v{version}.md",
             "source": dist / f"release-source-v{version}.txt",
@@ -1050,6 +1051,12 @@ class ReleaseManager:
                 str(plist.get("OMNIWMGitHash")) == embedded_hash,
                 "ZIP app embedded Git hash does not match manifest",
             )
+            with self.info_plist.open("rb") as handle:
+                minimum_macos = plistlib.load(handle)["LSMinimumSystemVersion"]
+            require(
+                plist.get("LSMinimumSystemVersion") == minimum_macos,
+                "ZIP app minimum macOS version does not match Info.plist",
+            )
             self.check_distribution(app)
             signature = self.runner.run(
                 ["codesign", "-dv", "--verbose=4", app],
@@ -1360,7 +1367,6 @@ class ReleaseManager:
         manifest["state"] = "published"
         self.save_manifest(manifest)
         self.print_status(manifest)
-        print("Homebrew: the official homebrew/cask omniwm cask is updated by autobump from this GitHub release")
 
     def print_status(self, manifest):
         print(f"Release {manifest['version']}: {manifest['state']}")

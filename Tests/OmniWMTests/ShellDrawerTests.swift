@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import AppKit
 @testable import OmniWM
 import XCTest
 
@@ -273,6 +274,60 @@ final class ShellDrawerTests: XCTestCase {
         XCTAssertFalse(odd.closesOnLeave)
         XCTAssertTrue(odd.chrome)
         XCTAssertTrue(problems.contains { $0.contains("close must be") }, "\(problems)")
+    }
+
+    func testOnlySectionsTooTallForTheirShareOfTheScreenAreCutAndScroll() throws {
+        guard let screen = NSScreen.screens.first else { throw MissingTestPrerequisite("drawers need a display") }
+        let resources = ShellResources(motion: MotionPolicy(animationsEnabled: false))
+        let key = ShellBarKey(monitor: Monitor.ID(displayId: screen.displayId ?? CGMainDisplayID()))
+        let short: CGFloat = 60
+        let odd: CGFloat = 501
+        let area = CGRect(origin: screen.visibleFrame.origin, size: CGSize(width: short * 4, height: odd))
+        let inset = ShellEdgeDrawer.margin + ShellEdgeDrawer.padding
+        for (chrome, room) in [(true, screen.visibleFrame.insetBy(dx: inset, dy: inset)), (false, area)] {
+            let tall = room.height * 2
+            let size = { (height: CGFloat) in CGSize(width: short, height: height) }
+            let share = { (cut: CGFloat) in
+                size(((room.height - short) / cut - ShellEdgeDrawer.spacing).rounded(.down))
+            }
+            for (natural, shown) in [
+                (
+                    [CGSize(width: room.width * 2, height: tall)],
+                    [CGSize(width: room.width, height: room.height.rounded(.down))]
+                ),
+                ([size(short), size(short)], [size(short), size(short)]),
+                ([size(tall), size(short)], [share(1), size(short)]),
+                ([size(tall), size(short), size(tall)], [share(2), size(short), share(2)])
+            ] {
+                let widgets = try natural.map { size in
+                    try ShellRenderedWidget(name: "section", source: """
+                    function render(ctx)
+                        return ui.column{ scroll = true, ui.box{ w = \(size.width), h = \(size.height) } }
+                    end
+                    """, resources: resources)
+                }
+                let drawer = ShellEdgeDrawer(
+                    id: "drawer", edge: .left, chrome: chrome, screen: screen, area: area, resources: resources,
+                    members: widgets.indices.map { .init(widget: "section-\($0)", key: key, directories: []) },
+                    onDismiss: {}
+                )
+                defer { drawer.close(animated: false) }
+                for (index, widget) in widgets.enumerated() {
+                    XCTAssertTrue(drawer.apply(
+                        widget: "section-\(index)", key: key, widget.barTree(), text: widget.text
+                    ))
+                }
+                let surfaces = drawer.sections.map(\.surface)
+                XCTAssertEqual(surfaces.map(\.naturalSize), natural)
+                XCTAssertEqual(surfaces.map(\.size), shown)
+                XCTAssertEqual(surfaces.map(\.view.frame.size), shown)
+                let cut = zip(natural, shown).map { $0.height - $1.height }
+                XCTAssertEqual(surfaces.map { $0.rootScroll?.limit }, cut)
+                XCTAssertEqual(surfaces.map { $0.view.layer?.masksToBounds }, cut.map { $0 > 0 })
+                XCTAssertEqual(surfaces.map { $0.layout.core.rootLimit.height == .infinity }, cut.map { $0 == 0 })
+                XCTAssertTrue(screen.visibleFrame.contains(drawer.panel.frame))
+            }
+        }
     }
 
     func testDrawersSitOnTheirEdgeCentredAndSlideInFromBeyondIt() {

@@ -60,9 +60,14 @@ extension CommunityCatalog {
         let shown = { (capabilities: CatalogCapabilities) in
             network ? capabilities : CatalogCapabilities(files: capabilities.files, clipboard: capabilities.clipboard)
         }
-        let current = CatalogPackage.capabilityLines(kind: package.kind, capabilities: shown(package.capabilities))
+        let current = CatalogPackage.capabilityLines(
+            kind: package.kind, capabilities: shown(package.capabilities), isPlainWidget: package.isPlainWidget
+        )
         guard let previous = receipt.capabilities else { return current }
-        let installed = CatalogPackage.capabilityLines(kind: package.kind, capabilities: shown(previous))
+        let installed = CatalogPackage.capabilityLines(
+            kind: package.kind, capabilities: shown(previous),
+            isPlainWidget: CatalogPackage.isPlainWidget(package.kind, paths: receipt.files.keys)
+        )
         var added: [String] = []
         for line in current where !installed.contains(line) {
             added.append(line)

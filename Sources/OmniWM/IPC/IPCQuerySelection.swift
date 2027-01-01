@@ -110,6 +110,7 @@ enum IPCQuerySelection {
         if let scratchpad = selectors.scratchpad, scratchpad != true { return false }
         if let current = selectors.current, current != true { return false }
         if let main = selectors.main, main != true { return false }
+        if let managed = selectors.managed, managed != true { return false }
         return true
     }
 }

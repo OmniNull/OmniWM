@@ -101,7 +101,7 @@ extension NiriLayoutEngine {
         displayMode: ColumnDisplay,
         visibleWindowCount: Int
     ) -> CGPoint {
-        let xOffset = displayMode == .tabbed && visibleWindowCount > 1
+        let xOffset = displayMode == .tabbed && visibleWindowCount > 1 && renderStyle.tabIndicatorEdge == .left
             ? renderStyle.tabIndicatorWidth
             : 0
         return CGPoint(x: xOffset, y: 0)

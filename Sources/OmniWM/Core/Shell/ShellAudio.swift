@@ -325,9 +325,8 @@ enum ShellAudio {
         case let .app(bundle, command):
             appVolumes?.perform(command, on: bundle)
         case .permission:
-            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture") {
-                NSWorkspace.shared.open(url)
-            }
+            if let appVolumes { appVolumes.setUpVolume() }
+            else { PrivacyPage.systemAudio.open() }
         case let .change(percent):
             guard let device = defaultOutput() else { return }
             setLevel((scalarVolume(of: device) ?? 0) + percent / 100, on: device)
@@ -383,6 +382,38 @@ enum ShellAudio {
         if status != noErr {
             Log.shell.error("Setting output mute failed with status \(status)")
         }
+    }
+}
+
+extension ShellAudio {
+    static var serviceRestartedAddress: AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(
+            mSelector: kAudioHardwarePropertyServiceRestarted,
+            mScope: kAudioObjectPropertyScopeGlobal,
+            mElement: kAudioObjectPropertyElementMain
+        )
+    }
+
+    static func isRunningOutput(_ process: AudioObjectID) -> Bool {
+        value(kAudioProcessPropertyIsRunningOutput, of: process).map { $0 != 0 } == true
+    }
+
+    private typealias ResponsiblePID = @convention(c) (pid_t) -> pid_t
+
+    private static let responsiblePID: ResponsiblePID? = dlsym(
+        UnsafeMutableRawPointer(bitPattern: -2),
+        "responsibility_get_pid_responsible_for_pid"
+    ).map { unsafeBitCast($0, to: ResponsiblePID.self) }
+
+    static func app(of process: AudioObjectID) -> (bundle: String, name: String)? {
+        let own = getpid()
+        guard let pid = pid(of: process), pid > 0, pid != own else { return nil }
+        let owner = responsiblePID?(pid) ?? pid
+        guard owner != own else { return nil }
+        let application = NSRunningApplication(processIdentifier: owner > 0 ? owner : pid)
+        guard let bundle = application?.bundleIdentifier ?? string(kAudioProcessPropertyBundleID, of: process)
+        else { return nil }
+        return (bundle, application?.localizedName ?? bundle)
     }
 }
 

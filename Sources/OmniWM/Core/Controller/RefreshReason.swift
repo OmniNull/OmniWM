@@ -108,6 +108,7 @@ enum RefreshReason: String, Sendable {
     case workspaceLayoutToggled
     case appTerminated
     case windowRuleReevaluation
+    case externalTransfer
     case observedConstraintsChanged
     case layoutCommand
     case interactiveGesture
@@ -141,6 +142,7 @@ enum RefreshReason: String, Sendable {
              .workspaceLayoutToggled,
              .appTerminated,
              .windowRuleReevaluation,
+             .externalTransfer,
              .observedConstraintsChanged,
              .axWindowCreated,
              .axWindowChanged,
@@ -182,6 +184,7 @@ enum RefreshReason: String, Sendable {
              .appTerminated,
              .staleFullRescan,
              .windowRuleReevaluation,
+             .externalTransfer,
              .observedConstraintsChanged,
              .layoutCommand,
              .interactiveGesture,

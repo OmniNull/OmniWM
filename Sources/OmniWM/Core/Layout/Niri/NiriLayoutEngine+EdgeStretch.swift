@@ -94,7 +94,7 @@ extension NiriLayoutEngine {
             orientation: context.orientation,
             availableSpace: context.primarySpan,
             gaps: context.gaps,
-            contentInset: horizontal ? tabContentInset(for: column) : 0
+            contentInset: tabPrimaryInset(for: column, orientation: context.orientation)
         )
         let settled = settledSpan(of: stretched, span: span, context: context)
         let moved = towardTrailingEdge ? placed.minX - settled.lowerBound : settled.upperBound - placed.maxX

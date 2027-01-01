@@ -4,6 +4,11 @@
 import AppKit
 import Carbon
 
+struct MenuNavigationKeys: Equatable {
+    var next: KeyBinding?
+    var previous: KeyBinding?
+}
+
 struct PresentationShortcuts: Equatable {
     private enum Context: Hashable {
         case palette(CommandPaletteMode)
@@ -24,6 +29,8 @@ struct PresentationShortcuts: Equatable {
                  (.palette(.files), .paletteShortcut(.quickLook)),
                  (.palette(.windows), .paletteShortcut(.setMark)),
                  (.palette(.windows), .paletteShortcut(.removeMark)),
+                 (.palette(.applications), .paletteShortcut(.applicationActions)),
+                 (.unified, .paletteShortcut(.applicationActions)),
                  (.unified, .paletteShortcut(.setMark)),
                  (.unified, .paletteShortcut(.removeMark)):
                 true
@@ -53,8 +60,10 @@ struct PresentationShortcuts: Equatable {
     private let modeFallback: [KeyBinding: PaletteShortcut]
     private let ambiguousCommands: Set<HotkeyCommand>
     private let overviewToggleChords: [KeyBinding]
+    let menuNavigation: MenuNavigationKeys
     let paletteChords: [KeyBinding]
     let overviewChords: [KeyBinding]
+    let overviewUndoKey: UInt16?
 
     init(
         bindings: [HotkeyBinding],
@@ -62,6 +71,7 @@ struct PresentationShortcuts: Equatable {
         overviewToggleChords: [KeyBinding] = []
     ) {
         let layout = layout.mapValues(KeyboardLayoutKeyCode.lowercased)
+        overviewUndoKey = Self.letterKeyCodes("z", fallback: UInt16(kVK_ANSI_Z), layout: layout).first
         let rows = bindings.compactMap { row -> (HotkeyCommand, [KeyBinding])? in
             guard row.command.isPresentationLocal else { return nil }
             return (row.command, Self.resolvedChords(for: row, layout: layout))
@@ -106,10 +116,29 @@ struct PresentationShortcuts: Equatable {
             else { continue }
             paletteLabels[action] = Self.label(for: chord, letter: chord == chords.first ? letter : nil)
         }
+        menuNavigation = Self.menuKeys(byCommand, defaults: defaultCommands, in: maps[.palette(.menu)], layout: layout)
         labels = configuredLabels
         self.paletteLabels = paletteLabels
         paletteChords = rows.flatMap(\.1).filter { palette.remove($0) != nil }
         overviewChords = rows.flatMap(\.1).filter { overview.remove($0) != nil }
+    }
+
+    private static func menuKeys(
+        _ chords: [HotkeyCommand: [KeyBinding]], defaults: Set<HotkeyCommand>,
+        in active: [KeyBinding: HotkeyCommand]?, layout: [UInt16: UInt16]
+    ) -> MenuNavigationKeys {
+        func customChord(_ action: PaletteShortcut) -> KeyBinding? {
+            let command = HotkeyCommand.paletteShortcut(action)
+            guard !defaults.contains(command), let chord = chords[command]?.first,
+                  active?[chord] == command
+            else { return nil }
+            guard chord == ActionCatalog.spec(for: command)?.defaultBinding,
+                  let letter = layoutLetter(for: command)
+            else { return chord }
+            let expected = KeyboardLayoutKeyCode.letter(letter)
+            return layout[UInt16(chord.keyCode), default: expected] == expected ? nil : chord
+        }
+        return MenuNavigationKeys(next: customChord(.nextResult), previous: customChord(.previousResult))
     }
 
     private static func activeMap(
@@ -299,6 +328,7 @@ extension PresentationShortcuts {
         case .paletteShortcut(.previousResult): "p"
         case .paletteShortcut(.togglePreview): "y"
         case .paletteShortcut(.reveal): "r"
+        case .paletteShortcut(.applicationActions): "k"
         case .overviewShortcut(.closeSelection): "w"
         default: nil
         }

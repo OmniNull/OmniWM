@@ -7,14 +7,19 @@ import QuartzCore
 
 @MainActor
 final class OverviewWindowLayer {
-    private typealias Colors = OverviewRenderStyle.Colors
-    private typealias Metrics = OverviewRenderStyle.Metrics
-
     let root = CALayer()
     let thumbnail = CALayer()
-    private let thumbnailClip = CALayer()
-    private let dimming = CALayer()
     let border = CALayer()
+    private let backing = CALayer()
+    let caption = OverviewCaptionLayer()
+    private let picture = CALayer()
+    let placeholder = CALayer()
+    private let closeButton = CALayer()
+    private let closeMark = CAShapeLayer()
+    private let taken = CAShapeLayer()
+    private var tabHolder: CALayer?
+    private var tabControlBottom: CGFloat = .infinity
+    private var tabControlClearsCloseButton = false
     private var focusEffects: BorderEffectLayers?
     private struct FocusEffectKey: Equatable {
         let config: BorderConfig
@@ -24,69 +29,45 @@ final class OverviewWindowLayer {
 
     private var focusEffectKey: FocusEffectKey?
     private var contentsScale: CGFloat = 1
-    private let info = CAGradientLayer()
-    private let icon = CALayer()
-    private let title = OverviewRenderer.textLayer(size: 12, color: Colors.textWhite)
-    private let appName = OverviewRenderer.textLayer(size: 10, color: Colors.textGray)
-    private let closeButton = CALayer()
-    private let closeMark = CAShapeLayer()
+    private var metrics = OverviewMetrics()
+    var orderIndex: Int?
+    var limits: ClosedRange<CGFloat> = -.infinity ... .infinity
     private(set) var preview: OverviewPreviewFrame?
     private var previewContentSize = CGSize.zero
+    private var isRevealing = false
     private var activeTransition: OverviewNativeTransition?
-    private var emphasizedFullscreenCaption = ""
-    private static let fullScreenCaption = "Full Screen"
+    private static let borderWidth: CGFloat = 1
+    static let selectedBorderWidth: CGFloat = 3
 
     init() {
-        root.backgroundColor = Colors.windowBackground
-        root.cornerRadius = Metrics.windowCornerRadius
-        root.addSublayer(thumbnailClip)
-        thumbnailClip.cornerRadius = Metrics.windowCornerRadius - 1
-        thumbnailClip.masksToBounds = true
-        thumbnailClip.addSublayer(thumbnail)
+        root.addSublayer(backing)
+        root.addSublayer(picture)
+        picture.masksToBounds = true
+        picture.addSublayer(placeholder)
+        placeholder.contentsGravity = .resizeAspect
+        picture.addSublayer(thumbnail)
         thumbnail.contentsGravity = .resize
-        root.addSublayer(dimming)
-        dimming.backgroundColor = Colors.windowDimmed
-        dimming.cornerRadius = Metrics.windowCornerRadius
-        root.addSublayer(info)
-        info.colors = [CGColor(gray: 0, alpha: 0.64), CGColor(gray: 0, alpha: 0.32), CGColor(gray: 0, alpha: 0)]
-        info.locations = [0, 0.5, 1]
-        info.startPoint = CGPoint(x: 0.5, y: 0)
-        info.endPoint = CGPoint(x: 0.5, y: 1)
-        info.cornerRadius = Metrics.windowCornerRadius
-        info.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
-        info.masksToBounds = true
-        for layer in [icon, title, appName] { info.addSublayer(layer) }
         root.addSublayer(border)
-        border.cornerRadius = Metrics.windowCornerRadius
+        root.addSublayer(caption.root)
         root.addSublayer(closeButton)
-        closeButton.cornerRadius = Metrics.closeButtonSize / 2
         closeButton.addSublayer(closeMark)
-        closeMark.strokeColor = Colors.closeButtonX
-        closeMark.lineWidth = 2
         closeMark.lineCap = .round
-        let path = CGMutablePath()
-        path.move(to: CGPoint(x: 6, y: 6))
-        path.addLine(to: CGPoint(x: 14, y: 14))
-        path.move(to: CGPoint(x: 14, y: 6))
-        path.addLine(to: CGPoint(x: 6, y: 14))
-        closeMark.path = path
+        taken.fillColor = nil
+        taken.isHidden = true
+        root.addSublayer(taken)
     }
 
-    func updateContent(_ window: OverviewWindowItem, contentsScale: CGFloat) {
+    func updateContent(_ window: OverviewWindowItem, state: OverviewRenderState, contentsScale: CGFloat) {
         self.contentsScale = contentsScale
-        if title.string as? String != window.title { title.string = window.title }
-        let caption = window.isNativeFullscreen ? Self.fullScreenCaption : window.appName
-        if appName.string as? String != caption { appName.string = caption }
-        if window.isNativeFullscreen {
-            emphasizedFullscreenCaption = "\(window.appName) · Full Screen"
+        if metrics != state.metrics {
+            metrics = state.metrics
+            closeMark.path = nil
+            taken.path = nil
         }
-        if (icon.contents as AnyObject?) !== window.appIcon { icon.contents = window.appIcon }
-        let fontSize = min(13, max(10, window.overviewFrame.height * 0.055))
-        if title.fontSize != fontSize {
-            title.font = NSFont.systemFont(ofSize: fontSize)
-            title.fontSize = fontSize
-        }
-        for layer in [title, appName] { layer.contentsScale = contentsScale }
+        if (placeholder.contents as AnyObject?) !== window.appIcon { placeholder.contents = window.appIcon }
+        picture.backgroundColor = state.palette.style.window
+        picture.cornerRadius = metrics.windowCornerRadius
+        caption.updateContent(window, state: state, contentsScale: contentsScale)
     }
 
     func updateGeometry(
@@ -101,73 +82,135 @@ final class OverviewWindowLayer {
         let motion = transition.map { _ in motionLayers.map { OverviewLayerMotion($0) } } ?? []
         activeTransition = transition
         root.frame = frame
-        let coverage = anchored && preview != nil ? 1 : state.progress
-        root.opacity = Float(coverage * (window.matchesSearch ? 1 : 0.3))
-        thumbnailClip.frame = root.bounds.insetBy(dx: Metrics.thumbnailInset, dy: Metrics.thumbnailInset)
-        updateThumbnailGeometry()
-        dimming.frame = root.bounds
-        dimming.isHidden = window.matchesSearch
-        closeButton.frame = CGRect(
-            x: root.bounds.maxX - Metrics.closeButtonSize - Metrics.closeButtonPadding,
-            y: root.bounds.maxY - Metrics.closeButtonSize - Metrics.closeButtonPadding,
-            width: Metrics.closeButtonSize,
-            height: Metrics.closeButtonSize
+        let compact = window.isCompact(state.metrics)
+        root.backgroundColor = compact ? state.palette.style.compactWindow : nil
+        root.cornerRadius = compact ? metrics.windowCornerRadius : 0
+        let coverage = anchored && preview != nil && !compact ? 1 : state.progress
+        root.opacity = Float(coverage * opacity(of: window, state: state))
+        picture.isHidden = compact
+        picture.frame = pictureFrame(compact: compact, progress: state.progress)
+        let iconSize = min(picture.bounds.width, picture.bounds.height) / 2
+        placeholder.frame = CGRect(
+            x: picture.bounds.midX - min(iconSize, 64 * metrics.unit) / 2,
+            y: picture.bounds.midY - min(iconSize, 64 * metrics.unit) / 2,
+            width: min(iconSize, 64 * metrics.unit), height: min(iconSize, 64 * metrics.unit)
         )
+        updateThumbnailGeometry()
+        placeTabHolder()
         updateEmphasis(window, state: state)
         if let transition {
             for snapshot in motion { snapshot.apply(transition, at: time, replacing: replacing) }
         }
     }
 
+    private func opacity(of window: OverviewWindowItem, state: OverviewRenderState) -> Double {
+        if window.handle == state.takenHandle { return OverviewRenderStyle.takenOpacity }
+        return window.matchesSearch || state.takenHandle != nil ? 1 : OverviewRenderStyle.foundOpacity
+    }
+
+    private func pictureFrame(compact: Bool, progress: Double) -> CGRect {
+        let caption = compact ? 0 : metrics.caption * CGFloat(progress)
+        return CGRect(
+            x: 0, y: caption, width: root.bounds.width, height: max(0, root.bounds.height - caption)
+        )
+    }
+
     func updateEmphasis(_ window: OverviewWindowItem, state: OverviewRenderState) {
         let selected = window.handle == state.selectedWindowHandle
-        let hovered = window.handle == state.hoveredWindowHandle
-        updateCaption(window, emphasized: selected || hovered)
-        border.borderColor = OverviewRenderer.borderColor(
-            isSelected: selected,
-            isHovered: hovered,
-            palette: state.palette
+        let hovered = window.handle == state.hoveredWindowHandle && state.takenHandle == nil
+        let compact = window.isCompact(metrics)
+        var captionBounds = root.bounds
+        if compact { captionBounds.size.height = min(captionBounds.height, tabControlBottom - 2 * metrics.unit) }
+        caption.updateGeometry(
+            in: captionBounds, compact: compact,
+            emphasis: !window.matchesSearch ? .none : selected ? .chosen : hovered ? .pointed : .none,
+            limits: limits.lowerBound - root.frame.minX ... limits.upperBound - root.frame.minX
         )
-        if selected, var config = state.palette.focusBorder {
-            config.width *= window.contentScale
-            if config.glow != nil { config.glow?.radius *= window.contentScale }
-            let geometry = config.resolvedGeometry(for: root.bounds, scale: contentsScale)
-            border.frame = geometry.targetFrame.insetBy(dx: -geometry.width, dy: -geometry.width)
-            border.borderWidth = geometry.width
-            border.cornerRadius = Metrics.windowCornerRadius + geometry.width
-            let hasEffects = config.enabled && (config.gradient?.enabled == true || config.glow?.enabled == true)
-            if hasEffects {
-                if focusEffects == nil {
-                    let effects = BorderEffectLayers()
-                    root.insertSublayer(effects.root, below: border)
-                    focusEffects = effects
-                }
-                let key = FocusEffectKey(config: config, bounds: root.bounds, contentsScale: contentsScale)
-                if focusEffectKey != key {
-                    focusEffectKey = key
-                    focusEffects?.root.frame = geometry.surfaceFrame
-                    focusEffects?.updateEffects(
-                        geometry: geometry.localized(),
-                        cornerRadii: WindowCornerRadii(uniform: Metrics.windowCornerRadius),
-                        config: config,
-                        baseColor: state.palette.selectedBorder,
-                        scale: contentsScale
-                    )
-                }
-            }
-            focusEffects?.root.isHidden = !hasEffects
-            if config.enabled, config.gradient?.enabled == true {
-                border.borderColor = CGColor(gray: 0, alpha: 0)
-            }
-        } else {
-            border.frame = root.bounds
-            border.borderWidth = selected ? Metrics.selectedBorderWidth : Metrics.windowBorderWidth
-            border.cornerRadius = Metrics.windowCornerRadius
+        caption.root.opacity = compact ? 1 : Float(state.progress)
+        root.zPosition = hovered ? 2 : selected ? 1 : 0
+        let ring = root.bounds.insetBy(dx: -metrics.unit, dy: -metrics.unit)
+        backing.isHidden = !selected && !hovered
+        backing.frame = ring
+        backing.cornerRadius = metrics.windowCornerRadius + metrics.unit
+        backing.backgroundColor = selected ? state.palette.selectedFill : state.palette.style.pointedFill
+        updateBorder(
+            around: selected || hovered ? ring : compact ? root.bounds : picture.frame,
+            selected: selected, hovered: hovered, state
+        )
+        updateCloseButton(hovered: hovered, state: state)
+        updateTaken(window.handle == state.takenHandle, state: state)
+    }
+
+    private func updateBorder(
+        around frame: CGRect, selected: Bool, hovered: Bool, _ state: OverviewRenderState
+    ) {
+        let radius = metrics.windowCornerRadius
+        guard selected, var config = state.palette.focusBorder, state.progress == 1 || focusEffects != nil else {
+            let width = selected ? Self.selectedBorderWidth * metrics.unit : hovered ? 1.5 * metrics.unit : Self
+                .borderWidth
+            border.frame = selected || hovered ? frame.insetBy(dx: -width, dy: -width) : frame
+            border.borderWidth = width
+            border.cornerRadius = selected || hovered ? radius + metrics.unit + width : radius
+            border.borderColor = OverviewRenderer.borderColor(
+                isSelected: selected, isHovered: hovered, palette: state.palette
+            )
             focusEffects?.root.isHidden = true
+            return
         }
-        closeButton.isHidden = !hovered
-        closeButton.backgroundColor = hovered && state.closeButtonHovered ? Colors.closeButtonHover : Colors
-            .closeButtonBackground
+        let share = Self.selectedBorderWidth * metrics.unit / max(1, config.width)
+        config.width *= share
+        if let radius = config.glow?.radius { config.glow?.radius = radius * min(1, share) }
+        let geometry = config.resolvedGeometry(for: frame, scale: contentsScale)
+        border.frame = geometry.targetFrame.insetBy(dx: -geometry.width, dy: -geometry.width)
+        border.borderWidth = geometry.width
+        border.cornerRadius = radius + metrics.unit + geometry.width
+        border.borderColor = state.palette.selectedBorder
+        let hasEffects = config.enabled && (config.gradient?.enabled == true || config.glow?.enabled == true)
+        if hasEffects { updateFocusEffects(config, around: frame, geometry: geometry, state: state) }
+        focusEffects?.root.isHidden = !hasEffects
+        if config.enabled, config.gradient?.enabled == true {
+            border.borderColor = CGColor(gray: 0, alpha: 0)
+        }
+    }
+
+    private func updateCloseButton(hovered: Bool, state: OverviewRenderState) {
+        let size = 21 * metrics.unit
+        let fits = root.bounds.width >= 92 * metrics.unit && root.bounds.height >= 46 * metrics.unit
+        closeButton.isHidden = !hovered || !fits
+        closeButton.frame = CGRect(
+            x: root.bounds.maxX - size - 6 * metrics.unit, y: root.bounds.maxY - size - 6 * metrics.unit,
+            width: size, height: size
+        )
+        guard !closeButton.isHidden else { return }
+        let style = state.palette.style
+        closeButton.cornerRadius = size / 2
+        closeButton.backgroundColor = state.closeButtonHovered ? style.closeButtonPointed : style.closeButton
+        closeMark.strokeColor = style.closeButtonMark
+        guard closeMark.path == nil else { return }
+        closeMark.lineWidth = 1.8 * metrics.unit
+        let inset = size * 0.32
+        let path = CGMutablePath()
+        path.move(to: CGPoint(x: inset, y: inset))
+        path.addLine(to: CGPoint(x: size - inset, y: size - inset))
+        path.move(to: CGPoint(x: size - inset, y: inset))
+        path.addLine(to: CGPoint(x: inset, y: size - inset))
+        closeMark.path = path
+    }
+
+    private func updateTaken(_ isTaken: Bool, state: OverviewRenderState) {
+        taken.isHidden = !isTaken
+        guard isTaken else { return }
+        taken.strokeColor = state.palette.style.takenBorder
+        if taken.path == nil {
+            taken.lineWidth = 2.3 * metrics.unit
+            taken.lineDashPattern = [6 * metrics.unit, 5 * metrics.unit].map { NSNumber(value: Double($0)) }
+        } else if taken.bounds.size == root.bounds.size { return }
+        taken.frame = root.bounds
+        let bounds = root.bounds.insetBy(dx: taken.lineWidth / 2, dy: taken.lineWidth / 2)
+        taken.path = CGPath(
+            roundedRect: bounds, cornerWidth: min(metrics.windowCornerRadius, bounds.width / 2),
+            cornerHeight: min(metrics.windowCornerRadius, bounds.height / 2), transform: nil
+        )
     }
 
     func updatePreview(_ frame: OverviewPreviewFrame?, animated: Bool = false) {
@@ -181,33 +224,42 @@ final class OverviewWindowLayer {
         preview = frame
         thumbnail.contents = frame?.surface
         thumbnail.contentsRect = frame?.contentsRect ?? CGRect(x: 0, y: 0, width: 1, height: 1)
-        if let frame {
-            previewContentSize = CGSize(
-                width: CGFloat(frame.surface.width) * frame.contentsRect.width,
-                height: CGFloat(frame.surface.height) * frame.contentsRect.height
+        previewContentSize = frame.map {
+            CGSize(
+                width: CGFloat($0.surface.width) * $0.contentsRect.width,
+                height: CGFloat($0.surface.height) * $0.contentsRect.height
             )
-        } else {
-            previewContentSize = .zero
-        }
+        } ?? .zero
         updateThumbnailGeometry()
+        if (previous == nil) != (frame == nil) { placeholder.opacity = frame == nil ? 1 : 0 }
         if let activeTransition { motion?.apply(activeTransition, at: CACurrentMediaTime(), replacing: false) }
         if previous == nil, frame != nil, animated {
-            let animation = CABasicAnimation(keyPath: "opacity")
-            animation.fromValue = 0
-            animation.toValue = 1
-            animation.duration = 0.15
-            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            thumbnail.add(animation, forKey: "overview.previewReveal")
+            isRevealing = true
+            fade(thumbnail, from: 0, to: 1)
+            fade(placeholder, from: 1, to: 0)
         }
         CATransaction.commit()
     }
 
+    private func fade(_ layer: CALayer, from start: Double, to end: Double) {
+        let animation = CABasicAnimation(keyPath: "opacity")
+        animation.fromValue = start
+        animation.toValue = end
+        animation.duration = 0.15
+        animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(animation, forKey: "overview.previewReveal")
+    }
+
     func finishPreviewReveal() {
+        guard isRevealing else { return }
+        isRevealing = false
         thumbnail.removeAnimation(forKey: "overview.previewReveal")
+        placeholder.removeAnimation(forKey: "overview.previewReveal")
     }
 
     private var motionLayers: [CALayer] {
-        var layers = [root, thumbnailClip, thumbnail, dimming, border, info, closeButton]
+        var layers = [root, picture, thumbnail, placeholder, border, closeButton] + caption.motionLayers
+        if let tabHolder { layers.append(tabHolder) }
         if let focusEffects { layers.append(focusEffects.root) }
         return layers
     }
@@ -226,11 +278,17 @@ final class OverviewWindowLayer {
             x: point.x - frame.minX + bounds.minX,
             y: point.y - frame.minY + bounds.minY
         )
-        return OverviewLayerMotion.displayedFrame(of: closeButton).contains(local)
+        let size = 21 * metrics.unit
+        return bounds.width >= 92 * metrics.unit && bounds.height >= 46 * metrics.unit
+            && local.x >= bounds.maxX - size - 6 * metrics.unit && local.y >= bounds.maxY - size - 6 * metrics.unit
     }
 
     var displayedFrame: CGRect {
         OverviewLayerMotion.displayedFrame(of: root)
+    }
+
+    var showsCloseButton: Bool {
+        !closeButton.isHidden
     }
 
     var isAnimating: Bool {
@@ -240,30 +298,61 @@ final class OverviewWindowLayer {
     }
 
     private func updateThumbnailGeometry() {
-        thumbnail.frame = OverviewRenderGeometry.aspectFitRect(
-            contentSize: previewContentSize,
-            in: thumbnailClip.bounds
+        let width = picture.bounds.width
+        let height = previewContentSize.width > 0
+            ? width * previewContentSize.height / previewContentSize.width : picture.bounds.height
+        thumbnail.frame = CGRect(x: 0, y: picture.bounds.height - height, width: width, height: height)
+    }
+}
+
+extension OverviewWindowLayer {
+    func showTabControl(_ control: CALayer, clearsCloseButton: Bool) {
+        let holder = tabHolder ?? CALayer()
+        if tabHolder == nil {
+            holder.masksToBounds = true
+            root.insertSublayer(holder, below: closeButton)
+            tabHolder = holder
+        }
+        tabControlClearsCloseButton = clearsCloseButton
+        tabControlBottom = control.frame.minY
+        if control.superlayer !== holder { holder.addSublayer(control) }
+    }
+
+    func removeTabControl() {
+        tabHolder?.removeFromSuperlayer()
+        tabHolder = nil
+        tabControlBottom = .infinity
+    }
+
+    private func placeTabHolder() {
+        let top = tabControlClearsCloseButton ? 30 * metrics.unit : 0
+        tabHolder?.frame = CGRect(
+            x: 0, y: 0, width: root.bounds.width, height: max(0, root.bounds.height - top)
         )
     }
 
-    private func updateCaption(_ window: OverviewWindowItem, emphasized: Bool) {
-        appName.isHidden = !emphasized && !window.isNativeFullscreen
-        let caption = if window.isNativeFullscreen {
-            emphasized ? emphasizedFullscreenCaption : Self.fullScreenCaption
+    private func updateFocusEffects(
+        _ config: BorderConfig, around frame: CGRect, geometry: BorderConfig.ResolvedGeometry,
+        state: OverviewRenderState
+    ) {
+        let effects: BorderEffectLayers
+        if let focusEffects {
+            effects = focusEffects
         } else {
-            window.appName
+            effects = BorderEffectLayers()
+            root.insertSublayer(effects.root, below: border)
+            focusEffects = effects
         }
-        if appName.string as? String != caption { appName.string = caption }
-        let iconSize = min(24, max(14, window.overviewFrame.height * 0.16))
-        let titleHeight = ceil(title.fontSize + 4)
-        let textHeight = titleHeight + (appName.isHidden ? 0 : 14)
-        let contentHeight = max(iconSize, textHeight)
-        info.frame = CGRect(x: 0, y: 0, width: root.bounds.width, height: min(root.bounds.height, contentHeight + 20))
-        icon.frame = CGRect(x: 8, y: 6 + (contentHeight - iconSize) / 2, width: iconSize, height: iconSize)
-        let textX = icon.frame.maxX + 6
-        let textWidth = max(0, root.bounds.width - textX - 8)
-        let textY = 6 + (contentHeight - textHeight) / 2
-        title.frame = CGRect(x: textX, y: textY + (appName.isHidden ? 0 : 14), width: textWidth, height: titleHeight)
-        appName.frame = CGRect(x: textX, y: textY, width: textWidth, height: 14)
+        let key = FocusEffectKey(config: config, bounds: frame, contentsScale: contentsScale)
+        guard focusEffectKey != key else { return }
+        focusEffectKey = key
+        effects.root.frame = geometry.surfaceFrame
+        effects.updateEffects(
+            geometry: geometry.localized(),
+            cornerRadii: WindowCornerRadii(uniform: metrics.windowCornerRadius),
+            config: config,
+            baseColor: state.palette.selectedBorder,
+            scale: contentsScale
+        )
     }
 }

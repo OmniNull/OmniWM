@@ -30,7 +30,7 @@ final class AppAXContext {
 
     let enhancedUIRestore: AppAXEnhancedUIRestore
     let frameDelivery = AppAXFrameDelivery()
-    private var retryRaiseQueue: DispatchQueue?
+    private(set) var retryRaiseQueue: DispatchQueue?
     private var pendingRetryRaise: PendingRetryRaise?
     private let retryRaiseBinding = AppAXRetryRaiseBinding()
     private let windowBindingEpoch = LockedGenerationEpoch()
@@ -152,6 +152,13 @@ final class AppAXContext {
         guard let pending = pendingRetryRaise, pending.job === job else { return }
         pendingRetryRaise = nil
         pending.completion()
+    }
+
+    func cancelExternalWindowWork(_ windowId: Int) {
+        cancelRetryRaise(for: windowId)
+        frameDelivery.cancelFrameJob(for: windowId)
+        frameDelivery.cancelParkFrameJob(for: windowId)
+        frameDelivery.invalidateClosingFrame(for: windowId)
     }
 
     private func cancelRetryRaise(for windowId: Int? = nil) {

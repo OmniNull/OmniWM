@@ -14,7 +14,7 @@ function render(ctx)
     if not button then
         local scale = look.scale(ctx)
         local props = table.clone(behaviour)
-        if ctx.data.bar.style.vertical then
+        if ctx.select("bar", "style", "vertical") then
             props.gap = scale
             props.pad = 2 * scale
             props[#props + 1] = battery.cell(state, 17 * scale, 10 * scale)

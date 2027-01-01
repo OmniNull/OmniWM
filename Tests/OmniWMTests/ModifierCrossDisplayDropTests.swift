@@ -25,11 +25,11 @@ extension CrossDisplayDragTests {
                 let beside = try f.pointBeside(resident, index: 1)
                 _ = try beginModifierMove(f.dragged, in: f.base)
                 f.handler.handleModifierMouseMove(at: frame.center, released: false)
-                XCTAssertEqual(f.handler.state.modifierDropFrame, frame)
+                XCTAssertEqual(f.handler.state.crossingLanding?.frame, frame)
                 f.handler.handleModifierMouseMove(at: beside, released: false)
                 let direction: Direction = !sourceNiri && orientation == .vertical ? .up : .right
                 XCTAssertEqual(
-                    f.handler.state.modifierDropFrame,
+                    f.handler.state.crossingLanding?.frame,
                     WindowMoveGeometry.targetFrame(in: frame, direction: direction)
                 )
                 f.assertGroups([[f.tokens[0]], [f.dragged]], index: 0)
@@ -38,7 +38,7 @@ extension CrossDisplayDragTests {
                 for index in f.base.workspaces.indices { f.assertHistory(index: index, undo: 0, redo: 0) }
                 f.handler.handleModifierMouseMove(at: beside, released: true)
                 f.completeLayout()
-                XCTAssertNil(f.handler.state.modifierDropFrame)
+                XCTAssertNil(f.handler.state.crossingLanding?.frame)
                 f.assertTerminal()
                 f.assertGroups([[f.tokens[0]]], index: 0)
                 f.assertGroups([[resident], [f.dragged]], index: 1)
@@ -58,19 +58,59 @@ extension CrossDisplayDragTests {
             let start = try beginModifierMove(f.dragged, in: f.base)
             let target = try XCTUnwrap(f.base.frame(f.tokens[2]))
             f.handler.handleModifierMouseMove(at: target.center, released: false)
-            XCTAssertEqual(f.handler.state.modifierDropFrame, target)
+            XCTAssertEqual(f.handler.state.crossingLanding?.frame, target)
             f.handler.handleModifierMouseMove(at: start, released: false)
-            XCTAssertNil(f.handler.state.modifierDropFrame)
+            XCTAssertNil(f.handler.state.crossingLanding?.frame)
             f.assertDriver(index: 0)
             f.handler.handleModifierMouseMove(at: target.center, released: false)
-            XCTAssertEqual(f.handler.state.modifierDropFrame, target)
+            XCTAssertEqual(f.handler.state.crossingLanding?.frame, target)
             f.handler.handleInputSuppressionBegan()
             f.handler.handleModifierMouseMove(at: target.center, released: true)
-            XCTAssertNil(f.handler.state.modifierDropFrame)
+            XCTAssertNil(f.handler.state.crossingLanding?.frame)
             f.assertTerminal()
             f.assertGroups([[f.tokens[0]], [f.dragged]], index: 0)
             f.assertGroups([[f.tokens[2]]], index: 1)
             for index in f.base.workspaces.indices { f.assertHistory(index: index, undo: 0, redo: 0) }
+        }
+    }
+
+    func testEscapeEndsAKeyDragOnEitherDisplayWithoutMovingAnything() throws {
+        for sourceNiri in [true, false] {
+            for crossed in [true, false] {
+                let f = try makeMixedLiveCrossDisplayFixture(sourceNiri: sourceNiri, orientation: .horizontal)
+                f.controller.hasStartedServices = false
+                let start = try beginModifierMove(f.dragged, in: f.base)
+                let target = try XCTUnwrap(f.base.frame(f.tokens[crossed ? 2 : 0])).center
+                f.handler.handleModifierMouseMove(at: target, released: false)
+                f.handler.showDragLanding(f.handler.dragLanding)
+                XCTAssertNotNil(f.handler.dragSign.landing)
+
+                f.handler.cancelDragWithEscape()
+                XCTAssertNil(f.handler.dragSign.landing)
+                XCTAssertFalse(f.handler.state.isMoving)
+                f.handler.handleModifierMouseMove(at: start, released: true)
+                f.completeLayout()
+                f.assertTerminal()
+                f.assertGroups([[f.tokens[0]], [f.dragged]], index: 0)
+                f.assertGroups([[f.tokens[2]]], index: 1)
+                for index in f.base.workspaces.indices { f.assertHistory(index: index, undo: 0, redo: 0) }
+            }
+        }
+    }
+
+    func testEscapeWorksFromTheFirstMovementOfAKeyDrag() throws {
+        for sourceNiri in [true, false] {
+            let f = try makeMixedLiveCrossDisplayFixture(sourceNiri: sourceNiri, orientation: .horizontal)
+            f.controller.hasStartedServices = false
+            let start = try beginModifierMove(f.dragged, in: f.base)
+            f.handler.handleModifierMouseMove(at: CGPoint(x: start.x + 1, y: start.y), released: false)
+            XCTAssertEqual(f.handler.dragSign.landing?.place, .home)
+
+            f.handler.cancelDragWithEscape()
+
+            XCTAssertNil(f.handler.dragSign.landing)
+            XCTAssertFalse(f.handler.state.isMoving)
+            XCTAssertNil(f.base.dwindle.liveMoveToken)
         }
     }
 
@@ -85,9 +125,9 @@ extension CrossDisplayDragTests {
             _ = try beginModifierMove(moved, in: f)
             let target = try XCTUnwrap(f.frame(other))
             f.handler.handleModifierMouseMove(at: target.center, released: false)
-            XCTAssertEqual(f.handler.state.modifierDropFrame, target)
+            XCTAssertEqual(f.handler.state.crossingLanding?.frame, target)
             f.handler.handleModifierMouseMove(at: try XCTUnwrap(f.frame(partner)).center, released: true)
-            XCTAssertNil(f.handler.state.modifierDropFrame)
+            XCTAssertNil(f.handler.state.crossingLanding?.frame)
             XCTAssertFalse(f.handler.state.isMoving)
             XCTAssertEqual(f.manager.workspace(for: moved), third)
             XCTAssertEqual(f.manager.workspace(for: partner), f.source)
@@ -112,7 +152,7 @@ extension CrossDisplayDragTests {
             f.handler.handleModifierMouseMove(at: otherSlot.center, released: false)
             XCTAssertEqual(sourceRoot.collectAllWindows(), Array(original.reversed()))
             f.handler.handleModifierMouseMove(at: target, released: false)
-            XCTAssertNotNil(f.handler.state.modifierDropFrame)
+            XCTAssertNotNil(f.handler.state.crossingLanding?.frame)
             if fullscreen {
                 f.manager.withEngineMutationScope(in: f.target) {
                     XCTAssertEqual(f.dwindle.toggleFullscreen(in: f.target), resident)
@@ -120,7 +160,7 @@ extension CrossDisplayDragTests {
             }
             f.handler.handleModifierMouseMove(at: target, released: true)
             f.layout()
-            XCTAssertNil(f.handler.state.modifierDropFrame)
+            XCTAssertNil(f.handler.state.crossingLanding?.frame)
             XCTAssertNil(f.dwindle.liveMoveWorkspaceId)
             XCTAssertFalse(f.handler.state.isMoving)
             XCTAssertEqual(f.frame(stays), otherSlot)
@@ -143,9 +183,9 @@ extension CrossDisplayDragTests {
             _ = try beginModifierMove(dragged, in: f)
             let target = f.controller.niriInteractionGeometry(for: f.monitors[1]).workingFrame
             f.handler.handleModifierMouseMove(at: target.center, released: false)
-            XCTAssertEqual(f.handler.state.modifierDropFrame, target)
+            XCTAssertEqual(f.handler.state.crossingLanding?.frame, target)
             f.handler.handleModifierMouseMove(at: target.center, released: true)
-            XCTAssertNil(f.handler.state.modifierDropFrame)
+            XCTAssertNil(f.handler.state.crossingLanding?.frame)
             XCTAssertEqual(f.manager.workspace(for: sibling), wholeGroup ? f.target : f.source)
             XCTAssertEqual(f.manager.workspace(for: dragged), f.target)
             XCTAssertEqual(f.columns(f.target).count, 1)
@@ -173,8 +213,11 @@ extension CrossDisplayDragTests {
             }
             let point = f.base.monitors[1].frame.center
             f.handler.handleModifierMouseMove(at: point, released: false)
-            XCTAssertNil(f.handler.state.modifierDropFrame)
+            XCTAssertEqual(f.handler.dragSign.landing?.place, .home)
+            XCTAssertEqual(f.handler.dragSign.words, DragLanding.putBack)
+            XCTAssertEqual(f.handler.dragSign.landing?.frame.isNull, true)
             f.handler.handleModifierMouseMove(at: point, released: true)
+            XCTAssertNil(f.handler.dragSign.landing)
             f.completeLayout()
             f.assertTerminal()
             XCTAssertEqual(

@@ -67,6 +67,26 @@ final class AppVolumeMixerTests: XCTestCase {
         XCTAssertFalse(AppVolumeSetting(volume: 100, muted: true).isUnity)
     }
 
+    func testVolumeSetupRequestsOnlyOnceBeforeAnAnswerAndFallsBackToSettings() async {
+        let engine = AppVolumeEngine { _ in XCTFail("A permission check must not start the mixer") }
+        for status: AppVolumeAccess? in [.denied, .granted, nil] {
+            let requested = await engine.requestAccess(status: status) { _ in
+                XCTFail("Only an undecided permission can be requested")
+                return true
+            }
+            XCTAssertFalse(requested)
+        }
+        let unavailable = await engine.requestAccess(status: .unknown) { _ in false }
+        XCTAssertFalse(unavailable)
+        let started = await engine.requestAccess(status: .unknown) { _ in true }
+        XCTAssertTrue(started)
+        let pending = await engine.requestAccess(status: .unknown) { _ in
+            XCTFail("A question is already open")
+            return false
+        }
+        XCTAssertTrue(pending)
+    }
+
     func testGainOnlyChangesSkipTheProcessScan() {
         let a = "invalid.omniwm.test.a"
         let b = "invalid.omniwm.test.b"
@@ -131,7 +151,7 @@ final class AppVolumeMixerTests: XCTestCase {
     func testTheVolumePopoutShowsPlayingAndAdjustedAppsWithTheirControls() throws {
         let widget = try ShellRenderedWidget("volume")
         widget.set("volume") { $0.number(40) }
-        let apps = { (access: AppVolumeAccess) in
+        let apps = { (access: AppVolumeAccess?) in
             ShellAudioApps(access: access, apps: [
                 ShellAudioApp(id: "com.example.idle", name: "Idle", playing: false, volume: 100, muted: false),
                 ShellAudioApp(id: "com.example.music", name: "Music", playing: true, volume: 100, muted: false),
@@ -155,7 +175,12 @@ final class AppVolumeMixerTests: XCTestCase {
             ["volume app com.example.music set 30"]
         )
 
-        widget.set("audioApps") { apps(.denied).write(into: &$0) }
-        XCTAssertTrue(widget.renderPopout().map { widget.text.string($0.content.action) }.contains("volume permission"))
+        for status: AppVolumeAccess? in [nil, .unknown, .denied] {
+            widget.set("audioApps") { apps(status).write(into: &$0) }
+            let commands = widget.renderPopout().map { widget.text.string($0.content.action) }
+            XCTAssertEqual(commands.contains("volume permission"), status != nil)
+            XCTAssertFalse(commands.contains { $0.hasPrefix("volume app ") })
+            XCTAssertTrue(commands.contains("volume mute"))
+        }
     }
 }

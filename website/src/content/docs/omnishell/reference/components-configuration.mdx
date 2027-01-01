@@ -172,7 +172,7 @@ Components put the same optional `capabilities.purpose` in `component.manifest.l
 
 An instance’s `capabilities.network` in your own `shell.luau` only extends the declared hosts and does not grant consent. Instance `capabilities.provider` is rejected; use the separate [program trust decision](/omnishell/reference/providers/) instead. Those decisions live in OmniWM’s `settings.luau`, outside the Luau configuration API.
 
-A replacement profile can render these controls however it chooses while retaining the same component integrations and configuration APIs. Native Settings still provides the Show Dynamic Island toggle, profile selection and shell folder access if a custom root cannot render.
+A replacement profile can render these controls however it chooses while retaining the same component integrations and configuration APIs. Native Settings still provides the **Show the island** switch, profile selection and shell folder access if a custom root cannot render.
 
 A component view receives `ctx.view.name`, explicit parent size offers `ctx.view.w/h`, and value-only `ctx.view.props` (acyclic, depth at most 64, encoded size at most 64 KiB). Invalid props and ordinary component errors fail that component boundary.
 

@@ -58,9 +58,12 @@ extension MouseEventHandler {
             delta: Double(delta),
             timestamp: timestamp,
             isTrackpad: true,
-            viewportWidth: Double(viewportSpan)
+            viewportWidth: Double(viewportSpan),
+            clockOffset: state.gestureClockOffset
         )
-        controller.layoutRefreshController.startScrollAnimation(for: wsId, forGesture: true)
+        let refreshController = controller.layoutRefreshController
+        refreshController.startScrollAnimation(for: wsId, forGesture: true)
+        refreshController.slidePictures?.fingersReported(moved: moved, at: timestamp)
         if moved, state.viewportGestureSessionID == gestureSessionID,
            !controller.niriLayoutHandler.applyTrackpadMovement(in: wsId, engine: engine, monitor: monitor)
         {

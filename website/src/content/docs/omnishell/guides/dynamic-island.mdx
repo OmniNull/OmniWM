@@ -9,13 +9,13 @@ import ExampleFile from '../../../../components/docs/ExampleFile.astro';
 
 Build a **tutorial-island** profile with a black capsule that expands on click and collapses on an outside press or Escape. Its **demo-clock** component can also be added to Lake. You need OmniWM running, `omniwmctl` on your `PATH`, and a text editor. This guide assumes the UI tables and callbacks introduced in the [widget](/omnishell/guides/first-widget/) and [menu](/omnishell/guides/menus/) guides.
 
-Before running the commands below, turn on **Settings > Advanced > Enable IPC**; IPC is off by default. See [CLI setup](/reference/cli/overview/#installation) if `omniwmctl` is not on your `PATH`.
+Before running the commands below, turn on **Settings > General > Let scripts control OmniWM**; IPC is off by default. See [CLI setup](/reference/cli/overview/#installation) if `omniwmctl` is not on your `PATH`.
 
 An island has two parts: a **root widget** owns its shape and interactions, and **components** supply reusable views and their own options. The root chooses which component view to mount.
 
 ## 1. Create separate folders
 
-Record your current style in **Settings > Styles & Widgets**, so you can return to it afterward. Create these new folders:
+Note your current style, shown at the top of **Settings > Bar**, so you can return to it afterward. Create these new folders:
 
 ```sh
 mkdir -p ~/.config/omniwm/shell/tutorial-island/widgets/tutorial-root
@@ -81,7 +81,7 @@ omniwmctl shell profile tutorial-island
 omniwmctl query shell-widgets
 ```
 
-Selecting this profile changes the shared style for the bar and island, and keeps your previous profile's saved choices. It does not enable the island. Open **Settings > Styles & Widgets > Island** and turn **Show Dynamic Island** on.
+Selecting this profile changes the shared style for the bar and island, and keeps your previous profile's saved choices. It does not enable the island. Open **Settings > Bar > Island** and turn on **Show the island**.
 
 You should see **My desk: [local time]** in the compact capsule on your main display. Click to expand it and see the larger time and date. Click outside to collapse it; click the capsule again and press Escape to collapse and release its keyboard focus. Try these interactions while an ordinary app is active to check focus restoration on your Mac.
 
@@ -89,9 +89,9 @@ Change `label = "My desk"` to `label = "Studio"` in the profile file and save. T
 
 ## 6. Add the component to Lake
 
-1. Select **Lake** in **Settings > Styles & Widgets**, then choose **Use Style** (or run `omniwmctl shell profile lake`).
-2. Open the **Island** tab and select **Add Widget…**.
-3. Add **Demo clock**, then set its label and placement.
+1. Choose **Lake** from the style’s name at the top of **Settings > Bar** (or run `omniwmctl shell profile lake`).
+2. Open **Settings > Bar > Island** and click **Add Widget**.
+3. Add **Demo clock**, then set its label and when it shows.
 4. Expand Lake and select the new clock to see its expanded view.
 
 Lake creates its own instance ID and mounts the same component package; you do not copy the tutorial root or replace Lake's component list. Existing Lake instances stay in place. Return to the style you recorded in step 1 when finished, or keep Lake selected.

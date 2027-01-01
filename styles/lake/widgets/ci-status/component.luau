@@ -125,7 +125,7 @@ local function appearance(run)
     if not run then return "clock", "No runs", view.secondary end
     if run.conclusion == "success" then return "checkmark.circle.fill", "Passed", "#86efac" end
     if run.conclusion == "failure" or run.conclusion == "timed_out" then return "xmark.circle.fill", "Failed", "#fda4af" end
-    if run.status ~= "completed" then return "clock.arrow.circlepath", "Running", "#fde68a" end
+    if run.status ~= "completed" then return "clock.arrow.trianglehead.counterclockwise.rotate.90", "Running", "#fde68a" end
     return "minus.circle", run.conclusion or "Completed", view.secondary
 end
 

@@ -6,73 +6,6 @@ import QuartzCore
 
 @MainActor
 final class WorkspaceSwipePreview {
-    struct Item {
-        let handle: WindowHandle
-        let token: WindowToken
-        let frame: CGRect
-
-        init(handle: WindowHandle, frame: CGRect) {
-            self.handle = handle
-            token = handle.token
-            self.frame = frame
-        }
-
-        func captureRequest(backingScale: CGFloat) -> OverviewPreviewRequest {
-            let pixels = WorkspaceSwipeDisplaySnapshot.pixelSize(
-                of: frame, scale: WorkspaceSwipeDisplaySnapshot.captureScale(backingScale)
-            )
-            return OverviewPreviewRequest(handle: handle, pixelWidth: pixels.width, pixelHeight: pixels.height)
-        }
-    }
-
-    private struct Scene {
-        let key: WorkspaceSwipeDisplaySnapshot.Key
-        let monitorFrame: CGRect
-        let source: [Item]
-        let destination: [Item]
-        var windowScale: CGFloat
-
-        init(
-            source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect?,
-            sourceWorkspace: WorkspaceDescriptor.ID?
-        ) {
-            let key = WorkspaceSwipeDisplaySnapshot.Key(
-                monitor: monitor,
-                frame: workingFrame,
-                workspace: sourceWorkspace
-            )
-            self.key = key
-            monitorFrame = monitor.frame
-            self.source = source.filter { $0.frame.intersects(key.frame) }
-            self.destination = destination.filter { $0.frame.intersects(key.frame) }
-            windowScale = key.scale
-        }
-
-        var sharpBytes: Int {
-            var bytes = key.estimatedBytes
-            for item in source {
-                bytes += WorkspaceSwipeDisplaySnapshot.estimatedBytes(of: item.frame, scale: key.scale)
-            }
-            for item in destination {
-                bytes += WorkspaceSwipeDisplaySnapshot.estimatedBytes(of: item.frame, scale: key.scale)
-            }
-            return bytes
-        }
-
-        func requests(for items: [Item], scale: CGFloat? = nil) -> [OverviewPreviewRequest] {
-            items.compactMap {
-                guard $0.handle.token == $0.token else { return nil }
-                return $0.captureRequest(backingScale: scale ?? windowScale)
-            }
-        }
-    }
-
-    struct SourceSnapshot: Sendable {
-        let key: WorkspaceSwipeDisplaySnapshot.Key
-        let image: CGImage
-        let reservation: PreviewCaptureCoordinator.Reservation
-    }
-
     private let ownedWindowRegistry: OwnedWindowRegistry
     private let capture: OverviewThumbnailCapture
     let hasCaptureAccess: @MainActor () -> Bool
@@ -81,14 +14,17 @@ final class WorkspaceSwipePreview {
     private var sourceSnapshot: SourceSnapshot?
     private var snapshotKey: WorkspaceSwipeDisplaySnapshot.Key?
     private var sourceFallback: Scene?
+    private var contactDeadline: DispatchTime?
+    private var refreshTimer: DispatchSourceTimer?
+    private var freshAfter: UInt64?
+    private var staleWindows: Set<WindowHandle> = []
+    private let now: @MainActor () -> DispatchTime
     private var sourceSnapshotLayer: CALayer?
     private(set) var sourceSnapshotTask: Task<Void, Never>?
     private var scene: Scene?
     private var sessionScale: (display: CGFloat, windows: CGFloat)?
     private var presentation: PreviewCaptureCoordinator.Presentation?
     private var panel: WorkspaceSwipePreviewPanel?
-    private var sourceLayer: CALayer?
-    private var destinationLayer: CALayer?
     var contents: [WindowHandle: [Content]] = [:]
     private(set) var isWarming = false
     var onFrameAvailable: (@MainActor () -> Void)?
@@ -106,8 +42,10 @@ final class WorkspaceSwipePreview {
         previewCapture: OverviewThumbnailCapture? = nil,
         backdrop: WorkspaceSwipeBackdrop = WorkspaceSwipeBackdrop(),
         hasCaptureAccess: @escaping @MainActor () -> Bool = { ScreenCapturePermissionMonitor.shared.isGranted },
-        captureDisplay: (@MainActor (Monitor, CGRect) async -> CGImage?)? = nil
+        captureDisplay: (@MainActor (Monitor, CGRect) async -> CGImage?)? = nil,
+        now: @escaping @MainActor () -> DispatchTime = { .now() }
     ) {
+        self.now = now
         self.ownedWindowRegistry = ownedWindowRegistry
         self.hasCaptureAccess = hasCaptureAccess
         self.backdrop = backdrop
@@ -121,10 +59,12 @@ final class WorkspaceSwipePreview {
             maximumRetainedBytes: PreviewCaptureCoordinator.workspaceSwipeBudget
         )
         capture.onPreview = { [weak self] handle, frame in
-            self?.updatePreview(frame, for: handle)
-            if frame != nil, let notify = self?.onFrameAvailable { Task { notify() } }
+            guard let self, let frame else { return }
+            staleWindows.remove(handle)
+            updatePreview(frame, for: handle)
+            if let notify = onFrameAvailable { Task { notify() } }
         }
-        capture.onReadinessChange = { [weak self] in self?.finishWarmupIfReady() }
+        capture.onReadinessChange = { [weak self] in self?.captureReadinessChanged() }
     }
 
     isolated deinit {
@@ -132,6 +72,7 @@ final class WorkspaceSwipePreview {
     }
 
     func remove(token: WindowToken) {
+        if let handle = staleWindows.first(where: { $0.token == token }) { staleWindows.remove(handle) }
         capture.remove(token: token)
     }
 
@@ -149,67 +90,73 @@ final class WorkspaceSwipePreview {
             sourceWorkspace: sourceWorkspace
         ), raising: false)
         if snapshotKey != scene.key { dropSourceSnapshot() }
-        let snapshot = sourceSnapshot
-        let sourceWindows = snapshot == nil ? scene.source : []
-        let visible = sourceWindows + scene.destination
-        guard let frames = readyFrames(for: visible, scale: scene.windowScale),
-              let presentation = pinFrames(visible, frames)
+        if let deadline = contactDeadline, deadline < now() {
+            guard sourceSnapshotTask == nil else { return false }
+            contactDeadline = nil
+            sourceSnapshot = nil
+            takeSourceSnapshot(monitor: monitor)
+        }
+        let sourceWindows = sourceSnapshot == nil ? scene.source : []
+        let shown = sourceWindows + scene.destination
+        guard let frames = readyFrames(for: shown, scale: scene.windowScale),
+              let presentation = pinFrames(shown, frames)
         else { return false }
 
-        let frame = scene.key.frame
-        let panel = WorkspaceSwipePreviewPanel(frame: frame, waitingFor: snapshotKey == nil ? [] : sourceWindows)
-        let root = CALayer()
-        root.frame = CGRect(origin: .zero, size: frame.size)
-        root.masksToBounds = true
-        let view = NSView(frame: root.frame)
-        view.wantsLayer = true
-        view.layer = root
-        panel.contentView = view
-
+        let missingSource = sourceWindows.count { frames[$0.handle] == nil }
+        let pendingDisplay = sourceSnapshot == nil && sourceSnapshotTask != nil && !scene.destination.isEmpty
+        let panel = WorkspaceSwipePreviewPanel(
+            frame: scene.key.frame, waitingForSource: max(missingSource, pendingDisplay ? 1 : 0),
+            waitingForDestination: scene.destination.count { frames[$0.handle] == nil }
+        )
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        root.addSublayer(makeWallpaperLayer(wallpaper, monitorFrame: scene.monitorFrame, frame: frame))
-        installLayers(scene, root: root, wallpaper: wallpaper, frames: frames, snapshot: snapshot)
+        panel.root.addSublayer(makeWallpaperLayer(wallpaper, monitorFrame: scene.monitorFrame, frame: scene.key.frame))
+        installLayers(scene, panel: panel, wallpaper: wallpaper, frames: frames)
         self.panel = panel
         self.scene = scene
         self.presentation = presentation
         CATransaction.commit()
+        if snapshotKey != nil, !needsSourceWindows {
+            staleWindows.formUnion(scene.source.lazy.map(\.handle))
+            startRefreshing(monitor: monitor)
+        }
 
         ownedWindowRegistry.register(
-            panel,
-            surfaceId: "workspace-swipe-\(monitor.displayId)",
+            panel, surfaceId: "workspace-swipe-\(monitor.displayId)",
             policy: SurfacePolicy(
-                kind: .workspaceSwipe,
-                hitTestPolicy: .passthrough,
-                capturePolicy: .excluded,
-                suppressesManagedFocusRecovery: false
+                kind: .workspaceSwipe, hitTestPolicy: .passthrough,
+                capturePolicy: .excluded, suppressesManagedFocusRecovery: false
             )
         )
         panel.showIfReady()
         return true
     }
 
-    func replace(source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect? = nil) -> Bool {
-        guard isVisible, let root = panel?.contentView?.layer, hasCaptureAccess(),
+    func replace(
+        source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect? = nil,
+        destinationWorkspace: WorkspaceDescriptor.ID? = nil
+    ) -> Bool {
+        guard let panel, panel.isVisible, panel.replacement == nil, hasCaptureAccess(),
               let wallpaper = backdrop.image(for: monitor)
         else { return false }
         let scene = scaled(Scene(
             source: source, destination: destination, monitor: monitor, workingFrame: workingFrame,
             sourceWorkspace: nil
         ), raising: false)
-        let visible = scene.source + scene.destination
-        guard let frames = readyFrames(for: visible, scale: scene.windowScale),
-              let presentation = pinFrames(visible, frames)
+        let returning = destinationWorkspace != nil && destinationWorkspace == sourceSnapshot?.key.workspace
+            && !scene.destination.isEmpty
+        let shown = returning ? scene.source : scene.source + scene.destination
+        guard let frames = readyFrames(for: shown, scale: scene.windowScale),
+              let presentation = pinFrames(shown, frames)
         else { return false }
 
-        let previous = self.presentation
-        let snapshot = sourceSnapshot
-        dropSourceSnapshot()
+        let previous = WorkspaceSwipePreviewPanel.Previous(snapshot: sourceSnapshot, presentation: self.presentation)
+        dropSourceSnapshot(chaining: true)
         contents.removeAll()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        CATransaction.setCompletionBlock { withExtendedLifetime((previous, snapshot)) {} }
-        installLayers(scene, root: root, wallpaper: wallpaper, frames: frames, snapshot: nil)
+        if !returning { CATransaction.setCompletionBlock { withExtendedLifetime(previous) {} } }
+        installLayers(scene, panel: panel, wallpaper: wallpaper, frames: frames, returning: returning ? previous : nil)
         self.scene = scene
         self.presentation = presentation
         CATransaction.commit()
@@ -228,10 +175,10 @@ final class WorkspaceSwipePreview {
     }
 
     private func installLayers(
-        _ scene: Scene, root: CALayer, wallpaper: CGImage,
-        frames: [WindowHandle: OverviewPreviewFrame], snapshot: SourceSnapshot?
+        _ scene: Scene, panel: WorkspaceSwipePreviewPanel, wallpaper: CGImage,
+        frames: [WindowHandle: OverviewPreviewFrame], returning: WorkspaceSwipePreviewPanel.Previous? = nil
     ) {
-        let source = snapshot == nil ? scene.source : []
+        let source = sourceSnapshot == nil ? scene.source : []
         let ranks = source.count > 1 || scene.destination.count > 1
             ? SkyLight.shared.onScreenWindowRanksFrontToBack() : [:]
         let layout = LayerLayout(
@@ -239,60 +186,48 @@ final class WorkspaceSwipePreview {
             scale: scene.windowScale, ranks: ranks
         )
         let sourceLayer: CALayer
-        if let snapshot {
-            sourceLayer = makeSourceSnapshotLayer(snapshot)
+        if let sourceSnapshot {
+            sourceLayer = makeSourceSnapshotLayer(sourceSnapshot)
             sourceSnapshotLayer = sourceLayer
         } else {
-            sourceLayer = makeWorkspaceLayer(
-                items: source, source: true, layout: layout, frames: frames
-            )
+            sourceLayer = makeWorkspaceLayer(items: source, source: true, layout: layout, frames: frames)
         }
         let destinationLayer = makeWorkspaceLayer(
             items: scene.destination, source: false, layout: layout, frames: frames
         )
         destinationLayer.isHidden = true
-        self.sourceLayer?.removeFromSuperlayer()
-        self.destinationLayer?.removeFromSuperlayer()
-        root.addSublayer(sourceLayer)
-        root.addSublayer(destinationLayer)
-        self.sourceLayer = sourceLayer
-        self.destinationLayer = destinationLayer
+        panel.install(sourceLayer, destinationLayer, returning: returning, count: scene.destination.count)
     }
 
-    private func adoptSourceSnapshot(_ snapshot: SourceSnapshot, for scene: Scene) {
-        guard let sourceLayer, let presentation else { return }
-        var previous: [OverviewPreviewFrame] = []
-        for handle in Array(contents.keys) {
-            contents[handle]?.removeAll { content in
-                guard content.isSource else { return false }
-                previous.append(content.preview)
-                return true
-            }
-            if contents[handle]?.isEmpty == true { contents[handle] = nil }
+    private func adoptSourceSnapshot(_ snapshot: SourceSnapshot) {
+        let previous = sourceSnapshot
+        sourceSnapshot = snapshot
+        guard let sourceLayer = panel?.sourceLayer else {
+            onFrameAvailable?()
+            return
         }
-        let layer = makeSourceSnapshotLayer(snapshot)
-        let retirement = RetiredFrames(previous, presentation: presentation)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        CATransaction.setCompletionBlock { withExtendedLifetime(retirement) {} }
-        sourceLayer.sublayers = [layer]
-        sourceSnapshotLayer = layer
+        if let sourceSnapshotLayer {
+            CATransaction.setCompletionBlock { withExtendedLifetime(previous) {} }
+            sourceSnapshotLayer.contents = snapshot.image
+        } else {
+            if let scene {
+                for item in scene.source {
+                    contents[item.handle]?.removeAll(where: \.isSource)
+                    if contents[item.handle]?.isEmpty == true { contents[item.handle] = nil }
+                }
+            }
+            let layer = makeSourceSnapshotLayer(snapshot)
+            sourceLayer.sublayers = [layer]
+            sourceSnapshotLayer = layer
+        }
         CATransaction.commit()
-        panel?.showWithSourceSnapshot()
-        reconcile(scene, includeSource: false, warming: false)
+        if previous == nil { panel?.showWithSourceSnapshot() }
     }
 
     func update(sourceOffset: CGVector, destinationOffset: CGVector) {
-        guard panel != nil else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        sourceLayer?.setAffineTransform(CGAffineTransform(translationX: sourceOffset.dx, y: sourceOffset.dy))
-        destinationLayer?.setAffineTransform(CGAffineTransform(
-            translationX: destinationOffset.dx,
-            y: destinationOffset.dy
-        ))
-        destinationLayer?.isHidden = false
-        CATransaction.commit()
+        panel?.update(sourceOffset: sourceOffset, destinationOffset: destinationOffset)
     }
 
     func stop() {
@@ -303,7 +238,8 @@ final class WorkspaceSwipePreview {
         dropSourceSnapshot()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        CATransaction.setCompletionBlock { withExtendedLifetime((previous, snapshot)) {} }
+        let replacement = panel?.replacement?.previous
+        CATransaction.setCompletionBlock { withExtendedLifetime((previous, snapshot, replacement)) {} }
         if let panel {
             ownedWindowRegistry.unregister(panel)
             panel.orderOut(nil)
@@ -312,8 +248,6 @@ final class WorkspaceSwipePreview {
         }
         panel = nil
         scene = nil
-        sourceLayer = nil
-        destinationLayer = nil
         presentation = nil
         contents.removeAll()
         capture.clear()
@@ -328,20 +262,23 @@ final class WorkspaceSwipePreview {
 }
 
 extension WorkspaceSwipePreview {
-    func prepare(
-        source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect? = nil
-    ) {
+    func prepare(source: [Item], destination: [Item], monitor: Monitor, workingFrame: CGRect? = nil) {
         let scene = scaled(Scene(
             source: source, destination: destination, monitor: monitor, workingFrame: workingFrame,
             sourceWorkspace: nil
         ), raising: false)
+        if panel == nil, snapshotKey != scene.key { dropSourceSnapshot() }
         prepareBackdrop(for: monitor)
-        reconcile(scene, includeSource: sourceSnapshotLayer == nil, warming: false)
+        reconcile(scene, includeSource: needsSourceWindows, warming: false)
+    }
+
+    private var needsSourceWindows: Bool {
+        sourceSnapshotTask == nil && sourceSnapshot == nil
     }
 
     func startPresentationCaptures() {
         guard let scene else { return }
-        reconcile(scene, includeSource: sourceSnapshotLayer == nil, warming: false)
+        reconcile(scene, includeSource: needsSourceWindows, warming: false)
     }
 
     func warm(
@@ -359,59 +296,96 @@ extension WorkspaceSwipePreview {
         reconcile(scene, includeSource: !pending && sourceSnapshot?.key != scene.key, warming: true)
     }
 
-    func captureSource(
-        monitor: Monitor, workingFrame: CGRect? = nil, sourceWorkspace: WorkspaceDescriptor.ID? = nil
-    ) {
+    func captureSource(monitor: Monitor, workingFrame: CGRect? = nil, sourceWorkspace: WorkspaceDescriptor.ID? = nil) {
         guard panel == nil else { return }
         dropSourceSnapshot()
         guard hasCaptureAccess() else { return }
         let key = WorkspaceSwipeDisplaySnapshot.Key(monitor: monitor, frame: workingFrame, workspace: sourceWorkspace)
+        if capture.isPresenting { capture.clear() }
+        freshAfter = capture.coordinator.nextUse()
         snapshotKey = key
+        contactDeadline = now() + WorkspaceSwipeDisplaySnapshot.refreshInterval
+        takeSourceSnapshot(monitor: monitor)
+    }
+
+    private func startRefreshing(monitor: Monitor) {
+        let timer = DispatchSource.makeTimerSource(queue: .main)
+        let interval = WorkspaceSwipeDisplaySnapshot.refreshInterval
+        timer.schedule(deadline: contactDeadline ?? now() + interval, repeating: interval)
+        timer.setEventHandler { [weak self] in self?.refreshSource(monitor: monitor) }
+        refreshTimer = timer
+        timer.activate()
+    }
+
+    func refreshSource(monitor: Monitor) {
+        guard refreshTimer != nil, sourceSnapshotTask == nil else { return }
+        takeSourceSnapshot(monitor: monitor)
+    }
+
+    private func takeSourceSnapshot(monitor: Monitor) {
+        guard let key = snapshotKey else { return }
+        guard hasCaptureAccess() else {
+            sourceSnapshotUnavailable(for: key)
+            return
+        }
+        guard let reservation = capture.reserveSnapshot(bytes: key.estimatedBytes) else {
+            FallbackFiringRecorder.shared.note(.capture, "workspaceSwipeSnapshotBudget")
+            sourceSnapshotUnavailable(for: key)
+            return
+        }
         sourceSnapshotTask = Task { [weak self, captureDisplay] in
             guard !Task.isCancelled else { return }
-            guard let reservation = self?.capture.reserveSnapshot(bytes: key.estimatedBytes) else {
-                FallbackFiringRecorder.shared.note(.capture, "workspaceSwipeSnapshotBudget")
-                self?.sourceSnapshotUnavailable(for: key)
-                return
-            }
             let image = await captureDisplay(monitor, key.frame)
             guard let self, !Task.isCancelled, snapshotKey == key else { return }
-            guard let image, key.covers(image), reservation.resize(to: image.bytesPerRow * image.height) else {
+            sourceSnapshotTask = nil
+            guard hasCaptureAccess(), let image, key.covers(image),
+                  reservation.resize(to: image.bytesPerRow * image.height)
+            else {
                 _ = reservation.resize(to: 0)
                 sourceSnapshotUnavailable(for: key)
                 return
             }
-            sourceSnapshotTask = nil
             sourceFallback = nil
-            let snapshot = SourceSnapshot(key: key, image: image, reservation: reservation)
-            sourceSnapshot = snapshot
-            if let scene, scene.key == key {
-                adoptSourceSnapshot(snapshot, for: scene)
-            } else {
-                onFrameAvailable?()
-            }
+            adoptSourceSnapshot(SourceSnapshot(key: key, image: image, reservation: reservation))
         }
     }
 
     private func sourceSnapshotUnavailable(for key: WorkspaceSwipeDisplaySnapshot.Key) {
         guard snapshotKey == key else { return }
-        sourceSnapshotTask = nil
+        contactDeadline = nil
+        if !hasCaptureAccess() {
+            freezeSource()
+            if panel == nil { sourceSnapshot = nil }
+            panel?.orderOut(nil)
+            return
+        }
+        if sourceSnapshot != nil, panel != nil { return }
+        sourceSnapshot = nil
+        refreshTimer?.cancel()
+        refreshTimer = nil
         let fallback = sourceFallback
         sourceFallback = nil
-        if panel == nil, let fallback {
+        if let scene {
+            if scene.source.isEmpty { panel?.showWithSourceSnapshot() }
+            reconcile(scene, includeSource: true, warming: false)
+        } else if let fallback {
             reconcile(fallback, includeSource: true, warming: true)
         }
     }
 
     func freezeSource() {
+        refreshTimer?.cancel()
+        refreshTimer = nil
         sourceSnapshotTask?.cancel()
         sourceSnapshotTask = nil
         sourceFallback = nil
         panel?.cancelPendingReveal()
     }
 
-    private func dropSourceSnapshot() {
+    private func dropSourceSnapshot(chaining: Bool = false) {
         freezeSource()
+        contactDeadline = nil
+        if !chaining { freshAfter = nil }
         snapshotKey = nil
         sourceSnapshot = nil
         sourceSnapshotLayer = nil
@@ -419,8 +393,11 @@ extension WorkspaceSwipePreview {
 
     func prefetch(shown: [Item], upcoming: [Item], monitor: Monitor, workingFrame: CGRect? = nil) {
         guard panel != nil else { return }
+        let combined = !needsSourceWindows
         let scene = scaled(Scene(
-            source: shown.filter { contents[$0.handle] != nil }, destination: upcoming,
+            source: shown.filter { item in
+                contents[item.handle]?.contains { !combined || !$0.isSource } == true
+            }, destination: upcoming,
             monitor: monitor, workingFrame: workingFrame, sourceWorkspace: nil
         ), raising: false)
         let shownScale = self.scene?.windowScale ?? scene.windowScale
@@ -428,12 +405,17 @@ extension WorkspaceSwipePreview {
         let next = scene.requests(for: scene.destination)
         capture.discardInsufficientPreviews(for: next + live)
         let liveHandles = Set(live.map(\.handle))
-        let missing = next.filter { capture.preview(satisfying: $0) == nil }
+        let missing = next.filter { request in
+            if combined, self.scene?.source.contains(where: { $0.handle === request.handle }) == true { return false }
+            if capture.preview(satisfying: request) == nil { return true }
+            return !isCurrent(request.handle)
+        }
         capture.reconcile(
             represented: liveHandles.union(next.map(\.handle)),
-            visible: missing + live,
+            visible: live + missing,
             retainingUnrepresentedPreviews: true,
-            firstFrameHandles: Set(missing.map(\.handle)).subtracting(liveHandles)
+            firstFrameHandles: Set(missing.map(\.handle)).subtracting(liveHandles),
+            requiresFreshFrames: freshAfter != nil
         )
     }
 
@@ -454,47 +436,64 @@ extension WorkspaceSwipePreview {
 
     private func reconcile(_ scene: Scene, includeSource: Bool, warming: Bool) {
         let destination = scene.requests(for: scene.destination)
-        let visible = destination + scene.requests(for: scene.source)
-        capture.discardInsufficientPreviews(for: visible)
-        let requests = includeSource ? visible : destination
-        let requested = warming ? requests.filter { capture.preview(satisfying: $0) == nil } : requests
+        let requests = includeSource ? destination + scene.requests(for: scene.source) : destination
+        capture.discardInsufficientPreviews(for: requests)
+        let requested = warming
+            ? requests.filter { staleWindows.contains($0.handle) || capture.preview(satisfying: $0) == nil } : requests
         isWarming = warming
         capture.reconcile(
             represented: Set(requests.map(\.handle)),
             visible: requested,
             retainingUnrepresentedPreviews: true,
-            firstFrameOnly: warming
+            firstFrameOnly: warming,
+            requiresFreshFrames: !staleWindows.isEmpty || (!warming && freshAfter != nil)
         )
     }
 
-    private func finishWarmupIfReady() {
-        guard isWarming, !capture.hasPendingFirstFrames else { return }
-        isWarming = false
-        capture.clear()
+    private func captureReadinessChanged() {
+        if isWarming, !capture.hasPendingFirstFrames {
+            isWarming = false
+            capture.clear()
+        } else if let panel, panel.replacement != nil, !hasCaptureAccess() {
+            panel.orderOut(nil)
+        } else if !capture.hasPendingFirstFrames, hasCaptureAccess() {
+            panel?.stopWaitingForDestination()
+        }
+    }
+
+    private func isCurrent(_ handle: WindowHandle) -> Bool {
+        guard let freshAfter else { return true }
+        return (capture.previewCache[handle]?.capturedAt ?? 0) > freshAfter
     }
 
     private func readyFrames(for items: [Item], scale: CGFloat) -> [WindowHandle: OverviewPreviewFrame]? {
+        guard !items.isEmpty else { return [:] }
         let requests = items.map { $0.captureRequest(backingScale: scale) }
         capture.discardInsufficientPreviews(for: requests)
         var result: [WindowHandle: OverviewPreviewFrame] = [:]
         result.reserveCapacity(items.count)
         for (item, request) in zip(items, requests) {
+            if freshAfter == nil, staleWindows.contains(item.handle) { return nil }
             guard item.token == request.token, let frame = capture.preview(satisfying: request) else { return nil }
-            result[item.handle] = frame
+            if isCurrent(item.handle) { result[item.handle] = frame }
         }
         return result
     }
 
-    private func updatePreview(_ frame: OverviewPreviewFrame?, for handle: WindowHandle) {
-        guard let frame, let presentation, let layers = contents[handle] else { return }
+    private func updatePreview(_ frame: OverviewPreviewFrame, for handle: WindowHandle) {
+        guard let presentation, let layers = contents[handle] else { return }
         for content in layers where content.request.token == handle.token && frame.covers(content.request) {
-            guard content.preview !== frame else { continue }
+            guard content.preview !== frame, !content.isSource || needsSourceWindows else { continue }
+            let first = content.preview == nil
             presentation.retainAdmitted(frame)
             CATransaction.begin()
             CATransaction.setDisableActions(true)
             content.update(frame, presentation: presentation)
             CATransaction.commit()
-            if content.isSource, panel?.showAfterRefreshing(handle) == true { freezeSource() }
+            if first, hasCaptureAccess() {
+                panel?.receivedFrame(source: content.isSource)
+                if !content.isSource { panel?.receivedReturnFrame() }
+            }
         }
     }
 }

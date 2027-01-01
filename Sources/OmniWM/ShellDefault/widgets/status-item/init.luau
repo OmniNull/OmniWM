@@ -62,7 +62,7 @@ function render(ctx: Context)
         })
     end
 
-    local vertical = ctx.data.bar.style.vertical
+    local vertical = ctx.select("bar", "style", "vertical")
     local showText = display ~= "icon_only" and readout ~= "" and not vertical
     local showIcon = display ~= "text_only" or not showText
     local props: { [any]: any } = {

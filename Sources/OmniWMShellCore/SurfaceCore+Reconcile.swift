@@ -9,19 +9,25 @@ struct ChildRanges {
     var claimedBase = 0
     var matchBase = 0
     var stableBase = 0
+    var hasEmptyPlaces = false
+}
+
+struct ChildMatcher {
+    let byPlace: Bool
+    var place: UInt32 = 0
+    var ordinals = InlineArray<16, UInt32>(repeating: 0)
+
+    mutating func next(kind: ElementKind, key: UInt64, emptyPlaces: UInt16) -> UInt64 {
+        place += UInt32(emptyPlaces)
+        defer { place += 1 }
+        guard key == 0 else { return key & ~unkeyedMarker }
+        let index = Int(kind.rawValue)
+        defer { ordinals[index] += 1 }
+        return unkeyedMarker | (UInt64(kind.rawValue) << 32) | UInt64(byPlace ? place : ordinals[index])
+    }
 }
 
 extension SurfaceCore {
-    func matchKey(kind nodeKind: ElementKind, key nodeKey: UInt64, ordinals: inout InlineArray<16, UInt32>) -> UInt64 {
-        if nodeKey != 0 {
-            return nodeKey & ~unkeyedMarker
-        }
-        let kindIndex = Int(nodeKind.rawValue)
-        let ordinal = ordinals[kindIndex]
-        ordinals[kindIndex] = ordinal + 1
-        return unkeyedMarker | (UInt64(nodeKind.rawValue) << 32) | UInt64(ordinal)
-    }
-
     func hashIndex(_ value: UInt64, mask: Int) -> Int {
         var mixed = value ^ (value >> 31)
         mixed = mixed &* 0xBF58_476D_1CE4_E5B9
@@ -41,6 +47,7 @@ extension SurfaceCore {
         let end = Int(tree[treeIndex].subtreeEnd)
         while child < end {
             newChildren.append(Int32(child))
+            ranges.hasEmptyPlaces = ranges.hasEmptyPlaces || tree[child].emptyPlaces != 0
             child = Int(tree[child].subtreeEnd)
         }
         ranges.newCount = newChildren.count - ranges.newBase
@@ -48,6 +55,7 @@ extension SurfaceCore {
         var existing = firstChild[Int(parentSlot)]
         while existing >= 0 {
             oldChildren.append(existing)
+            ranges.hasEmptyPlaces = ranges.hasEmptyPlaces || emptyPlaces[Int(existing)] != 0
             existing = nextSibling[Int(existing)]
         }
         ranges.oldCount = oldChildren.count - ranges.oldBase
@@ -103,10 +111,10 @@ extension SurfaceCore {
         let mask = capacity - 1
         hashKeys.fill(count: capacity, with: 0)
         hashValues.fill(count: capacity, with: -1)
-        var ordinals = InlineArray<16, UInt32>(repeating: 0)
+        var matcher = ChildMatcher(byPlace: ranges.hasEmptyPlaces)
         for index in 0 ..< ranges.oldCount {
             let slot = Int(oldChildren[ranges.oldBase + index])
-            let matchValue = matchKey(kind: kind[slot], key: key[slot], ordinals: &ordinals)
+            let matchValue = matcher.next(kind: kind[slot], key: key[slot], emptyPlaces: emptyPlaces[slot])
             var probe = hashIndex(matchValue, mask: mask)
             while hashValues[probe] >= 0 {
                 probe = (probe + 1) & mask
@@ -118,11 +126,11 @@ extension SurfaceCore {
     }
 
     mutating func matchNewChildren(_ ranges: ChildRanges, mask: Int, tree: UnsafeBufferPointer<TreeNode>) -> Bool {
-        var ordinals = InlineArray<16, UInt32>(repeating: 0)
+        var matcher = ChildMatcher(byPlace: ranges.hasEmptyPlaces)
         var structural = false
         for index in 0 ..< ranges.newCount {
             let node = tree[Int(newChildren[ranges.newBase + index])]
-            let matchValue = matchKey(kind: node.kind, key: node.key, ordinals: &ordinals)
+            let matchValue = matcher.next(kind: node.kind, key: node.key, emptyPlaces: node.emptyPlaces)
             let found = claimOldChild(matchValue, kind: node.kind, ranges: ranges, mask: mask)
             matches.append(found)
             if found != Int32(index) {

@@ -11,21 +11,15 @@ final class OverviewNativeAnimationTests: XCTestCase {
     func testNativeTransitionMatchesMissionControlCriticalSpring() {
         let transition = OverviewNativeTransition(generation: 1, startTime: 100, from: 0, to: 1)
         let frequency = 2 * Double.pi / OverviewNativeTransition.response
-        let reference = SpringAnimation(
-            from: 0,
-            to: 1,
-            startTime: 100,
-            config: SpringConfig(dampingRatio: 1, stiffness: frequency * frequency, epsilon: 0.001)
-        )
 
-        for elapsed in [0.0, 0.01, 0.04, 0.1, 0.2] {
+        for delay in [0.0, 0.01, 0.04, 0.1, 0.2] {
+            let time = transition.startTime + delay
+            let elapsed = time - transition.startTime
+            let remaining = exp(-frequency * elapsed) * (1 + frequency * elapsed)
+            XCTAssertEqual(transition.value(at: time), 1 - remaining)
             XCTAssertEqual(
-                transition.value(at: 100 + elapsed),
-                reference.value(at: 100 + elapsed)
-            )
-            XCTAssertEqual(
-                transition.velocity(at: 100 + elapsed),
-                reference.velocity(at: 100 + elapsed),
+                transition.velocity(at: time),
+                exp(-frequency * elapsed) * frequency * frequency * elapsed,
                 accuracy: Double.rounding(operations: 8, at: frequency * (1 + frequency * elapsed))
             )
         }

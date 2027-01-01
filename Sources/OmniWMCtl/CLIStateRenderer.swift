@@ -160,6 +160,12 @@ enum CLIStateRenderer {
             rows: &rows
         )
         appendDisplayBooleanColumn(
+            "EXTERNALLY CLAIMED",
+            values: payload.displays.map(\.externallyClaimed),
+            headers: &headers,
+            rows: &rows
+        )
+        appendDisplayBooleanColumn(
             "FULLSCREEN GAPS",
             values: payload.displays.map(\.fullscreenUsesOuterGaps),
             headers: &headers,
@@ -300,7 +306,7 @@ enum CLIStateRenderer {
         return String(pid)
     }
 
-    private static func sizeDescription(_ size: IPCSize) -> String {
+    static func sizeDescription(_ size: IPCSize) -> String {
         "\(Int(size.width))x\(Int(size.height))"
     }
 }

@@ -228,6 +228,10 @@ enum ShellPath {
             return
         }
         let geometry = ShellPathArc(arc, from: start, to: end)
+        guard geometry.delta.isFinite else {
+            path.addLine(to: end)
+            return
+        }
         if path.elements.count == 1, case .move = path.elements[0] { path.shape = .arc(geometry) }
         let quarterTurns = abs(geometry.delta) / (.pi / 2)
         let boundaryTolerance = 16 * quarterTurns.ulp

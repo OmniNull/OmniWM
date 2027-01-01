@@ -145,6 +145,9 @@ extension NiriLayoutHandler {
         )
         controller.layoutRefreshController.stopScrollAnimation(for: displayId)
         controller.mouseEventHandler.handleNiriAnimationsSettled(in: wsId)
+        if !hasScrollAnimation(for: wsId) {
+            controller.axEventHandler.releaseFocusLossRescan(.scrollEnd(wsId))
+        }
     }
 
     private func activeWorkspaceIds(controller: WMController) -> Set<WorkspaceDescriptor.ID> {

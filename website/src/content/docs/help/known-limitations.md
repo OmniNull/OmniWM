@@ -11,18 +11,18 @@ installing so you can decide whether it fits your system and workflow.
 ## Supported Macs and macOS
 
 - **Apple Silicon only** — Intel Macs are not supported.
-- **macOS 26 Tahoe or later** — core window management supports macOS 26. Hidden Bar concealment requires macOS 27 or later.
+- **macOS 27 or later** — earlier versions are not supported.
 - **System Integrity Protection stays enabled** — official releases do not require disabling SIP.
 
 ## Required macOS permissions
 
-- **Accessibility** is required to discover, focus, move, and resize application windows.
-- **Input Monitoring** is required for global hotkeys and optional System Hyper Trigger keys or mouse buttons.
-- **Screen Recording is optional.** Without it, OmniWM still tiles windows. Overview thumbnails, drag previews, and
-  captured Hidden Bar glyphs are unavailable. Wallpaper previews fall back to macOS's image URL, which may show the system default image instead of a native solid colour.
-- **Full Disk Access is optional.** Hidden Bar concealment and the [OmniShell Notifications widget](/features/workspace-bar/#notifications) use it. Without it, Hidden Bar is unavailable and the notification feed can report a storage-access error. Notification replies and dismissal also require Accessibility.
+OmniWM needs [control of all apps](/guides/install/#first-launch-setup) to arrange windows. This normally covers shortcuts too. If OmniWM says shortcuts are still blocked, check **Input Monitoring** in **System Settings > Privacy & Security**.
 
-See the [installation guide](/guides/install/) for the exact setup sequence.
+[Other permissions](/guides/install/#optional-features) are optional.
+
+- Without **Screen & System Audio Recording**, Overview and the window switcher show icons. Hidden Bar can’t capture menu bar icons, and wallpaper previews may show the default image in place of a solid color.
+- Without **Full Disk Access**, Hidden Bar can’t hide icons. The [bell](/features/workspace-bar/#notifications) can open the macOS list instead of showing notifications in the bar.
+- If you switched off macOS’s protection for apps (AMFI, `amfi_get_out_of_my_way`), macOS can’t show any app’s permission question. Add OmniWM with the plus sign in System Settings instead. **Calendars** has no plus sign, so the clock can’t show events there.
 
 ## Spaces configuration
 

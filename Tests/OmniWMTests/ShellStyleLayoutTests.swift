@@ -12,6 +12,8 @@ import XCTest
 
 @MainActor
 final class ShellStyleLayoutTests: XCTestCase {
+    private let barAndStyle = ShellDataKey.bar.bit | OMNI_DEPS_BAR_STYLE
+
     private let applications = ["com.apple.Safari", "com.apple.Terminal", "com.apple.finder", "com.apple.Notes"]
 
     private func barHostingProfiles(in shell: URL) throws -> [String] {
@@ -822,7 +824,7 @@ final class ShellStyleLayoutTests: XCTestCase {
                             let expectedHelp: String? = switch name {
                             case "input-source": "ABC"
                             case "launcher": "Toggle Command Palette"
-                            case "privacy": "Microphone in use, Camera in use"
+                            case "privacy": "Camera in use\nMicrophone in use"
                             case "stats" where profile == "celestial": "Performance"
                             default: nil
                             }
@@ -1395,6 +1397,8 @@ final class ShellStyleLayoutTests: XCTestCase {
                     widget.strings(OMNI_VIEW_POPOUT).contains("Network name hidden"),
                     context
                 ) }
+                let setup = name == "wifi" ? "Set Up Wi-Fi Names with Location Services…" : "Set Up the Bluetooth Device List…"
+                XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(setup), context)
                 try clickCommand(name + " authorize", widget: widget, context: context)
                 for state in name == "wifi" ? ["off", "disconnected"] : ["off", "empty"] {
                     radioFixture(widget, name: name, state: state)
@@ -2797,6 +2801,11 @@ final class ShellStyleLayoutTests: XCTestCase {
                         widget.strings(OMNI_VIEW_POPOUT).contains("Open Calendar"),
                         !celestialPanel || access == "full", context
                     )
+                    XCTAssertEqual(
+                        widget.strings(OMNI_VIEW_POPOUT).contains("Set Up Calendar Events…"),
+                        access != "full",
+                        context
+                    )
                     if access == "full" {
                         XCTAssertFalse(actions.contains("calendar authorize"), context)
                         XCTAssertEqual(actions.filter { $0.hasPrefix("calendar open ") }.count, 2, context)
@@ -2995,7 +3004,7 @@ final class ShellStyleLayoutTests: XCTestCase {
                             .appearance
                         ]
                         if hasBattery { expected.formUnion([.charging, .power]) }
-                        XCTAssertEqual(deps & ~ShellDataKey.bar.bit, expected.reduce(0) { $0 | $1.bit }, context)
+                        XCTAssertEqual(deps & ~barAndStyle, expected.reduce(0) { $0 | $1.bit }, context)
                         if profile == "matrix" {
                             XCTAssertTrue(strings.contains("matrix://"), context)
                             let close = try XCTUnwrap(widget.surface.layout.core.elements {
@@ -3020,7 +3029,7 @@ final class ShellStyleLayoutTests: XCTestCase {
                     widget.layoutPopout()
                     let system = renderDependencies(widget, view: OMNI_VIEW_POPOUT)
                     let expectedSystem: Set<ShellDataKey> = [.settings, .cpu, .gpu, .memory, .disk, .network, .system]
-                    XCTAssertEqual(system & ~ShellDataKey.bar.bit, expectedSystem.reduce(0) { $0 | $1.bit }, profile)
+                    XCTAssertEqual(system & ~barAndStyle, expectedSystem.reduce(0) { $0 | $1.bit }, profile)
                     XCTAssertEqual(widget.renderPopout().filter { $0.kind == .progress }.count, 4, profile)
                     if ["wayline", "nocturne", "celestial"].contains(profile) {
                         let first = try XCTUnwrap(widget.surface.layout.core.elements {
@@ -3608,10 +3617,16 @@ final class ShellStyleLayoutTests: XCTestCase {
                 )
                 let demand = ShellDataKey.outputs.bit | ShellDataKey.audioApps.bit
                 XCTAssertEqual(stats.deps & demand, demand, context)
-                audioFixture(widget, access: .denied)
-                XCTAssertEqual(widget.renderPopout().filter { $0.kind == .slider }.count, 1, context)
-                widget.layoutPopout()
-                try clickCommand("volume permission", widget: widget, context: context)
+                for access in [AppVolumeAccess.unknown, .denied] {
+                    audioFixture(widget, access: access)
+                    XCTAssertEqual(widget.renderPopout().filter { $0.kind == .slider }.count, 1, context)
+                    widget.layoutPopout()
+                    XCTAssertTrue(
+                        widget.strings(OMNI_VIEW_POPOUT).contains("Set Up App Volume with System Audio Recording…"),
+                        context
+                    )
+                    try clickCommand("volume permission", widget: widget, context: context)
+                }
                 widget.set("volume") { $0.null() }
                 widget.set("outputs") { $0.null() }
                 widget.set("audioApps") { $0.null() }
@@ -3644,7 +3659,7 @@ final class ShellStyleLayoutTests: XCTestCase {
                 widget.text.string($0.action) == "volume permission"
             }.first, name)
             let label = try XCTUnwrap(widget.surface.layout.core.elements {
-                widget.text.string($0.text) == "Allow System Audio Recording to set app volumes"
+                widget.text.string($0.text) == "Set Up App Volume with System Audio Recording…"
             }.first, name)
             let actionFrame = CGRect(widget.surface.layout.core.absoluteFrame(of: action))
             let labelFrame = CGRect(widget.surface.layout.core.absoluteFrame(of: label))
@@ -3909,7 +3924,7 @@ final class ShellStyleLayoutTests: XCTestCase {
             }
             let apple = try XCTUnwrap(
                 elements
-                    .first { widget.text.string(widget.surface.layout.core.content(of: $0).text) == "applelogo" }
+                    .first { widget.text.string(widget.surface.layout.core.content(of: $0).text) == "apple.logo" }
             )
             let header = widget.surface.layout.core.parent(of: widget.surface.layout.core.parent(of: apple))
             let headerFrame = CGRect(widget.surface.layout.core.absoluteFrame(of: header))
@@ -4637,7 +4652,7 @@ final class ShellStyleLayoutTests: XCTestCase {
             XCTAssertEqual(widget.surface.size, CGSize(width: 240, height: 165), profile)
             let tree = widget.renderPopout()
             let scroll = try XCTUnwrap(tree.first { $0.content.scrolls }, profile)
-            XCTAssertEqual(scroll.layout.padding, 8, profile)
+            XCTAssertEqual(scroll.layout.padding, Insets(left: 8, top: 8, right: 8, bottom: 8), profile)
             XCTAssertEqual(scroll.layout.gap, 0, profile)
             let strings = widget.strings(OMNI_VIEW_POPOUT)
             for string in [
@@ -5819,9 +5834,10 @@ final class ShellStyleLayoutTests: XCTestCase {
                 }
                 let barDeps = try renderAndLayout(widget, view: OMNI_VIEW_BAR, context: context)
                 let barKeys: [ShellDataKey] = name == "dashboard" ? [] : missing
-                    ? [.bar, .settings, .volume, .inputSource, .wifi, .bluetooth, .battery]
-                    : [.bar, .settings, .volume, .muted, .inputSource, .wifi, .bluetooth, .battery, .charging]
-                XCTAssertEqual(barDeps, barKeys.reduce(0) { $0 | $1.bit }, context + " bar missing=\(missing)")
+                    ? [.settings, .volume, .inputSource, .wifi, .bluetooth, .battery]
+                    : [.settings, .volume, .muted, .inputSource, .wifi, .bluetooth, .battery, .charging]
+                let barStyle = name == "dashboard" ? 0 : OMNI_DEPS_BAR_STYLE
+                XCTAssertEqual(barDeps, barKeys.reduce(barStyle) { $0 | $1.bit }, context + " bar missing=\(missing)")
                 if name == "status" {
                     XCTAssertTrue(widget.strings().contains("Wi-Fi"), context)
                     XCTAssertEqual(widget.strings().contains("EN"), !missing, context)

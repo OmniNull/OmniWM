@@ -17,6 +17,45 @@ final class NiriSingleWindowOverrideTransitionTests: NiriInteractionTestCase {
     private let customFit = SingleWindowFit(mode: .custom, width: 600, height: 500)
     private let customFrame = CGRect(x: 500, y: 200, width: 600, height: 500)
 
+    func testWidthPercentLeavesTheColumnPresetAloneAcrossOpenAndClose() throws {
+        let engine = NiriLayoutEngine()
+        engine.defaultContainerPrimarySpan = 0.5
+        engine.singleWindowFit = SingleWindowFit(mode: .widthPercent, widthPercent: 75)
+        let workspaceId = WorkspaceDescriptor.ID()
+        let first = addWindow(engine, pid: 6_815, to: workspaceId)
+        let column = try XCTUnwrap(engine.column(of: first))
+        let solo = CGRect(x: 200, y: 0, width: 1200, height: 900)
+        XCTAssertEqual(layout(engine, in: workspaceId)[first.token], solo)
+        XCTAssertEqual(column.width, .proportion(0.5))
+        XCTAssertEqual(column.presetWidthIdx, 1)
+        XCTAssertFalse(column.hasManualSingleWindowWidthOverride)
+
+        let second = addWindow(engine, pid: 6_816, to: workspaceId, after: first)
+        let pair = layout(engine, in: workspaceId)
+        XCTAssertEqual(pair[first.token]?.width, 800)
+        XCTAssertEqual(pair[second.token]?.width, 800)
+
+        engine.removeWindow(token: second.token, in: workspaceId)
+        XCTAssertEqual(layout(engine, in: workspaceId)[first.token], solo)
+        XCTAssertEqual(column.width, .proportion(0.5))
+        XCTAssertEqual(column.presetWidthIdx, 1)
+    }
+
+    func testManualResizeOverridesWidthPercentUntilAnotherWindowComesAndGoes() throws {
+        let fixture = try makePair(fit: SingleWindowFit(mode: .widthPercent, widthPercent: 75))
+        let engine = fixture.engine
+        let workspaceId = fixture.workspaceId
+        engine.removeWindow(token: fixture.neighbor.token, in: workspaceId)
+        resize(fixture.column, in: fixture)
+        XCTAssertEqual(layout(engine, in: workspaceId)[fixture.survivor.token]?.width, 900)
+
+        let neighbor = addWindow(engine, pid: 6_817, to: workspaceId, after: fixture.survivor)
+        XCTAssertEqual(layout(engine, in: workspaceId)[fixture.survivor.token]?.width, 900)
+        _ = removeWindows([neighbor.token], from: engine, in: workspaceId)
+        XCTAssertEqual(layout(engine, in: workspaceId)[fixture.survivor.token]?.width, 1200)
+        XCTAssertEqual(fixture.column.width, .fixed(900))
+    }
+
     func testSimpleRemovalRestoresCustomFitWithoutDiscardingDurableWidth() throws {
         let fixture = try makePair()
         resize(fixture.column, in: fixture)

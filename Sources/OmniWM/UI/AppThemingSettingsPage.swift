@@ -14,8 +14,19 @@ struct AppThemingReview: Identifiable {
 }
 
 struct AppThemingSettingsPage: View {
-    @Bindable var settings: SettingsStore
+    private static let palette = SettingsGroup(
+        title: "The colors", icon: "paintpalette", tint: .pink, keys: [.terminalColors]
+    )
+    private static let templates = SettingsGroup(
+        title: "Your own templates", icon: "text.page", tint: .purple,
+        otherAnchors: ["Add Custom Template…", "Template Placeholders"]
+    )
+
+    static let groups = [palette, templates] + AppThemeBuiltIn.allCases.map(\.group)
+
+    let settings: SettingsStore
     let controller: WMController
+    let navigation: SettingsNavigationModel
     @State private var review: AppThemingReview?
     @State private var editing: SettingsExport.AppTheming.Custom?
     @State private var problem: String?
@@ -32,55 +43,39 @@ struct AppThemingSettingsPage: View {
 
     var body: some View {
         let preview = preview
-        return Form {
-            Section {
-                AppThemePalettePreview(palette: preview.palette(), dark: previewDark ?? preview.dark)
-                Picker("Preview", selection: previewBinding) {
-                    Text("Light").tag(false)
-                    Text("Dark").tag(true)
-                }
-                .pickerStyle(.segmented)
-                Picker("Terminal Colors", selection: terminalColorsBinding) {
-                    Text("Follow Palette").tag(AppThemeTerminalColors.palette)
-                    Text("Standard Hues").tag(AppThemeTerminalColors.standard)
-                }
-                .settingsField(.appThemingTerminalColors)
-                SettingsCaption(
-                    "Follow Palette takes terminal colors from a wallpaper palette’s accents, so the terminal matches the wallpaper, though red and green may not look red and green in diffs. Standard Hues keeps familiar red, green, yellow, blue, magenta and cyan for ls and git, tinted toward the accent. A theme with its own terminal hues keeps them with Follow Palette."
-                )
-                HStack {
-                    SettingsCaption(
-                        "Apps update the moment OmniWM’s palette or macOS light and dark changes."
+        return SettingsGroupList(
+            groups: Self.groups,
+            context: SettingsControlContext(settings: settings, controller: controller, undo: navigation.undo),
+            navigation: navigation,
+            lead: { group in if group == Self.palette { colors(preview) } },
+            extra: { group in
+                if group == Self.palette {
+                    HStack {
+                        SettingsCaption("Apps follow as soon as OmniWM’s colors or macOS light and dark change.")
+                        Spacer(minLength: 12)
+                        if service?.isRunning == true { ProgressView().controlSize(.small) }
+                        Button("Apply Now") { service?.applyNow() }.disabled(service?.palette == nil)
+                    }
+                } else if group == Self.templates {
+                    AppThemingTemplates(
+                        settings: settings.appTheming, controller: controller, paths: page.paths, editing: $editing,
+                        onReplace: { reviewConflict($0.target) }
                     )
-                    Spacer()
-                    if service?.isRunning == true { ProgressView().controlSize(.small) }
-                    Button("Apply Now") { service?.applyNow() }
-                        .disabled(service?.palette == nil)
+                } else if let app = AppThemeBuiltIn.allCases.first(where: { $0.group == group }) {
+                    builtIn(app, preview: preview)
                 }
-            } header: {
-                Text("Palette")
-            }
-            Section {
-                ForEach(AppThemeBuiltIn.allCases) { app in
-                    builtInRow(app, preview: preview)
+            },
+            after: { group in
+                if group == Self.groups.last {
+                    SettingsCaption(
+                        "OmniWM only writes the files shown here, and asks before it changes an app’s own file."
+                    )
+                    .padding(.horizontal, 16)
                 }
-            } header: {
-                Text("Apps")
-            } footer: {
-                SettingsCaption(
-                    "Nothing is on until you turn it on. OmniWM only writes the files listed here, and asks before it changes an app’s own settings file."
-                )
             }
-            AppThemingCustomSection(
-                settings: settings.appTheming,
-                controller: controller,
-                paths: page.paths,
-                editing: $editing,
-                onReplace: { reviewConflict($0.target) }
-            )
-            AppThemingPlaceholderHelp()
-        }
-        .formStyle(.grouped)
+        )
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
         .onAppear { refreshGhosttySelection() }
         .onChange(of: service?.results) { _, _ in refreshGhosttySelection() }
         .onChange(of: settings.appTheming.values) { _, _ in
@@ -139,24 +134,31 @@ struct AppThemingSettingsPage: View {
         Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })
     }
 
-    @ViewBuilder
-    private func builtInRow(_ app: AppThemeBuiltIn, preview: AppThemePreview) -> some View {
-        let target = preview.target(for: app)
-        VStack(alignment: .leading, spacing: 8) {
-            Toggle(isOn: enabledBinding(app)) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: app.name)
-                    SettingsCaption(reloadDescription(app))
-                }
-            }
-            .settingsField(app.enabledField)
-            AppThemingPaths(paths: page.paths[target.id] ?? [])
-            if settings.appTheming.values.isEnabled(app) {
-                AppThemingStatus(result: service?.results[app.id]) { reviewConflict(target) }
-                extras(app)
-            }
+    @ViewBuilder private func colors(_ preview: AppThemePreview) -> some View {
+        AppThemePalettePreview(palette: preview.palette(), dark: previewDark ?? preview.dark)
+        Picker("Shown", selection: previewBinding) {
+            Text("Light").tag(false)
+            Text("Dark").tag(true)
         }
-        .padding(.vertical, 2)
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+    }
+
+    @ViewBuilder private func builtIn(_ app: AppThemeBuiltIn, preview: AppThemePreview) -> some View {
+        let target = preview.target(for: app)
+        HStack {
+            Text("Give it OmniWM’s colors")
+            Spacer()
+            Toggle("Give it OmniWM’s colors", isOn: enabledBinding(app)).settingsSwitch()
+        }
+        .settingsField(app.enabledField)
+        SettingsCaption(reloadDescription(app))
+        if settings.appTheming.values.isEnabled(app) {
+            AppThemingPaths(paths: page.paths[target.id] ?? [])
+            AppThemingStatus(result: service?.results[app.id]) { reviewConflict(target) }
+            extras(app)
+        }
     }
 
     @ViewBuilder
@@ -215,9 +217,9 @@ struct AppThemingSettingsPage: View {
 
     private func reloadDescription(_ app: AppThemeBuiltIn) -> String {
         switch app {
-        case .ghostty: "Light and dark themes · reloads Ghostty 1.2 or newer with SIGUSR2"
-        case .kitty: "Automatic light and dark themes · reloads kitty with SIGUSR1"
-        case .neovim: "A base16 module for the current appearance · reloads Neovim with SIGUSR1"
+        case .ghostty: "A light and a dark theme. Open windows follow at once, from Ghostty 1.2."
+        case .kitty: "A light and a dark theme. Open windows follow at once."
+        case .neovim: "A base16 module for light or dark. Open editors follow at once."
         }
     }
 
@@ -259,13 +261,6 @@ struct AppThemingSettingsPage: View {
             Link("App Theming guide", destination: AppThemeNeovim.guideURL)
                 .font(.caption)
         }
-    }
-
-    private var terminalColorsBinding: Binding<AppThemeTerminalColors> {
-        Binding(
-            get: { settings.appTheming.values.terminalColors },
-            set: { settings.appTheming.values.terminalColors = $0 }
-        )
     }
 }
 
@@ -346,6 +341,14 @@ extension AppThemingSettingsPage {
 }
 
 extension AppThemeBuiltIn {
+    fileprivate var group: SettingsGroup {
+        SettingsGroup(
+            title: name, icon: self == .neovim ? "chevron.left.forwardslash.chevron.right" : "terminal",
+            tint: self == .ghostty ? .blue : self == .kitty ? .orange : .mint, otherAnchors: ["\(name) Theme"],
+            isTrailing: true
+        )
+    }
+
     fileprivate var enabledField: SettingsFieldID {
         switch self {
         case .ghostty: SettingsFieldID.appThemingGhosttyEnabled

@@ -205,6 +205,32 @@ final class ShellNotificationDismissAllSessionTests: XCTestCase {
         XCTAssertEqual(outcome, .dispatched)
     }
 
+    func testTranslatedActionsArePressedBesideAnAppsOwnEnglishButtons() throws {
+        let close = "Name:Lukk\nTarget:close"
+        var pressed: [String] = []
+        let outcome = try ShellNotificationAction.dismiss(
+            named: SystemActionName(english: "Close", localized: "Lukk"),
+            resolve: { UUID() },
+            actions: { _ in ["Name:Vis detaljer\nTarget:details", "Name:Close\nTarget:app", close] },
+            press: { _, action in
+                pressed.append(action)
+                return true
+            }
+        )
+        XCTAssertEqual(outcome, .dispatched)
+        let clearAll = "Name:Fjern alt\nTarget:clear"
+        let cleared = ShellNotificationAction.clearStack(
+            named: SystemActionName(english: "Clear All", localized: "Fjern alt"),
+            actions: { ["Name:Clear All\nTarget:app", clearAll] },
+            press: { action in
+                pressed.append(action)
+                return true
+            }
+        )
+        XCTAssertTrue(cleared)
+        XCTAssertEqual(pressed, [close, clearAll])
+    }
+
     func testMissingOrAmbiguousAdvertisedCloseNeverPresses() throws {
         let close = "Name:Close\nTarget:close"
         let cases: [([String], ShellNotificationActionOutcome)] = [

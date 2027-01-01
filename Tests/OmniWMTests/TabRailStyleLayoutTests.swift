@@ -31,7 +31,7 @@ final class TabRailStyleLayoutTests: XCTestCase {
         column.hasManualSingleWindowWidthOverride = true
         let selectedIndex = column.activeTileIdx
 
-        engine.updateTabIndicatorWidth(28, motion: .disabled)
+        engine.updateTabIndicator(width: 28, edge: .left, motion: .disabled)
 
         XCTAssertEqual(column.cachedWidth, 428)
         XCTAssertEqual(column.width, .fixed(410))
@@ -41,7 +41,7 @@ final class TabRailStyleLayoutTests: XCTestCase {
 
         column.width = .fixed(628)
         column.cachedWidth = 628
-        engine.updateTabIndicatorWidth(10, motion: .disabled)
+        engine.updateTabIndicator(width: 10, edge: .left, motion: .disabled)
 
         XCTAssertEqual(column.cachedWidth, 610)
         XCTAssertEqual(column.width, .fixed(628))
@@ -60,17 +60,17 @@ final class TabRailStyleLayoutTests: XCTestCase {
         column.cachedWidth = 410
         column.animateWidthTo(newWidth: 410, clock: nil, config: .niriWindowMovement, animated: true)
 
-        engine.updateTabIndicatorWidth(28, motion: .enabled)
+        engine.updateTabIndicator(width: 28, edge: .left, motion: .enabled)
 
         XCTAssertEqual(column.cachedWidth, 428)
         XCTAssertEqual(column.targetWidth, 428)
         XCTAssertEqual(column.widthAnimation?.from, 428)
         XCTAssertEqual(column.widthAnimation?.target, 428)
 
-        engine.updateTabIndicatorWidth(10, motion: .disabled)
+        engine.updateTabIndicator(width: 10, edge: .left, motion: .disabled)
         column.cachedWidth = 410
         column.animateWidthTo(newWidth: 500, clock: nil, config: .niriWindowMovement, animated: true)
-        engine.updateTabIndicatorWidth(28, motion: .enabled)
+        engine.updateTabIndicator(width: 28, edge: .left, motion: .enabled)
         XCTAssertEqual(column.cachedWidth, 428)
         XCTAssertEqual(column.targetWidth, 500)
         XCTAssertEqual(column.widthAnimation?.from, 428)
@@ -78,7 +78,7 @@ final class TabRailStyleLayoutTests: XCTestCase {
 
         column.cachedWidth = 628
         column.animateWidthTo(newWidth: 628, clock: nil, config: .niriWindowMovement, animated: true)
-        engine.updateTabIndicatorWidth(10, motion: .disabled)
+        engine.updateTabIndicator(width: 10, edge: .left, motion: .disabled)
 
         XCTAssertEqual(column.cachedWidth, 610)
         XCTAssertNil(column.targetWidth)
@@ -99,7 +99,7 @@ final class TabRailStyleLayoutTests: XCTestCase {
             orientation: .horizontal
         ))
 
-        engine.updateTabIndicatorWidth(28, motion: .disabled)
+        engine.updateTabIndicator(width: 28, edge: .left, motion: .disabled)
 
         XCTAssertNil(engine.interactiveResize)
         column.displayMode = .normal
@@ -110,7 +110,7 @@ final class TabRailStyleLayoutTests: XCTestCase {
             in: workspace,
             orientation: .horizontal
         ))
-        engine.updateTabIndicatorWidth(10, motion: .disabled)
+        engine.updateTabIndicator(width: 10, edge: .left, motion: .disabled)
         XCTAssertNotNil(engine.interactiveResize)
     }
 
@@ -126,7 +126,7 @@ final class TabRailStyleLayoutTests: XCTestCase {
                 try XCTUnwrap(layout(engine, workspace: workspace, orientation: orientation)[activeWindow.token])
             let compactColumnFrame = try XCTUnwrap(column.frame)
 
-            engine.updateTabIndicatorWidth(28, motion: .disabled)
+            engine.updateTabIndicator(width: 28, edge: .left, motion: .disabled)
             let iconFrame =
                 try XCTUnwrap(layout(engine, workspace: workspace, orientation: orientation)[activeWindow.token])
             let iconColumnFrame = try XCTUnwrap(column.frame)
@@ -228,6 +228,22 @@ final class TabRailStyleLayoutTests: XCTestCase {
         }
     }
 
+    func testStyleResolvesFromPositionAndIcons() {
+        XCTAssertEqual(TabRailStyle(appIcons: true, position: .top), .topBar)
+        XCTAssertEqual(TabRailStyle(appIcons: false, position: .top), .topBar)
+        XCTAssertEqual(TabRailStyle(appIcons: true, position: .left), .appIcons)
+        XCTAssertEqual(TabRailStyle(appIcons: false, position: .left), .compact)
+        XCTAssertEqual(TabRailStyle.topBar.edge, .top)
+        XCTAssertEqual(TabRailStyle.compact.edge, .left)
+        XCTAssertEqual(TabRailStyle.appIcons.edge, .left)
+        XCTAssertEqual(TabRailMode.reserved.reservedWidth(for: .topBar), TabBarMetrics.height + TabBarMetrics.windowGap)
+        XCTAssertEqual(TabRailMode.overlay.effective(at: .top), .reserved)
+        XCTAssertEqual(TabRailMode.overlay.effective(at: .left), .overlay)
+        XCTAssertEqual(TabRailMode.hidden.effective(at: .top), .hidden)
+        XCTAssertEqual(TabRailStyle.topBar.fittedHeight(tabCount: 5, availableHeight: 400), TabBarMetrics.height)
+        XCTAssertEqual(TabRailStyle.topBar.fittedHeight(tabCount: 5, availableHeight: 10), 10)
+    }
+
     @MainActor
     func testOverlayAndHiddenRailsReserveNoWidth() throws {
         let settings = makeSettings()
@@ -275,7 +291,7 @@ final class TabRailStyleLayoutTests: XCTestCase {
             }
 
             controller.setTabRailMode(.reserved)
-            let expectedWidth = TabRailStyle(appIcons: appIcons).reservedWidth
+            let expectedWidth = TabRailStyle(appIcons: appIcons, position: .left).reservedWidth
             XCTAssertEqual(niri.renderStyle.tabIndicatorWidth, expectedWidth)
             XCTAssertEqual(dwindle.tabRailWidth, expectedWidth)
         }

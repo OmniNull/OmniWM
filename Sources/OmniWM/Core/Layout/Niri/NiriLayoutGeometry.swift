@@ -322,24 +322,50 @@ struct NiriContainerLayoutFrames {
     let viewFrame: CGRect
     let scale: CGFloat
     let orientation: Monitor.Orientation
+    let topBarReserve: CGFloat
 
     init(
         canonicalRect: CGRect,
         renderedRect: CGRect,
-        tabOffset: CGFloat,
+        tabInset: (edge: TabRailPosition, thickness: CGFloat),
         layoutFrames: NiriLayoutFrames
     ) {
         self.canonicalRect = canonicalRect
         self.renderedRect = renderedRect
-        contentRect = CGRect(
-            x: canonicalRect.origin.x + tabOffset,
-            y: canonicalRect.origin.y,
-            width: max(0, canonicalRect.width - tabOffset),
-            height: canonicalRect.height
-        )
+        contentRect = switch tabInset.edge {
+        case .left:
+            CGRect(
+                x: canonicalRect.origin.x + tabInset.thickness,
+                y: canonicalRect.origin.y,
+                width: max(0, canonicalRect.width - tabInset.thickness),
+                height: canonicalRect.height
+            )
+        case .top:
+            CGRect(
+                x: canonicalRect.origin.x,
+                y: canonicalRect.origin.y,
+                width: canonicalRect.width,
+                height: max(0, canonicalRect.height - tabInset.thickness)
+            )
+        }
+        topBarReserve = tabInset.edge == .top ? tabInset.thickness : 0
         viewFrame = layoutFrames.viewFrame
         scale = layoutFrames.scale
         orientation = layoutFrames.orientation
+    }
+
+    var renderedClampRect: CGRect {
+        Self.belowTopBar(renderedRect, reserve: topBarReserve)
+    }
+
+    static func belowTopBar(_ rect: CGRect, reserve: CGFloat) -> CGRect {
+        guard reserve > 0 else { return rect }
+        return CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: max(0, rect.height - reserve))
+    }
+
+    func tabbedSecondaryStart(_ start: CGFloat, span: CGFloat, gap: CGFloat) -> CGFloat {
+        guard topBarReserve > 0, orientation == .horizontal else { return start }
+        return min(start, contentRect.maxY - gap - span)
     }
 
     func secondaryAxis(gap: CGFloat, isTabbed: Bool) -> NiriAxisLayout {

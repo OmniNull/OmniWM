@@ -25,11 +25,13 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
     private let makeMenu: @MainActor () -> NSMenu
     private let usesNativeSubmenus: @MainActor (NSRunningApplication) -> Bool
     private let openNativeSubmenu: NativeSubmenuOpener
+    private let createNavigationTap: MenuNavigationKeys.TapFactory
     private var currentSource: (NSRunningApplication, MenuContent)?
     private var activeMenu: NSMenu?
     private var selectedNativeSubmenu: AXUIElement?
     private var nativeSubmenuTask: Task<Void, Never>?
     var onMenuTrackingChanged: ((Bool) -> Void)?
+    var navigationKeys: @MainActor () -> MenuNavigationKeys = { .init() }
 
     private static let kAXPressAction = "AXPress" as CFString
     private static let appActivationDelay: TimeInterval = 0.1
@@ -66,6 +68,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         usesNativeSubmenus: @escaping @MainActor (NSRunningApplication) -> Bool = MenuAnywhereController
             .bundlesJetBrainsScreenMenu,
         openNativeSubmenu: @escaping NativeSubmenuOpener = MenuAnywhereController.scheduleNativeSubmenu,
+        createNavigationTap: @escaping MenuNavigationKeys.TapFactory = CGEvent.tapCreateForPid,
         submenuLoader: @escaping SubmenuLoader
     ) {
         self.menuLoader = menuLoader
@@ -73,6 +76,7 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         self.makeMenu = makeMenu
         self.usesNativeSubmenus = usesNativeSubmenus
         self.openNativeSubmenu = openNativeSubmenu
+        self.createNavigationTap = createNavigationTap
         self.submenuLoader = submenuLoader
         super.init()
     }
@@ -147,7 +151,10 @@ final class MenuAnywhereController: NSObject, NSMenuDelegate {
         activeMenu = menu
 
         onMenuTrackingChanged?(true)
-        menuPresenter(menu, location(menu))
+        let point = location(menu)
+        navigationKeys().duringMenu(create: createNavigationTap) {
+            menuPresenter(menu, point)
+        }
         let selection = selectedNativeSubmenu
         selectedNativeSubmenu = nil
         cleanupActiveMenu()

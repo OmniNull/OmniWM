@@ -151,7 +151,11 @@ extension NiriLayoutEngine {
             return addedCol.cachedWidth
         case .vertical:
             if addedCol.cachedHeight <= 0 {
-                addedCol.resolveAndCacheHeight(workingAreaHeight: context.workingFrame.height, gaps: context.gaps)
+                addedCol.resolveAndCacheHeight(
+                    workingAreaHeight: context.workingFrame.height,
+                    gaps: context.gaps,
+                    contentInset: tabHeightInset(for: addedCol)
+                )
             }
             return addedCol.cachedHeight
         }
@@ -227,7 +231,7 @@ extension NiriLayoutEngine {
             scale: 2.0
         )
         let hiddenPlacementMonitor = HiddenPlacementMonitorContext(monitor)
-        let hiddenPlacementMonitors = monitors.values.map(HiddenPlacementMonitorContext.init)
+        let hiddenPlacementMonitors = placementContexts
 
         let orientation = self.monitor(for: monitor.id)?.orientation ?? monitor.autoOrientation
 
@@ -277,7 +281,7 @@ extension NiriLayoutEngine {
             scale: 2.0
         )
         let hiddenPlacementMonitor = HiddenPlacementMonitorContext(monitor)
-        let hiddenPlacementMonitors = monitors.values.map(HiddenPlacementMonitorContext.init)
+        let hiddenPlacementMonitors = placementContexts
 
         let orientation = self.monitor(for: monitor.id)?.orientation ?? monitor.autoOrientation
 

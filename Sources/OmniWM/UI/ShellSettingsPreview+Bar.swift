@@ -29,7 +29,7 @@ extension ShellSettingsPreview {
                   bitsPerComponent: 8,
                   bytesPerRow: 0,
                   space: space,
-                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+                  bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast)
               )
         else { throw ShellScriptFailure(kind: .memory, message: "The bar preview image could not be created.") }
         context.scaleBy(x: scale, y: scale)
@@ -229,6 +229,29 @@ extension ShellSettingsPreview {
                 ))
             }
             context.restoreGState()
+            if request.highlighted.contains(image.name) {
+                drawRing(in: context, around: span, size: size, vertical: vertical)
+            }
         }
+    }
+
+    private static func drawRing(
+        in context: CGContext, around span: WorkspaceBarZoneLayout.Span, size: CGSize, vertical: Bool
+    ) {
+        let width: CGFloat = 2
+        let along = span.start - width ..< span.start + span.length + width
+        let length = along.upperBound - along.lowerBound
+        let frame = vertical
+            ? CGRect(x: 0, y: size.height - along.upperBound, width: size.width, height: length).insetBy(
+                dx: 2 * width,
+                dy: 0
+            )
+            : CGRect(x: along.lowerBound, y: 0, width: length, height: size.height)
+        let ring = frame.insetBy(dx: width / 2, dy: width / 2)
+        let radius = min(9, ring.width / 2, ring.height / 2)
+        context.setStrokeColor(NSColor.controlAccentColor.cgColor)
+        context.setLineWidth(width)
+        context.addPath(CGPath(roundedRect: ring, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        context.strokePath()
     }
 }

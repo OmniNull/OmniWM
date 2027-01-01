@@ -16,6 +16,30 @@ extension ShellWidgetPackage {
         updateServices(instance, current, changed)
         updateDeviceSources(instance, current, changed)
         update(instance, world: current.world, changed: changed)
+        if changed & ShellBarData.dataKeys != 0, let bar = state.bar {
+            update(instance, bar: bar, changed: changed)
+        }
+    }
+
+    private func update(_ instance: OpaquePointer, bar: borrowing ShellBarData, changed: UInt64) {
+        if changed & ShellDataKey.bar.bit != 0 {
+            setValue(instance, .bar) { bar.write(to: &$0) }
+        }
+        if changed & ShellDataKey.island.bit != 0 {
+            setValue(instance, .island) { writer in
+                if let surface = bar.surface { surface.write(to: &writer) } else { writer.null() }
+            }
+        }
+        if changed & ShellDataKey.barWindowLayout.bit != 0 {
+            setValue(instance, .barWindowLayout) { writer in
+                if bar.layoutWindowTargets { writer.bool(true) } else { writer.null() }
+            }
+        }
+        if changed & ShellDataKey.visibleContainers.bit != 0 {
+            setValue(instance, .visibleContainers) { writer in
+                bar.visibleContainers.map { writer.number(Double($0)) } ?? writer.null()
+            }
+        }
     }
 
     private func updateClock(
@@ -72,11 +96,7 @@ extension ShellWidgetPackage {
         if changed & ShellDataKey.network.bit != 0 {
             setValue(instance, .network) { writer in
                 guard let network = next.network else { return writer.null() }
-                writer.map(2)
-                writer.key("down")
-                writer.number(network.down)
-                writer.key("up")
-                writer.number(network.up)
+                network.write(into: &writer)
             }
         }
         if changed & ShellDataKey.hiddenBar.bit != 0 {
@@ -330,17 +350,7 @@ extension ShellWidgetPackage {
         setValue(instance, .workspaces) { writer in
             writer.array(world.workspaces.count)
             for workspace in world.workspaces {
-                writer.map(5)
-                writer.key("id")
-                writer.string(workspace.id)
-                writer.key("name")
-                writer.string(workspace.name)
-                writer.key("focused")
-                writer.bool(workspace.focused)
-                writer.key("visible")
-                writer.bool(workspace.visible)
-                writer.key("windows")
-                writer.number(Double(workspace.windows))
+                workspace.write(into: &writer)
             }
         }
     }

@@ -21,8 +21,8 @@ extension MouseEventHandler {
               let target = liveColumnContext(for: targetWorkspaceId),
               engine.liveColumnMoveCanCarry(from: source, to: target)
         else { return false }
-        let observed = move.floatingFrame ?? controller.workspaceManager.entry(for: move.windowToken)
-            .flatMap { $0.axRef.flatMap(nativeWindowFrameProvider) }
+        let observed = move.floatingFrame
+            ?? controller.workspaceManager.entry(for: move.windowToken).flatMap(fastNativeWindowFrame)
         let windowPrimarySpan: CGFloat? = if let observed { target.primarySpan(of: observed) } else { nil }
         endLiveEdgeScroll()
         cancelLiveHoverCheck()

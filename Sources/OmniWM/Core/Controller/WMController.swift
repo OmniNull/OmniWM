@@ -58,8 +58,8 @@ final class WMController {
     @ObservationIgnored var scriptLifecycleObservers = ConfigScriptLifecycleObservers()
     @ObservationIgnored var scriptModeObserver: ConfigScriptEventObservers?
     @ObservationIgnored var scriptLayoutObserver: ConfigScriptEventObservers?
-    @ObservationIgnored
-    var userActionCount: UInt64 = 0
+    @ObservationIgnored var userActions = UserActionCounter()
+    @ObservationIgnored var displayArranging = DisplayArrangingState()
     let secureInputMonitor = SecureInputMonitor()
     let secureInputIndicator = SecureInputIndicatorController()
     let lockScreenObserver = LockScreenObserver()
@@ -67,6 +67,7 @@ final class WMController {
     var isLockScreenActive: Bool = false {
         didSet {
             guard oldValue != isLockScreenActive else { return }
+            if !isLockScreenActive { serviceLifecycleManager.externalClaims?.requestApplication() }
             workspaceBarManager.setShellLocked(isLockScreenActive)
             publishPointerEdgeTopology()
             if isLockScreenActive {
@@ -75,10 +76,10 @@ final class WMController {
                 hotkeys.cancelArmedKeyboardMode()
                 layoutRefreshController.suspendForLockScreen()
                 resetWorkspaceBarReveal()
-                mouseEventHandler.handleInputSuppressionBegan()
             } else {
                 layoutRefreshController.awaitPostUnlockTopologySample()
             }
+            mouseEventHandler.lockScreenActivityChanged()
         }
     }
 
@@ -202,8 +203,7 @@ final class WMController {
 
     @ObservationIgnored
     private(set) lazy var sponsorsWindowController: SponsorsWindowController = .init(
-        motionPolicy: motionPolicy,
-        ownedWindowRegistry: ownedWindowRegistry
+        motionPolicy: motionPolicy, presenter: HostedWindowPresenter(ownedWindowRegistry: ownedWindowRegistry)
     )
 
     @ObservationIgnored
@@ -213,6 +213,7 @@ final class WMController {
 
     @ObservationIgnored
     private(set) lazy var mouseEventHandler = MouseEventHandler(controller: self)
+    @ObservationIgnored var windowTitle: @MainActor (WindowState) -> String? = { OverviewEnvironment.title(of: $0) }
     @ObservationIgnored
     private(set) lazy var mouseWarpHandler = MouseWarpHandler(controller: self)
     let pointerEdgeBarrier = PointerEdgeBarrier()
@@ -236,6 +237,7 @@ final class WMController {
         layoutRefreshController.dwindleHandler
     }
 
+    var externalClaimsStatus: String?
     @ObservationIgnored
     private(set) lazy var serviceLifecycleManager = ServiceLifecycleManager(controller: self)
     @ObservationIgnored
@@ -265,10 +267,8 @@ final class WMController {
     @ObservationIgnored var warpMouseCursorPosition: (CGPoint) -> Void = { CGWarpMouseCursorPosition($0) }
     @ObservationIgnored var currentMouseLocation: () -> CGPoint = { NSEvent.mouseLocation }
     @ObservationIgnored var deferredNiriFocusWarp: (token: WindowToken, workspaceId: WorkspaceDescriptor.ID)?
-    @ObservationIgnored
-    var windowDispositionEvaluationForTests: ((WindowToken) -> WindowDecisionEvaluation?)?
-    @ObservationIgnored
-    weak var ipcApplicationBridge: IPCApplicationBridge?
+    @ObservationIgnored var windowDispositionEvaluationForTests: ((WindowToken) -> WindowDecisionEvaluation?)?
+    @ObservationIgnored weak var ipcApplicationBridge: IPCApplicationBridge?
 
     let animationClock = AnimationClock()
     let motionPolicy: MotionPolicy
@@ -276,10 +276,12 @@ final class WMController {
     private let clipboardHistoryDirectory: URL
     let windowFocusOperations: WindowFocusOperations
     weak var statusBarController: StatusBarController?
-    @ObservationIgnored
-    var effectiveAppearanceObserver: NSKeyValueObservation?
-    @ObservationIgnored
-    var borderUsesDarkAppearance = false
+    var statusBarControllerUntracked: StatusBarController? {
+        _statusBarController
+    }
+
+    @ObservationIgnored var effectiveAppearanceObserver: NSKeyValueObservation?
+    @ObservationIgnored var borderUsesDarkAppearance = false
     @ObservationIgnored var cachedMonitorLayout: MonitorLayoutCacheEntry?
     @ObservationIgnored var cachedInnerGap: InnerGapCacheEntry?
     @ObservationIgnored var cachedBorderConfig: BorderConfigCacheEntry?
@@ -301,10 +303,7 @@ final class WMController {
         )
         self.workspaceBarIconResolver = workspaceBarIconResolver
             ?? WorkspaceBarIconResolver(settingsFileURL: settings.settingsFileURL)
-        motionPolicy = MotionPolicy(
-            animationsEnabled: settings.animationsEnabled,
-            animationSpeed: settings.animationSpeed
-        )
+        motionPolicy = MotionPolicy(settings: settings)
         self.hiddenBarController = hiddenBarController ?? HiddenBarController(settings: settings)
         appVolumeMixer = AppVolumeMixer(settings: settings)
         self.clipboardHistoryDirectory = clipboardHistoryDirectory
@@ -316,9 +315,7 @@ final class WMController {
         keyboardModeIndicator = KeyboardModeIndicatorController(ownedWindowRegistry: ownedWindowRegistry)
         workspaceManager = WorkspaceManager(settings: settings)
         focusPolicyEngine = FocusPolicyEngine()
-        if self.workspaceBarIconResolver.synchronize(
-            overrides: settings.workspaceBar.iconOverrides
-        ) {
+        if self.workspaceBarIconResolver.synchronize(overrides: settings.workspaceBar.iconOverrides) {
             workspaceBarIconResolutionRevision = 1
         }
         configureInputRouting()
@@ -371,6 +368,7 @@ extension WMController {
     func updateDisplaySpacesMode(_ mode: DisplaySpacesMode) {
         guard displaySpacesMode != mode else { return }
         displaySpacesMode = mode
+        serviceLifecycleManager.reconcileDisplayArrangement()
         if mode == .disabled, !displaySpacesAlertShown {
             displaySpacesAlertShown = true
             presentSeparateSpacesAlert()
@@ -381,9 +379,7 @@ extension WMController {
         isEnabled = desiredEnabled && accessibilityPermissionGranted
             && !serviceLifecycleManager.isStoppingForUser && !serviceLifecycleManager.quitRequested
 
-        let shouldEnableHotkeys = desiredHotkeysEnabled
-            && isEnabled
-            && hasStartedServices
+        let shouldEnableHotkeys = desiredHotkeysEnabled && isEnabled && hasStartedServices
         hotkeysEnabled = shouldEnableHotkeys
         if shouldEnableHotkeys {
             hotkeys.start()
@@ -391,6 +387,7 @@ extension WMController {
             hotkeys.stop()
         }
         refreshHotkeyPresentation()
+        serviceLifecycleManager.reconcileDisplayArrangement()
     }
 
     func borderSettingsChanged() {
@@ -473,7 +470,7 @@ extension WMController {
     func syncMouseWarpPolicy(for monitors: [Monitor]? = nil) -> Bool {
         let effectiveMonitors = monitors ?? workspaceManager.monitors
         let shouldEnable = shouldUseMouseWarp(for: effectiveMonitors)
-        if shouldEnable, hasStartedServices, settings.pointer.enabled {
+        if shouldEnable, hasStartedServices, warpsPointer {
             pointerEdgeBarrier.start()
         } else {
             pointerEdgeBarrier.stop()

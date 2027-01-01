@@ -10,7 +10,9 @@ import XCTest
 
 @MainActor
 final class ShellSpectrumShapeContractTests: XCTestCase {
-    private func widget(_ rotation: Double = 0, automatic: Bool = false) throws -> ShellRenderedWidget {
+    private func widget(
+        _ rotation: Double = 0, automatic: Bool = false, motion: MotionPolicy = MotionPolicy()
+    ) throws -> ShellRenderedWidget {
         let widget = try ShellRenderedWidget(name: "spectrum-contract", source: """
         local renders=0
         function render(ctx)
@@ -22,7 +24,7 @@ final class ShellSpectrumShapeContractTests: XCTestCase {
             end
             return ui.stack{w=300,h=300,ui.glass(body),ui.text{key='count',text=tostring(renders)}}
         end
-        """, resources: ShellResources(motion: MotionPolicy()))
+        """, resources: ShellResources(motion: motion))
         ShellLayerScene.engineQueue.sync {
             widget.surface.scene.spectrum.automatic = automatic
             widget.surface.scene.spectrum.bands = ShellSpectrumBands()
@@ -53,7 +55,7 @@ final class ShellSpectrumShapeContractTests: XCTestCase {
         ui.glass{ui.shape{key='wave',w=20,h=120,hit=false,rotate=35,
             spectrum={band=0.75,gain=2,taper=0.8,inset=4,threshold=1,response=0.3,bounce=0.4}}}
         """)
-        XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 448)
+        XCTAssertEqual(MemoryLayout<omni_wire_node>.stride, 464)
         let node = result.nodes[1]
         let recipe = try XCTUnwrap(ShellSpectrumShapeRecipe(result.text.string(node.text)))
         XCTAssertEqual(recipe.band, 0.75)
@@ -127,6 +129,17 @@ final class ShellSpectrumShapeContractTests: XCTestCase {
             try ShellP3WireFixture.reject("ui.glass{ui.shape{w=200,h=40,\(fields)}}")
         }
         XCTAssertNil(ShellSpectrumShapeRecipe("spectrum:0:1:1:0:0:0.276:0.43|swell:10"))
+    }
+
+    func testSpectrumIgnoresTilingFeelOnCreationAndRefresh() throws {
+        let motion = MotionPolicy(animationSpeed: AnimationSpeed.range.upperBound, animationFeel: .crisp)
+        let widget = try widget(motion: motion)
+        let scene = widget.surface.scene
+        let expected = MotionSnapshot(animationsEnabled: true, animationSpeed: motion.animationSpeed)
+        XCTAssertEqual(ShellLayerScene.engineQueue.sync { scene.spectrum.motion }, expected)
+        motion.animationFeel = .gentle
+        widget.surface.refreshShaders()
+        XCTAssertEqual(ShellLayerScene.engineQueue.sync { scene.spectrum.motion }, expected)
     }
 
     func testEngineUpdatesColumnsWithoutAnyLuaPublicationAndDemandStopsOnRemoval() throws {

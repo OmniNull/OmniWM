@@ -1,7 +1,7 @@
 return {
     format = 1,
     name = "lefty",
-    version = "3.0.0",
+    version = "3.0.1",
     api = 1,
     author = "csavur",
     license = "GPL-2.0-only",

@@ -249,6 +249,11 @@ extension WorkspaceBarManager {
         controller?.commandPaletteController.presentation.shell?.redraw()
     }
 
+    func updateAppearance() {
+        guard let settings = controller?.settings else { return }
+        refreshShellBarColors(settings)
+    }
+
     func refreshShellBarColors(_ settings: SettingsStore) {
         if let shellHost {
             shellHost.setBarColors(
@@ -270,10 +275,24 @@ extension WorkspaceBarManager {
 
     func shellSurfaceView(_ widget: String, key: ShellBarKey) -> NSView? {
         guard let instance = barsByMonitor[key.monitor] else { return nil }
-        return shellHost?.surfaceView(
+        if let barEditLayer, barEditLayer.monitor == key.monitor, key.placement == .bar,
+           let idle = barEditLayer.idle.view(widget, on: key.island) { return idle }
+        let view = shellHost?.surfaceView(
             widget: widget,
             key: key,
             scale: screenProvider(instance.monitor.displayId)?.backingScaleFactor ?? 2
         )
+        connectWorkspaceScroll(to: view, widget: widget, key: key)
+        return view
+    }
+
+    func connectWorkspaceScroll(to view: NSView?, widget: String, key: ShellBarKey) {
+        guard key.placement == .bar, widget == "omniwm" || widget == "workspaces",
+              let surface = (view as? ShellSurfaceView)?.surface, surface.onWorkspaceScroll == nil
+        else { return }
+        surface.onWorkspaceScroll = { [weak controller, monitor = key.monitor] delta, precise in
+            guard let controller, let statusBar = controller.statusBarControllerUntracked else { return false }
+            return statusBar.scrollWorkspace(by: delta, precise: precise, on: monitor, using: controller)
+        }
     }
 }

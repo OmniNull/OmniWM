@@ -7,6 +7,7 @@ import QuartzCore
 
 struct OverviewRenderState {
     let searchQuery: String
+    var isSearchTextSelected: Bool
     let selection: OverviewSelection?
     var selectedWindowHandle: WindowHandle? {
         selection?.windowHandle
@@ -17,9 +18,15 @@ struct OverviewRenderState {
     let progress: Double
     let bounds: CGRect
     let palette: OverviewRenderPalette
+    let metrics: OverviewMetrics
+    var hoveredControl: OverviewControl?
+    var takenHandle: WindowHandle?
+    var hoveredName: WorkspaceDescriptor.ID?
+    var moving: OverviewMoveState?
 
     init(
         searchQuery: String,
+        isSearchTextSelected: Bool = false,
         selectedWindowHandle: WindowHandle?,
         hoveredWindowHandle: WindowHandle?,
         closeButtonHovered: Bool,
@@ -29,12 +36,14 @@ struct OverviewRenderState {
         selection: OverviewSelection? = nil
     ) {
         self.searchQuery = searchQuery
+        self.isSearchTextSelected = isSearchTextSelected
         self.selection = selection ?? selectedWindowHandle.map(OverviewSelection.window)
         self.hoveredWindowHandle = hoveredWindowHandle
         self.closeButtonHovered = closeButtonHovered
         self.progress = progress
         self.bounds = bounds
         self.palette = palette
+        metrics = OverviewMetrics(displaySize: bounds.size)
     }
 }
 
@@ -50,13 +59,16 @@ enum OverviewRenderer {
     }
 
     @MainActor
-    static func textLayer(size: CGFloat, color: CGColor, alignment: CATextLayerAlignmentMode = .left) -> CATextLayer {
+    static func textLayer(
+        size: CGFloat, color: CGColor, alignment: CATextLayerAlignmentMode = .left,
+        truncation: CATextLayerTruncationMode = .end
+    ) -> CATextLayer {
         let layer = CATextLayer()
         layer.font = NSFont.systemFont(ofSize: size)
         layer.fontSize = size
         layer.foregroundColor = color
         layer.alignmentMode = alignment
-        layer.truncationMode = .end
+        layer.truncationMode = truncation
         return layer
     }
 

@@ -131,7 +131,7 @@ final class ShellComponentAssetTests: XCTestCase {
         library.onAssetChange = { [weak surface = widget.surface] url in surface?.refreshAssets(at: url) }
         widget.render(ShellBarData())
         await fulfillment(of: [loaded], timeout: failureBound)
-        let before = try XCTUnwrap(widget.surface.assetImages.values.first { $0.source.contains(":custom/") }?.frames)
+        let before = try XCTUnwrap(widget.surface.fileImages.values.first { $0.source.contains(":custom/") }?.frames)
         XCTAssertEqual(before.frames.first?.width, 3)
 
         let refreshed = expectation(description: "Component image revisions checked")
@@ -143,14 +143,44 @@ final class ShellComponentAssetTests: XCTestCase {
             surface?.refreshAssets(at: url)
         }
         try png(stockImage, width: 4)
-        XCTAssertFalse(library.refresh())
+        library.refresh()
         await fulfillment(of: [refreshed], timeout: failureBound)
         XCTAssertEqual(changed, [stockImage])
         XCTAssertEqual(
-            widget.surface.assetImages.values.first { $0.source.contains(":stock/") }?.frames?.frames.first?.width,
+            widget.surface.fileImages.values.first { $0.source.contains(":stock/") }?.frames?.frames.first?.width,
             4
         )
-        XCTAssertTrue(widget.surface.assetImages.values.first { $0.source.contains(":custom/") }?.frames === before)
+        XCTAssertTrue(widget.surface.fileImages.values.first { $0.source.contains(":custom/") }?.frames === before)
+        ShellLayerScene.engineQueue.sync {}
+    }
+
+    func testReplacedFoldersReportNothingAboutTheOldDrawing() async throws {
+        let child = try folder("child")
+        try png(child.appendingPathComponent("icon.png"), width: 2)
+        let widget = try ShellRenderedWidget(name: "asset-root", source: """
+        function render(ctx) return ui.image{ image = "@omni-asset:child/icon.png", w = 10, h = 10 } end
+        """)
+        widget.surface.assetFolders = ["child": child]
+        let library = widget.resources.images
+        library.onAssetChange = { [weak surface = widget.surface] url in surface?.refreshAssets(at: url) }
+        let loaded = expectation(description: "The picture of the component is prepared")
+        library.onLoad = { loaded.fulfill() }
+        widget.render(ShellBarData())
+        await fulfillment(of: [loaded], timeout: failureBound)
+        library.onLoad = nil
+
+        var reports: [String?] = []
+        let reported = expectation(description: "The missing picture of the new folder is reported")
+        widget.surface.onMissingPicture = { reports.append($0.message)
+            reported.fulfill()
+        }
+        widget.surface.replaceAssets([:])
+        let next = ["child": try folder("empty")]
+        widget.surface.assetFolders = next
+        await fulfillment(of: [reported], timeout: failureBound)
+        XCTAssertEqual(
+            reports, [library.problem(with: "@omni-asset:child/icon.png", folders: [], packages: next)]
+        )
         ShellLayerScene.engineQueue.sync {}
     }
 
@@ -219,7 +249,7 @@ final class ShellComponentAssetTests: XCTestCase {
             }
             await waitForFrames(in: scene) { red() == 64 }
             try png(file, width: 4)
-            XCTAssertEqual(widget.resources.images.refresh(), !qualified)
+            widget.resources.images.refresh()
             await waitForFrames(in: scene) { red() == 128 }
         }
     }

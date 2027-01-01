@@ -101,7 +101,7 @@ final class HostedWindowManagementLifecycleTests: XCTestCase {
         fixture.manager.windowWillStartLiveResize(
             fixture.notification(instance.window, name: NSWindow.willStartLiveResizeNotification)
         )
-        XCTAssertEqual(fixture.manager.liveResizeStarts[instance.token], start)
+        XCTAssertEqual(fixture.manager.liveResizeStarts[instance.token]?.frame, start)
         let hidden = HiddenState(
             proportionalPosition: CGPoint(x: 1, y: 1),
             referenceMonitorId: fixture.destinationMonitor.id, reason: .workspaceInactive

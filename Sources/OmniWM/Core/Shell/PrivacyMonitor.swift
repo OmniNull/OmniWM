@@ -1,267 +1,185 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import CoreAudio
-import CoreMediaIO
 import Foundation
 
 struct ShellPrivacy: Equatable, Sendable, ShellValueWritable {
     var microphone = false
     var camera = false
+    var screenRecording: Bool?
+    var systemAudio: Bool?
+    var location: Bool?
+    var apps: [PrivacyIndicator: [String]] = [:]
+    var recent: [PrivacyIndicator: [String]] = [:]
 
     func write(into writer: inout ShellValueWriter) {
-        writer.map(2)
-        writer.key("microphone")
+        writer.map(7)
+        writer.key(PrivacyIndicator.microphone.rawValue)
         writer.bool(microphone)
-        writer.key("camera")
+        writer.key(PrivacyIndicator.camera.rawValue)
         writer.bool(camera)
+        for (indicator, active) in [
+            (PrivacyIndicator.screenRecording, screenRecording), (.systemAudio, systemAudio), (.location, location)
+        ] {
+            writer.key(indicator.rawValue)
+            active.map { writer.bool($0) } ?? writer.null()
+        }
+        for (key, names) in [("apps", apps), ("recent", recent)] {
+            writer.key(key)
+            writer.map(names.count)
+            for indicator in PrivacyIndicator.allCases {
+                guard let names = names[indicator] else { continue }
+                writer.key(indicator.rawValue)
+                writer.array(names.count)
+                for name in names { writer.string(name) }
+            }
+        }
     }
 }
 
 @MainActor
 final class PrivacyMonitor: ShellDeviceSource {
-    @MainActor
-    struct Hardware {
-        var processes: @MainActor () -> [AudioObjectID] = ShellAudio.otherProcesses
-        var cameras: @MainActor () -> [CMIOObjectID] = PrivacyMonitor.cameras
-        var inputRunning: @MainActor (AudioObjectID) -> Bool? = ShellAudio.isRunningInput
-        var cameraRunning: @MainActor (CMIOObjectID) -> Bool = PrivacyMonitor.isRunningSomewhere
-        var addAudioListener: (@MainActor (
-            AudioObjectID, AudioObjectPropertyAddress, @escaping AudioObjectPropertyListenerBlock
-        ) -> OSStatus)?
+    typealias Cancel = PrivacyIndicatorLog.Cancel
 
-        var removeAudioListener: (@MainActor (
-            AudioObjectID, AudioObjectPropertyAddress, @escaping AudioObjectPropertyListenerBlock
-        ) -> OSStatus)?
-
-        var addVideoListener: (@MainActor (
-            CMIOObjectID, CMIOObjectPropertyAddress, @escaping CMIOObjectPropertyListenerBlock
-        ) -> OSStatus)?
-
-        var removeVideoListener: (@MainActor (
-            CMIOObjectID, CMIOObjectPropertyAddress, @escaping CMIOObjectPropertyListenerBlock
-        ) -> OSStatus)?
+    struct System {
+        var followDevices: @MainActor (@escaping @MainActor (PrivacyActivity) -> Void) -> Cancel
+            = PrivacyMonitor.followDevices
+        var appName: @MainActor (String) -> String = StatusItemBridgeController.appName
+        var now: @MainActor () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+        var wait: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Cancel = PrivacyIndicatorLog.wait
     }
 
-    private struct AudioListener {
-        let registration: AudioPropertyListener
-        var running = false
+    private struct Sighting {
+        let since: TimeInterval
+        let isListed: Bool
+        var ended = false
     }
 
-    private struct VideoListener {
-        let registration: VideoPropertyListener
-        var running = false
-    }
+    static let shortestDisplay: TimeInterval = 2
 
     private(set) var value: ShellPrivacy?
     var onChange: ((ShellPrivacy?) -> Void)?
-    private let hardware: Hardware
-    private var listening = false
+    private let system: System
+    private let log: PrivacyIndicatorLog
     private var generation = 0
-    private var audio: [AudioObjectID: AudioListener] = [:]
-    private var video: [CMIOObjectID: VideoListener] = [:]
+    private var stopDevices: Cancel?
+    private var devices: PrivacyActivity?
+    private var sightings: [PrivacyIndicator: [String: Sighting]] = [:]
+    private var names: [String: String] = [:]
+    private var cancelExpiry: Cancel?
 
-    init(hardware: Hardware = Hardware()) {
-        self.hardware = hardware
-    }
-
-    var listenerCount: Int {
-        audio.count + video.count
+    init(system: System = System(), log: PrivacyIndicatorLog = PrivacyIndicatorLog()) {
+        self.system = system
+        self.log = log
+        log.onChange = { [weak self] in self?.publish() }
     }
 
     func setListening(_ listening: Bool) {
-        guard listening != self.listening else { return }
-        self.listening = listening
+        guard listening != (stopDevices != nil) else { return }
         generation += 1
         guard listening else {
-            removeListeners()
+            stopDevices?()
+            stopDevices = nil
+            log.stop()
+            cancelExpiry?()
+            cancelExpiry = nil
+            devices = nil
+            sightings = [:]
+            names = [:]
             value = nil
             return
         }
-        listen(to: AudioObjectID(kAudioObjectSystemObject), ShellAudio.processesAddress)
-        listen(to: CMIOObjectID(kCMIOObjectSystemObject), Self.address(kCMIOHardwarePropertyDevices))
-        _ = reconcileAudio()
-        _ = reconcileVideo()
-        publish()
-    }
-
-    private func reconcileAudio() -> Bool {
-        let processes = Set(hardware.processes())
-        let removed = audio.keys.filter { $0 != kAudioObjectSystemObject && !processes.contains($0) }
-        var changed = !removed.isEmpty
-        for process in removed {
-            if let listener = audio.removeValue(forKey: process) {
-                remove(listener.registration)
-            }
+        let generation = generation
+        stopDevices = system.followDevices { [weak self] activity in
+            guard let self, generation == self.generation else { return }
+            devices = activity
+            publish()
         }
-        for process in processes {
-            if let index = audio.index(forKey: process) {
-                guard audio.values[index].running, hardware.inputRunning(process) == false else { continue }
-                audio.values[index].running = false
-                changed = true
-            } else {
-                listen(to: process, ShellAudio.runningInputAddress)
-                if audio[process] != nil {
-                    audio[process]?.running = hardware.inputRunning(process) ?? false
-                    changed = true
-                }
-            }
-        }
-        return changed
-    }
-
-    private func reconcileVideo() -> Bool {
-        let cameras = Set(hardware.cameras())
-        let removed = video.keys.filter { $0 != kCMIOObjectSystemObject && !cameras.contains($0) }
-        var changed = !removed.isEmpty
-        for camera in removed {
-            if let listener = video.removeValue(forKey: camera) {
-                remove(listener.registration)
-            }
-        }
-        for camera in cameras where video[camera] == nil {
-            listen(to: camera, Self.address(kCMIODevicePropertyDeviceIsRunningSomewhere))
-            if video[camera] != nil {
-                video[camera]?.running = hardware.cameraRunning(camera)
-                changed = true
-            }
-        }
-        return changed
-    }
-
-    private func audioChanged(_ object: AudioObjectID, generation: Int) {
-        guard listening, generation == self.generation, audio[object] != nil else { return }
-        if object == kAudioObjectSystemObject {
-            guard reconcileAudio() else { return }
-        } else {
-            audio[object]?.running = hardware.inputRunning(object) ?? false
-        }
-        publish()
-    }
-
-    private func videoChanged(_ object: CMIOObjectID, generation: Int) {
-        guard listening, generation == self.generation, video[object] != nil else { return }
-        if object == kCMIOObjectSystemObject {
-            guard reconcileVideo() else { return }
-        } else {
-            video[object]?.running = hardware.cameraRunning(object)
-        }
-        publish()
+        log.start()
     }
 
     private func publish() {
-        let next = ShellPrivacy(
-            microphone: audio.values.contains(where: { $0.running }),
-            camera: video.values.contains(where: { $0.running })
-        )
-        guard next != value else { return }
+        let now = system.now()
+        let list = log.list
+        let isComplete = list?.isComplete == true
+        let recordsOnlySound = isComplete
+            ? (list?.bundles[.systemAudio] ?? []).subtracting(list?.bundles[.microphone] ?? []) : []
+        let misheard = devices?.microphone?.intersection(recordsOnlySound) ?? []
+        var next = ShellPrivacy()
+        var earliest: TimeInterval?
+        var active: Set<PrivacyIndicator> = []
+        for indicator in PrivacyIndicator.allCases {
+            let using = appsUsing(indicator, except: misheard)
+            let seen = follow(using, of: indicator, except: misheard, at: now)
+            if !using.isEmpty {
+                active.insert(indicator)
+                let apps = names(of: using)
+                if !apps.isEmpty { next.apps[indicator] = apps }
+            } else if let start = seen.values.map(\.since).min() {
+                next.recent[indicator] = names(of: seen.keys)
+                earliest = min(earliest ?? .infinity, start + Self.shortestDisplay)
+            }
+        }
+        cancelExpiry?()
+        cancelExpiry = earliest.map { system.wait($0 - now) { [weak self] in self?.publish() } }
+        let state = { (indicator: PrivacyIndicator) in active.contains(indicator) ? true : isComplete ? false : nil }
+        next.microphone = active.contains(.microphone)
+        next.camera = active.contains(.camera)
+        next.screenRecording = state(.screenRecording)
+        next.systemAudio = state(.systemAudio)
+        next.location = state(.location)
+        guard devices != nil || list != nil, next != value else { return }
         value = next
         onChange?(next)
     }
 
-    private func listen(to object: AudioObjectID, _ address: AudioObjectPropertyAddress) {
-        let generation = generation
-        let block: AudioObjectPropertyListenerBlock = { [weak self] count, addresses in
-            guard UnsafeBufferPointer(start: addresses, count: Int(count)).contains(where: {
-                $0.mSelector == address.mSelector && $0.mScope == address.mScope && $0.mElement == address.mElement
-            }) else { return }
-            MainActor.assumeIsolated {
-                self?.audioChanged(object, generation: generation)
-            }
-        }
-        if let add = hardware.addAudioListener {
-            if add(object, address, block) == noErr {
-                audio[object] = AudioListener(registration: AudioPropertyListener(
-                    object: object,
-                    address: address,
-                    block: block
-                ))
-            }
-        } else if let listener = AudioPropertyListener
-            .listen(to: object, address: address, queue: .main, block: block)
-        {
-            audio[object] = AudioListener(registration: listener)
+    private func appsUsing(_ indicator: PrivacyIndicator, except misheard: Set<String>) -> Set<String> {
+        let listed = log.list?.bundles[indicator] ?? []
+        return switch indicator {
+        case .microphone: listed.union(devices?.microphone?.subtracting(misheard) ?? [])
+        case .camera: devices?.camera == true ? listed.union([PrivacyActivity.unnamed]) : listed
+        case .screenRecording,
+             .systemAudio,
+             .location: listed
         }
     }
 
-    private func listen(to object: CMIOObjectID, _ address: CMIOObjectPropertyAddress) {
-        let generation = generation
-        let block: CMIOObjectPropertyListenerBlock = { [weak self] count, addresses in
-            guard UnsafeBufferPointer(start: addresses, count: Int(count)).contains(where: {
-                $0.mSelector == address.mSelector && $0.mScope == address.mScope && $0.mElement == address.mElement
-            }) else { return }
-            MainActor.assumeIsolated {
-                self?.videoChanged(object, generation: generation)
-            }
+    private func follow(
+        _ using: Set<String>, of indicator: PrivacyIndicator, except misheard: Set<String>, at now: TimeInterval
+    ) -> [String: Sighting] {
+        let listed = log.list?.bundles[indicator] ?? []
+        var seen = sightings[indicator] ?? [:]
+        for (bundle, last) in seen where !using.contains(bundle) {
+            let isShort = last.since + Self.shortestDisplay > now
+            let isReal = last.isListed || indicator != .microphone || !misheard.contains(bundle)
+            if isShort, isReal { seen[bundle]?.ended = true } else { seen[bundle] = nil }
         }
-        if let add = hardware.addVideoListener {
-            if add(object, address, block) == noErr {
-                video[object] = VideoListener(registration: VideoPropertyListener(
-                    object: object,
-                    address: address,
-                    block: block
-                ))
-            }
-        } else if let listener = VideoPropertyListener
-            .listen(to: object, address: address, queue: .main, block: block)
-        {
-            video[object] = VideoListener(registration: listener)
+        for bundle in using {
+            let current = seen[bundle].flatMap { $0.ended ? nil : $0 }
+            seen[bundle] = Sighting(
+                since: current?.since ?? now, isListed: listed.contains(bundle) || current?.isListed == true
+            )
         }
+        sightings[indicator] = seen
+        return seen
     }
 
-    private func remove(_ listener: borrowing AudioPropertyListener) {
-        if let block = listener.block, let remove = hardware.removeAudioListener {
-            let status = remove(listener.object, listener.address, block)
-            if status != noErr { Log.shell.error("Removing a privacy audio listener failed with status \(status)") }
-        } else {
-            listener.remove(on: .main)
+    private func names(of bundles: some Sequence<String>) -> [String] {
+        Set(bundles.filter { $0 != PrivacyActivity.unnamed }.map(name)).sorted()
+    }
+
+    private func name(of bundle: String) -> String {
+        if let name = names[bundle] { return name }
+        let name = system.appName(bundle)
+        names[bundle] = name
+        return name
+    }
+
+    private static func followDevices(_ changed: @escaping @MainActor (PrivacyActivity) -> Void) -> Cancel {
+        let watch = PrivacyDeviceWatch()
+        watch.start { activity in
+            DispatchQueue.main.async { changed(activity) }
         }
-    }
-
-    private func remove(_ listener: borrowing VideoPropertyListener) {
-        if let block = listener.block, let remove = hardware.removeVideoListener {
-            let status = remove(listener.object, listener.address, block)
-            if status != noErr { Log.shell.error("Removing a privacy camera listener failed with status \(status)") }
-        } else {
-            listener.remove(on: .main)
-        }
-    }
-
-    private func removeListeners() {
-        for listener in audio.values {
-            remove(listener.registration)
-        }
-        for listener in video.values {
-            remove(listener.registration)
-        }
-        audio.removeAll()
-        video.removeAll()
-    }
-
-    private static func address(_ selector: Int) -> CMIOObjectPropertyAddress {
-        CMIOObjectPropertyAddress(
-            mSelector: CMIOObjectPropertySelector(selector),
-            mScope: CMIOObjectPropertyScope(kCMIOObjectPropertyScopeGlobal),
-            mElement: CMIOObjectPropertyElement(kCMIOObjectPropertyElementMain)
-        )
-    }
-
-    private static func cameras() -> [CMIOObjectID] {
-        var address = address(kCMIOHardwarePropertyDevices)
-        let system = CMIOObjectID(kCMIOObjectSystemObject)
-        var size: UInt32 = 0
-        guard CMIOObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr, size > 0 else { return [] }
-        var cameras = [CMIOObjectID](repeating: 0, count: Int(size) / MemoryLayout<CMIOObjectID>.size)
-        var used: UInt32 = 0
-        guard CMIOObjectGetPropertyData(system, &address, 0, nil, size, &used, &cameras) == noErr else { return [] }
-        return Array(cameras.prefix(Int(used) / MemoryLayout<CMIOObjectID>.size))
-    }
-
-    private static func isRunningSomewhere(_ camera: CMIOObjectID) -> Bool {
-        var address = address(kCMIODevicePropertyDeviceIsRunningSomewhere)
-        var running: UInt32 = 0
-        var used: UInt32 = 0
-        let size = UInt32(MemoryLayout<UInt32>.size)
-        return CMIOObjectGetPropertyData(camera, &address, 0, nil, size, &used, &running) == noErr && running != 0
+        return { watch.stop() }
     }
 }

@@ -58,7 +58,7 @@ extension DwindleLiveTitleBarDragTests {
             return frame
         }
 
-        func begin() throws -> CGPoint {
+        func begin(at location: CGPoint? = nil) throws -> CGPoint {
             let tile = try XCTUnwrap(engine.tile(containing: pulled, in: workspaceId))
             let info = try XCTUnwrap(controller.dwindleLayoutHandler.desiredTabRailInfos().first {
                 $0.owner == .dwindleTile(tile.id)
@@ -66,7 +66,7 @@ extension DwindleLiveTitleBarDragTests {
             let index = try XCTUnwrap(info.tabs.first(where: { $0.token == pulled })?.visualIndex)
             let frame = contentFrame(index: 0, grouped: true)
             let press = CGPoint(x: frame.minX - controller.tabRailStyle.reservedWidth / 2, y: frame.midY)
-            let anchor = CGPoint(x: frame.minX + MoveConfiguration.default.dragThreshold, y: frame.midY)
+            let anchor = location ?? CGPoint(x: frame.minX + MoveConfiguration.default.dragThreshold, y: frame.midY)
             handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
             base.report(frame)
             handler.handleTabRailDrag(TabRailDrag(

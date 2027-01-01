@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
+
+import SwiftUI
+
+struct SettingsToolPicture: View {
+    let tool: SettingsTool
+    let settings: SettingsStore
+
+    private static let drawnWidth: CGFloat = 384
+
+    var body: some View {
+        GeometryReader { geometry in
+            let scale = max(0.01, geometry.size.width / Self.drawnWidth)
+            picture
+                .frame(width: Self.drawnWidth, height: geometry.size.height / scale)
+                .scaleEffect(scale, anchor: .topLeading)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var picture: some View {
+        let ready = SettingsPictureLibrary.preparation == nil
+        return ZStack {
+            Canvas { context, size in
+                context.drawBackdrop(ready ? .dusk : nil, in: CGRect(origin: .zero, size: size), radius: 0)
+                if tool != .overview, tool != .switcher {
+                    let gap = size.width * 0.04
+                    let width = (size.width - 3 * gap) / 2
+                    for (index, artwork) in [SettingsDisplayPicture.Artwork.editor, .reader].enumerated() {
+                        context.drawWindow(CGRect(
+                            x: gap + CGFloat(index) * (width + gap), y: gap, width: width, height: size.height - 2 * gap
+                        ), radius: 9, artwork: artwork, ready: ready)
+                    }
+                }
+            }
+            switch tool {
+            case .overview: SettingsOverviewPicture(settings: settings)
+            case .switcher:
+                SettingsSwitcherPicture(
+                    look: settings.windowSwitcher.look,
+                    details: .init(showsFooter: settings.windowSwitcher.showFooter)
+                )
+            case .palette: palette
+            case .terminal: terminal
+            }
+        }
+    }
+
+    private var palette: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Label("cal", systemImage: "magnifyingglass").font(.system(size: 15))
+            Divider().overlay(.white.opacity(0.3))
+            Label("Calculator", systemImage: "app")
+                .padding(.horizontal, 6)
+                .padding(.vertical, 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(.white.opacity(0.18), in: .rect(cornerRadius: 6))
+            Label("Calendar", systemImage: "app").padding(.horizontal, 6)
+            if settings.commandPalette.unifiedSearch {
+                Label("Center Column", systemImage: "command").padding(.horizontal, 6)
+            }
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(.white)
+        .padding(12)
+        .frame(width: 210)
+        .background(.black.opacity(0.88), in: .rect(cornerRadius: 14))
+    }
+
+    private var terminal: some View {
+        GeometryReader { geometry in
+            let quake = settings.quakeTerminal
+            let size = CGSize(
+                width: geometry.size.width * quake.widthPercent / 100,
+                height: geometry.size.height * quake.heightPercent / 100
+            )
+            let alignment: Alignment = switch quake.position {
+            case .top: .top
+            case .bottom: .bottom
+            case .left: .leading
+            case .right: .trailing
+            case .center: .center
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text("~ omniwmctl query windows")
+                Text("12 windows on 9 workspaces").foregroundStyle(.white.opacity(0.6))
+                Text("~ ▌")
+            }
+            .font(.system(size: 10, design: .monospaced))
+            .foregroundStyle(.white)
+            .padding(10)
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .background(.black.opacity(max(0.35, quake.opacity)), in: .rect(cornerRadius: 8))
+            .clipped()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+        }
+    }
+}

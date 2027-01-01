@@ -973,8 +973,11 @@ final class NiriPackingHintSpanTests: XCTestCase {
 
     func testEligibleHeightHintRaisesColumnHeightForVerticalOrientation() {
         let column = column(withHints: ObservedPackingHints(height: ObservedAxisHint(requested: 795, observed: 801)))
-        XCTAssertEqual(column.resolvedHeightPixels(.proportion(0.5), availableSpan: 1600, gaps: 3), 801)
-        XCTAssertEqual(column.resolvedHeightPixels(.fixed(700), availableSpan: 1600, gaps: 3), 700)
+        XCTAssertEqual(
+            column.resolvedHeightPixels(.proportion(0.5), availableSpan: 1600, gaps: 3, contentInset: 0),
+            801
+        )
+        XCTAssertEqual(column.resolvedHeightPixels(.fixed(700), availableSpan: 1600, gaps: 3, contentInset: 0), 700)
         XCTAssertEqual(
             column.resolvedWidthPixels(.proportion(0.5), availableSpan: 1600, gaps: 3, contentInset: 0),
             795.5

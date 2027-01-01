@@ -11,8 +11,7 @@ local function expanded(ctx)
     local rows = { gap = 12, align = "top", dy = (ctx.view.props or {}).top or 0 }
     if not data then rows[1] = ui.text{ text = "Calendar unavailable", color = view.secondary }
     elseif data.access ~= "full" then
-        rows[1] = ui.text{ text = "Calendar access: " .. data.access, color = view.secondary }
-        rows[2] = view.button("lock.open", if data.access == "notDetermined" then service.authorize else service.settings)
+        rows[1] = view.setup("Set Up Calendar Events…", if data.access == "notDetermined" then service.authorize else service.settings)
     else
         for index, event in data.events do
             if index > 4 then break end

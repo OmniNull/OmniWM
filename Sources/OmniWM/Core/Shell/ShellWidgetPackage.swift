@@ -67,7 +67,7 @@ enum ShellWidgetMessage: Sendable {
     case components(ShellWidgetSource)
     case catalog(enabled: Bool, catalog: [UInt8], schema: [UInt8])
     case bars([ShellBarKey: ShellBarData])
-    case window(ShellWindowContext)
+    case window(ShellWindowOffer)
     case removeWindow(UUID)
     case invoke(ShellInstanceKey, ShellWidgetView, action: UInt32, sequence: Int, event: ShellEvent)
     case gesture(ShellGestureBox.Pending)
@@ -156,6 +156,8 @@ actor ShellWidgetPackage {
 
     final class InstanceState {
         var pendingData: UInt64 = .max
+        var drawsOldOptions = false
+        var failedViews: UInt8 = 0
         var backgroundDemand: UInt64 = 0
         var invalidations = InlineArray<3, UInt64>(repeating: 0)
         var bar: ShellBarData?
@@ -167,6 +169,7 @@ actor ShellWidgetPackage {
     nonisolated let name: String
     nonisolated let generation: Int
     nonisolated let gestures = ShellGestureBox()
+    nonisolated let posted = Atomic<Int>(0)
     nonisolated let services: ShellServiceLedger
     nonisolated let providerInbox = ShellProviderInbox()
     nonisolated let resourceInbox = ShellResourceInbox()
@@ -219,6 +222,7 @@ actor ShellWidgetPackage {
     var states: [ShellInstanceKey: InstanceState] = [:]
     let latestData: ShellLatestWidgetData?
     var dataRevision: UInt64 = 0
+    var latestBars = ShellLatestWidgetData.Bars()
     var current = ShellWidgetData()
     var popout: ShellInstanceKey?
     var settings: [UInt8] = []
@@ -233,8 +237,12 @@ actor ShellWidgetPackage {
     var logWindowStart = ContinuousClock.now
     var logsInWindow = 0
     var droppedLogs = 0
+    var publishedProblems: [String] = []
+    var publishedProblemRevision: UInt64 = 0
+    var viewFailure: ShellScriptFailure?
     var errorBuffer = [CChar](repeating: 0, count: 512)
     var valueWriter = ShellValueWriter()
+    var textSizer = ShellTextSizer()
 
     nonisolated var unownedExecutor: UnownedSerialExecutor {
         queue.asUnownedSerialExecutor()
@@ -403,5 +411,9 @@ extension ShellWidgetMessage {
         _ key: ShellBarKey, _ view: ShellWidgetView, action: UInt32, sequence: Int, event: ShellEvent
     ) -> ShellWidgetMessage {
         .invoke(.bar(key), view, action: action, sequence: sequence, event: event)
+    }
+
+    static func window(_ context: ShellWindowContext) -> ShellWidgetMessage {
+        .window(ShellWindowOffer(context))
     }
 }

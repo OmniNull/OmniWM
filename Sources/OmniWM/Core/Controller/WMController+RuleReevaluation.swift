@@ -36,3 +36,14 @@ extension WMController {
         return await reevaluation.run(for: targets, didApply: didApply)
     }
 }
+
+extension WindowRuleReevaluation {
+    func retainedRuleState(
+        _ evaluation: WMController.WindowDecisionEvaluation, existingEntry: WindowState?
+    ) -> (ruleEffects: ManagedWindowRuleEffects, admissionHints: ManagedWindowAdmissionHints) {
+        guard evaluation.decision.disposition == .undecided, let existingEntry else {
+            return (evaluation.decision.ruleEffects, evaluation.decision.admissionHints)
+        }
+        return (existingEntry.ruleEffects, existingEntry.admissionHints)
+    }
+}

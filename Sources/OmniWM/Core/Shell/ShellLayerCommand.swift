@@ -17,9 +17,17 @@ enum ShellLayerCommand: Sendable {
         color: CGColor,
         maxWidth: CGFloat,
         lines: Int,
+        fontSmoothing: Bool,
         animation: ShellAnimation?
     )
-    case image(slot: Int32, image: CGImage?, animation: ShellAnimation?, frames: ShellImageFrames? = nil)
+    case shapedText(
+        slot: Int32, ShellTextPicture, color: CGColor, fontSmoothing: Bool, animation: ShellAnimation?
+    )
+    case image(
+        slot: Int32, image: CGImage?, animation: ShellAnimation?, frames: ShellImageFrames? = nil,
+        playback: ShellPlayback? = nil
+    )
+    case picture(slot: Int32, ShellPicture?, animation: ShellAnimation?)
     case value(slot: Int32, fraction: CGFloat, color: CGColor, track: CGColor?, animation: ShellAnimation?)
     case scroll(slot: Int32, origin: CGPoint)
     case shader(slot: Int32, program: ShellShaderProgram?, input: ShellShaderInput)
@@ -44,5 +52,5 @@ enum ShellLayerCommand: Sendable {
     case boundTrack(slot: Int32, ShellBoundInput)
     case raise(slot: Int32, Bool)
     case reveal(slot: Int32, token: UInt64, ShellReveal)
-    case backingScale(CGFloat)
+    case backingScale(CGFloat, space: CGColorSpace? = nil)
 }

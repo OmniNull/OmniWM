@@ -7,6 +7,19 @@ import XCTest
 
 @MainActor
 final class OverviewPreviewFadeTests: XCTestCase {
+    func testTheAppIconMakesRoomForThePicture() throws {
+        let card = OverviewWindowLayer()
+        for animated in [true, false] {
+            XCTAssertEqual(card.placeholder.opacity, 1)
+            card.updatePreview(try makeOverviewPreviewFrame(), animated: animated)
+            XCTAssertEqual(card.placeholder.opacity, 0)
+            XCTAssertEqual(card.placeholder.animation(forKey: "overview.previewReveal") != nil, animated)
+            card.updatePreview(nil)
+            XCTAssertNil(card.placeholder.animation(forKey: "overview.previewReveal"))
+        }
+        XCTAssertEqual(card.placeholder.opacity, 1)
+    }
+
     func testFirstLiveFrameFadesOnceAndLaterFramesKeepTheSameAnimation() throws {
         let card = OverviewWindowLayer()
         let first = try makeOverviewPreviewFrame()

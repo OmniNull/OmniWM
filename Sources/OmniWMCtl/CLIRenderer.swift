@@ -64,6 +64,7 @@ enum CLIRenderer {
              .noChange,
              .windowActionFailed,
              .attachedWindow,
+             .windowExternallyClaimed,
              .workspaceAssignmentConflict,
              .workspaceStateConflict,
              .captureStateConflict,
@@ -82,6 +83,7 @@ enum CLIRenderer {
              .membershipMismatch,
              .focusConflict,
              .busy,
+             .renderFailed,
              .invalidArguments,
              .invalidRequest,
              .none:
@@ -140,8 +142,8 @@ enum CLIRenderer {
         )
     }
 
-    static func write(_ output: CLIRenderedOutput) {
-        output.destination.handle.write(output.data)
+    static func write(_ output: CLIRenderedOutput) throws {
+        try output.destination.handle.write(contentsOf: output.data)
     }
 
     private static func localFailureOutput(
@@ -170,6 +172,8 @@ enum CLIRenderer {
                 return "\(status)\n\(CLIDiagnosticsRenderer.formattedCapture(capture, format: format))"
             case let .windowGather(gather)?:
                 return "\(status)\n\(formattedWindowGather(gather, format: format))"
+            case let .shellRender(render)?:
+                return "\(status)\n\(formattedShellRender(render))"
             default:
                 return status
             }
@@ -180,54 +184,32 @@ enum CLIRenderer {
 
     private static func formattedPayload(_ payload: IPCResult.Payload, format: CLIOutputFormat) -> String {
         switch payload {
-        case let .pong(pong):
-            return pong.message
-        case let .version(version):
-            return humanReadableVersion(version)
-        case let .workspaceBar(payload):
-            return "workspace-bar monitors: \(payload.monitors.count)"
-        case let .activeWorkspace(payload):
-            return CLIStateRenderer.formattedActiveWorkspace(payload, format: format)
-        case let .focusedMonitor(payload):
-            return CLIStateRenderer.formattedFocusedMonitor(payload, format: format)
-        case let .apps(payload):
-            return CLIStateRenderer.formatAppSummary(payload.apps, format: format)
-        case let .focusedWindow(payload):
-            return CLIStateRenderer.formattedFocusedWindow(payload, format: format)
-        case let .windows(payload):
-            return CLIStateRenderer.formattedWindows(payload, format: format)
-        case let .workspaces(payload):
-            return CLIStateRenderer.formattedWorkspaces(payload, format: format)
-        case let .displays(payload):
-            return CLIStateRenderer.formattedDisplays(payload, format: format)
-        case let .rules(payload):
-            return CLIStateRenderer.formattedRules(payload, format: format)
-        case let .ruleActions(payload):
-            return formattedRuleActions(payload, format: format)
-        case let .queries(payload):
-            return formattedQueries(payload, format: format)
-        case let .commands(payload):
-            return formattedCommands(payload, format: format)
-        case let .subscriptions(payload):
-            return formattedSubscriptions(payload, format: format)
-        case let .capabilities(payload):
-            return formattedCapabilities(payload, format: format)
-        case let .capture(payload):
-            return CLIDiagnosticsRenderer.formattedCapture(payload, format: format)
-        case let .subscribed(payload):
-            return "subscribed: \(payload.channels.map(\.rawValue).joined(separator: ", "))"
-        case let .metrics(payload):
-            return CLIDiagnosticsRenderer.formattedMetrics(payload, format: format)
-        case let .windowMarks(payload):
-            return formattedWindowMarks(payload, format: format)
-        case let .windowGather(payload):
-            return formattedWindowGather(payload, format: format)
-        case let .shellWidgets(payload):
-            return formattedShellWidgets(payload, format: format)
-        case let .dwindleTree(payload):
-            return formattedDwindleTree(payload, format: format)
-        case let .inactiveDimming(payload):
-            return CLIStateRenderer.formattedInactiveDimming(payload, format: format)
+        case let .pong(pong): pong.message
+        case let .version(version): humanReadableVersion(version)
+        case let .workspaceBar(payload): "workspace-bar monitors: \(payload.monitors.count)"
+        case let .activeWorkspace(payload): CLIStateRenderer.formattedActiveWorkspace(payload, format: format)
+        case let .focusedMonitor(payload): CLIStateRenderer.formattedFocusedMonitor(payload, format: format)
+        case let .apps(payload): CLIStateRenderer.formatAppSummary(payload.apps, format: format)
+        case let .focusedWindow(payload): CLIStateRenderer.formattedFocusedWindow(payload, format: format)
+        case let .windows(payload): CLIStateRenderer.formattedWindows(payload, format: format)
+        case let .workspaces(payload): CLIStateRenderer.formattedWorkspaces(payload, format: format)
+        case let .displays(payload): CLIStateRenderer.formattedDisplays(payload, format: format)
+        case let .rules(payload): CLIStateRenderer.formattedRules(payload, format: format)
+        case let .ruleActions(payload): formattedRuleActions(payload, format: format)
+        case let .queries(payload): formattedQueries(payload, format: format)
+        case let .commands(payload): formattedCommands(payload, format: format)
+        case let .subscriptions(payload): formattedSubscriptions(payload, format: format)
+        case let .capabilities(payload): formattedCapabilities(payload, format: format)
+        case let .capture(payload): CLIDiagnosticsRenderer.formattedCapture(payload, format: format)
+        case let .subscribed(payload): "subscribed: \(payload.channels.map(\.rawValue).joined(separator: ", "))"
+        case let .metrics(payload): CLIDiagnosticsRenderer.formattedMetrics(payload, format: format)
+        case let .windowMarks(payload): formattedWindowMarks(payload, format: format)
+        case let .windowGather(payload): formattedWindowGather(payload, format: format)
+        case let .shellWidgets(payload): formattedShellWidgets(payload, format: format)
+        case let .shellRender(payload): formattedShellRender(payload)
+        case let .dwindleTree(payload): formattedDwindleTree(payload, format: format)
+        case let .inactiveDimming(payload): CLIStateRenderer.formattedInactiveDimming(payload, format: format)
+        case let .externalClaims(payload): CLIStateRenderer.formattedExternalClaims(payload, format: format)
         }
     }
 
@@ -416,8 +398,18 @@ extension CLIRenderer {
             },
             format: format
         )
-        guard format == .table || format == .text, !payload.problems.isEmpty else { return table }
-        return ([table, "", "Problems:"] + payload.problems.map { "  \($0)" }).joined(separator: "\n")
+        let problems = payload.problems + payload.widgets.flatMap { widget in
+            widget.problems.map { "\(widget.name): \($0)" }
+        }
+        guard format == .table || format == .text, !problems.isEmpty else { return table }
+        return ([table, "", "Problems:"] + problems.map { "  \($0)" }).joined(separator: "\n")
+    }
+
+    private static func formattedShellRender(_ payload: IPCShellRenderResult) -> String {
+        let size = payload.pixels.map { "\(CLIStateRenderer.sizeDescription($0)) pixels" }
+        return ([payload.error, size].compactMap(\.self) + payload.problems)
+            .map(CLITableRenderer.sanitizedCell)
+            .joined(separator: "\n")
     }
 
     private static func formattedDwindleTree(

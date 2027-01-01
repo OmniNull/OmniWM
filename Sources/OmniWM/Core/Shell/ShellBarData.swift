@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import OmniWMScriptHost
+
 struct ShellBarWindow: Equatable, Sendable {
     let id: String
     let title: String
@@ -142,6 +144,7 @@ struct ShellBarDrag: Equatable, Sendable {
 struct ShellBarData: Equatable, Sendable {
     var monitor = ""
     var monitorId = ""
+    var scale: Double = 1
     var island = WorkspaceBarIslandSlice.all
     var badges = "off"
     var layout: ActiveLayoutKind?
@@ -166,7 +169,7 @@ struct ShellBarData: Equatable, Sendable {
     }
 
     func write(to writer: inout ShellValueWriter) {
-        writer.map(8 + (layout == nil ? 0 : 1) + (workspacesRoom == nil ? 0 : 1))
+        writer.map(9 + (layout == nil ? 0 : 1) + (workspacesRoom == nil ? 0 : 1))
         writer.key("drag")
         if let drag {
             drag.write(to: &writer)
@@ -177,6 +180,8 @@ struct ShellBarData: Equatable, Sendable {
         writer.string(monitor)
         writer.key("monitorId")
         writer.string(monitorId)
+        writer.key("scale")
+        writer.number(scale)
         writer.key("island")
         writer.string(island.rawValue)
         writer.key("badges")
@@ -273,10 +278,28 @@ struct ShellBarData: Equatable, Sendable {
 }
 
 extension ShellBarData {
+    static let dataKeys = ShellDataKey.bar.bit | ShellDataKey.island.bit | OMNI_DEPS_BAR_STYLE
+        | ShellDataKey.barWindowLayout.bit | ShellDataKey.visibleContainers.bit
+
+    var focusedWorkspace: String? {
+        workspaces.first(where: \.focused)?.id
+    }
+
+    func changedKeys(from previous: ShellBarData?) -> UInt64 {
+        guard let previous else { return Self.dataKeys }
+        guard self != previous else { return 0 }
+        let restyled = style != previous.style || barEnabled != previous.barEnabled || displayChanged(from: previous)
+        return (viewDiffers(from: previous) ? ShellDataKey.bar.bit | ShellDataKey.island.bit : 0)
+            | (restyled ? OMNI_DEPS_BAR_STYLE : 0)
+            | (layoutWindowTargets != previous.layoutWindowTargets ? ShellDataKey.barWindowLayout.bit : 0)
+            | (visibleContainers != previous.visibleContainers ? ShellDataKey.visibleContainers.bit : 0)
+    }
+
     func displayChanged(from previous: ShellBarData?) -> Bool {
         guard let previous else { return true }
-        if monitor != previous.monitor || monitorId != previous.monitorId || style.height != previous.style.height
-            || style.vertical != previous.style.vertical || style.notchWidth != previous.style.notchWidth
+        if monitor != previous.monitor || monitorId != previous.monitorId || scale != previous.scale
+            || style.height != previous.style.height || style.vertical != previous.style.vertical
+            || style.notchWidth != previous.style.notchWidth
         {
             return true
         }

@@ -53,7 +53,6 @@ static struct {
     unsigned calls[4];
     unsigned frame_targets;
     unsigned park_targets;
-    unsigned positions;
     unsigned warmups;
 } placement;
 static _Atomic bool producing, skipping_seed, resumed;
@@ -450,19 +449,13 @@ bool script_arc_placement_frame_mailbox(unsigned count, bool is_parked) {
     return true;
 }
 
-bool script_arc_placement_skylight(unsigned count) {
-    if (!pthread_main_np() || !placement.submitting) return false;
-    placement.positions += count;
-    return true;
-}
-
 void script_arc_placement_report(const char *route) {
     require(pthread_main_np() && placement.enabled && !placement.submitting, "missing placement workload");
     require(placement.frame_targets > 0, "missing ordinary placement frame submission");
     printf("placement-platform/%s prepare-pid=%u application=%u minimized=%u track-pid=%u"
-           " warmups=%u frames=%u park=%u positions=%u\n", route,
+           " warmups=%u frames=%u park=%u\n", route,
            placement.calls[0], placement.calls[1], placement.calls[2], placement.calls[3],
-           placement.warmups, placement.frame_targets, placement.park_targets, placement.positions);
+           placement.warmups, placement.frame_targets, placement.park_targets);
 }
 
 void script_arc_validate_sample(unsigned callbacks) {

@@ -298,7 +298,7 @@ extension NiriLayoutEngine {
             orientation: context.orientation,
             availableSpace: context.primarySpan,
             gaps: context.gaps,
-            contentInset: context.orientation == .horizontal ? tabContentInset(for: column) : 0
+            contentInset: tabPrimaryInset(for: column, orientation: context.orientation)
         )
     }
 

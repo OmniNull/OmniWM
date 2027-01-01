@@ -12,9 +12,11 @@ struct OverviewAppearance: Equatable {
     let hoveredBorder: SettingsColor
     let selectedBorder: SettingsColor
     let focusBorder: BorderConfig?
+    let isDark: Bool
 
     @MainActor
     init(settings: SettingsStore, isDark: Bool) {
+        self.isDark = isDark
         backdrop = settings.overview.backdropColor
         normalBorder = settings.overview.normalBorderColor
         hoveredBorder = settings.overview.hoveredBorderColor
@@ -34,33 +36,34 @@ struct OverviewAppearance: Equatable {
             normalBorderColor: normalBorder,
             hoveredBorderColor: hoveredBorder,
             selectedBorderColor: selectedBorder,
-            focusBorder: focusBorder
+            focusBorder: focusBorder,
+            style: .matching(isDark: isDark)
         )
     }
 }
 
 @MainActor
 struct OverviewPresentation {
-    private(set) var configuredScale: CGFloat
+    private(set) var configuredZoom: CGFloat
     private var appearance: OverviewAppearance
     private(set) var renderPalette: OverviewRenderPalette
 
     init(settings: SettingsStore, isDark: Bool) {
         appearance = OverviewAppearance(settings: settings, isDark: isDark)
-        configuredScale = OverviewLayoutCalculator.clampedScale(CGFloat(settings.overview.zoom))
+        configuredZoom = OverviewLayoutCalculator.clampedZoom(CGFloat(settings.overview.zoom))
         renderPalette = appearance.renderPalette
     }
 
-    mutating func update(settings: SettingsStore, isDark: Bool) -> (scaleChanged: Bool, appearanceChanged: Bool) {
-        let nextConfiguredScale = OverviewLayoutCalculator.clampedScale(CGFloat(settings.overview.zoom))
+    mutating func update(settings: SettingsStore, isDark: Bool) -> (zoomChanged: Bool, appearanceChanged: Bool) {
+        let nextConfiguredZoom = OverviewLayoutCalculator.clampedZoom(CGFloat(settings.overview.zoom))
         let nextAppearance = OverviewAppearance(settings: settings, isDark: isDark)
-        let scaleChanged = abs(nextConfiguredScale - configuredScale) > OverviewViewportProjection.zoomEpsilon
+        let zoomChanged = abs(nextConfiguredZoom - configuredZoom) > OverviewViewportProjection.zoomEpsilon
         let appearanceChanged = nextAppearance != appearance
-        configuredScale = nextConfiguredScale
+        configuredZoom = nextConfiguredZoom
         if appearanceChanged {
             appearance = nextAppearance
             renderPalette = nextAppearance.renderPalette
         }
-        return (scaleChanged, appearanceChanged)
+        return (zoomChanged, appearanceChanged)
     }
 }

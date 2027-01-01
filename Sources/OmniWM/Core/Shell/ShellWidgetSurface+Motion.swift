@@ -4,6 +4,16 @@
 import Foundation
 import OmniWMShellCore
 
+enum ShellMotionRecipe {
+    case spring(ShellMotion?)
+    case curve(ShellCurve?)
+
+    init(_ source: String) {
+        self = source.hasPrefix("spring:") ? .spring(ShellMotion(recipe: source))
+            : .curve(ShellCurve(wire: ShellCurve.custom, custom: source))
+    }
+}
+
 struct ShellPresenceRecipe {
     let source: String
     let opacity: Float

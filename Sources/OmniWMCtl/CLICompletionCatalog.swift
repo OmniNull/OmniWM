@@ -105,6 +105,10 @@ enum CLICompletionCatalog {
         IPCAutomationManifest.shellActionDescriptors.map(\.name.rawValue)
     }
 
+    static var shellRenderPopoutFlag: String {
+        CLIParser.shellRenderPopoutFlag
+    }
+
     static var commandFirstWords: [String] {
         sortedUnique(IPCAutomationManifest.commandDescriptors.compactMap { $0.commandWords.first })
     }

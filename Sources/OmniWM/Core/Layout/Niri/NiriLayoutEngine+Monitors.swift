@@ -18,6 +18,7 @@ extension NiriLayoutEngine {
         }
         let niriMonitor = NiriMonitor(monitor: monitor, orientation: orientation)
         monitors[monitorId] = niriMonitor
+        rebuildPlacementContexts()
         return niriMonitor
     }
 
@@ -27,20 +28,41 @@ extension NiriLayoutEngine {
 
     func updateMonitors(_ newMonitors: [Monitor], orientations: [Monitor.ID: Monitor.Orientation] = [:]) {
         assertSanctionedMutation()
+        var changed = false
         for monitor in newMonitors {
             if let niriMonitor = monitors[monitor.id] {
+                changed = changed || niriMonitor.frame != monitor.frame
+                    || niriMonitor.visibleFrame != monitor.visibleFrame
                 let orientation = orientations[monitor.id]
                 niriMonitor.updateOutputSize(monitor: monitor, orientation: orientation)
             }
         }
 
         let newIds = Set(newMonitors.map(\.id))
+        let previousCount = monitors.count
         monitors = monitors.filter { newIds.contains($0.key) }
+        if changed || monitors.count != previousCount { rebuildPlacementContexts() }
+    }
+
+    func withholdDisplays(_ displays: [ExternalDisplayBounds]) {
+        assertSanctionedMutation()
+        withheldDisplays = displays
+        rebuildPlacementContexts()
+    }
+
+    private func rebuildPlacementContexts() {
+        placementContexts.removeAll(keepingCapacity: true)
+        for monitor in monitors.values {
+            placementContexts.append(HiddenPlacementMonitorContext(monitor))
+        }
+        for display in withheldDisplays {
+            placementContexts.append(HiddenPlacementMonitorContext(withheld: display))
+        }
     }
 
     func cleanupRemovedMonitor(_ monitorId: Monitor.ID) {
         assertSanctionedMutation()
-        monitors.removeValue(forKey: monitorId)
+        if monitors.removeValue(forKey: monitorId) != nil { rebuildPlacementContexts() }
     }
 
     func updateMonitorOrientations(_ orientations: [Monitor.ID: Monitor.Orientation]) {

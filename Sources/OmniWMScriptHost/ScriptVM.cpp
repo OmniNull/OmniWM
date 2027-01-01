@@ -59,8 +59,9 @@ local function setStatus(entry, status, message)
     componentHost.set(entry.metadata, "status", status)
     componentHost.set(entry.metadata, "error", status == "failed" and componentHost.message(message) or nil)
 end
-local function fail(entry, message)
+local function fail(entry, stage, message)
     setStatus(entry, "failed", message)
+    entry.problems[stage] = entry.metadata.error
 end
 local function equal(a, b)
     if type(a) ~= type(b) then return false end
@@ -77,11 +78,11 @@ local function lifecycle(entry, name, previous)
     local fn = entry.definition and rawget(entry.definition, name)
     if fn == nil then return true end
     if type(fn) ~= "function" then
-        fail(entry, name .. " must be a function")
+        fail(entry, name, name .. " must be a function")
         return false
     end
     local ok, result = componentHost.call(fn, entry.instance, previous)
-    if not ok then fail(entry, result) end
+    if not ok then fail(entry, name, result) end
     return ok
 end
 local function retire(entry)
@@ -134,7 +135,7 @@ componentHost.configure(function(items)
                 id = item.id, widget = item.widget, title = item.title or item.widget,
                 enabled = item.enabled ~= false, status = item.enabled == false and "disabled" or "ready",
                 options = item.options or table.freeze({}),
-            }) }
+            }), problems = {} }
             configured[item.id] = entry
             if item.enabled ~= false then
                 local ok, definition = pcall(componentHost.requireComponent, item.widget)
@@ -145,7 +146,7 @@ componentHost.configure(function(items)
                     componentHost.alive(entry.instance, true, item.provider == true, item.providerDeclared == true)
                     lifecycle(entry, "init")
                 else
-                    fail(entry, ok and "component must return a table with views" or definition)
+                    fail(entry, "init", ok and "component must return a table with views" or definition)
                 end
             end
         else
@@ -156,6 +157,7 @@ componentHost.configure(function(items)
                 local previous = entry.instance.options
                 componentHost.set(entry.instance, "options", item.options or table.freeze({}))
                 setStatus(entry, "ready", nil)
+                entry.problems.options = nil
                 lifecycle(entry, "options", previous)
             end
         end
@@ -165,7 +167,7 @@ componentHost.configure(function(items)
     componentHost.publish(table.freeze(metadata))
 end, function(instance, message)
     local entry = configured[instance.id]
-    if entry and entry.instance == instance then fail(entry, message) end
+    if entry and entry.instance == instance then setStatus(entry, "failed", message) end
 end)
 local function context(entry, view, root)
     root = root or componentHost.context()
@@ -191,6 +193,11 @@ componentHost.renderer(function(fn, ctx)
     assert(type(tree) == "table", "component view must return a ui element or nil")
     return prepareTree(tree, ctx.view.name, ctx)
 end)
+local function refuse(entry, wrapper, message)
+    setStatus(entry, "failed", message)
+    componentHost.report(entry.metadata.id, entry.metadata.error)
+    return wrapper
+end
 ui.component = function(props)
     assert(type(props) == "table" and type(props.id) == "string", "ui.component requires an instance id")
     componentHost.context()
@@ -198,17 +205,19 @@ ui.component = function(props)
     wrapper.kind, wrapper.axis, wrapper.key = 0, 2, props.id
     for index in ipairs(wrapper) do wrapper[index] = nil end
     local entry = configured[props.id]
-    if not entry or not entry.instance then return wrapper end
+    if not entry then return wrapper end
+    for _, problem in entry.problems do componentHost.report(props.id, problem) end
+    if not entry.instance then return wrapper end
     local name = props.view or "compact"
     local views = rawget(entry.definition, "views")
     local fn = type(views) == "table" and type(name) == "string" and rawget(views, name)
-    if type(fn) ~= "function" then fail(entry, "unknown component view"); return wrapper end
+    if type(fn) ~= "function" then return refuse(entry, wrapper, "unknown component view") end
     local ok, inputs = pcall(componentHost.props, props.props)
-    if not ok then fail(entry, inputs); return wrapper end
+    if not ok then return refuse(entry, wrapper, inputs) end
     for _, key in { "w", "h" } do
         local value = props[key]
         if value ~= nil and (type(value) ~= "number" or value ~= value or math.abs(value) == math.huge) then
-            fail(entry, "component size offers must be finite numbers"); return wrapper
+            return refuse(entry, wrapper, "component size offers must be finite numbers")
         end
     end
     local ctx = context(entry, table.freeze({ name = name, w = props.w, h = props.h, props = inputs }))
@@ -224,7 +233,7 @@ componentHost.activities(function(root)
             if type(fn) == "function" then
                 table.insert(result, { fn, context(entry, nil, root) })
             else
-                fail(entry, "activity must be a function")
+                fail(entry, "activity", "activity must be a function")
             end
         end
     end
@@ -290,7 +299,7 @@ bool registerDataKeys(lua_State *L, omni_detail::ShellPackage &package, const ch
             continue;
         }
         if (i > start) {
-            if (index == 64) {
+            if (index == 63) {
                 lua_pop(L, 1);
                 return false;
             }
@@ -309,6 +318,11 @@ bool registerDataKeys(lua_State *L, omni_detail::ShellPackage &package, const ch
     lua_rawgetfield(L, -1, "components");
     if (lua_isnumber(L, -1)) {
         package.componentsBit = 1ull << lua_tointeger(L, -1);
+    }
+    lua_pop(L, 1);
+    lua_rawgetfield(L, -1, "bar");
+    if (lua_isnumber(L, -1)) {
+        package.barBit = 1ull << lua_tointeger(L, -1);
     }
     lua_pop(L, 1);
     package.dataKeysRef = lua_ref(L, -1);

@@ -112,6 +112,10 @@ enum ShellTextStyle {
         return style & OMNI_STYLE_QUARTER == 0 ? size : Size2(width: size.height, height: size.width)
     }
 
+    static func lineLimit(_ lines: UInt8, maxWidth: Float, wraps: Bool = false) -> UInt8 {
+        wraps || (lines > 1 && maxWidth > 0) ? lines : 1
+    }
+
     static func symbolSize(for style: UInt32) -> Float {
         size(of: style) ?? ShellWireDecoder.symbolSize
     }
@@ -138,22 +142,134 @@ enum ShellTextStyle {
 enum ShellTextMeasurer {
     private static let fonts = Mutex<[UInt32: CTFont]>([:])
 
-    static let callback: omni_measurer = { _, text, length, style, maxWidth, lines, width, height in
+    static let callback: omni_measurer = {
+        _, text, length, style, letterSpacing, lineHeight, maxWidth, lines, width, height in
         guard let text, let width, let height else { return }
         let string = String(decoding: UnsafeRawBufferPointer(start: text, count: length), as: UTF8.self)
-        let measured = measure(string, style: style, width: maxWidth, lines: lines)
+        let measured = measure(
+            string, style: style, letterSpacing: letterSpacing, lineHeight: lineHeight, width: maxWidth, lines: lines
+        )
         width.pointee = measured.width
         height.pointee = measured.height
     }
 
-    static func measure(_ string: String, style: UInt32, width: Float = 0, lines: UInt8 = 1) -> Size2 {
+    static func measure(
+        _ string: String, style: UInt32, letterSpacing: Int16 = 0, lineHeight: UInt16 = 0,
+        width: Float = 0, lines: UInt8 = 1
+    ) -> Size2 {
         fonts.withLock { cache in
             if cache[style] == nil {
                 if cache.count >= 256 { cache.removeAll(keepingCapacity: true) }
                 cache[style] = ShellTextStyle.font(for: style)
             }
-            return ShellTextStyle.measure(string, font: cache[style]!, style: style, width: width, lines: lines)
+            guard letterSpacing != 0 || lineHeight != 0 else {
+                return ShellTextStyle.measure(string, font: cache[style]!, style: style, width: width, lines: lines)
+            }
+            return ShellShapedText.size(of: string, font: cache[style]!, key: ShellTextKey(
+                id: 0, style: style, letterSpacing: letterSpacing, lineHeight: lineHeight,
+                width: width > 0 ? width : .infinity, lines: UInt32(ShellTextStyle.lineLimit(lines, maxWidth: width))
+            ))
         }
+    }
+}
+
+struct ShellTextKey: Hashable {
+    let id: UInt32
+    let style: UInt32
+    var letterSpacing: Int16 = 0
+    var lineHeight: UInt16 = 0
+    var width: Float = 0
+    var lines: UInt32 = 1
+}
+
+struct ShellTextSize {
+    static let recordID = UInt32.max
+
+    private let recordID = Self.recordID
+    private let length = UInt32(MemoryLayout<ShellTextKey>.size + MemoryLayout<Size2>.size)
+    let key: ShellTextKey
+    let size: Size2
+}
+
+struct ShellTextSizer {
+    private var fonts: [UInt32: CTFont] = [:]
+
+    mutating func sizes(
+        ofNewTextIn output: UnsafeRawBufferPointer, shaped: inout ShellShapedTexts?
+    ) -> [ShellTextSize] {
+        let header = output.loadUnaligned(as: omni_wire_header.self)
+        let nodeSize = MemoryLayout<omni_wire_node>.stride
+        let nodes = MemoryLayout<omni_wire_header>.stride
+        let strings = nodes + Int(header.node_count) * nodeSize
+        guard header.string_count > 0, strings <= output.count else { return [] }
+        var added: [(id: UInt32, bytes: UnsafeRawBufferPointer)] = []
+        added.reserveCapacity(Int(header.string_count))
+        ShellTextStore.forEachRecord(
+            in: UnsafeRawBufferPointer(rebasing: output[strings...]), count: Int(header.string_count)
+        ) { added.append(($0, $1)) }
+        guard let first = added.first?.id else { return [] }
+        func new(_ id: UInt32) -> UnsafeRawBufferPointer? {
+            guard id >= first, Int(id - first) < added.count, added[Int(id - first)].id == id else { return nil }
+            return added[Int(id - first)].bytes
+        }
+        var seen: Set<ShellTextKey> = []
+        var sizes: [ShellTextSize] = []
+        for offset in stride(from: nodes, to: strings, by: nodeSize) {
+            let node = output.loadUnaligned(fromByteOffset: offset, as: omni_wire_node.self)
+            guard node.kind == ElementKind.label.rawValue else { continue }
+            guard !ShellWireDecoder.isShaped(node) else {
+                shape(node, text: new(node.text), reserve: new(node.reserve), into: &shaped)
+                continue
+            }
+            let id = node.reserve != 0 ? node.reserve : node.text
+            guard let bytes = new(id) else { continue }
+            var key = ShellTextKey(id: id, style: ShellWireDecoder.textStyle(node))
+            if node.lines > 1, node.max_width > 0 {
+                key.width = node.max_width
+                key.lines = UInt32(node.lines)
+            }
+            guard seen.insert(key).inserted else { continue }
+            let string = String(decoding: bytes, as: UTF8.self)
+            sizes.append(ShellTextSize(key: key, size: ShellTextStyle.measure(
+                string, font: font(key.style), style: key.style, width: key.width, lines: node.lines
+            )))
+        }
+        return sizes
+    }
+
+    private mutating func shape(
+        _ node: omni_wire_node, text: UnsafeRawBufferPointer?, reserve: UnsafeRawBufferPointer?,
+        into shaped: inout ShellShapedTexts?
+    ) {
+        guard text != nil || reserve != nil else { return }
+        if shaped == nil { shaped = ShellShapedTexts() }
+        let style = ShellWireDecoder.textStyle(node)
+        let room = node.max_width > 0 ? node.max_width : .infinity
+        let limit = ShellWireDecoder.lineLimit(node)
+        let key = ShellTextKey(
+            id: node.text, style: style, letterSpacing: node.letter_spacing, lineHeight: node.line_height
+        )
+        if let text, shaped!.entries[key] == nil {
+            shaped!.entries[key] = ShellTextEntry(
+                String(decoding: text, as: UTF8.self), font: font(style), key: key, room: room, limit: limit
+            )
+        }
+        let reserved = ShellTextKey(
+            id: node.reserve, style: style, letterSpacing: node.letter_spacing, lineHeight: node.line_height,
+            width: room, lines: UInt32(limit)
+        )
+        if let reserve, shaped!.reserved[reserved] == nil {
+            shaped!.reserved[reserved] = ShellShapedText.size(
+                of: String(decoding: reserve, as: UTF8.self), font: font(style), key: reserved
+            )
+        }
+    }
+
+    private mutating func font(_ style: UInt32) -> CTFont {
+        if let font = fonts[style] { return font }
+        let font = ShellTextStyle.font(for: style)
+        fonts[style] = font
+        return font
     }
 }
 
@@ -167,17 +283,14 @@ struct ShellMeasureTable {
 }
 
 final class ShellTextStore {
-    private struct WrapKey: Hashable {
-        let id: UInt32
-        let style: UInt32
-        let width: Float
-        let lines: UInt8
-    }
-
     private(set) var strings: [String] = [""]
     let table: UnsafeMutablePointer<ShellMeasureTable>
     private var fonts: [UInt32: CTFont] = [:]
-    private var wrapped: [WrapKey: Size2] = [:]
+    var wrapped: [ShellTextKey: Size2] = [:]
+    var entries: [ShellTextEntry?] = []
+    var freeNumbers: [UInt32] = []
+    private(set) var prepared: ShellShapedTexts?
+    private var motions: [UInt32: ShellMotionRecipe] = [:]
 
     init() {
         table = .allocate(capacity: 1)
@@ -195,24 +308,39 @@ final class ShellTextStore {
         Int(id) < strings.count ? strings[Int(id)] : ""
     }
 
-    func ingest(_ records: [UInt8], count: Int) {
+    func ingest(_ records: [UInt8], count: Int, shaped: ShellShapedTexts? = nil) {
+        if let shaped { wrapped.merge(shaped.reserved) { $1 } }
+        prepared = shaped
         records.withUnsafeBytes { buffer in
-            guard let base = buffer.baseAddress else { return }
-            var offset = 0
-            for _ in 0 ..< count {
-                guard offset + MemoryLayout<omni_wire_string>.size <= buffer.count else { return }
-                let record = (base + offset).loadUnaligned(as: omni_wire_string.self)
-                let start = offset + MemoryLayout<omni_wire_string>.size
-                let end = start + Int(record.length)
-                guard end <= buffer.count else { return }
-                let id = Int(record.id)
-                while strings.count <= id {
+            Self.forEachRecord(in: buffer, count: count) { id, bytes in
+                guard id != ShellTextSize.recordID else { return insertSize(bytes) }
+                while strings.count <= Int(id) {
                     strings.append("")
                 }
-                strings[id] = String(decoding: UnsafeRawBufferPointer(rebasing: buffer[start ..< end]), as: UTF8.self)
-                offset = (end + 3) & ~3
+                strings[Int(id)] = String(decoding: bytes, as: UTF8.self)
             }
         }
+    }
+
+    static func forEachRecord(
+        in records: UnsafeRawBufferPointer, count: Int, _ body: (UInt32, UnsafeRawBufferPointer) -> Void
+    ) {
+        var offset = 0
+        for _ in 0 ..< count {
+            let start = offset + MemoryLayout<omni_wire_string>.size
+            guard start <= records.count else { return }
+            let record = records.loadUnaligned(fromByteOffset: offset, as: omni_wire_string.self)
+            let end = start + Int(record.length)
+            guard end <= records.count else { return }
+            body(record.id, UnsafeRawBufferPointer(rebasing: records[start ..< end]))
+            offset = (end + 3) & ~3
+        }
+    }
+
+    private func insertSize(_ bytes: UnsafeRawBufferPointer) {
+        let key = bytes.loadUnaligned(as: ShellTextKey.self)
+        let size = bytes.loadUnaligned(fromByteOffset: MemoryLayout<ShellTextKey>.size, as: Size2.self)
+        if key.lines > 1 { wrapped[key] = size } else { insert(key: Self.key(key.id, key.style), size: size) }
     }
 
     func font(_ style: UInt32) -> CTFont {
@@ -222,6 +350,13 @@ final class ShellTextStore {
         return font
     }
 
+    func motion(_ id: UInt32) -> ShellMotionRecipe {
+        if let motion = motions[id] { return motion }
+        let motion = ShellMotionRecipe(string(id))
+        motions[id] = motion
+        return motion
+    }
+
     func measureMiss(_ id: UInt32, style: UInt32) -> Size2 {
         let size = ShellTextStyle.measure(string(id), font: font(style), style: style)
         insert(key: Self.key(id, style), size: size)
@@ -229,7 +364,7 @@ final class ShellTextStore {
     }
 
     func measureWrapped(_ id: UInt32, style: UInt32, width: Float, lines: UInt8) -> Size2 {
-        let key = WrapKey(id: id, style: style, width: width, lines: lines)
+        let key = ShellTextKey(id: id, style: style, width: width, lines: UInt32(lines))
         if let size = wrapped[key] {
             return size
         }
@@ -253,6 +388,7 @@ final class ShellTextStore {
         let mask = table.pointee.mask
         var slot = Self.slot(key, mask: mask)
         while table.pointee.keys[slot] != 0 {
+            if table.pointee.keys[slot] == key { return }
             slot = (slot + 1) & mask
         }
         table.pointee.keys[slot] = key

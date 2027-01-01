@@ -52,6 +52,7 @@ struct MoveConfiguration {
     static let liveLandingHintShare: CGFloat = 0.05
     static let liveLandingHintSingleWindowShare: CGFloat = 0.15
     static let liveLandingHintMinimumHeight: CGFloat = 40.0
+    static let liveGapMarkWidth: CGFloat = 8.0
 
     static func liveEdgeZoneWidth(forDisplayWidth displayWidth: CGFloat) -> CGFloat {
         max(displayWidth * liveEdgeZoneShare, liveEdgeZoneMinimumWidth)

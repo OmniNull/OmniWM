@@ -71,6 +71,14 @@ final class ShellPathTests: XCTestCase {
         XCTAssertEqual(end, CGPoint(x: 10, y: 0))
     }
 
+    func testAnArcWithoutAMeasurableAngleIsAStraightLine() throws {
+        let start = CGPoint.zero
+        let end = CGPoint(x: 0, y: CGFloat.leastNonzeroMagnitude.squareRoot())
+        let arc = try XCTUnwrap(ShellPath.parse("M\(start.x) \(start.y)A5 5 0 0 1 \(end.x) \(end.y)"))
+        XCTAssertEqual(arc.elements, [.move(start), .line(end)])
+        XCTAssertNil(arc.shape(fitting: nil, into: .zero))
+    }
+
     func testMorphingAnEllipseAcrossEquivalentAxesPreservesItsExtent() throws {
         let start = try XCTUnwrap(ShellPath.parse("M10 0 A10 5 0 0 1 0 5")?.shape(fitting: nil, into: .zero))
         let swapped = try XCTUnwrap(ShellPath.parse("M10 0 A5 10 90 0 1 0 5")?.shape(fitting: nil, into: .zero))

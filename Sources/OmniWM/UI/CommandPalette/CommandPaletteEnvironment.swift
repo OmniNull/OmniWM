@@ -48,6 +48,15 @@ struct CommandPaletteEnvironment {
 
     var frontmostApplication: () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }
     var runningApplication: (pid_t) -> NSRunningApplication? = { NSRunningApplication(processIdentifier: $0) }
+    var windowApplicationForPID: (pid_t) -> LauncherApplicationResult? = { pid in
+        guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
+              let url = app.bundleURL, url.isFileURL, url.pathExtension.lowercased() == "app" else { return nil }
+        return LauncherApplicationResult(
+            bundleURL: url, bundleIdentifier: app.bundleIdentifier,
+            displayName: app.localizedName ?? url.deletingPathExtension().lastPathComponent
+        )
+    }
+
     var ownBundleIdentifier: () -> String? = { Bundle.main.bundleIdentifier }
     var ownProcessIdentifier: () -> pid_t = { NSRunningApplication.current.processIdentifier }
     var presentationShortcuts: (WMController) -> PresentationShortcuts = { $0.presentationShortcuts() }
@@ -157,9 +166,9 @@ struct CommandPaletteEnvironment {
         NSPasteboard.general.writeObjects(urls.map { $0 as NSURL })
     }
 
-    var copyPath: (String) -> Void = { path in
+    var copyText: (String) -> Void = { text in
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(path, forType: .string)
+        NSPasteboard.general.setString(text, forType: .string)
     }
 
     var recordLauncherLaunch: (WMController, String, String, String)
@@ -302,7 +311,7 @@ struct CommandPaletteEnvironment {
     }
 
     var isAccessibilityTrusted: () -> Bool = {
-        AXIsProcessTrusted()
+        AccessibilityAccess.isGranted
     }
 
     var isOwnWindowKey: () -> Bool = {

@@ -225,10 +225,7 @@ final class OverviewNavigationTests: XCTestCase {
             workspaceId: descriptor.id,
             columns: snapshotColumns
         )
-        let layout = OverviewLayoutCalculator(
-            screenFrame: screenFrame,
-            scale: 1
-        ).calculateLayout(
+        let layout = OverviewLayoutCalculator(screenFrame: screenFrame).calculateLayout(
             workspaces: [OverviewWorkspaceLayoutItem(id: descriptor.id, name: descriptor.name, isActive: true)],
             windows: windows,
             niriSnapshotsByWorkspace: [descriptor.id: snapshot],
@@ -265,10 +262,7 @@ final class OverviewNavigationTests: XCTestCase {
             handlesByRow.append(handles)
         }
 
-        let layout = OverviewLayoutCalculator(
-            screenFrame: screenFrame,
-            scale: 1
-        ).calculateLayout(
+        let layout = OverviewLayoutCalculator(screenFrame: screenFrame).calculateLayout(
             workspaces: [OverviewWorkspaceLayoutItem(id: descriptor.id, name: descriptor.name, isActive: true)],
             windows: windows,
             searchQuery: ""

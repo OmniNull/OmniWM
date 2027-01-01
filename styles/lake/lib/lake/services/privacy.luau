@@ -1,16 +1,22 @@
+local privacy = require("../../privacy")
+
 local function snapshot(ctx)
     return ctx.data.privacy
 end
 
-local function label(data)
+local function label(ctx)
+    local data = snapshot(ctx)
     if not data then return "Privacy status unavailable" end
-    if data.microphone and data.camera then return "Microphone and camera in use" end
-    if data.microphone then return "Microphone in use" end
-    if data.camera then return "Camera in use" end
-    return "Microphone and camera idle"
+    local live, recent = {}, {}
+    for _, indicator in privacy.active(ctx) do
+        table.insert(if indicator.recent then recent else live, indicator.name)
+    end
+    if #live > 0 then return table.concat(live, ", ") .. " in use" end
+    if #recent > 0 then return table.concat(recent, ", ") .. " just used" end
+    return if data.screenRecording == nil then "Microphone and camera idle" else "Nothing in use"
 end
 
-return table.freeze({ snapshot = snapshot, label = label, activity = function(ctx)
-    local data = snapshot(ctx)
-    return { priority = if data and (data.microphone or data.camera) then 75 else 0, label = label(data) }
-end })
+return table.freeze({ snapshot = snapshot, active = privacy.active, indicators = privacy.indicators, label = label,
+    activity = function(ctx)
+        return { priority = if #privacy.active(ctx) > 0 then 75 else 0, label = label(ctx) }
+    end })

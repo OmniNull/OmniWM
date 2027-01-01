@@ -243,7 +243,7 @@ jobs:
           name: omniwm-release-v${{ inputs.version }}
           path: |
             dist/release-v${{ inputs.version }}.json
-            dist/OmniWM-v${{ inputs.version }}.zip
+            dist/OmniWM-v${{ inputs.version }}-macos.zip
             dist/GhosttyKit.xcframework-v${{ inputs.version }}.zip
             dist/release-notes-v${{ inputs.version }}.md
             dist/release-source-v${{ inputs.version }}.txt

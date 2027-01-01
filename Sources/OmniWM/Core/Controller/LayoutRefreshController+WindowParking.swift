@@ -8,6 +8,46 @@ extension LayoutRefreshController {
     struct WindowPositionPlan {
         let entry: WindowState
         let frame: CGRect
+        var isInPlace = false
+    }
+
+    func updateParkingObstacles(_ displays: [ExternalDisplayBounds]) {
+        guard parkingObstacles != displays else { return }
+        parkingObstacles = displays
+        guard let controller else { return }
+        let manager = controller.workspaceManager
+        if let engine = manager.niriEngine {
+            manager.withEngineMutationScope { engine.withholdDisplays(displays) }
+            requestRelayout(reason: .monitorSettingsChanged)
+        }
+        guard !displays.isEmpty else { return }
+        controller.axEventHandler.frameObservations.parkedWindowGeometryRevision &+= 1
+        var displaced: [(WindowToken, CGRect)] = []
+        manager.windowQueries.forEachEntry(&displaced) { matches, entry in
+            guard entry.hiddenState != nil, entry.axRef != nil,
+                  let frame = controller.axManager.parkTargetFrame(for: entry.windowId),
+                  displays.contains(where: { $0.appKit.intersects(frame) })
+            else { return }
+            matches.append((entry.token, frame))
+        }
+        for (token, frame) in displaced {
+            guard let entry = manager.entry(for: token), let hidden = entry.hiddenState,
+                  let monitor = manager.monitor(for: entry.workspaceId),
+                  !manager.isWindowSuppressedByMacOS(entry),
+                  !controller.axManager.macOSHiddenAppPIDs.contains(entry.pid),
+                  !manager.spaceTopology.isWindowOnKnownInactiveSpace(entry.windowId),
+                  !controller.isManagedWindowSuspendedForNativeFullscreen(token)
+            else { continue }
+            let reason: HideReason = switch hidden.reason {
+            case .scratchpad: .scratchpad
+            case .layoutTransient: .layoutTransient
+            case .workspaceInactive: .workspaceInactive
+            }
+            hideWindow(
+                entry, monitor: monitor, side: hidden.offscreenSide ?? preferredHideSide(for: monitor),
+                reason: reason, observedFrame: frame
+            )
+        }
     }
 
     func repairWorkspaceInactivePark(for entry: WindowState, observedFrame: CGRect) {
@@ -117,10 +157,6 @@ extension LayoutRefreshController {
             plans.map { (pid: $0.entry.pid, windowId: $0.entry.windowId) },
             reason: "revealed"
         )
-        controller.axManager.applyPositionsViaSkyLight(
-            plans.map { SkyLightPositionTarget(token: $0.entry.token, frame: $0.frame) },
-            allowInactive: true
-        )
         let visibleFrames = plans.compactMap { plan -> AXFrameApplicationTarget? in
             guard let axRef = plan.entry.axRef, requiresVisibleAXTokens.contains(plan.entry.token) else { return nil }
             if deferredTokens.contains(plan.entry.token) {
@@ -145,61 +181,41 @@ extension LayoutRefreshController {
         return AXFrameApplicationTarget(pid: plan.entry.pid, window: axRef, frame: plan.frame)
     }
 
-    private static func movableWindowIds(in targets: [SkyLightPositionTarget]) -> Set<Int> {
-        var ids: Set<Int> = []
-        ids.reserveCapacity(targets.count)
-        for target in targets {
-            ids.insert(target.token.windowId)
-        }
-        return ids
-    }
-
     func applyParkPositionPlans(
         _ plans: [WindowPositionPlan],
-        movablePlans: [WindowPositionPlan],
         animationTick: Bool,
         afterFrameWritesOf awaitedWindowIds: Set<Int> = []
     ) {
         guard let controller, !plans.isEmpty else { return }
         let plans = externalPositionPlans(plans, hidingNative: true)
         guard !plans.isEmpty else { return }
-        let movableTargets = movablePlans.indices.compactMap { index -> SkyLightPositionTarget? in
-            let token = movablePlans[index].entry.token
-            guard !controller.workspaceManager.isWindowSuppressedByMacOS(token),
-                  movablePlans[index].entry.axRef != nil else { return nil }
-            return SkyLightPositionTarget(token: token, frame: movablePlans[index].frame)
-        }
 
+        let parks = plans.span
         if animationTick {
-            for index in plans.indices {
-                guard let axRef = plans[index].entry.axRef else { continue }
-                controller.axManager.markParkPending(.init(
-                    pid: plans[index].entry.pid,
-                    window: axRef,
-                    frame: plans[index].frame
-                ))
+            for index in parks.indices {
+                guard let target = externalFrameTarget(for: parks[index]) else { continue }
+                controller.axManager.markParkPending(target)
+                if !parks[index].isInPlace {
+                    controller.axManager.excludeFrameWriteForNativeTitleBarDrag(
+                        pid: target.pid, windowId: target.windowId
+                    )
+                }
             }
-        } else {
-            for target in movableTargets
-                where controller.axManager.verifiedParkFrame(for: target.token.windowId) != nil
-            {
-                controller.axManager.markParkPending(for: target.token.windowId, pid: target.token.pid)
-            }
+            Self.recordParkIntents(plans, animationTick: true, axManager: controller.axManager)
+            return
         }
 
-        let waitsForFrameWrites = awaitedWindowIds.contains(where: controller.axManager.isAwaitingFrameWrite)
-        if !movableTargets.isEmpty, !waitsForFrameWrites {
-            controller.axManager.applyPositionsViaSkyLight(movableTargets, allowInactive: true, tracingPark: true)
+        var targets: [AXFrameApplicationTarget] = []
+        targets.reserveCapacity(parks.count)
+        for index in parks.indices {
+            guard let target = externalFrameTarget(for: parks[index]) else { continue }
+            if !parks[index].isInPlace, controller.axManager.verifiedParkFrame(for: target.windowId) != nil {
+                controller.axManager.markParkPending(for: target.windowId, pid: target.pid)
+            }
+            targets.append(target)
         }
-
-        Self.recordParkIntents(plans, animationTick: animationTick, axManager: controller.axManager)
-        if animationTick { return }
-
-        controller.axManager.applyParkFramesParallel(
-            plans.indices.compactMap { externalFrameTarget(for: plans[$0]) },
-            afterFrameWritesOf: awaitedWindowIds,
-            movingViaSkyLight: waitsForFrameWrites ? Self.movableWindowIds(in: movableTargets) : nil
-        )
+        Self.recordParkIntents(plans, animationTick: false, axManager: controller.axManager)
+        controller.axManager.applyParkFramesParallel(targets, afterFrameWritesOf: awaitedWindowIds)
     }
 
     private static func recordParkIntents(_ plans: [WindowPositionPlan], animationTick: Bool, axManager: AXManager) {
@@ -208,12 +224,12 @@ extension LayoutRefreshController {
             let token = plans[index].entry.token
             let frame = plans[index].frame
             if animationTick {
-                axManager.recordSkyLightMove(windowId: token.windowId, origin: frame.origin)
+                axManager.recordParkIntent(windowId: token.windowId, origin: frame.origin)
             }
             FrameApplyTrace.recordEvent(
                 pid: token.pid,
                 windowId: token.windowId,
-                outcome: animationTick ? "outcome=sls-park-intent/animation" : "outcome=sls-park-intent/settled",
+                outcome: animationTick ? "outcome=park-intent/animation" : "outcome=park-intent/settled",
                 target: frame
             )
         }

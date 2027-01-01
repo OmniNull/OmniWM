@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import ApplicationServices
 import Foundation
 
 struct InputTapFailure: Equatable {
     let keyboardFailures: Int
     let mouseFailures: Int
     let lastFailure: Date
-    let missingPermission: LaunchPermissionKind?
+    let missingPermission: PrivacyPage?
 
     var message: String {
         if keyboardFailures == 0 {
@@ -22,7 +21,7 @@ struct InputTapFailure: Equatable {
 
     var remediation: String {
         if let missingPermission {
-            return "Enable \(missingPermission.title) for OmniWM in System Settings, then try again."
+            return "Turn on OmniWM in System Settings under Privacy & Security › \(missingPermission.name), then try again."
         }
         return "Permissions appear enabled. Try again or restart OmniWM."
     }
@@ -63,11 +62,11 @@ extension WMController {
         guard hasStartedServices, keyboard.needsAttention || mouse.needsAttention,
               let lastFailure = [keyboard.lastFailure, mouse.lastFailure].compactMap({ $0 }).max()
         else { return nil }
-        let permission: LaunchPermissionKind?
-        if !AXIsProcessTrusted() {
-            permission = .accessibility
+        let permission: PrivacyPage?
+        if !AccessibilityAccess.isGranted {
+            permission = .windowControl
         } else {
-            permission = HotkeyCenter.inputMonitoringAccessGranted() ? nil : .inputMonitoring
+            permission = HotkeyCenter.inputMonitoringAccess == .granted ? nil : .inputMonitoring
         }
         return InputTapFailure(
             keyboardFailures: keyboard.failureCount,

@@ -1,0 +1,346 @@
+{
+  "faces" : "5abcaed0f9f2fc62f4586cd12894f4ab748046cee1a9edb4107d2e477ba8b6fb",
+  "format" : 1,
+  "hidden" : 1,
+  "revision" : 1,
+  "sponsors" : [
+    {
+      "face" : {
+        "cell" : 0,
+        "source" : "6e3ec2ca77ccec45e0b23b9dac55be2438f9ae34cca9e533f66eb90fe5fcc855"
+      },
+      "id" : 16650656,
+      "login" : "Christopher2K",
+      "name" : "Christopher2K"
+    },
+    {
+      "face" : {
+        "cell" : 1,
+        "source" : "84e9f97c078e73821b552c1ebb4f827498520d39f59372df8b8cef1ed5b5480d"
+      },
+      "id" : 109704900,
+      "login" : "aelte",
+      "name" : "Aelte"
+    },
+    {
+      "face" : {
+        "cell" : 2,
+        "source" : "c556aab8ffa4671c4832a6e1f8601bb4f6f2993e65cd675d1a72fc48ca628281"
+      },
+      "id" : 97533367,
+      "login" : "captainpryce",
+      "name" : "captainpryce"
+    },
+    {
+      "face" : {
+        "cell" : 3,
+        "source" : "a6050c866186b984d1f3a144e361b9e71f5a96671f71a9137e6c27996be66c43"
+      },
+      "id" : 215011,
+      "login" : "sgrimee",
+      "name" : "sgrimee"
+    },
+    {
+      "face" : {
+        "cell" : 4,
+        "source" : "770918fccbcf0d3e3a0f26d4e207a18c2c4df8979a2e093d4452f715a39f5c8c"
+      },
+      "id" : 64103161,
+      "login" : "aidansunbury",
+      "name" : "aidansunbury"
+    },
+    {
+      "face" : {
+        "cell" : 5,
+        "source" : "b2e125d58fbacdcadfae7a80fbcc802647dd79f07c1f86372551539b8aa0f68b"
+      },
+      "id" : 1444370,
+      "login" : "dwstevens",
+      "name" : "dwstevens"
+    },
+    {
+      "face" : {
+        "cell" : 6,
+        "source" : "ae07d4f254a792ce3cea8ca65a0454c9bc28d4066eb1919d8ef60799983c82a5"
+      },
+      "id" : 37635623,
+      "login" : "swilson2020",
+      "name" : "swilson2020"
+    },
+    {
+      "face" : {
+        "cell" : 7,
+        "source" : "ab171021fa785b50336583cf8dfe93bb8676afc91eddf6ea74e305c86eb5be31"
+      },
+      "id" : 409148,
+      "login" : "jeffwindsor",
+      "name" : "Jeff Windsor"
+    },
+    {
+      "face" : {
+        "cell" : 8,
+        "source" : "1388e61513fbd0987f33d7003b25085d4e55e69b59f435bb6e50a2cd257fac5f"
+      },
+      "id" : 4033621,
+      "login" : "jsonMartin",
+      "name" : "Jason Martin"
+    },
+    {
+      "face" : {
+        "cell" : 9,
+        "source" : "3680ee072a60f2ffe35581268f2815be6ae9182932bf288c681715a6bcd0e697"
+      },
+      "id" : 11283,
+      "login" : "dagi3d",
+      "name" : "dagi3d"
+    },
+    {
+      "face" : {
+        "cell" : 10,
+        "source" : "dac890e3c1305a4c6cda8da523e5881ad671acc1b4753703fe1392deedc7850b"
+      },
+      "id" : 36270,
+      "login" : "Guria",
+      "name" : "Aleksei Gurianov"
+    },
+    {
+      "name" : "Stefan Antoni"
+    },
+    {
+      "face" : {
+        "cell" : 11,
+        "source" : "6f3c1b2c048f9c947493955bb98ef894cf590003e41f2245d6c1f81cc57a5210"
+      },
+      "id" : 12772118,
+      "login" : "siketyan",
+      "name" : "Naoki Ikeguchi"
+    },
+    {
+      "face" : {
+        "cell" : 12,
+        "source" : "e036e136d00577d629addf45269a8377c0890c7c098849cc0fa812e6fa701529"
+      },
+      "id" : 17722,
+      "login" : "incanus",
+      "name" : "Justin Miller"
+    },
+    {
+      "face" : {
+        "cell" : 13,
+        "source" : "7ceed9160e897c378786d7355ea26a5668dcc6cadf105c2e6e0bb00aa89fa83f"
+      },
+      "id" : 50174724,
+      "login" : "benhaotang",
+      "name" : "benhaotang"
+    },
+    {
+      "face" : {
+        "cell" : 14,
+        "source" : "42fccfbde89ae3fe9e610823ba77b92a1603d60c9af733435487eced668777ce"
+      },
+      "id" : 821688,
+      "login" : "tebriel",
+      "name" : "Chris M"
+    },
+    {
+      "face" : {
+        "cell" : 15,
+        "source" : "b6499cd64a9f690eaf1c8b30b9dc7f4546462af7cb106fd31b6f65c12dbe6839"
+      },
+      "id" : 32782256,
+      "login" : "marckeelingiv",
+      "name" : "marckeelingiv"
+    },
+    {
+      "face" : {
+        "cell" : 16,
+        "source" : "afcfe8d733b6770400e31ad29fd36849a71dff306778a2366b686fa0adb69c2e"
+      },
+      "id" : 1501173,
+      "login" : "dojoteef",
+      "name" : "Nader Akoury"
+    },
+    {
+      "face" : {
+        "cell" : 17,
+        "source" : "b2fbcef7ca089b46fe59915d5f53bbdb93b772bb33f5d36075c872de38dee865"
+      },
+      "id" : 114691342,
+      "login" : "earl-gresh",
+      "name" : "Earl Gresh"
+    },
+    {
+      "face" : {
+        "cell" : 18,
+        "source" : "1843a3737d17963bb3358983d94bd565d8e4c1a1f52c02e142a6a6e6a9bad01e"
+      },
+      "id" : 932566,
+      "login" : "CarsonF",
+      "name" : "Carson Full"
+    },
+    {
+      "face" : {
+        "cell" : 19,
+        "source" : "744b1ec7a800ad488d5e62906a50a979ec3e892edb575f8497d30f3630dcad07"
+      },
+      "id" : 1560508,
+      "login" : "ryoppippi",
+      "name" : "ryoppippi"
+    },
+    {
+      "face" : {
+        "cell" : 20,
+        "source" : "9336a469b8be0a1b80346d48d62466bc19392d194723af862ff93d20ff3e4cc4"
+      },
+      "id" : 48294320,
+      "login" : "abarchin",
+      "name" : "Álvaro Barchín"
+    },
+    {
+      "face" : {
+        "cell" : 22,
+        "source" : "802e768b8f78864a70413a86b8c041974e408604f8a7f56b96b8c90feeb82e6f"
+      },
+      "login" : "MarcHendrichsenO365",
+      "name" : "Marc Hendrichsen"
+    },
+    {
+      "face" : {
+        "cell" : 21,
+        "source" : "66ba08c965c65511abdbeb2914ea14ea2077f64dd5a1fb294cb55701b6fc4291"
+      },
+      "id" : 239678590,
+      "login" : "b-allan-w",
+      "name" : "b-allan-w"
+    },
+    {
+      "face" : {
+        "cell" : 23,
+        "source" : "a077c16f8d70701659e0809999d3f59f121c9866a43de4edc16b0bb2aa5e383b"
+      },
+      "id" : 4354898,
+      "login" : "cafe3310",
+      "name" : "cafe3310"
+    },
+    {
+      "face" : {
+        "cell" : 24,
+        "source" : "304c9db986c57e0ccf7c98b6b1e7e13abe72382a3e5a6d4de4e6ba2c95e9c3c0"
+      },
+      "id" : 4529248,
+      "login" : "regionativo",
+      "name" : "Jose Paez"
+    },
+    {
+      "face" : {
+        "cell" : 25,
+        "source" : "da9d0da8fdcbc028a8b27c9e8f8dacb8e3bbd522ca9ac497faf07ca408dc8f7b"
+      },
+      "id" : 123692,
+      "login" : "pshomov",
+      "name" : "Petar Shomov"
+    },
+    {
+      "face" : {
+        "cell" : 26,
+        "source" : "172ca4706d6368980b1f548e098adcf8b9b36780c1726840fe5f7af7d82b4b73"
+      },
+      "id" : 18169039,
+      "login" : "mkuennek",
+      "name" : "Michael Künneke"
+    },
+    {
+      "face" : {
+        "cell" : 27,
+        "source" : "6269e88b9ed5df51ee50d886b18f35f7d44c207c3df60ef1b6fd215a309d12e8"
+      },
+      "id" : 293805,
+      "login" : "nicknisi",
+      "name" : "Nick Nisi"
+    },
+    {
+      "face" : {
+        "cell" : 28,
+        "source" : "629c0687650e71aaa75f915965db881deac2be34c04d548d2425e397bbfef239"
+      },
+      "id" : 11145838,
+      "login" : "c0desurfer",
+      "name" : "Maciej"
+    },
+    {
+      "face" : {
+        "cell" : 29,
+        "source" : "96aafad96a8ec229f554c802e093a243eafed58e3753c65ad88be8274da912a4"
+      },
+      "id" : 74023548,
+      "login" : "joshbtay",
+      "name" : "Josh Taylor"
+    },
+    {
+      "face" : {
+        "cell" : 30,
+        "source" : "195bcde61bfbb5c77b27c7f9fb1611c2a0e9dbedce54fc584bb0b3d0ab277237"
+      },
+      "id" : 10149871,
+      "login" : "matgomes",
+      "name" : "Matheus Gomes"
+    },
+    {
+      "face" : {
+        "cell" : 31,
+        "source" : "43b004895225f364eb7e04fb9eed9decee52c316fd18f688c29c95b9b4c003f0"
+      },
+      "id" : 4244927,
+      "login" : "stevenshrago",
+      "name" : "stevenshrago"
+    },
+    {
+      "face" : {
+        "cell" : 32,
+        "source" : "2a9afc787543bce66644b3afb1674a684c2babdc89806eb7f01457f6af261219"
+      },
+      "id" : 447745,
+      "login" : "gouflv",
+      "name" : "gouflv"
+    },
+    {
+      "face" : {
+        "cell" : 33,
+        "source" : "3a5e0e5b6ad1d02cb6601120931c9849c06b6260f01dc4341c1b53e23f7cc2b4"
+      },
+      "id" : 26857333,
+      "login" : "yermakovm",
+      "name" : "Mykhailo Yermakov"
+    },
+    {
+      "face" : {
+        "cell" : 34,
+        "source" : "2078a95c2a4f9a68cc808e73315aae34fc92a6cb0606ebb5da04d28cc411e19d"
+      },
+      "id" : 80985836,
+      "login" : "sailedev",
+      "name" : "Elias Skauge Eriksen"
+    },
+    {
+      "face" : {
+        "cell" : 35,
+        "source" : "e9b09f1c866ec866aa210b530c57d8941285fd5a7664238ea1cc90cb06cecd8a"
+      },
+      "id" : 46240835,
+      "login" : "takuyahara",
+      "name" : "Takuya HARA"
+    },
+    {
+      "face" : {
+        "cell" : 36,
+        "source" : "9cd0ac021e22db536f671617b3513f315778b43cd758a47d8a64344f57ff3b24"
+      },
+      "id" : 48121913,
+      "login" : "leokayson",
+      "name" : "Kayson Wu"
+    },
+    {
+
+    }
+  ]
+}

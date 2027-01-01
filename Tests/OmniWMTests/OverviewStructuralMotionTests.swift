@@ -107,40 +107,35 @@ final class OverviewStructuralMotionTests: XCTestCase {
     }
 
     @MainActor
-    func testReflowMaskAndHitTargetsRemainClippedToStationaryRibbon() throws {
+    func testAFloatingWindowStaysClippedToItsBlockWhileItMoves() throws {
         let fixture = Fixture()
-        let layout = fixture.layout(x: 430, width: 230)
+        let initial = fixture.layout(x: 60, floating: true)
+        fixture.renderer.updateLayout(initial, state: fixture.state, caretAnimated: false, update: .immediate)
+        fixture.renderer.updatePresentation(initial, state: fixture.state)
+        let layout = fixture.layout(x: 430, width: 230, floating: true)
         fixture.renderer.updateLayout(layout, state: fixture.state, caretAnimated: false, update: .structural)
         let card = try XCTUnwrap(fixture.renderer.windowLayers[fixture.handle])
         let mask = try XCTUnwrap(card.root.mask)
-        let displayed = OverviewLayerMotion.displayedFrame(of: mask).offsetBy(
-            dx: card.displayedFrame.minX,
-            dy: card.displayedFrame.minY
-        )
+        let displayed = OverviewLayerMotion.displayedFrame(of: mask)
+            .offsetBy(dx: card.displayedFrame.minX, dy: card.displayedFrame.minY)
 
-        XCTAssertEqual(displayed, fixture.ribbon)
-        XCTAssertEqual(mask.frame.offsetBy(dx: card.root.frame.minX, dy: card.root.frame.minY), fixture.ribbon)
-        XCTAssertEqual(
-            fixture.renderer.windowHit(at: CGPoint(x: 150, y: 150), layout: layout)?.window.handle,
-            fixture.handle
-        )
-        XCTAssertNil(fixture.renderer.windowHit(at: CGPoint(x: 80, y: 150), layout: layout))
-        XCTAssertNil(fixture.renderer.windowHit(at: CGPoint(x: 600, y: 150), layout: layout))
+        XCTAssertEqual(displayed, fixture.block)
+        XCTAssertEqual(mask.frame.offsetBy(dx: card.root.frame.minX, dy: card.root.frame.minY), fixture.block)
     }
 
     @MainActor
     func testTabControlMovesAndHitsWithItsClippedCard() throws {
         let fixture = Fixture()
         var initial = fixture.layout(x: 70, tabbed: true)
-        initial.scrollOffset = 40
+        initial.scrollOffset = CGPoint(x: 0, y: 40)
         fixture.renderer.updateLayout(initial, state: fixture.state, caretAnimated: false)
         fixture.renderer.updatePresentation(initial, state: fixture.state)
         let oldControl = try XCTUnwrap(initial.tabControls(for: initial.workspaceSections[0]).first)
         let controlLayer = try XCTUnwrap(fixture.renderer.tabControlLayers[fixture.handle])
-        let displayedFrame = oldControl.frame.offsetBy(dx: 0, dy: -initial.scrollOffset)
+        let displayedFrame = oldControl.frame.offsetBy(dx: 0, dy: -initial.scrollOffset.y)
         let point = CGPoint(x: displayedFrame.midX, y: displayedFrame.midY)
         var destination = fixture.layout(x: 330, tabbed: true)
-        destination.scrollOffset = 140
+        destination.scrollOffset = CGPoint(x: 0, y: 140)
         fixture.renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .structural)
 
         XCTAssertTrue(fixture.renderer.tabControlLayers[fixture.handle] === controlLayer)
@@ -159,12 +154,12 @@ final class OverviewStructuralMotionTests: XCTestCase {
         for shrinking in [true, false] {
             let fixture = Fixture()
             var initial = fixture.layout(x: shrinking ? 330 : 400, tabbed: true)
-            initial.scrollOffset = 40
+            initial.scrollOffset = CGPoint(x: 0, y: 40)
             fixture.renderer.updateLayout(initial, state: fixture.state, caretAnimated: false, update: .immediate)
             fixture.renderer.updatePresentation(initial, state: fixture.state)
             let expected = try XCTUnwrap(initial.tabControls(for: initial.workspaceSections[0]).first)
             var destination = fixture.layout(x: shrinking ? 400 : 330, tabbed: true)
-            destination.scrollOffset = 60
+            destination.scrollOffset = CGPoint(x: 0, y: 60)
             fixture.renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .structural)
             let control = try XCTUnwrap(fixture.renderer.tabControlLayers[fixture.handle])
             let card = try XCTUnwrap(fixture.renderer.windowLayers[fixture.handle])
@@ -219,7 +214,7 @@ final class OverviewStructuralMotionTests: XCTestCase {
         let card = try XCTUnwrap(fixture.renderer.windowLayers[fixture.handle])
         let start = card.root.frame
         var layout = fixture.layout(x: 330)
-        layout.scrollOffset = 140
+        layout.scrollOffset = CGPoint(x: 0, y: 140)
         fixture.renderer.updateLayout(layout, state: fixture.state, caretAnimated: false, update: .structural)
         let displayedContent = OverviewLayerMotion.displayedFrame(of: fixture.renderer.content)
         let displayedCard = card.displayedFrame.offsetBy(dx: displayedContent.minX, dy: displayedContent.minY)
@@ -230,9 +225,9 @@ final class OverviewStructuralMotionTests: XCTestCase {
             fixture.handle
         )
         let chromePoint = fixture.renderer.layoutPoint(at: CGPoint(x: 150, y: 320), layout: layout)
-        XCTAssertEqual(layout.ribbonSection(at: chromePoint)?.workspaceId, fixture.workspaceId)
+        XCTAssertEqual(layout.workspaceSection(at: chromePoint)?.workspaceId, fixture.workspaceId)
         let frozen = fixture.renderer.freezingReflow(in: layout)
-        XCTAssertEqual(frozen.scrollOffset, 0)
+        XCTAssertEqual(frozen.scrollOffset, .zero)
         fixture.renderer.cancelAnimation()
         fixture.renderer.updatePresentation(frozen, state: fixture.state)
         XCTAssertEqual(card.root.frame, start)
@@ -243,13 +238,13 @@ final class OverviewStructuralMotionTests: XCTestCase {
     func testStructuralScrollKeepsCardsAndChromeVisibleAlongPresentationPath() throws {
         let fixture = Fixture()
         var layout = fixture.layout(x: 70)
-        layout.scrollOffset = -500
+        layout.scrollOffset = CGPoint(x: 0, y: -500)
         fixture.renderer.updateLayout(layout, state: fixture.state, caretAnimated: false, update: .structural)
         let card = try XCTUnwrap(fixture.renderer.windowLayers[fixture.handle])
-        let chrome = try XCTUnwrap(fixture.renderer.chromeSections[fixture.workspaceId])
+        let block = try XCTUnwrap(fixture.renderer.blockLayers[fixture.workspaceId]).root
 
         XCTAssertFalse(card.root.isHidden)
-        XCTAssertFalse(chrome.isHidden)
+        XCTAssertFalse(block.isHidden)
         XCTAssertTrue(
             fixture.renderer.visibleContentRect(for: layout, state: fixture.state)
                 .contains(card.displayedFrame)
@@ -280,7 +275,7 @@ final class OverviewStructuralMotionTests: XCTestCase {
         let card = try XCTUnwrap(fixture.renderer.windowLayers[fixture.handle])
         fixture.renderer.updateLayout(layout, state: fixture.state, caretAnimated: false, update: .structural)
         card.cancelAnimation()
-        for layer in fixture.renderer.ribbonMotionLayers { OverviewLayerMotion.remove(from: layer) }
+        for layer in fixture.renderer.chromeMotionLayers { OverviewLayerMotion.remove(from: layer) }
         XCTAssertFalse(fixture.renderer.isReflowing)
         fixture.renderer.updatePresentation(layout, state: fixture.state)
         XCTAssertNil(card.root.animation(forKey: "overview.position"))
@@ -312,44 +307,9 @@ final class OverviewStructuralMotionTests: XCTestCase {
     }
 
     @MainActor
-    func testViewportPanMovesColumnChromeWithCardsInBothOrientations() throws {
-        for orientation in [Monitor.Orientation.horizontal, .vertical] {
-            let fixture = Fixture()
-            let initial = fixture.layout(x: 120, tabbed: true, orientation: orientation)
-            fixture.renderer.updateLayout(initial, state: fixture.state, caretAnimated: false, update: .immediate)
-            fixture.renderer.updatePresentation(initial, state: fixture.state)
-            let card = try XCTUnwrap(fixture.renderer.windowLayers[fixture.handle])
-            let start = card.displayedFrame
-            let column = try XCTUnwrap(fixture.renderer.columnLayers[fixture.workspaceId]?[0])
-            let destination = fixture.layout(
-                x: orientation == .horizontal ? 330 : 120,
-                y: orientation == .vertical ? 280 : 120,
-                tabbed: true,
-                orientation: orientation
-            )
-            fixture.renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .viewport)
-
-            XCTAssertTrue(fixture.renderer.columnLayers[fixture.workspaceId]?[0] === column)
-            let columnFrame = OverviewLayerMotion.displayedFrame(of: column)
-                .offsetBy(dx: fixture.ribbon.minX, dy: fixture.ribbon.minY)
-            XCTAssertEqual(columnFrame, start)
-            XCTAssertEqual(card.displayedFrame, start)
-            XCTAssertTrue(try XCTUnwrap(column.superlayer).masksToBounds)
-            XCTAssertEqual(column.superlayer?.frame, fixture.ribbon)
-            XCTAssertNil(card.root.animation(forKey: "overview.opacity"))
-            let spring = try XCTUnwrap(column.animation(forKey: "overview.position") as? CASpringAnimation)
-            let frequency = CGFloat(2 * Double.pi / OverviewNativeTransition.response)
-            XCTAssertEqual(spring.stiffness, frequency * frequency)
-            XCTAssertEqual(spring.damping, 2 * sqrt(spring.stiffness * spring.mass))
-            fixture.renderer.cancelReflow()
-            XCTAssertNil(column.animation(forKey: "overview.position"))
-        }
-    }
-
-    @MainActor
     func testViewportEntrySlidesAnExistingCardWithoutStructuralArrivalFade() throws {
         let fixture = Fixture()
-        let initial = fixture.layout(x: 650)
+        let initial = fixture.layout(x: 900)
         fixture.renderer.updateLayout(initial, state: fixture.state, caretAnimated: false, update: .immediate)
         fixture.renderer.updatePresentation(initial, state: fixture.state)
         let card = try XCTUnwrap(fixture.renderer.windowLayers[fixture.handle])
@@ -358,7 +318,10 @@ final class OverviewStructuralMotionTests: XCTestCase {
             fixture.layout(x: 150), state: fixture.state, caretAnimated: false, update: .viewport
         )
         let motion = try XCTUnwrap(card.root.animation(forKey: "overview.position") as? CABasicAnimation)
-        XCTAssertEqual((motion.fromValue as? NSValue)?.pointValue.x, 750)
+        XCTAssertEqual(
+            (motion.fromValue as? NSValue)?.pointValue.x,
+            initial.window(for: fixture.handle)?.overviewFrame.midX
+        )
         XCTAssertFalse(card.root.isHidden)
         XCTAssertNil(card.root.animation(forKey: "overview.opacity"))
     }
@@ -369,10 +332,10 @@ final class OverviewStructuralMotionTests: XCTestCase {
         let card = try XCTUnwrap(fixture.renderer.windowLayers[fixture.handle])
         let start = card.root.position
         var destination = fixture.layout(x: 330)
-        destination.scrollOffset = 100
+        destination.scrollOffset = CGPoint(x: 0, y: 100)
         fixture.renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .viewport)
         destination = fixture.layout(x: 200)
-        destination.scrollOffset = 40
+        destination.scrollOffset = CGPoint(x: 0, y: 40)
         fixture.renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .viewport)
         let motion = try XCTUnwrap(card.root.animation(forKey: "overview.position") as? CABasicAnimation)
         XCTAssertEqual((motion.fromValue as? NSValue)?.pointValue, start)
@@ -381,7 +344,7 @@ final class OverviewStructuralMotionTests: XCTestCase {
             fixture.handle
         )
         let frozen = fixture.renderer.freezingReflow(in: destination)
-        XCTAssertEqual(frozen.scrollOffset, 0)
+        XCTAssertEqual(frozen.scrollOffset, .zero)
         XCTAssertEqual(frozen.window(for: fixture.handle)?.overviewFrame, card.displayedFrame)
         let close = OverviewNativeTransition(generation: 2, startTime: CACurrentMediaTime(), from: 1, to: 0)
         let item = try XCTUnwrap(destination.window(for: fixture.handle))
@@ -397,155 +360,54 @@ final class OverviewStructuralMotionTests: XCTestCase {
     }
 
     @MainActor
-    func testRibbonBackgroundReflowsAndRetargetsFromDisplayedBounds() throws {
+    func testABlockGrowsAndMovesWithItsWindows() throws {
         let fixture = Fixture()
-        let base = CGRect(x: 200, y: 100, width: 200, height: 250)
-        let initial = fixture.layout(x: 220, width: 160, tabbed: true, visibleFrame: base)
+        let small = CGRect(x: 100, y: 100, width: 300, height: 250)
+        let initial = fixture.layout(x: 120, width: 160, block: small)
         fixture.renderer.updateLayout(initial, state: fixture.state, caretAnimated: false, update: .immediate)
         fixture.renderer.updatePresentation(initial, state: fixture.state)
-        let retained = try XCTUnwrap(fixture.renderer.ribbonLayers[fixture.workspaceId])
-        for destination in [
-            fixture.layout(x: 70, tabbed: true, visibleFrame: base),
-            fixture.layout(x: 410, width: 240, tabbed: true, visibleFrame: base)
-        ] {
+        let block = try XCTUnwrap(fixture.renderer.blockLayers[fixture.workspaceId])
+        for target in [CGRect(x: 60, y: 80, width: 500, height: 300), CGRect(x: 200, y: 90, width: 420, height: 280)] {
+            let destination = fixture.layout(x: target.minX + 20, block: target)
             fixture.renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .viewport)
-            let current = try XCTUnwrap(fixture.renderer.ribbonLayers[fixture.workspaceId])
-            XCTAssertTrue(current.wallpaper === retained.wallpaper)
-            XCTAssertTrue(current.shade === retained.shade)
-            for layer in [current.wallpaper, current.shade] {
-                XCTAssertEqual(OverviewLayerMotion.displayedFrame(of: layer), base)
-                XCTAssertEqual(layer.frame, destination.backgroundFrame(for: destination.workspaceSections[0]))
-                let spring = try XCTUnwrap(layer.animation(forKey: "overview.bounds") as? CASpringAnimation)
-                XCTAssertEqual((spring.fromValue as? NSValue)?.rectValue.size, base.size)
+
+            XCTAssertTrue(fixture.renderer.blockLayers[fixture.workspaceId] === block)
+            XCTAssertEqual(OverviewLayerMotion.displayedFrame(of: block.root), small)
+            XCTAssertEqual(block.root.frame, target)
+            let card = try XCTUnwrap(fixture.renderer.windowLayers[fixture.handle])
+            for layer in [block.root, card.root] {
+                let spring = try XCTUnwrap(layer.animation(forKey: "overview.position") as? CASpringAnimation)
                 let frequency = CGFloat(2 * Double.pi / OverviewNativeTransition.response)
                 XCTAssertEqual(spring.stiffness, frequency * frequency)
+                XCTAssertEqual(spring.damping, 2 * sqrt(spring.stiffness * spring.mass))
             }
         }
-        fixture.renderer.cancelReflow()
-        let narrow = fixture.layout(x: 220, width: 160, tabbed: true, visibleFrame: base)
-        fixture.renderer.updateLayout(narrow, state: fixture.state, caretAnimated: false, update: .structural)
-        XCTAssertEqual(retained.wallpaper.frame, base)
-        XCTAssertNotNil(retained.wallpaper.animation(forKey: "overview.bounds"))
     }
 
     @MainActor
-    func testRibbonTakeoverFreezesBackgroundCardsAndColumnsTogether() throws {
+    func testTakingOverMidwayFreezesBlocksAndWindowsTogether() throws {
         let fixture = Fixture()
-        let base = CGRect(x: 200, y: 100, width: 200, height: 250)
-        let initial = fixture.layout(x: 120, tabbed: true, visibleFrame: base)
-        fixture.renderer.updateLayout(initial, state: fixture.state, caretAnimated: false, update: .immediate)
-        fixture.renderer.updatePresentation(initial, state: fixture.state)
-        let background = try XCTUnwrap(fixture.renderer.ribbonLayers[fixture.workspaceId]).wallpaper
-        let displayed = background.frame
-        let destination = fixture.layout(x: 410, width: 240, tabbed: true, visibleFrame: base)
+        let initial = fixture.layout(x: 120)
+        let destination = fixture.layout(x: 410, width: 240, block: CGRect(x: 380, y: 80, width: 300, height: 300))
         fixture.renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .viewport)
+        let block = try XCTUnwrap(fixture.renderer.blockLayers[fixture.workspaceId]).root
+        let card = try XCTUnwrap(fixture.renderer.windowLayers[fixture.handle]).root
+        let shownBlock = CGRect(x: 220, y: 90, width: 350, height: 275)
+        let shownCard = CGRect(x: 265, y: 120, width: 220, height: 180)
+        setDisplayedFrame(shownBlock, on: block)
+        setDisplayedFrame(shownCard, on: card)
+
         let frozen = fixture.renderer.freezingReflow(in: destination)
         fixture.renderer.cancelAnimation()
-        fixture.renderer.updateLayout(frozen, state: fixture.state, caretAnimated: false)
-        fixture.renderer.updatePresentation(frozen, state: fixture.state)
 
-        XCTAssertEqual(background.frame, displayed)
-        XCTAssertEqual(
-            frozen.niriColumnsByWorkspace[fixture.workspaceId]?.first?.frame,
-            initial.niriColumnsByWorkspace[fixture.workspaceId]?.first?.frame
-        )
-        XCTAssertEqual(
-            frozen.window(for: fixture.handle)?.overviewFrame,
-            initial.window(for: fixture.handle)?.overviewFrame
-        )
+        XCTAssertEqual(frozen.window(for: fixture.handle)?.overviewFrame, shownCard)
+        XCTAssertEqual(block.frame, shownBlock)
         XCTAssertFalse(fixture.renderer.isReflowing)
-        XCTAssertNil(background.animation(forKey: "overview.position"))
-        XCTAssertNil(background.animation(forKey: "overview.bounds"))
-    }
-
-    @MainActor
-    func testAnimatedWallpaperCoversCardsWhileCrossingEitherRibbonEdgeAndShrinking() throws {
-        for (start, end) in [
-            (CGRect(x: 120, y: 120, width: 200, height: 180), CGRect(x: 410, y: 120, width: 240, height: 180)),
-            (CGRect(x: 410, y: 120, width: 240, height: 180), CGRect(x: 120, y: 120, width: 200, height: 180)),
-            (CGRect(x: 330, y: 120, width: 200, height: 180), CGRect(x: -80, y: 120, width: 240, height: 180)),
-            (CGRect(x: -80, y: 120, width: 240, height: 180), CGRect(x: 330, y: 120, width: 200, height: 180))
-        ] {
-            let fixture = Fixture()
-            let base = CGRect(x: 200, y: 100, width: 200, height: 250)
-            let initial = fixture.layout(x: start.minX, width: start.width, tabbed: true, visibleFrame: base)
-            fixture.renderer.updateLayout(initial, state: fixture.state, caretAnimated: false, update: .immediate)
-            fixture.renderer.updatePresentation(initial, state: fixture.state)
-            let destination = fixture.layout(x: end.minX, width: end.width, tabbed: true, visibleFrame: base)
-            fixture.renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .viewport)
-            let card = try XCTUnwrap(fixture.renderer.windowLayers[fixture.handle])
-            let column = try XCTUnwrap(fixture.renderer.columnLayers[fixture.workspaceId]?[0])
-            for fraction: CGFloat in [0, 0.25, 0.5, 0.75, 1] {
-                let cardFrame = interpolatedAnimationFrame(card.root, fraction: fraction).intersection(fixture.ribbon)
-                let columnFrame = interpolatedAnimationFrame(column, fraction: fraction)
-                    .offsetBy(dx: fixture.ribbon.minX, dy: fixture.ribbon.minY).intersection(fixture.ribbon)
-                for background in fixture.renderer.ribbonMotionLayers {
-                    let clip = try XCTUnwrap(background.superlayer)
-                    XCTAssertTrue(clip.masksToBounds)
-                    XCTAssertEqual(clip.cornerRadius, OverviewRenderStyle.Metrics.ribbonCornerRadius)
-                    let frame = interpolatedAnimationFrame(background, fraction: fraction).intersection(clip.bounds)
-                    XCTAssertTrue(frame.contains(cardFrame), "Background \(frame) must contain card \(cardFrame)")
-                    XCTAssertTrue(frame.contains(columnFrame))
-                    XCTAssertTrue(fixture.ribbon.contains(frame))
-                }
-            }
-        }
-    }
-
-    @MainActor
-    private func interpolatedAnimationFrame(_ layer: CALayer, fraction: CGFloat) -> CGRect {
-        let position = layer.animation(forKey: "overview.position") as? CABasicAnimation
-        let bounds = layer.animation(forKey: "overview.bounds") as? CABasicAnimation
-        let fromPosition = (position?.fromValue as? NSValue)?.pointValue ?? layer.position
-        let fromBounds = (bounds?.fromValue as? NSValue)?.rectValue ?? layer.bounds
-        let width = fromBounds.width + (layer.bounds.width - fromBounds.width) * fraction
-        let height = fromBounds.height + (layer.bounds.height - fromBounds.height) * fraction
-        return CGRect(
-            x: fromPosition.x + (layer.position.x - fromPosition.x) * fraction - width * layer.anchorPoint.x,
-            y: fromPosition.y + (layer.position.y - fromPosition.y) * fraction - height * layer.anchorPoint.y,
-            width: width, height: height
-        )
-    }
-
-    @MainActor
-    func testRibbonTakeoverPreservesIntermediateBoundsWhenContentCrossesDesktopEdges() throws {
-        let fixture = Fixture()
-        let base = CGRect(x: 200, y: 100, width: 200, height: 250)
-        let initial = fixture.layout(x: 120, tabbed: true, visibleFrame: base)
-        fixture.renderer.updateLayout(initial, state: fixture.state, caretAnimated: false, update: .immediate)
-        fixture.renderer.updatePresentation(initial, state: fixture.state)
-        let destination = fixture.layout(x: 410, width: 240, tabbed: true, visibleFrame: base)
-        fixture.renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .viewport)
-        let intermediateCard = CGRect(x: 265, y: 120, width: 220, height: 180)
-        let intermediateBackground = CGRect(x: 160, y: 100, width: 365, height: 250)
-        for card in fixture.renderer.windowLayers.values {
-            setDisplayedFrame(intermediateCard, on: card.root)
-        }
-        let column = try XCTUnwrap(fixture.renderer.columnLayers[fixture.workspaceId]?[0])
-        setDisplayedFrame(intermediateCard.offsetBy(dx: -fixture.ribbon.minX, dy: -fixture.ribbon.minY), on: column)
-        for layer in fixture.renderer.ribbonMotionLayers { setDisplayedFrame(intermediateBackground, on: layer) }
-
-        let frozen = fixture.renderer.freezingReflow(in: destination)
-        fixture.renderer.cancelAnimation()
-        fixture.renderer.updatePresentation(frozen, state: fixture.state)
-
-        XCTAssertEqual(frozen.window(for: fixture.handle)?.overviewFrame, intermediateCard)
-        XCTAssertEqual(frozen.niriColumnsByWorkspace[fixture.workspaceId]?.first?.frame, intermediateCard)
-        for layer in fixture.renderer.ribbonMotionLayers {
-            XCTAssertEqual(layer.frame, intermediateBackground)
-            let clip = try XCTUnwrap(layer.superlayer)
-            XCTAssertTrue(clip.masksToBounds)
-            XCTAssertEqual(clip.frame, fixture.ribbon)
-            XCTAssertEqual(clip.bounds, fixture.ribbon)
-            XCTAssertTrue(layer.frame.intersection(clip.bounds).contains(intermediateCard.intersection(fixture.ribbon)))
+        for layer in [block, card] {
             XCTAssertNil(layer.animation(forKey: "overview.position"))
             XCTAssertNil(layer.animation(forKey: "overview.bounds"))
         }
-        fixture.renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .viewport)
-        for layer in fixture.renderer.ribbonMotionLayers {
-            XCTAssertEqual(OverviewLayerMotion.displayedFrame(of: layer), intermediateBackground)
-            XCTAssertEqual(layer.frame, destination.backgroundFrame(for: destination.workspaceSections[0]))
-        }
+        XCTAssertEqual(initial.workspaceSections.count, frozen.workspaceSections.count)
     }
 
     @MainActor
@@ -561,44 +423,36 @@ final class OverviewStructuralMotionTests: XCTestCase {
     }
 
     @MainActor
-    func testRibbonMotionCancelsForImmediateAndReducedMotionUpdatesAndWorkspaceRemoval() throws {
+    func testBlockMotionEndsForImmediateAndReducedMotionUpdatesAndWithItsWorkspace() throws {
         for reducedMotion in [false, true] {
             let fixture = Fixture()
-            let base = CGRect(x: 200, y: 100, width: 200, height: 250)
-            let initial = fixture.layout(x: 220, width: 160, visibleFrame: base)
-            fixture.renderer.updateLayout(initial, state: fixture.state, caretAnimated: false, update: .immediate)
-            fixture.renderer.updatePresentation(initial, state: fixture.state)
-            let destination = fixture.layout(x: 70, visibleFrame: base)
+            let destination = fixture.layout(x: 270, block: CGRect(x: 250, y: 80, width: 300, height: 300))
             fixture.renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .viewport)
-            let layers = try XCTUnwrap(fixture.renderer.ribbonLayers[fixture.workspaceId])
+            let block = try XCTUnwrap(fixture.renderer.blockLayers[fixture.workspaceId])
+            XCTAssertTrue(fixture.renderer.isReflowing)
             fixture.renderer.updateLayout(
                 destination, state: fixture.state, caretAnimated: false,
                 update: reducedMotion ? .preserve : .immediate, animationsEnabled: !reducedMotion
             )
+
             XCTAssertFalse(fixture.renderer.isReflowing)
-            for layer in [layers.wallpaper, layers.shade] {
-                XCTAssertNil(layer.animation(forKey: "overview.position"))
-                XCTAssertNil(layer.animation(forKey: "overview.bounds"))
-                XCTAssertEqual(layer.frame, destination.backgroundFrame(for: destination.workspaceSections[0]))
-            }
+            for layer in block.motionLayers { XCTAssertNil(layer.animation(forKey: "overview.position")) }
+            XCTAssertEqual(block.root.frame, destination.workspaceSections[0].sectionFrame)
             fixture.renderer.updateLayout(.init(), state: fixture.state, caretAnimated: false, update: .immediate)
-            XCTAssertTrue(fixture.renderer.ribbonLayers.isEmpty)
-            XCTAssertNil(layers.wallpaper.superlayer?.superlayer?.superlayer)
+            XCTAssertTrue(fixture.renderer.blockLayers.isEmpty)
+            XCTAssertNil(block.root.superlayer)
+            XCTAssertNil(block.header.superlayer)
         }
     }
 
     @MainActor
-    func testBackgroundOnlyMotionKeepsReflowAliveUntilNativeCompletion() throws {
+    func testMotionOfBlocksAloneKeepsTheMovementAliveUntilItEnds() throws {
         let fixture = Fixture()
-        let base = CGRect(x: 200, y: 100, width: 200, height: 250)
-        let initial = fixture.layout(x: 220, width: 160, visibleFrame: base)
-        fixture.renderer.updateLayout(initial, state: fixture.state, caretAnimated: false, update: .immediate)
-        fixture.renderer.updatePresentation(initial, state: fixture.state)
-        let destination = fixture.layout(x: 70, visibleFrame: base)
+        let destination = fixture.layout(x: 70, block: CGRect(x: 60, y: 80, width: 500, height: 300))
         fixture.renderer.updateLayout(destination, state: fixture.state, caretAnimated: false, update: .viewport)
         for card in fixture.renderer.windowLayers.values { card.cancelAnimation() }
         XCTAssertTrue(fixture.renderer.isReflowing)
-        for layer in fixture.renderer.ribbonMotionLayers { OverviewLayerMotion.remove(from: layer) }
+        for layer in fixture.renderer.chromeMotionLayers { OverviewLayerMotion.remove(from: layer) }
         XCTAssertFalse(fixture.renderer.isReflowing)
         fixture.renderer.updatePresentation(destination, state: fixture.state)
         XCTAssertNil(fixture.renderer.reflowTransition)
@@ -610,7 +464,7 @@ final class OverviewStructuralMotionTests: XCTestCase {
         let tabHandle = WindowHandle(id: WindowToken(pid: 1, windowId: 2))
         let workspaceId = UUID()
         let renderer = OverviewLayerRenderer()
-        let ribbon = CGRect(x: 100, y: 100, width: 400, height: 250)
+        let block = CGRect(x: 100, y: 100, width: 400, height: 250)
         let state = OverviewRenderState(
             searchQuery: "",
             selectedWindowHandle: nil,
@@ -645,8 +499,8 @@ final class OverviewStructuralMotionTests: XCTestCase {
             width: CGFloat = 200,
             handle: WindowHandle? = nil,
             tabbed: Bool = false,
-            orientation: Monitor.Orientation = .horizontal,
-            visibleFrame: CGRect? = nil
+            floating: Bool = false,
+            block: CGRect? = nil
         ) -> OverviewLayout {
             var item = OverviewWindowItem(
                 handle: handle ?? self.handle,
@@ -659,18 +513,17 @@ final class OverviewStructuralMotionTests: XCTestCase {
                 overviewFrame: CGRect(x: x, y: y, width: width, height: 180),
                 matchesSearch: true
             )
-            item.isTiled = true
+            item.isTiled = !floating
             var section = OverviewWorkspaceSection(
                 workspaceId: workspaceId,
+                number: "1",
                 name: "Workspace",
                 windows: [item],
-                sectionFrame: ribbon,
+                sectionFrame: block ?? self.block,
                 labelFrame: .zero,
-                gridFrame: ribbon,
+                contentFrame: block ?? self.block,
                 isActive: true,
-                visibleFrame: visibleFrame ?? ribbon,
-                ribbonFrame: ribbon,
-                orientation: orientation
+                visibleFrame: block ?? self.block
             )
             var layout = OverviewLayout()
             if tabbed {

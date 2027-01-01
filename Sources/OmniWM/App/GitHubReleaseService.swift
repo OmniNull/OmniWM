@@ -52,11 +52,15 @@ struct GitHubReleaseService: GitHubReleaseFetching, Sendable {
         request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
 
+        try Task.checkCancellation()
         let (data, response) = try await session.data(for: request)
         guard let httpResponse = response as? HTTPURLResponse else {
             throw UpdateCoordinatorError.invalidResponse
         }
         guard (200 ... 299).contains(httpResponse.statusCode) else {
+            if let limit = CommunityGitHubBudget.rateLimit(httpResponse, receivedAt: .now), limit.limited {
+                throw CommunityGitHubBudget.Throttled(until: limit.until)
+            }
             throw UpdateCoordinatorError.badStatus(httpResponse.statusCode)
         }
         return data

@@ -13,6 +13,11 @@ local function button(title, action)
     return presentation.button(title, action or consume, action ~= nil)
 end
 
+local function choice(title, action)
+    return ui.stack{ w = (WIDTH - 32) / 2, h = 30, radius = 8, fill = "foreground/0.1", hover = "foreground/0.18",
+        cursor = "pointer", onClick = action, presentation.text{ text = title } }
+end
+
 local function visibleItems(value)
     if not value then return {} end
     if not value.dispatched or #value.dispatched == 0 then return value.items or {} end
@@ -350,14 +355,16 @@ local function batchMessage(batch)
     return nil
 end
 
+local function needsSetup(value)
+    return value and (value.state == "accessDenied" or value.state == "unavailable")
+end
+
 local function status(value)
     if not value then
         return "Loading notifications…"
     end
-    if value.state == "accessDenied" then
-        return "Notification database access is denied. Check Full Disk Access in System Settings."
-    elseif value.state == "unavailable" then
-        return "The notification database is unavailable."
+    if needsSetup(value) then
+        return nil
     elseif value.state == "queryError" then
         return "The notification database could not be read."
     elseif value.state == "malformed" then
@@ -378,7 +385,6 @@ function render(ctx)
     local count = #visibleItems(value)
     local native = ctx.select("settings", "native") == true
     local issue = status(value)
-    if native and value and value.state == "accessDenied" then issue = nil end
     local scale = presentation.scale(ctx)
     local rows = { gap = 4 * scale, onClick = if native then "notifications center" else ui.popout,
         help = issue or "Notifications",
@@ -396,6 +402,17 @@ end
 function popout(ctx)
     local value = ctx.data.notifications
     syncReplies(ctx, value)
+    if needsSetup(value) then
+        return presentation.panel(ctx, { w = WIDTH, pad = 12, gap = 10, center = false,
+            presentation.text{ text = "Notifications", style = "bold" },
+            presentation.text{ text = if value.state == "accessDenied"
+                then "To show notifications here, OmniWM needs Full Disk Access. Click it in System Settings, then add OmniWM with the plus sign."
+                else "Notifications can’t be read right now. Check that OmniWM has Full Disk Access.",
+                maxWidth = WIDTH - 24, lines = 3, color = "secondaryForeground" },
+            ui.row{ w = WIDTH - 24, gap = 8,
+                choice("Open macOS’s List", "notifications center"),
+                choice("Set Up…", "notifications settings") } })
+    end
     local items = visibleItems(value)
     local busy = value and ((value.action and value.action.state == "pending") or (value.dismissAll and value.dismissAll.active))
     local pages = math.max(1, math.ceil(#items / PAGE))

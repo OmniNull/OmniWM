@@ -41,7 +41,11 @@ final class OverviewCanonicalGeometryTests: XCTestCase {
 
     func testSingleWindowFitMatchesSolverInBothOrientationsWithoutChangingLiveFrames() throws {
         for orientation in [Monitor.Orientation.horizontal, .vertical] {
-            for fit in [SingleWindowFit.fullScreen, SingleWindowFit(mode: .custom, width: 530, height: 410)] {
+            for fit in [
+                SingleWindowFit.fullScreen,
+                SingleWindowFit(mode: .custom, width: 530, height: 410),
+                SingleWindowFit(mode: .widthPercent, widthPercent: 73)
+            ] {
                 let fixture = makeFixture(count: 1, orientation: orientation)
                 fixture.engine.singleWindowFit = fit
                 let window = fixture.windows[0]
@@ -82,6 +86,97 @@ final class OverviewCanonicalGeometryTests: XCTestCase {
             case .vertical:
                 XCTAssertEqual(first.minX - last.maxX, 12)
                 XCTAssertEqual(first.height, last.height)
+            }
+        }
+    }
+
+    func testAColumnThatIsStillGrowingIsShownAtTheSizeItWillHave() throws {
+        for orientation in [Monitor.Orientation.horizontal, .vertical] {
+            var fixture = makeFixture(count: 4, orientation: orientation)
+            try stack(fixture.windows[1], into: fixture.windows[0], fixture: &fixture)
+            _ = fixture.layout()
+            let resting = try fixture.snapshot()
+            let column = try XCTUnwrap(fixture.engine.column(of: fixture.windows[0]))
+            let span = (orientation == .horizontal ? column.cachedWidth : column.cachedHeight) * 1.5
+            func grow(animated: Bool) {
+                if orientation == .horizontal {
+                    column.animateWidthTo(newWidth: span, clock: AnimationClock(), config: .snappy, animated: animated)
+                } else {
+                    column.animateHeightTo(
+                        newHeight: span,
+                        clock: AnimationClock(),
+                        config: .snappy,
+                        animated: animated
+                    )
+                }
+            }
+            grow(animated: true)
+            let growing = try fixture.snapshot()
+            XCTAssertNotEqual(growing, resting)
+            grow(animated: false)
+            XCTAssertEqual(try fixture.snapshot(), growing)
+        }
+    }
+
+    func testOpeningDuringInteractiveResizeUsesTheLiveColumnOnEitherAxis() throws {
+        for orientation in [Monitor.Orientation.horizontal, .vertical] {
+            let fixture = makeFixture(count: 3, orientation: orientation)
+            let window = fixture.windows[0]
+            _ = fixture.layout()
+            let frame = try XCTUnwrap(window.frame)
+            let horizontal = orientation == .horizontal
+            let start = horizontal ? CGPoint(x: frame.maxX, y: frame.midY) : CGPoint(x: frame.midX, y: frame.maxY)
+            let next = horizontal ? CGPoint(x: start.x + frame.width / 4, y: start.y)
+                : CGPoint(x: start.x, y: start.y + frame.height / 4)
+            XCTAssertTrue(fixture.engine.interactiveResizeBegin(
+                windowId: window.id, edges: horizontal ? .right : .top, startLocation: start,
+                in: fixture.workspaceId, orientation: orientation
+            ))
+            XCTAssertTrue(fixture.engine.interactiveResizeUpdate(
+                currentLocation: next, monitorFrame: fixture.area.workingFrame, gaps: fixture.geometry.gaps
+            ))
+            _ = fixture.layout()
+            let resized = try XCTUnwrap(window.frame)
+            XCTAssertNotEqual(resized.size, frame.size)
+            let snapshot = try fixture.snapshot()
+            XCTAssertEqual(window.frame, resized)
+            XCTAssertNotNil(fixture.engine.interactiveResize)
+            try assertMatchesCanonicalSolver(snapshot, fixture: fixture)
+        }
+    }
+
+    func testAnExcludedMembersMinimumDoesNotResizeThePreviewDuringAnAnimation() throws {
+        for orientation in [Monitor.Orientation.horizontal, .vertical] {
+            for tabbed in [false, true] {
+                var fixture = makeFixture(count: 4, orientation: orientation)
+                let hidden = fixture.windows[1]
+                let visible = fixture.windows[0]
+                try stack(hidden, into: visible, fixture: &fixture)
+                let column = try XCTUnwrap(fixture.engine.column(of: visible))
+                if tabbed { column.displayMode = .tabbed }
+                _ = fixture.layout()
+                let area = fixture.area.workingFrame
+                let span = orientation == .horizontal ? area.width : area.height
+                let minimum = orientation == .horizontal
+                    ? CGSize(width: span, height: 1) : CGSize(width: 1, height: span)
+                hidden.constraints = WindowSizeConstraints(minSize: minimum, maxSize: .zero, isFixed: false)
+                fixture.engine.setProjectionExclusions([hidden.token], in: fixture.workspaceId)
+                func resize(_ motion: MotionSnapshot) {
+                    fixture.engine.setContainerPrimarySpan(
+                        column, to: .fixed(span / 3), presetIndex: nil, context: NiriInteractionContext(
+                            workspaceId: fixture.workspaceId, motion: motion, workingFrame: area,
+                            gaps: fixture.geometry.gaps.horizontal, orientation: orientation
+                        ), state: &fixture.state
+                    )
+                }
+                let viewport = fixture.state
+                resize(.enabled)
+                fixture.state = viewport
+                let growing = try fixture.snapshot()
+                resize(.disabled)
+                fixture.state = viewport
+                let settled = try fixture.snapshot()
+                XCTAssertEqual(growing.columns.map(\.stripFrame), settled.columns.map(\.stripFrame))
             }
         }
     }
@@ -174,7 +269,9 @@ final class OverviewCanonicalGeometryTests: XCTestCase {
         XCTAssertFalse(snapshot.columns.flatMap(\.tiles).contains { $0.token == fixture.windows[1].token })
         try assertMatchesCanonicalSolver(snapshot, fixture: fixture)
     }
+}
 
+extension OverviewCanonicalGeometryTests {
     private func assertMatchesCanonicalSolver(
         _ snapshot: NiriOverviewWorkspaceSnapshot,
         fixture: Fixture,

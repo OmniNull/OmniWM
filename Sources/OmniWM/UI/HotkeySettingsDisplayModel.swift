@@ -105,29 +105,9 @@ enum HotkeyCaptureResult {
     }
 }
 
-enum HotkeyInputMonitoringStatus: Equatable {
-    case granted
-    case denied
-
-    init(granted: Bool) {
-        self = granted ? .granted : .denied
-    }
-
-    var displayText: String {
-        switch self {
-        case .granted:
-            "Granted"
-        case .denied:
-            "Denied"
-        }
-    }
-}
-
 enum HotkeySettingsDisplayModel {
     private static let defaultText = "Default"
     private static let unassignedText = "Unassigned"
-    private static let normalizedUnassigned = ActionCatalog.normalizedSearchTerm(unassignedText)
-    private static let normalizedDefault = ActionCatalog.normalizedSearchTerm(defaultText)
     struct Group: Identifiable {
         let category: HotkeyCategory
         let bindings: [HotkeyBinding]
@@ -142,17 +122,9 @@ enum HotkeySettingsDisplayModel {
         bindings: [HotkeyBinding],
         presentationShortcuts: PresentationShortcuts? = nil
     ) -> [Group] {
-        let normalizedQuery = ActionCatalog.normalizedSearchTerm(query)
-        var bindingsByCategory: [HotkeyCategory: [HotkeyBinding]] = [:]
-        for binding in bindings {
-            guard ActionCatalog.visibility(for: binding.id).map({ ![.unassignable, .niriSettings].contains($0) })
-                ?? true,
-                matchesSearch(normalizedQuery, binding: binding, presentationShortcuts: presentationShortcuts)
-            else { continue }
-            bindingsByCategory[binding.category, default: []].append(binding)
-        }
-        return HotkeyCategory.allCases.compactMap { category in
-            bindingsByCategory[category].map { Group(category: category, bindings: $0) }
+        let index = HotkeyIndex(bindings, presentation: presentationShortcuts)
+        return index.matching(HotkeyFilter(text: query)).map { group in
+            Group(category: group.id, bindings: group.indices.map { index.entries[$0].binding })
         }
     }
 
@@ -173,40 +145,6 @@ enum HotkeySettingsDisplayModel {
         return scriptCommands.filter {
             $0.name.localizedCaseInsensitiveContains(term) || $0.sourceLocation.localizedCaseInsensitiveContains(term)
         }
-    }
-
-    private static func matchesSearch(
-        _ normalizedQuery: String,
-        binding: HotkeyBinding,
-        presentationShortcuts: PresentationShortcuts?
-    ) -> Bool {
-        guard !normalizedQuery.isEmpty else { return true }
-        if let terms = ActionCatalog.normalizedSearchTerms(for: binding.id) {
-            if terms.contains(where: { $0.contains(normalizedQuery) }) { return true }
-        } else if ActionCatalog.normalizedSearchTerm(binding.command.displayName).contains(normalizedQuery)
-            || ActionCatalog.normalizedSearchTerm(binding.command.layoutCompatibility.rawValue)
-            .contains(normalizedQuery)
-        {
-            return true
-        }
-        func matches(_ trigger: HotkeyTrigger) -> Bool {
-            ActionCatalog.normalizedSearchTerm(displayString(for: trigger)).contains(normalizedQuery)
-                || ActionCatalog.normalizedSearchTerm(humanReadableString(for: trigger)).contains(normalizedQuery)
-        }
-
-        switch binding.binding {
-        case .unassigned:
-            return normalizedUnassigned.contains(normalizedQuery)
-        case .presentationDefault:
-            if normalizedDefault.contains(normalizedQuery) { return true }
-        case .chord,
-             .mouseButton:
-            return matches(binding.binding)
-        }
-        if let shortcut = ActionCatalog.spec(for: binding.command)?.defaultBinding, matches(.chord(shortcut)) {
-            return true
-        }
-        return presentationShortcuts?.chords(for: binding.command).contains { matches(.chord($0)) } == true
     }
 
     static func displayString(for binding: KeyBinding) -> String {
@@ -241,14 +179,6 @@ enum HotkeySettingsDisplayModel {
         case let .mouseButton(binding):
             return binding.humanReadableString
         }
-    }
-
-    static func inputMonitoringStatus(
-        preflightGranted: Bool,
-        requestIfNeeded: Bool,
-        requestGranted: Bool
-    ) -> HotkeyInputMonitoringStatus {
-        HotkeyInputMonitoringStatus(granted: preflightGranted || (requestIfNeeded && requestGranted))
     }
 }
 

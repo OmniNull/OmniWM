@@ -36,7 +36,10 @@ extension MouseEventHandler {
                   pullsTab: carriedWindow != nil, controller: controller
               ),
               let prepared = controller.crossDisplayDropPlan(for: preflight, unit: unit)
-        else { return true }
+        else {
+            setDragRefused(liveCrossDisplayMove == nil && state.nativeTitleBarDrag?.dwindleLiveDrag == true)
+            return true
+        }
 
         cancelLocalCrossDisplayDriver()
         guard let source = controller.workspaceManager.workspace(for: token) else {
@@ -88,6 +91,7 @@ extension MouseEventHandler {
                 unit: plan.unit, originWorkspaceId: source, workspaceId: source, snapshots: [:]
             )
         }
+        let arrival = controller.landing(of: plan)?.place
         guard captureLiveCrossDisplayWorkspace(source), captureLiveCrossDisplayWorkspace(drop.workspaceId),
               controller.performLiveCrossDisplayDrop(plan)
         else {
@@ -111,6 +115,8 @@ extension MouseEventHandler {
             cancelLiveCrossDisplayMove()
             return
         }
+        if let arrival { controller.dwindleEngine?.liveMoveArrived(at: arrival) }
+        setDragRefused(false)
         controller.layoutRefreshController.requestImmediateRelayout(
             reason: .interactiveGesture, affectedWorkspaceIds: [source, drop.workspaceId]
         )

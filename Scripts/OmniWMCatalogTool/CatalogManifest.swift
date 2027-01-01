@@ -125,6 +125,7 @@ struct CatalogManifest: Decodable {
     let category: String?
     let tags: StringList?
     let author: String?
+    let icon: String?
     let license: String?
     let api: Int?
     let minOmniWM: String?

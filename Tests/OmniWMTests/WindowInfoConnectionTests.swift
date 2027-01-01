@@ -19,6 +19,14 @@ private final class WindowInfoConnectionProbe: Sendable {
     }
 }
 
+extension FallbackFiringRecorder {
+    func firings(of key: String) -> Int {
+        let entry = "  \(key)="
+        return dump().split(separator: "\n").first { $0.hasPrefix(entry) }
+            .flatMap { Int($0.dropFirst(entry.count)) } ?? 0
+    }
+}
+
 @MainActor
 final class WindowInfoConnectionTests: XCTestCase {
     func testConnectionIsCreatedLazilyReusedAndReleasedOffMain() async throws {
@@ -51,6 +59,33 @@ final class WindowInfoConnectionTests: XCTestCase {
         XCTAssertEqual(probe.recorded, ["create", "read 42", "read 42", "release 42"])
     }
 
+    func testAHeldPictureLeavesWindowQueriesRunning() async throws {
+        let pictures = SkyLight.WindowInfoConnection(
+            mainConnectionId: 1, queue: DispatchQueue(label: name), create: { (.success, 42) }, release: { _ in }
+        )
+        let gate = DispatchSemaphore(value: 0)
+        let held = expectation(description: "picture held")
+        let picture = Task {
+            try await pictures.perform { cid in
+                held.fulfill()
+                gate.wait()
+                return cid
+            }
+        }
+        await fulfillment(of: [held], timeout: failureBound)
+        let answered = expectation(description: "window query answered")
+        let query = Task {
+            defer { answered.fulfill() }
+            return try await SkyLight.performWindowInfoQuery { [UInt32: WindowServerInfo]() }
+        }
+        await fulfillment(of: [answered], timeout: failureBound)
+        gate.signal()
+        let windows = try await query.value
+        XCTAssertEqual(windows?.isEmpty, true)
+        let connectionId = try await picture.value
+        XCTAssertEqual(connectionId, 42)
+    }
+
     func testFailedOrInvalidCreationCannotReadOrReleaseMainConnection() async throws {
         for (error, cid): (CGError, Int32) in [(.failure, 42), (.success, 0), (.success, 1)] {
             let probe = WindowInfoConnectionProbe()
@@ -71,6 +106,41 @@ final class WindowInfoConnectionTests: XCTestCase {
             _ = try await SkyLight.performWindowInfoQuery { [UInt32: WindowServerInfo]() }
             XCTAssertEqual(probe.recorded, ["create"])
         }
+    }
+
+    func testOnScreenWindowsNeedAConnection() {
+        for (error, cid): (CGError, Int32) in [(.failure, 42), (.success, 0), (.success, 1)] {
+            let connection = SkyLight.WindowInfoConnection(
+                mainConnectionId: 1, queries: SkyLight.shared.queries, create: { (error, cid) }, release: { _ in }
+            )
+            XCTAssertFalse(connection.visitOnScreenWindows { _ in
+                XCTFail("A refused connection has no windows to visit")
+                return true
+            })
+        }
+    }
+
+    func testOnScreenWindowsWithoutTheirQueryOpenNoConnection() {
+        let probe = WindowInfoConnectionProbe()
+        let connection = SkyLight.WindowInfoConnection(
+            mainConnectionId: 1,
+            create: {
+                probe.record("create")
+                return (.success, 42)
+            },
+            release: { probe.record("release \($0)") }
+        )
+        XCTAssertFalse(connection.visitOnScreenWindows { _ in true })
+        XCTAssertTrue(probe.recorded.isEmpty)
+    }
+
+    func testTheWindowListTakingOverIsRecorded() {
+        let recorded = FallbackFiringRecorder.shared.firings(of: "onScreenWindowQueryFailed")
+        XCTAssertEqual(
+            SkyLight.visitOnScreenWindows(on: nil) { _ in true },
+            OnScreenWindow.visitWindowList { _ in true }
+        )
+        XCTAssertEqual(FallbackFiringRecorder.shared.firings(of: "onScreenWindowQueryFailed"), recorded + 1)
     }
 
     func testUnusedConnectionDoesNotCreateOrRelease() async throws {

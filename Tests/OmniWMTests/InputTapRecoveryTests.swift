@@ -425,7 +425,7 @@ extension InputTapRecoveryTests {
     }
 
     func testOnlyMissingPermissionsLinkToSystemSettings() {
-        for permission: LaunchPermissionKind? in [nil, .accessibility, .inputMonitoring] {
+        for permission: PrivacyPage? in [nil, .windowControl, .inputMonitoring] {
             let failure = InputTapFailure(
                 keyboardFailures: 3,
                 mouseFailures: 1,
@@ -434,7 +434,7 @@ extension InputTapRecoveryTests {
             )
             let issue = DiagnosticsIssue(kind: .inputTapUnavailable(failure))
             XCTAssertTrue(issue.localizedMessage.contains("keyboard or mouse"))
-            XCTAssertEqual(issue.systemSettingsURLString, permission?.settingsURL?.absoluteString)
+            XCTAssertEqual(issue.systemSettingsURLString, permission?.url.absoluteString)
             XCTAssertEqual(issue.remediation.contains("Permissions appear enabled"), permission == nil)
         }
     }

@@ -109,9 +109,9 @@ struct LauncherEntry: Codable, Equatable, Identifiable, Sendable {
     var symbol: String {
         switch kind {
         case .application: "app.fill"
-        case .script: "doc.text"
+        case .script: "text.document"
         case .command,
-             .executable: "terminal"
+             .executable: "apple.terminal"
         }
     }
 

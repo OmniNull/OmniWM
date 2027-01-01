@@ -260,6 +260,21 @@ final class ShellStyleInstallerTests: XCTestCase {
         )
     }
 
+    func testANewWidgetOutlivesAnUpdateOfTheInstalledStyle() throws {
+        let listing = try XCTUnwrap(repository.styles().first)
+        let files = try repository.files(of: listing.name)
+        try install(listing, files: files)
+        XCTAssertTrue(try ShellProfiles.select(listing.name, in: shell))
+        let widget = "mine"
+        XCTAssertTrue(try ShellProfiles.create(widget, in: shell))
+        let source = shell.appendingPathComponent("widgets/\(widget)/init.luau")
+        XCTAssertEqual(ShellConfig.resolve(shellDirectory: shell).widget(widget), source)
+
+        try install(listing, files: files, replacing: true)
+        XCTAssertEqual(ShellConfig.resolve(shellDirectory: shell).widget(widget), source)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: source.path))
+    }
+
     func testAnInstalledStyleNoticesChangedAddedAndRemovedFiles() throws {
         let listing = try XCTUnwrap(repository.styles().first)
         try ShellStyleInstaller.install(repository.payload(for: listing), into: shell, replacing: false, day: day)

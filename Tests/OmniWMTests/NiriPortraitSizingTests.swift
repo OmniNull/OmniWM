@@ -806,13 +806,20 @@ final class NiriPortraitSizingTests: NiriInteractionTestCase {
             let spring = try XCTUnwrap(window.widthAnimation).animation
             XCTAssertGreaterThan(settled.width, initial.width)
             let start = window.animatedFrame(
-                from: settled, within: portraitFrame, at: spring.startTime, orientation: .vertical
+                from: settled, within: portraitFrame, at: spring.startTime, orientation: .vertical,
+                staysBelowTopBar: false
             )
             XCTAssertEqual(start.width, initial.width)
             XCTAssertEqual(start.height, initial.height)
             XCTAssertNil(window.heightAnimation)
             XCTAssertEqual(
-                window.animatedFrame(from: settled, within: portraitFrame, at: .infinity, orientation: .vertical),
+                window.animatedFrame(
+                    from: settled,
+                    within: portraitFrame,
+                    at: .infinity,
+                    orientation: .vertical,
+                    staysBelowTopBar: false
+                ),
                 settled
             )
         }

@@ -20,7 +20,7 @@ final class MouseEventHandler {
     var livePointer = LiveDragPointer()
     var liveDragSession: LiveDragSession?
     var liveCrossDisplayMove: LiveCrossDisplayMove?
-    var modifierDropPanel: ModifierDropPanel?
+    var existingDragSign: DragSign?
     var state = MouseInputState()
     var tapInputs = TapFilterInputs() {
         didSet {
@@ -43,6 +43,10 @@ final class MouseEventHandler {
         AXWindowService.framePreferFast($0)
     }
 
+    var hostedWindowFrameProvider: @MainActor (WindowToken) -> CGRect? = {
+        SkyLight.shared.getWindowBounds(UInt32($0.windowId)).map(ScreenCoordinateSpace.toAppKit(rect:))
+    }
+
     var nativeWindowFrameFallbackProvider: @MainActor (AXWindowRef) -> CGRect? = {
         try? AXWindowService.frame($0)
     }
@@ -52,7 +56,13 @@ final class MouseEventHandler {
     }
 
     var topmostWindowIdProvider: @MainActor (CGPoint) -> Int? = {
-        MouseEventHandler.topmostWindowId(at: $0)
+        MouseEventHandler.topmostWindowId(at: $0) {
+            MouseEventHandler._instance?.controller?.shellAppWindowManager.window(withWindowNumber: $0) != nil
+        }
+    }
+
+    var mouseWindowIdProvider: @MainActor (CGPoint) -> Int = {
+        NSWindow.windowNumber(at: $0, belowWindowWithWindowNumber: 0)
     }
 
     init(controller: WMController) {
@@ -99,7 +109,7 @@ final class MouseEventHandler {
         clearNativeTitleBarDrag()
         state.nativeResizeCorrectionsByWindowId.removeAll()
         cancelActiveMouseInteraction()
-        destroyModifierDropPanel()
+        existingDragSign?.destroy(in: controller?.ownedWindowRegistry)
         releaseEdgeResizeHold()
         tapInputs.capturedInteractionButton = nil
         tapInputs.capturedOtherMouseButton = nil
@@ -149,19 +159,27 @@ final class MouseEventHandler {
     }
 
     func beginPerformanceCapture() {
-        performanceCounters = MousePerformanceCounters()
+        performanceCounters = MousePerformanceCounters(
+            coastingBaseline: inputTapThread.swallowedCoasting.load(ordering: .relaxed)
+        )
         multitouchSource?.beginPerformanceCapture()
     }
 
     func performanceSnapshot() -> PerformanceSnapshot? {
         guard let performanceCounters else { return nil }
-        return performanceCounters.snapshot(multitouch: multitouchSource?.performanceSnapshot())
+        return performanceCounters.snapshot(
+            multitouch: multitouchSource?.performanceSnapshot(),
+            swallowedCoasting: inputTapThread.swallowedCoasting.load(ordering: .relaxed)
+        )
     }
 
     func endPerformanceCapture() -> PerformanceSnapshot? {
         guard let performanceCounters else { return nil }
         let multitouch = multitouchSource?.endPerformanceCapture()
-        let snapshot = performanceCounters.snapshot(multitouch: multitouch)
+        let snapshot = performanceCounters.snapshot(
+            multitouch: multitouch,
+            swallowedCoasting: inputTapThread.swallowedCoasting.load(ordering: .relaxed)
+        )
         self.performanceCounters = nil
         return snapshot
     }
@@ -312,6 +330,8 @@ extension MouseEventHandler {
         let latched = tapInputs.gesturePhase != .idle
             || tapInputs.consumeTrackpadScrollUntilAllTouchesLift
             || tapInputs.suppressTrackpadMomentumScroll
+        let claimsCoasting = tapInputs.suppressTrackpadMomentumScroll && tapInputs.gesturePhase == .idle
+            && !tapInputs.consumeTrackpadScrollUntilAllTouchesLift
         let inputSuppressed = isInputSuppressed
 
         inputTapThread.updateFilterSnapshot { snapshot in
@@ -323,6 +343,7 @@ extension MouseEventHandler {
             snapshot.scrollModifier = scrollFlags
             snapshot.minGestureFingers = minFingers
             snapshot.gestureActiveOrLatched = latched
+            snapshot.claimsCoasting = claimsCoasting
             snapshot.isInputSuppressed = inputSuppressed
         }
     }

@@ -54,6 +54,26 @@ final class SettingsExportApplicationTests: XCTestCase {
         }
     }
 
+    func testTabRailPositionPersistsAndImports() throws {
+        let directory = TestTemporaryDirectory.make(prefix: "OmniWMTabRailPositionTests")
+        let settings = SettingsStore(
+            persistence: SettingsFilePersistence(directory: directory, startWatching: false, deferSaves: false),
+            runtimeState: RuntimeStateStore(directory: directory, deferSaves: false)
+        )
+        XCTAssertEqual(settings.tabRailPosition, .left)
+
+        settings.tabRailPosition = .top
+
+        let saved = try SettingsLuauDocument(Data(contentsOf: settings.settingsFileURL)).export
+        XCTAssertEqual(saved.tabRailPosition, .top)
+        XCTAssertEqual(settings.toExport().tabRailPosition, .top)
+
+        var values = saved
+        values.tabRailPosition = .left
+        settings.applyExport(values)
+        XCTAssertEqual(settings.tabRailPosition, .left)
+    }
+
     func testTabRailModePersistsAndImportsEveryMode() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

@@ -1,3 +1,4 @@
+--!strict
 interval = 60
 
 function render(ctx)

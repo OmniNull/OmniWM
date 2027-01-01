@@ -122,6 +122,154 @@ final class ShellTextMeasureTests: XCTestCase {
         XCTAssertEqual(result.width, 0)
     }
 
+    static func attributed(_ text: String, _ font: CTFont, letterSpacing: Double = 0) -> NSAttributedString {
+        NSAttributedString(string: text, attributes: [
+            NSAttributedString.Key(kCTFontAttributeName as String): font,
+            NSAttributedString.Key(kCTTrackingAttributeName as String): letterSpacing
+        ])
+    }
+
+    static func lineEnds(
+        _ text: NSAttributedString, room: Float, limit: Int
+    ) -> (starts: [Int], cut: Bool, lines: [CTLine]) {
+        let all = ShellTextStyle.wrappedLines(text, width: CGFloat(room), limit: .max)
+        let starts = all.dropFirst().map { CTLineGetStringRange($0).location }
+        guard limit > 0, all.count > limit else { return (starts, false, all) }
+        let last = limit == 1 ? 0 : starts[limit - 2]
+        let rest = CTLineCreateWithAttributedString(
+            text.attributedSubstring(from: NSRange(location: last, length: text.length - last))
+        )
+        let width = CTLineGetTypographicBounds(rest, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(rest)
+        return (
+            Array(starts.prefix(limit - 1)), width > Double(room),
+            ShellTextStyle.wrappedLines(text, width: CGFloat(room), limit: limit)
+        )
+    }
+
+    private func labelSize(_ measurement: Measurement) -> Size2 {
+        let layout = SurfaceCoreBox()
+        withUnsafePointer(to: measurement.node) { node in
+            layout.core.apply(
+                UnsafeBufferPointer(start: node, count: 1), measure: shellMeasureText, shape: shellShapeText,
+                context: UnsafeMutableRawPointer(measurement.store.table), into: &layout.patches
+            )
+        }
+        return layout.core.rootSize
+    }
+
+    private final class SurfaceCoreBox {
+        var core = SurfaceCore(capacity: 1)
+        var patches = PatchBuffer(capacity: 1)
+    }
+
+    func testLetterSpacingAndLineHeightMeasureTheSameInAScriptAndInALabel() throws {
+        let fonts = try ShellFontFixture.fonts()
+        let word = "Window"
+        let paragraph = "A notification with several words that needs more than one line"
+        let room: Float = 120
+        let lineHeight: Float = 17.5
+        let limit = 9
+        for family in ["system", ShellFontFixture.family] {
+            for spacing in [1.25, -0.4] {
+                let base = "font='\(family)', size=14"
+                let plain = try measured(word, options: "{\(base)}", props: base, fonts: fonts)
+                let font = plain.store.font(plain.node.content.style)
+                let natural = CTLineGetTypographicBounds(
+                    CTLineCreateWithAttributedString(Self.attributed(word, font)), nil, nil, nil
+                )
+                let spaced = "\(base), letterSpacing=\(spacing)"
+                let one = try measured(word, options: "{\(spaced)}", props: spaced, fonts: fonts)
+                XCTAssertEqual(one.size.width, Float((natural + Double(word.count - 1) * spacing).rounded(.up)))
+                XCTAssertEqual(one.size.height, plain.size.height)
+                XCTAssertEqual(labelSize(one), one.size)
+
+                let high = "\(spaced), lineHeight=\(lineHeight)"
+                let single = try measured(word, options: "{\(high)}", props: high, fonts: fonts)
+                XCTAssertEqual(single.size, Size2(width: one.size.width, height: lineHeight))
+                XCTAssertEqual(labelSize(single), single.size)
+
+                let wrapping = "\(high), maxWidth=\(room), lines=\(limit)"
+                let wrapped = try measured(paragraph, options: "{\(wrapping)}", props: wrapping, fonts: fonts)
+                let text = Self.attributed(paragraph, font, letterSpacing: spacing)
+                let lines = Self.lineEnds(text, room: room, limit: limit).lines
+                XCTAssertGreaterThan(lines.count, 1)
+                XCTAssertEqual(wrapped.size.height, Float(lines.count) * lineHeight)
+                XCTAssertLessThanOrEqual(wrapped.size.width, room)
+                XCTAssertEqual(labelSize(wrapped), wrapped.size)
+            }
+        }
+    }
+
+    func testReservedAndTurnedTextKeepSpacingAndLineHeight() throws {
+        let style = "size=13, letterSpacing=2, lineHeight=30"
+        let reserved = "100%"
+        let alone = try measured(reserved, options: "{\(style)}", props: style)
+        let label = try measured("7%", options: "{\(style)}", props: "\(style), reserve='\(reserved)'")
+        XCTAssertLessThan(label.size.width, alone.size.width)
+        XCTAssertEqual(labelSize(label), alone.size)
+        let turned = try measured(reserved, options: "{\(style), quarter=true}", props: "\(style), rotate=90")
+        XCTAssertEqual(turned.size, Size2(width: alone.size.height, height: alone.size.width))
+        XCTAssertEqual(labelSize(turned), turned.size)
+    }
+
+    func testSpacingAloneNeitherWrapsNorEndsALabelSooner() throws {
+        let text = "A long unwrapped title"
+        let room: Float = 40
+        let plain = try measured(text, options: "{size=12}", props: "size=12")
+        for spacing in [0.01, -0.01] {
+            let style = "size=12, letterSpacing=\(spacing)"
+            XCTAssertEqual(try measured(text, options: "{\(style), maxWidth=\(room)}").size.height, plain.size.height)
+            let label = try measured(text, options: "{\(style)}", props: "\(style), maxWidth=\(room)")
+            XCTAssertEqual(label.size.width, plain.size.width, accuracy: 1)
+            XCTAssertEqual(labelSize(label), Size2(width: room, height: plain.size.height))
+        }
+    }
+
+    func testShapedTextEndsItsLinesWhereWrappedLinesDoes() throws {
+        let family = UInt32(try ShellFontFixture.id()) << OMNI_STYLE_FONT_SHIFT
+        let steps = 24
+        let texts = [
+            "A notification with several words and trailing spaces   ",
+            "👩🏽‍💻 emoji between 🌈 words 🇨🇦 and numbers 42%",
+            "مرحبا بالعالم وأهلا وسهلا بكم في هذا النص الطويل",
+            "First line\nsecond line is longer\n\nlast",
+            "Donaudampfschifffahrtsgesellschaft sails"
+        ]
+        for style in [0, family | 1400 << OMNI_STYLE_SIZE_SHIFT] {
+            let font = ShellTextStyle.font(for: style)
+            for (text, spacing) in texts.flatMap({ text in [0, 300, -40].map { (text, Int16($0)) } }) {
+                let attributed = Self.attributed(text, font, letterSpacing: Double(spacing) / 100)
+                let key = ShellTextKey(id: 1, style: style, letterSpacing: spacing)
+                let natural = ShellShapedText.size(
+                    of: text, font: font, key: ShellTextKey(
+                        id: 1,
+                        style: style,
+                        letterSpacing: spacing,
+                        width: .infinity
+                    )
+                ).width
+                for limit in [0, 1, 2, 3] {
+                    var kept = ShellTextEntry(text, font: font, key: key, room: .infinity, limit: UInt8(limit))
+                    for step in Array(1 ... steps) + (1 ..< steps).reversed() {
+                        let room = natural * Float(step) / Float(steps)
+                        let expected = Self.lineEnds(attributed, room: room, limit: limit)
+                        let fresh = ShellTextEntry(text, font: font, key: key, room: room, limit: UInt8(limit)).layout
+                        kept.fit(in: room, limit: UInt8(limit))
+                        let place = "\(text) \(spacing) in \(room), \(limit) lines"
+                        XCTAssertEqual(fresh.starts, expected.starts, place)
+                        XCTAssertEqual(fresh.cut, expected.cut, place)
+                        XCTAssertEqual(kept.layout.starts, expected.starts, place)
+                        XCTAssertEqual(kept.layout.cut, expected.cut, place)
+                        XCTAssertEqual(kept.layout.size, fresh.size, place)
+                        guard spacing == 0, limit != 1, !expected.cut else { continue }
+                        let size = ShellTextStyle.wrappedSize(of: expected.lines, font: font)
+                        XCTAssertEqual(fresh.size, Size2(width: Float(size.width), height: Float(size.height)), place)
+                    }
+                }
+            }
+        }
+    }
+
     func testMeasureRejectsNonStringTextAndFormatRemainsReadOnly() throws {
         for value in ["12", "false", "{}", "nil"] {
             let script = try Script("function render(ctx) ctx.format.measure(\(value)) return ui.box{} end")

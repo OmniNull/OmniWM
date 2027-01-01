@@ -16,6 +16,8 @@ enum ScriptARCRunner {
                     try await runScriptARCWorkerLifetime(directory: directory)
                     try await runScriptARCSnapshotLifetime(directory: directory)
                     try runScriptARCWorkspaceKeys(directory: directory, measured: false)
+                } else if CommandLine.arguments.contains("--claims") {
+                    try await runExternalClaimsAudit(in: directory)
                 } else if CommandLine.arguments.contains("--workspace-keys") {
                     try runScriptARCWorkspaceKeys(directory: directory, calibratePlatform: true)
                 } else if CommandLine.arguments.contains("--placement")

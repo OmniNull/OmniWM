@@ -375,7 +375,7 @@ final class ShellLakePolicyTests: XCTestCase {
         XCTAssertEqual(try ShellServiceValue.decode(store.bytes).fields?["note"]?.string, "Durable note")
         fixture.complete(store)
         try fixture.render()
-        fixture.invoke(try fixture.action("doc.on.doc"))
+        fixture.invoke(try fixture.action("document.on.document"))
         let copy = try XCTUnwrap(fixture.drain().first { $0.kind == OMNI_SERVICE_DESKTOP })
         XCTAssertEqual(try ShellServiceValue.decode(copy.bytes).fields?["op"]?.string, "clipboardCopy")
         XCTAssertEqual(try ShellServiceValue.decode(copy.bytes).fields?["text"]?.string, "Durable note")

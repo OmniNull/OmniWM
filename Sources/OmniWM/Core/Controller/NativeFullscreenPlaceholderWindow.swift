@@ -58,6 +58,7 @@ final class NativeFullscreenPlaceholderWindow: NSPanel {
         ignoresMouseEvents = false
         hasShadow = false
         hidesOnDeactivate = false
+        allowsToolTipsWhenApplicationIsInactive = true
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         titleVisibility = .hidden
         titlebarAppearsTransparent = true

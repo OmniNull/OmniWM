@@ -10,7 +10,9 @@ final class ShellSurfaceView: NSView {
     var cursorState = ShellCursorState()
     var barAnchor: CGPoint?
     var barOffset = CGPoint.zero
+    var edgeReach: NSEdgeInsets?
     private(set) var isResizingBar = false
+    private var pressOffset = CGPoint.zero
 
     override var isFlipped: Bool {
         true
@@ -54,6 +56,11 @@ final class ShellSurfaceView: NSView {
             }
         }
         occlusionChanged()
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        surface?.updateColorSpace(window?.colorSpace?.cgColorSpace)
     }
 
     override func viewDidMoveToSuperview() {
@@ -124,7 +131,7 @@ final class ShellSurfaceView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         traceInput(event) {
-            guard let point = barLocation(location(of: event)) else { return }
+            guard let point = pressLocation(of: event) else { return }
             let option = event.modifierFlags.contains(.option)
             if event.modifierFlags.contains(.control),
                surface?.openContextMenu(at: point, option: option) == true
@@ -139,7 +146,7 @@ final class ShellSurfaceView: NSView {
 
     override func rightMouseDown(with event: NSEvent) {
         traceInput(event) {
-            guard let point = barLocation(location(of: event)) else { return }
+            guard let point = pressLocation(of: event) else { return }
             if surface?.openContextMenu(at: point, option: event.modifierFlags.contains(.option)) != true {
                 surface?.press(
                     at: point,
@@ -173,7 +180,7 @@ final class ShellSurfaceView: NSView {
         let content = CGPoint(x: -event.scrollingDeltaX * lines, y: -event.scrollingDeltaY * lines)
         let momentum = !event.momentumPhase.isEmpty
         if surface?.scroll(
-            at: location(of: event),
+            at: pointerLocation(of: event),
             event: scroll,
             content: content,
             momentum: momentum,
@@ -186,7 +193,7 @@ final class ShellSurfaceView: NSView {
     override func otherMouseDown(with event: NSEvent) {
         guard event.buttonNumber == 2 else { return }
         traceInput(event) {
-            guard let point = barLocation(location(of: event)) else { return }
+            guard let point = pressLocation(of: event) else { return }
             surface?.press(
                 at: point, button: .middle, event: inputEvent(event, button: .middle), timestamp: event.timestamp
             )
@@ -202,7 +209,7 @@ final class ShellSurfaceView: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         traceInput(event) {
-            let point = location(of: event)
+            let point = dragLocation(of: event)
             if surface?.dragResources(with: event, at: point) == true { return }
             surface?.drag(to: point, screen: screenLocation(of: event), timestamp: event.timestamp)
         }
@@ -210,7 +217,7 @@ final class ShellSurfaceView: NSView {
 
     override func rightMouseDragged(with event: NSEvent) {
         traceInput(event) { surface?.drag(
-            to: location(of: event),
+            to: dragLocation(of: event),
             screen: screenLocation(of: event),
             timestamp: event.timestamp
         ) }
@@ -219,7 +226,7 @@ final class ShellSurfaceView: NSView {
     override func otherMouseDragged(with event: NSEvent) {
         guard event.buttonNumber == 2 else { return }
         traceInput(event) { surface?.drag(
-            to: location(of: event),
+            to: dragLocation(of: event),
             screen: screenLocation(of: event),
             timestamp: event.timestamp
         ) }
@@ -236,9 +243,10 @@ final class ShellSurfaceView: NSView {
     }
 
     private func release(_ event: NSEvent, button: ShellEvent.Button) {
-        let raw = location(of: event)
+        guard let surface else { return }
+        let raw = insideLocation(dragLocation(of: event), on: surface)
         let mapped = barLocation(raw)
-        surface?.releaseFromMouse(
+        surface.releaseFromMouse(
             visiblePoint: raw, at: mapped, event: inputEvent(event, button: button), timestamp: event.timestamp
         )
     }
@@ -292,15 +300,15 @@ final class ShellSurfaceView: NSView {
     }
 
     override func mouseEntered(with event: NSEvent) {
-        traceInput(event) { surface?.hover(at: location(of: event)) }
+        traceInput(event) { hover(with: event) }
     }
 
     override func mouseMoved(with event: NSEvent) {
-        traceInput(event) { surface?.hover(at: location(of: event)) }
+        traceInput(event) { hover(with: event) }
     }
 
     override func cursorUpdate(with event: NSEvent) {
-        surface?.hover(at: location(of: event))
+        hover(with: event)
     }
 
     override func mouseExited(with event: NSEvent) {
@@ -324,12 +332,34 @@ final class ShellSurfaceView: NSView {
     }
 
     func command(at event: NSEvent) -> String? {
-        guard let point = barLocation(location(of: event)) else { return nil }
+        guard let point = barLocation(pointerLocation(of: event)) else { return nil }
         return surface?.command(at: point)
     }
 
     private func location(of event: NSEvent) -> CGPoint {
         convert(event.locationInWindow, from: nil)
+    }
+
+    private func hover(with event: NSEvent) {
+        guard let surface else { return }
+        surface.hover(at: insideLocation(location(of: event), on: surface))
+    }
+
+    private func pointerLocation(of event: NSEvent) -> CGPoint {
+        let point = location(of: event)
+        return surface.map { insideLocation(point, on: $0) } ?? point
+    }
+
+    private func pressLocation(of event: NSEvent) -> CGPoint? {
+        let raw = location(of: event)
+        let point = pointerLocation(of: event)
+        pressOffset = CGPoint(x: point.x - raw.x, y: point.y - raw.y)
+        return barLocation(point)
+    }
+
+    private func dragLocation(of event: NSEvent) -> CGPoint {
+        let raw = location(of: event)
+        return CGPoint(x: raw.x + pressOffset.x, y: raw.y + pressOffset.y)
     }
 
     func resizeBar(from prior: CGSize, to size: CGSize, alignment: CGPoint) {
@@ -351,7 +381,7 @@ final class ShellSurfaceView: NSView {
         return surface?.hasAction(at: point) == true
     }
 
-    private func barLocation(_ raw: CGPoint) -> CGPoint? {
+    fileprivate func barLocation(_ raw: CGPoint) -> CGPoint? {
         guard isResizingBar, let surface, let top = window?.contentView,
               let stage = top.layer?.presentation(), let container = surface.scene.container.presentation(),
               let root = container.sublayers?.first else { return raw }
@@ -370,5 +400,33 @@ final class ShellSurfaceView: NSView {
             y: to.minY + (local.y - from.minY) * to.height / from.height
         )
         return model.convert(mapped, to: root.model())
+    }
+}
+
+extension ShellSurfaceView {
+    fileprivate func insideLocation(_ point: CGPoint, on surface: ShellWidgetSurface) -> CGPoint {
+        if isResizingBar, barLocation(point) != nil { return point }
+        return edgeLocation(point, on: surface) ?? point
+    }
+
+    private func edgeLocation(_ point: CGPoint, on surface: ShellWidgetSurface) -> CGPoint? {
+        guard let edgeReach else { return nil }
+        let shown = surface.visibleBounds ?? bounds
+        guard !shown.contains(point), !shown.isEmpty,
+              point.x >= shown.minX - edgeReach.left, point.y >= shown.minY - edgeReach.top,
+              edgeReach.right > 0 ? point.x <= shown.maxX + edgeReach.right : point.x < shown.maxX,
+              edgeReach.bottom > 0 ? point.y <= shown.maxY + edgeReach.bottom : point.y < shown.maxY
+        else { return nil }
+        let halfPixel = 0.5 / surface.scale
+        return CGPoint(
+            x: min(max(point.x, shown.minX + halfPixel), shown.maxX - halfPixel),
+            y: min(max(point.y, shown.minY + halfPixel), shown.maxY - halfPixel)
+        )
+    }
+
+    func hitsEdge(at raw: CGPoint) -> Bool {
+        guard let surface, let inside = edgeLocation(raw, on: surface), let point = barLocation(inside)
+        else { return false }
+        return surface.hasAction(at: point)
     }
 }

@@ -2,7 +2,13 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import ScreenCaptureKit
+
+protocol WorkspaceSwipePictureSource: Actor {
+    func windows(in rect: CGRect) -> [UInt32]
+    func image(in rect: CGRect, scale: CGFloat, windows: consuming [UInt32]) -> CGImage?
+}
+
+extension SkyLightSwipeCapture: WorkspaceSwipePictureSource {}
 
 @MainActor
 enum WorkspaceSwipeDisplaySnapshot {
@@ -29,6 +35,8 @@ enum WorkspaceSwipeDisplaySnapshot {
         }
     }
 
+    static let framesPerSecond = 5
+    static let refreshInterval = DispatchTimeInterval.milliseconds(1000 / framesPerSecond)
     static let sharpSetBudget = PreviewCaptureCoordinator.workspaceSwipeBudget / 2
 
     nonisolated static func captureScale(_ backingScale: CGFloat) -> CGFloat {
@@ -44,32 +52,32 @@ enum WorkspaceSwipeDisplaySnapshot {
         return size.width * size.height * MemoryLayout<UInt32>.size
     }
 
+    @concurrent
+    private nonisolated static func accessDenied() async -> Bool {
+        !PrivacyAccess.allowsScreenCapture
+    }
+
     static func capture(monitor: Monitor, frame: CGRect, registry: OwnedWindowRegistry) async -> CGImage? {
-        do {
-            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-            guard let display = content.displays.first(where: { $0.displayID == monitor.displayId }) else {
-                return nil
+        guard let worker = SkyLight.shared.workspaceSwipeCapture() else { return nil }
+        return await capture(monitor: monitor, frame: frame, registry: registry, worker: worker, permission: .shared)
+    }
+
+    static func capture(
+        monitor: Monitor, frame: CGRect, registry: OwnedWindowRegistry,
+        worker: some WorkspaceSwipePictureSource, permission: ScreenCapturePermissionMonitor
+    ) async -> CGImage? {
+        guard permission.isGranted else { return nil }
+        let rect = ScreenCoordinateSpace.toWindowServer(rect: frame)
+        var windows = await worker.windows(in: rect)
+        guard !Task.isCancelled, permission.isGranted else { return nil }
+        windows.removeAll { !registry.isCaptureEligible(windowNumber: Int($0)) }
+        let image = await worker.image(in: rect, scale: captureScale(monitor.backingScale), windows: consume windows)
+        if image == nil, !Task.isCancelled {
+            if await accessDenied(), !Task.isCancelled {
+                permission.noteCaptureFailure(SkyLightWindowStream.StartFailure.denied)
             }
-            let iconLayer = Int(CGWindowLevelForKey(.desktopIconWindow))
-            let included = content.windows.filter {
-                $0.windowLayer != iconLayer && registry.isCaptureEligible(windowNumber: Int($0.windowID))
-            }
-            let rect = ScreenCoordinateSpace.toWindowServer(rect: frame)
-            let config = SCStreamConfiguration()
-            config.sourceRect = rect.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
-            let pixels = pixelSize(of: frame, scale: captureScale(monitor.backingScale))
-            config.width = pixels.width
-            config.height = pixels.height
-            config.showsCursor = false
-            config.capturesAudio = false
-            return try await SCScreenshotManager.captureImage(
-                contentFilter: SCContentFilter(display: display, including: included),
-                configuration: config
-            )
-        } catch {
-            ScreenCapturePermissionMonitor.shared.noteCaptureFailure(error)
-            FallbackFiringRecorder.shared.note(.capture, "workspaceSwipeSnapshotException")
-            return nil
+            FallbackFiringRecorder.shared.note(.capture, "workspaceSwipeSnapshotUnavailable")
         }
+        return image
     }
 }

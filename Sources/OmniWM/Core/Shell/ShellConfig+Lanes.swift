@@ -27,6 +27,11 @@ extension ShellConfig {
         }
     }
 
+    func placesSameWidgets(as other: ShellConfig) -> Bool {
+        leading == other.leading && center == other.center && trailing == other.trailing
+            && drawers == other.drawers && directories == other.directories && island == other.island
+    }
+
     var widgetReferences: [String] {
         leading + center + trailing + [hiddenBarWidget, systemStatsWidget, island?.root].compactMap(\.self)
             + drawers.flatMap(\.widgets)
@@ -64,6 +69,11 @@ extension ShellConfig {
         return (.trailing, trailing.firstIndex(of: widget) ?? trailing.count)
     }
 
+    static func showsIndicators(_ widget: String) -> Bool {
+        let base = ShellSlotID.base(widget)
+        return base == "apple-menu" || base == "privacy"
+    }
+
     func priorityRanks() -> [String: Int] {
         Self.priorityRanks(priority, leading, center, trailing)
     }
@@ -74,7 +84,7 @@ extension ShellConfig {
         var ranks: [String: Int] = [:]
         ranks.reserveCapacity(priority.count + leading.count + center.count + trailing.count)
         func rank(_ name: String) {
-            if ranks[name] == nil { ranks[name] = ranks.count }
+            if ranks[name] == nil { ranks[name] = showsIndicators(name) ? .min : ranks.count }
         }
         priority.forEach(rank)
         for depth in 0 ..< max(leading.count, trailing.count) {
@@ -90,6 +100,7 @@ extension ShellConfig {
         if let hidden = hiddenBarWidget, hiddenBarOverride?.enabled ?? hiddenBarEnabled, !shown.contains(hidden) {
             shown.append(hidden)
         }
+        shown.removeAll(where: Self.showsIndicators)
         let ranks = priorityRanks()
         return shown.enumerated()
             .sorted { (ranks[$0.element] ?? .max, $0.offset) < (ranks[$1.element] ?? .max, $1.offset) }
@@ -100,14 +111,7 @@ extension ShellConfig {
         var order = priorityOrder(hiddenBarEnabled: hiddenBarEnabled)
         guard let from = order.firstIndex(of: name) else { return nil }
         order.remove(at: from)
-        order.insert(name, at: min(max(0, from < index ? index - 1 : index), order.count))
-        return order + priority.filter { !order.contains($0) }
-    }
-
-    func priority(shifting name: String, by delta: Int, hiddenBarEnabled: Bool) -> [String]? {
-        var order = priorityOrder(hiddenBarEnabled: hiddenBarEnabled)
-        guard let index = order.firstIndex(of: name), order.indices.contains(index + delta) else { return nil }
-        order.swapAt(index, index + delta)
+        order.insert(name, at: min(max(0, index), order.count))
         return order + priority.filter { !order.contains($0) }
     }
 }

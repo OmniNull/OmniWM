@@ -14,7 +14,7 @@ extension CommandPaletteController {
     }
 
     func shellMenuItems(for target: String) -> [CommandPaletteNativeMenu.Item] {
-        guard isVisible, sessionModesEnabled else { return [] }
+        guard isVisible, sessionModesEnabled, applicationActions == nil else { return [] }
         if target == "modes" {
             guard isExpanded, !isUnifiedSearch else { return [] }
             return CommandPaletteNativeMenu.modes(

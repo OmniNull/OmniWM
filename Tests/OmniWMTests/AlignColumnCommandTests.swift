@@ -59,7 +59,7 @@ final class AlignColumnCommandTests: XCTestCase {
         XCTAssertEqual(specs.map(\.command), ColumnAlignment.allCases.map { .focusNavigation(.alignColumn($0)) })
         XCTAssertEqual(
             specs.map(\.title),
-            ["Align Focused Column Left", "Center Focused Column", "Align Focused Column Right"]
+            ["Align Left or Bottom", "Center Column or Row", "Align Right or Top"]
         )
         XCTAssertEqual(specs.map(\.ipcCommandName), alignments.map { .focus($0.command.name) })
         for spec in specs {
@@ -120,7 +120,7 @@ final class AlignColumnCommandTests: XCTestCase {
         )
         XCTAssertEqual(specs.map(\.command), modes.map { .sizing(.setCenterFocusedColumn($0.mode)) })
         XCTAssertEqual(specs.map(\.title), [
-            "Center Focused Column: Never", "Center Focused Column: Always", "Center Focused Column: On Overflow"
+            "Turn Off Automatic Centering", "Always Center Column or Row", "Center Column or Row When Needed"
         ])
         XCTAssertEqual(specs.map(\.ipcCommandName), modes.map { .sizing($0.command.name) })
         for spec in specs {

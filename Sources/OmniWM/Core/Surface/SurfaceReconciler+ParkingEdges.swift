@@ -15,9 +15,22 @@ extension SurfaceReconciler {
             self?.controller?.settings.focus.edgeNavigationInterval ?? SettingsExport.Focus.defaults()
                 .edgeNavigationInterval
         }
+        manager.describe = { [weak self] key, navigation in
+            self?.parkingEdgeDestination(on: key.monitorId, navigation)
+        }
         manager.onActivate = { [weak self] key, navigation in
             self?.activateParkingEdge(key, navigation: navigation) == true
         }
+    }
+
+    private func parkingEdgeDestination(
+        on monitorId: Monitor.ID, _ navigation: ParkingEdgeNavigation
+    ) -> ParkingEdgeDestination? {
+        guard let controller, let monitor = controller.workspaceManager.monitor(byId: monitorId) else { return nil }
+        return ParkingEdgeDestination(
+            title: controller.windowName(of: navigation.target), icon: controller.windowIcon(of: navigation.target),
+            following: navigation.following, display: monitor.visibleFrame, isDark: controller.borderUsesDarkAppearance
+        )
     }
 
     func pointerEdgeFinSpans() -> [ParkingEdgeMaskKey: CGRect] {
@@ -65,18 +78,10 @@ extension SurfaceReconciler {
         guard let controller,
               let monitor = controller.workspaceManager.monitors.first(where: { $0.id == key.monitorId }),
               !controller.workspaceManager.hasPendingNativeFullscreenTransition(in: navigation.workspaceId),
-              controller.workspaceManager.entry(for: navigation.target)?.workspaceId == navigation.workspaceId,
-              let engine = controller.niriEngine
+              controller.workspaceManager.entry(for: navigation.target)?.workspaceId == navigation.workspaceId
         else { return false }
-        let columns = engine.projectedColumns(in: navigation.workspaceId)
-        let state = controller.workspaceManager.niriViewportState(for: navigation.workspaceId)
-        let index = engine.projectedActiveColumnIndex(state: state, columns: columns, in: navigation.workspaceId)
-            + key.side.step
-        guard columns.indices.contains(index),
-              engine.projectedActiveWindow(in: columns[index])?.token == navigation.target
-        else { return false }
-        return controller.niriLayoutHandler.focusAdjacentColumn(
-            step: key.side.step, in: navigation.workspaceId, on: monitor
+        return controller.niriLayoutHandler.focusColumnBeyondView(
+            step: key.side.step, showing: navigation.target, in: navigation.workspaceId, on: monitor
         )
     }
 }

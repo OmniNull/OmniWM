@@ -107,12 +107,12 @@ private struct PerformanceOwnerSnapshots {
                     + " created=\(eventCategoryCounts(intake.cgsCreatedEvents))"
                     + " destroyed=\(eventCategoryCounts(intake.cgsDestroyedEvents))"
                     + " frame=\(eventCategoryCounts(intake.cgsFrameChangedEvents))"
-                    + " title=\(eventCategoryCounts(intake.cgsTitleChangedEvents))"
             )
             lines.append(
                 "intakeAX accepted/coalesced/delivered"
                     + " lifecycle=\(eventCategoryCounts(intake.axLifecycleEvents))"
                     + " focused=\(eventCategoryCounts(intake.axFocusedWindowChangedEvents))"
+                    + " title=\(eventCategoryCounts(intake.axTitleChangedEvents))"
             )
         }
     }
@@ -280,7 +280,7 @@ extension WMController {
             "workspaceSwipeEnabled=\(settings.gestures.workspaceSwipeEnabled)",
             "windowMoveEnabled=\(settings.gestures.windowMoveEnabled)",
             "windowResizeEnabled=\(settings.gestures.windowResizeEnabled)",
-            "mouseWarpEnabled=\(settings.pointer.enabled)",
+            "mouseWarpEnabled=\(warpsPointer)",
             "bordersEnabled=\(settings.borders.enabled)",
             "workspaceBarEnabled=\(settings.workspaceBar.enabled)",
             "hiddenBarEnabled=\(settings.hiddenBar.enabled)",

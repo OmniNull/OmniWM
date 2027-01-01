@@ -34,7 +34,7 @@ enum QuakeTerminalURLHandler {
         switch scheme {
         case "http",
              "https":
-            guard let host = url.host, !host.isEmpty else { return nil }
+            guard let host = url.host(percentEncoded: false), !host.isEmpty else { return nil }
         case "mailto":
             guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
                   !components.path.isEmpty else { return nil }

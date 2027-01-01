@@ -5,7 +5,7 @@ return {
     options = {
         native = {
             type = "boolean",
-            title = "Click opens Notification Center",
+            title = "Click opens macOS’s notification list",
             default = false,
         },
     },

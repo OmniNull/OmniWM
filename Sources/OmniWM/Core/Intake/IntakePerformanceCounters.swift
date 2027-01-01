@@ -25,9 +25,9 @@ struct IntakePerformanceCounters {
     private var cgsCreatedEvents = EventCategoryPerformanceCounters()
     private var cgsDestroyedEvents = EventCategoryPerformanceCounters()
     private var cgsFrameChangedEvents = EventCategoryPerformanceCounters()
-    private var cgsTitleChangedEvents = EventCategoryPerformanceCounters()
     private var axLifecycleEvents = EventCategoryPerformanceCounters()
     private var axFocusedWindowChangedEvents = EventCategoryPerformanceCounters()
+    private var axTitleChangedEvents = EventCategoryPerformanceCounters()
 
     init(maximumQueueDepth: Int) {
         self.maximumQueueDepth = maximumQueueDepth
@@ -45,9 +45,9 @@ struct IntakePerformanceCounters {
             cgsCreatedEvents: cgsCreatedEvents.snapshot,
             cgsDestroyedEvents: cgsDestroyedEvents.snapshot,
             cgsFrameChangedEvents: cgsFrameChangedEvents.snapshot,
-            cgsTitleChangedEvents: cgsTitleChangedEvents.snapshot,
             axLifecycleEvents: axLifecycleEvents.snapshot,
-            axFocusedWindowChangedEvents: axFocusedWindowChangedEvents.snapshot
+            axFocusedWindowChangedEvents: axFocusedWindowChangedEvents.snapshot,
+            axTitleChangedEvents: axTitleChangedEvents.snapshot
         )
     }
 
@@ -94,14 +94,14 @@ struct IntakePerformanceCounters {
             \.cgsDestroyedEvents
         case .cgs(.frameChanged):
             \.cgsFrameChangedEvents
-        case .cgs(.titleChanged):
-            \.cgsTitleChangedEvents
         case .axWindow(.windowDestroyed),
              .axWindow(.windowMiniaturized),
              .axWindow(.windowDeminiaturized):
             \.axLifecycleEvents
         case .axWindow(.focusedWindowChanged):
             \.axFocusedWindowChangedEvents
+        case .axWindow(.titleChanged):
+            \.axTitleChangedEvents
         default:
             nil
         }

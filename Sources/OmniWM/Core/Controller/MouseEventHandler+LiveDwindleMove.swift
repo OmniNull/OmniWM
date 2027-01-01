@@ -26,7 +26,7 @@ extension MouseEventHandler {
               let monitor = controller.workspaceManager.monitor(for: entry.workspaceId),
               controller.workspaceManager.activeWorkspaceOrFirst(on: monitor.id)?.id == entry.workspaceId,
               let start = drag.liveStartFrame,
-              let observed = entry.axRef.flatMap(nativeWindowFrameProvider),
+              let observed = fastNativeWindowFrame(for: entry),
               Self.isNativeMove(from: start, to: observed),
               let press = state.leftPressLocation
         else { return false }
@@ -46,6 +46,7 @@ extension MouseEventHandler {
         if let location = livePointer.location {
             updateLiveDwindleDrag(at: location)
         }
+        followDragSign(to: livePointer.location ?? press)
         return true
     }
 
@@ -72,6 +73,7 @@ extension MouseEventHandler {
             _ = carryLiveDragAcrossDisplays(at: location)
             return
         }
+        setDragRefused(false)
         if engine.liveMoveHoldsTarget(at: location) { return }
         let changed = controller.workspaceManager.withEngineMutationScope(in: workspaceId, source: .mouse) {
             engine.liveMoveUpdate(

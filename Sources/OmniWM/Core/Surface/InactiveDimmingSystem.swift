@@ -24,7 +24,7 @@ struct InactiveDimmingSystem {
     }
 }
 
-private func liveProcessStart(_ pid: pid_t) -> UInt64 {
+func liveProcessStart(_ pid: pid_t) -> UInt64 {
     var info = proc_bsdinfo()
     let size = Int32(MemoryLayout<proc_bsdinfo>.size)
     guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else {

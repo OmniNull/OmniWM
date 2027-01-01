@@ -876,33 +876,6 @@ final class MonitorSettingsIdentityTests: XCTestCase {
 }
 
 extension MonitorSettingsIdentityTests {
-    func testMonitorSelectionFollowsThePanelWhenDisplaysSwapRuntimeIDs() {
-        let first = makeMonitor(displayId: 2, name: "Panel", displayUUID: displayUUIDA)
-        let second = makeMonitor(displayId: 3, name: "Panel", displayUUID: displayUUIDB)
-        let movedFirst = makeMonitor(displayId: 3, name: "Panel", displayUUID: displayUUIDA)
-        let movedSecond = makeMonitor(displayId: 2, name: "Panel", displayUUID: displayUUIDB)
-        let monitors = [movedFirst, movedSecond]
-
-        XCTAssertEqual(MonitorSettingsTabModel.refreshedSelection(first, monitors: monitors), movedFirst.id)
-        XCTAssertEqual(MonitorSettingsTabModel.refreshedSelection(second, monitors: monitors), movedSecond.id)
-        XCTAssertEqual(MonitorSettingsTabModel.refreshedSelection(nil, monitors: monitors), movedSecond.id)
-        XCTAssertEqual(MonitorSettingsTabModel.refreshedSelection(first, monitors: [movedSecond]), movedSecond.id)
-        XCTAssertNil(MonitorSettingsTabModel.refreshedSelection(first, monitors: []))
-    }
-
-    func testRoutingPreviewUsesTheNumberedDisplayNamesAndStopsAtEdges() {
-        let left = makeMonitor(displayId: 2, name: "Panel", displayUUID: displayUUIDA)
-        let right = makeMonitor(displayId: 3, name: "Panel", displayUUID: displayUUIDB)
-        let monitors = [left, right]
-        let labels = MonitorSettingsTabModel.displayLabels(for: monitors)
-        let layout = MonitorSettingsTabModel.routingEditorLayout(arrangements: [], monitors: monitors)
-
-        let preview = layout.neighborPreview(from: right.id, monitors: monitors, labels: labels)
-        XCTAssertEqual(preview.map(\.direction), ["Left", "Right", "Up", "Down"])
-        XCTAssertEqual(preview.map(\.name), ["Panel #1", "None", "None", "None"])
-        XCTAssertTrue(layout.neighborPreview(from: nil, monitors: monitors, labels: labels).isEmpty)
-    }
-
     func testWorkspaceHomeFollowsTheDisplayAcrossDisconnectAndDuplicateNames() {
         let left = makeMonitor(displayId: 2, name: "Panel", displayUUID: displayUUIDA)
         let right = makeMonitor(displayId: 3, name: "Panel", displayUUID: displayUUIDB)

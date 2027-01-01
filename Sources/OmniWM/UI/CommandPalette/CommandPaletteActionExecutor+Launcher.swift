@@ -3,6 +3,16 @@
 
 import AppKit
 
+extension LauncherEntry {
+    var paletteApplication: LauncherApplicationResult? {
+        guard kind == .application,
+              let url = ApplicationCatalogFilter.resolvedBundleURL(LauncherPaths.expanded(path)) else { return nil }
+        return LauncherApplicationResult(
+            bundleURL: url, bundleIdentifier: Bundle(url: url)?.bundleIdentifier, displayName: name
+        )
+    }
+}
+
 @MainActor
 extension CommandPaletteActionExecutor {
     func performLauncherAction(_ action: Action) {
@@ -20,13 +30,11 @@ extension CommandPaletteActionExecutor {
             }
         case let .launchEntry(controller, entry, query):
             if entry.kind == .application {
-                guard let url = ApplicationCatalogFilter.resolvedBundleURL(LauncherPaths.expanded(entry.path)) else {
+                guard let item = entry.paletteApplication else {
                     environment.presentCommandFailure("The saved application is unavailable.")
                     return
                 }
-                perform(.openApplication(controller, LauncherApplicationResult(
-                    bundleURL: url, bundleIdentifier: Bundle(url: url)?.bundleIdentifier, displayName: entry.name
-                ), query))
+                perform(.openApplication(controller, item, query))
             } else {
                 LauncherExecution.shared.run(entry, controller: controller, query: query)
             }

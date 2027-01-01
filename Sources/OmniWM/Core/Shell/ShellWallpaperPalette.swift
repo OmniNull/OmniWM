@@ -50,8 +50,7 @@ enum ShellWallpaperPalette {
                       bitsPerComponent: 8,
                       bytesPerRow: width * 4,
                       space: space,
-                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue
-                          | CGBitmapInfo.byteOrder32Little.rawValue
+                      bitmapInfo: CGBitmapInfo(alpha: .premultipliedFirst, byteOrder: .order32Little)
                   )
             else { return false }
             context.interpolationQuality = .medium

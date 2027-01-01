@@ -37,6 +37,10 @@ final class WorkspaceBarManager {
     private weak var settings: SettingsStore?
     let menuPresenter = WorkspaceBarMenuPresenter()
     var renamePanel: WorkspaceBarRenamePanel?
+    weak var sharedDesktopEditor: ShellDesktopEditor?
+    var barEditor: BarEditor?
+    var barEditPanel: BarEditPanel?
+    var barEditLayer: BarEditLayer?
     var menuMonitorId: Monitor.ID?
     var renameMonitorId: Monitor.ID?
     let dragController = WorkspaceBarDragController()
@@ -77,6 +81,7 @@ final class WorkspaceBarManager {
     var shellEdgeHover = ShellEdgeHover()
     var shellVars: [String: String] = [:]
     var shellItemIcons: [String: NSImage] = [:]
+    var shellBarContents: [Monitor.ID: ShellBarContents] = [:]
     var shellCompactedScratchpads: [Monitor.ID: Set<Int>] = [:]
     var lastBars: [DesiredBarSurface] = []
     var lastIslands: [DesiredIslandSurface] = []
@@ -184,13 +189,11 @@ final class WorkspaceBarManager {
     ) {
         guard controller != nil else { return }
 
-        let model = WorkspaceBarModel(snapshot: snapshot)
-        model.hiddenBarJoinEdge = hiddenBarJoinEdge(on: monitor.id)
-        let measurementView = NSHostingView(rootView: WorkspaceBarMeasurementView(snapshot: snapshot))
         let screen = screenProvider(monitor.displayId)
+        let model = WorkspaceBarModel(snapshot: snapshot, scale: screen?.backingScaleFactor ?? 2)
+        model.hiddenBarJoinEdge = hiddenBarJoinEdge(on: monitor.id)
         let panel = makePanel(screen: screen)
         let appearance = barAppearance(for: resolved, on: monitor)
-        measurementView.appearance = appearance
         let primary = WorkspaceBarIslandPanel(
             panel: panel,
             rootView: makeBarView(model: model, slice: .all, monitorId: monitor.id),
@@ -203,7 +206,6 @@ final class WorkspaceBarManager {
         let instance = WorkspaceBarInstance(
             monitor: monitor,
             primary: primary,
-            measurementView: measurementView,
             model: model,
             screenDisplayId: screen?.displayId
         )
@@ -226,7 +228,7 @@ final class WorkspaceBarManager {
         let screen = screenProvider(monitor.displayId)
         guard instance.updateMonitor(monitor, screen: screen) else { return false }
 
-        instance.updateSnapshot(snapshot)
+        instance.model.update(snapshot, scale: screen?.backingScaleFactor ?? 2)
         instance.applyAppearance(barAppearance(for: resolved, on: monitor))
         instance.applyPanelSettings(resolved: resolved)
         updateBarFrameAndPosition(for: monitor, resolved: resolved, snapshot: snapshot, instance: instance)
@@ -241,6 +243,7 @@ final class WorkspaceBarManager {
             dragController.cancel()
             hoverPreview?.dismiss(suppressing: shellPreview?.key)
         }
+        panel.onMenu = { [weak self] in self?.showBarMenu($0) }
         return panel
     }
 
@@ -258,7 +261,8 @@ final class WorkspaceBarManager {
             },
             shaderBackground: { [weak self] in
                 self?.shellHost?.barShaderView(key: ShellBarKey(monitor: monitorId, island: slice))
-            }
+            },
+            openFailures: { [weak self] in self?.openShellFailures(at: $0, on: monitorId, slice: slice) }
         )
     }
 
@@ -291,6 +295,8 @@ final class WorkspaceBarManager {
         if menuMonitorId != nil { MenuAnywhereController.shared.cancelTracking() }
         menuPresenter.cancel()
         renamePanel?.dismiss()
+        barEditor?.end()
+        barEditor = nil
         menuMonitorId = nil
         renameMonitorId = nil
         for monitorId in Array(barsByMonitor.keys) {
@@ -305,7 +311,9 @@ final class WorkspaceBarManager {
         statusItemBridge?.session.cancel()
         menuBarHold?.update(hiding: false)
     }
+}
 
+extension WorkspaceBarManager {
     private func updateBarFrameAndPosition(
         for monitor: Monitor,
         resolved: ResolvedBarSettings,
@@ -326,7 +334,7 @@ final class WorkspaceBarManager {
         } else {
             updateIslandView(instance.primary, model: instance.model, slice: .all, monitorId: instance.monitorId)
             removeSecondaryPanel(from: instance)
-            let length = resolved.fullWidth ? 0 : instance.measuredLength(for: snapshot, slice: .all)
+            let length = resolved.fullWidth ? 0 : instance.model.content.length(of: .all)
             let frame = geometry.frame(fittingLength: length, monitor: monitor, resolved: resolved)
             let zones = geometry.zones(frame: frame, monitor: monitor, resolved: resolved)
             if instance.model.zones != zones {
@@ -339,13 +347,6 @@ final class WorkspaceBarManager {
         if !resolved.systemStatsButton {
             closeShellSystemStats(on: instance.monitorId)
         }
-    }
-}
-
-extension WorkspaceBarManager {
-    func updateAppearance() {
-        guard let settings else { return }
-        refreshShellBarColors(settings)
     }
 
     private func updateIslandView(
@@ -466,7 +467,7 @@ extension WorkspaceBarManager {
         updateIslandView(instance.primary, model: instance.model, slice: .active, monitorId: instance.monitorId)
         instance.primary.applyFrame(
             split.activeFrame,
-            fittingWidth: instance.measuredLength(for: instance.model.snapshot, slice: .active),
+            fittingWidth: instance.model.content.length(of: .active),
             using: frameApplier
         )
         if let secondaryFrame = split.secondaryFrame,
@@ -475,7 +476,7 @@ extension WorkspaceBarManager {
             updateIslandView(secondary, model: instance.model, slice: .secondary, monitorId: instance.monitorId)
             secondary.applyFrame(
                 secondaryFrame,
-                fittingWidth: instance.measuredLength(for: instance.model.snapshot, slice: .secondary),
+                fittingWidth: instance.model.content.length(of: .secondary),
                 using: frameApplier
             )
             instance.secondary = secondary

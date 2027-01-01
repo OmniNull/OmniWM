@@ -86,7 +86,7 @@ struct ShellPermissionPromptView: View {
                 }
             }
             SettingsCaption(
-                "OmniWM remembers your choice. You can change it in Settings › Network & Permissions."
+                "OmniWM remembers your choice. You can change it in Settings › Permissions."
             )
             HStack {
                 Spacer()
@@ -129,7 +129,7 @@ struct ShellPermissionPromptView: View {
     private var symbol: String {
         switch request {
         case .network: "network"
-        case .program: "terminal"
+        case .program: "apple.terminal"
         case .link: "link"
         }
     }

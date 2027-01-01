@@ -43,8 +43,8 @@ enum TrackpadScrollTrace {
         let payload: MouseScrollIntake
         let metadata: ScrollMetadata?
         let decision: MouseEventHandler.ScrollDecision
-        let before: GestureState
-        let after: GestureState
+        let before: GestureState?
+        let after: GestureState?
     }
 
     struct Gesture: Sendable {
@@ -154,7 +154,8 @@ enum TrackpadScrollTrace {
             + " sender=\(number(metadata?.senderId ?? payload.senderId))"
             + " lookup=\(metadata?.senderLookup.rawValue ?? SenderLookup.notRequested.rawValue)"
             + " suppressed=\(scroll.decision.suppresses) reason=\(scroll.decision.rawValue)"
-            + " before={\(state(scroll.before))} after={\(state(scroll.after))}"
+            + (scroll.before.map { " before={\(state($0))}" } ?? " decidedOn=inputThread")
+            + (scroll.after.map { " after={\(state($0))}" } ?? "")
     }
 
     private static func state(_ state: GestureState) -> String {

@@ -94,8 +94,8 @@ extension AXEventHandler {
     func deferSameAppCloseProbe(
         focusedToken: WindowToken,
         focusedWorkspaceId: WorkspaceDescriptor.ID,
+        awaitingCloseQuery: Bool,
         observedToken: WindowToken,
-        source: ActivationEventSource,
         observationGeneration: UInt64
     ) {
         guard let controller else { return }
@@ -117,11 +117,13 @@ extension AXEventHandler {
             SameAppCloseProbePayload(
                 focusedToken: focusedToken,
                 observedToken: observedToken,
-                source: source,
+                source: .focusedWindowChanged,
                 observationGeneration: observationGeneration
             )
         )
-        if !hasPendingSameAppCloseHandoff(focusedToken, workspaceId: focusedWorkspaceId) {
+        if awaitingCloseQuery {
+            lifecycleQueries.deferredCloseProbeExpiration = intent.id
+        } else if !hasPendingSameAppCloseHandoff(focusedToken, workspaceId: focusedWorkspaceId) {
             controller.deadlineWheel.schedule(intentId: intent.id, after: Self.sameAppCloseProbeDelay)
         }
     }

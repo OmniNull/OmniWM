@@ -20,6 +20,12 @@ extension IPCAutomationManifest {
             optionalFlags: ["--force"]
         ),
         .init(
+            actionWords: ["move-windows"],
+            name: .moveWindows,
+            summary: "Move all windows from one workspace to another, preserving layout groups.",
+            arguments: ["source", "destination"]
+        ),
+        .init(
             actionWords: ["rename"],
             name: .rename,
             summary: "Set or clear a workspace display name; an empty name restores the raw workspace ID.",

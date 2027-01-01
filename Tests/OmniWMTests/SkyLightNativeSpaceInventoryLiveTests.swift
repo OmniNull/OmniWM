@@ -350,6 +350,98 @@ import XCTest
             case exitedBeforeReady
         }
 
+        func testLiveOnScreenWindowsMatchTheWindowList() throws {
+            _ = NSApplication.shared
+            let sky = SkyLight.shared
+            let origin = try XCTUnwrap(NSScreen.main).visibleFrame.origin
+            let kinds: [(level: NSWindow.Level, behavior: NSWindow.CollectionBehavior)] = [
+                (.normal, []), (.floating, []), (.normal, .canJoinAllSpaces), (.floating, .canJoinAllSpaces),
+                (.normal, []), (.normal, [])
+            ]
+            let panels = kinds.enumerated().map { index, kind in
+                let panel = NSPanel(
+                    contentRect: NSRect(x: origin.x + CGFloat(index) * 30, y: origin.y, width: 20, height: 10),
+                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
+                )
+                panel.isReleasedWhenClosed = false
+                panel.ignoresMouseEvents = true
+                panel.hidesOnDeactivate = false
+                panel.animationBehavior = .none
+                panel.level = kind.level
+                panel.collectionBehavior = kind.behavior
+                panel.orderFrontRegardless()
+                return panel
+            }
+            let connection = try XCTUnwrap(sky.inputConnection())
+            defer { panels.forEach { $0.close() } }
+            try expectSameWindows(on: connection, own: panels.count)
+
+            try scaleDown(UInt32(panels[5].windowNumber))
+            panels[0].orderFrontRegardless()
+            panels[2].setFrameOrigin(NSPoint(x: origin.x + 400, y: origin.y + 40))
+            panels[4].orderOut(nil)
+            try expectSameWindows(on: connection, own: panels.count - 1)
+            let scaled = clickedFrames(on: connection)[WindowToken(pid: getpid(), windowId: panels[5].windowNumber)]
+            XCTAssertNotEqual(try XCTUnwrap(scaled).size, panels[5].frame.size)
+        }
+
+        private func expectSameWindows(on connection: SkyLight.WindowInfoConnection, own count: Int) throws {
+            CATransaction.flush()
+            try synchronizeWindowServer()
+            let before = listedWindows()
+            var visited: [OnScreenWindow] = []
+            XCTAssertTrue(connection.visitOnScreenWindows {
+                visited.append($0)
+                return true
+            })
+            let takeovers = FallbackFiringRecorder.shared.firings(of: "onScreenWindowQueryFailed")
+            let clicked = clickedFrames(on: connection)
+            XCTAssertEqual(FallbackFiringRecorder.shared.firings(of: "onScreenWindowQueryFailed"), takeovers)
+            let after = listedWindows()
+
+            let listed = before.filter {
+                !$0.isDesktopElement && $0.level < CGWindowLevelForKey(.cursorWindow) && after.contains($0)
+            }
+            let steady = Set(listed.map(\.id))
+            XCTAssertEqual(listed.count(where: { $0.pid == getpid() }), count)
+            XCTAssertEqual(visited.filter { steady.contains($0.id) }.map(\.id), listed.map(\.id))
+            XCTAssertEqual(
+                clicked.filter { steady.contains(UInt32($0.key.windowId)) },
+                Dictionary(uniqueKeysWithValues: listed.map {
+                    (WindowToken(pid: $0.pid, windowId: Int($0.id)), $0.frame)
+                })
+            )
+            let known = Set((before + after).map(\.id))
+            XCTAssertTrue(clicked.keys.allSatisfy { known.contains(UInt32($0.windowId)) })
+        }
+
+        private func clickedFrames(on connection: SkyLight.WindowInfoConnection) -> [WindowToken: CGRect] {
+            let thread = InputTapThread()
+            thread.windowConnection = connection
+            return thread.captureWindowFrames()
+        }
+
+        private func listedWindows() -> [OnScreenWindow] {
+            var windows: [OnScreenWindow] = []
+            XCTAssertTrue(OnScreenWindow.visitWindowList {
+                windows.append($0)
+                return true
+            })
+            return windows
+        }
+
+        private func scaleDown(_ window: UInt32) throws {
+            typealias SetTransform = @convention(c) (Int32, UInt32, CGAffineTransform) -> CGError
+            let library = try XCTUnwrap(dlopen(
+                "/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_LAZY
+            ))
+            let setTransform = unsafeBitCast(
+                try XCTUnwrap(dlsym(library, "SLSSetWindowTransform")), to: SetTransform.self
+            )
+            let half = CGAffineTransform(scaleX: 2, y: 2)
+            XCTAssertEqual(setTransform(SkyLight.shared.getMainConnectionID(), window, half), .success)
+        }
+
         private func synchronizeWindowServer() throws {
             let sky = SkyLight.shared
             let transaction = try XCTUnwrap(

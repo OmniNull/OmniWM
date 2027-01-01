@@ -7,7 +7,7 @@ extension NiriLayoutHandler {
     func stepMixedLayoutHistory(
         _ direction: NiriLayoutHistoryDirection,
         in workspaceId: WorkspaceDescriptor.ID,
-        keepingFocus: Bool,
+        focus: LayoutHistoryFocus,
         engine: NiriLayoutEngine,
         controller: WMController
     ) -> Bool? {
@@ -15,16 +15,16 @@ extension NiriLayoutHandler {
             let focused = focusedToken(in: workspaceId)
             let drawn = engine.drawnLayout(in: workspaceId)
             guard let result = controller.stepMixedLayoutHistory(
-                direction == .undo ? .undo : .redo, in: workspaceId, keepingFocus: keepingFocus
+                direction == .undo ? .undo : .redo, in: workspaceId, focus: focus
             ) else { return false }
             if result.changed {
                 return applyLayoutHistoryStep(
-                    in: workspaceId, drawn: drawn, focusedBefore: focused, keepingFocus: keepingFocus,
-                    frontsRestoredWindow: !keepingFocus && !result.followed
+                    in: workspaceId, drawn: drawn, focusedBefore: focused, keepingFocus: focus != .restore,
+                    frontsRestoredWindow: focus == .restore && !result.followed
                 ) { _, _, _ in NiriLayoutHistoryStep(focused: result.focused) }
             }
             if applyLayoutHistoryStep(
-                in: workspaceId, keepingFocus: keepingFocus, frontsRestoredWindow: !keepingFocus,
+                in: workspaceId, keepingFocus: focus != .restore, frontsRestoredWindow: focus == .restore,
                 step: { engine, id, focused in engine.stepLayoutHistory(direction, in: id, focused: focused) }
             ) { return true }
         }

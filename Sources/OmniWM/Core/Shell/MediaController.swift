@@ -209,7 +209,7 @@ final class MediaController {
     }
 
     private static let restartLimit = 3
-    private static let artworkPrefix = "media/"
+    static let artworkPrefix = "media/"
 
     private let adapter: Adapter?
     private var process: Process?

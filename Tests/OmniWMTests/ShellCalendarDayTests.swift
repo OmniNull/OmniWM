@@ -100,13 +100,87 @@ final class ShellCalendarDayTests: XCTestCase {
         XCTAssertTrue(store.reminderQueries.withLock { $0.isEmpty })
     }
 
+    func testHiddenCalendarsAreExcludedBeforeTheAgendaLimitAndMonthDots() async throws {
+        let calendar = utc()
+        let today = try date("2026-10-12", calendar: calendar)
+        let tomorrow = try XCTUnwrap(calendar.date(byAdding: .day, value: 1, to: today))
+        let early = (0 ..< CalendarReader.agendaLimit).map {
+            event("early-\($0)", start: today.addingTimeInterval(TimeInterval($0)))
+        }
+        let meeting = event("meeting", start: tomorrow)
+        let hidden = "subscribed"
+        let kept = "personal"
+        let store = Store(calendars: [hidden: early + [event("shared-day", start: tomorrow)], kept: [meeting]])
+        let reader = CalendarReader(operations: store.operations)
+        let original = await reader.read(monthOffset: 0, now: today, calendar: calendar)
+        XCTAssertEqual(original.calendar.events, early)
+        XCTAssertEqual(original.calendar.month?.marked, [today, tomorrow].map { calendar.component(.day, from: $0) })
+        XCTAssertEqual(store.catalogReads.withLock { $0 }, 0)
+
+        let filtered = await reader.read(monthOffset: 0, now: today, calendar: calendar, hiddenCalendars: [hidden])
+        XCTAssertEqual(filtered.calendar.events, [meeting])
+        XCTAssertEqual(filtered.calendar.month?.marked, [calendar.component(.day, from: tomorrow)])
+        XCTAssertEqual(store.catalogReads.withLock { $0 }, 1)
+        XCTAssertEqual(store.filters.withLock { $0 }, [nil, nil, [kept], [kept]])
+
+        let stale = await reader.read(monthOffset: 0, now: today, calendar: calendar, hiddenCalendars: ["missing"])
+        XCTAssertEqual(stale.calendar, original.calendar)
+        XCTAssertEqual(store.filters.withLock { $0 }, [nil, nil, [kept], [kept], nil, nil])
+    }
+
+    func testAllCalendarsHiddenSkipsEventQueriesAndKeepsSelectedDayReminders() async throws {
+        let calendar = utc()
+        let day = "2026-10-12"
+        let now = try date(day, calendar: calendar)
+        let task = reminder("task", due: now)
+        let id = "subscribed"
+        let store = Store(calendars: [id: [event("hidden", start: now)]], items: [task])
+        let reader = CalendarReader(operations: store.operations)
+        let agenda = await reader.read(monthOffset: 0, now: now, calendar: calendar, hiddenCalendars: [id])
+        let selected = await reader.read(
+            monthOffset: 0, now: now, calendar: calendar, selectedDay: day, hiddenCalendars: [id]
+        )
+        for reading in [agenda, selected] {
+            XCTAssertEqual(reading.calendar.events, [])
+            XCTAssertEqual(reading.calendar.month?.marked, [])
+            XCTAssertTrue(reading.links.isEmpty)
+        }
+        XCTAssertEqual(selected.calendar.selectedDay, day)
+        XCTAssertEqual(selected.calendar.reminders?.items, [task])
+        XCTAssertTrue(store.eventQueries.withLock { $0.isEmpty })
+    }
+
+    func testChangingVisibilitySupersedesThePendingReadAndRestoresTheSelectedDay() async throws {
+        let day = "2026-10-12"
+        let start = try date(day, calendar: .autoupdatingCurrent)
+        let first = event("one", start: start)
+        let second = event("two", start: Date(timeIntervalSince1970: first.end))
+        XCTAssertEqual(first.calendar, second.calendar)
+        let store = Store(calendars: ["account-a": [first], "account-b": [second]])
+        let controller = CalendarController(reader: CalendarReader(operations: store.operations))
+        defer { controller.setListening(false) }
+        controller.perform(.day(day))
+        let snapshot = await waitFor(controller, action: {
+            controller.setListening(true)
+            controller.setHiddenCalendars(["account-a"])
+        }, matching: { _ in true })
+        XCTAssertEqual(snapshot.selectedDay, day)
+        XCTAssertEqual(snapshot.events, [second])
+        let restored = await waitFor(controller, action: { controller.setHiddenCalendars([]) }, matching: { _ in true })
+        XCTAssertEqual(restored.events, [first, second])
+        XCTAssertEqual(restored.selectedDay, day)
+    }
+
     func testDeniedDayReadsAndAddsNeverQueryOrSave() async throws {
         let calendar = utc()
         let now = try date("2026-10-28", calendar: calendar)
         for status in [EKAuthorizationStatus.notDetermined, .denied, .restricted, .writeOnly] {
             let store = Store(eventAccess: status, reminderAccess: status)
             let reader = CalendarReader(operations: store.operations)
-            let snapshot = await reader.read(monthOffset: 0, now: now, calendar: calendar, selectedDay: "2024-02-29")
+            let snapshot = await reader.read(
+                monthOffset: 0, now: now, calendar: calendar, selectedDay: "2024-02-29", hiddenCalendars: ["fixture"]
+            )
+            XCTAssertEqual(store.catalogReads.withLock { $0 }, 0)
             XCTAssertEqual(snapshot.calendar.access, CalendarReader.name(of: status))
             XCTAssertEqual(snapshot.calendar.reminders?.access, CalendarReader.name(of: status))
             let result = await reader.addReminder("Call mom", selectedDay: "2024-02-29", now: now, calendar: calendar)
@@ -219,18 +293,20 @@ private final class Store: Sendable {
     let reminderQueries = Mutex<[DateInterval?]>([])
     let saved = Mutex<[ShellReminderDraft]>([])
     let saveCalls = Mutex(0)
-    private let events: [ShellCalendarEvent]
+    let catalogReads = Mutex(0)
+    let filters = Mutex<[[String]?]>([])
+    private let calendars: [String: [ShellCalendarEvent]]
     private let items: [ShellReminder]
     private let eventAccess: EKAuthorizationStatus
     private let reminderAccess: EKAuthorizationStatus
     private let saveError: ShellReminderError?
 
     init(
-        events: [ShellCalendarEvent] = [], items: [ShellReminder] = [],
+        events: [ShellCalendarEvent] = [], calendars: [String: [ShellCalendarEvent]] = [:], items: [ShellReminder] = [],
         eventAccess: EKAuthorizationStatus = .fullAccess, reminderAccess: EKAuthorizationStatus = .fullAccess,
         saveError: ShellReminderError? = nil
     ) {
-        self.events = events
+        self.calendars = calendars.isEmpty ? ["fixture": events] : calendars
         self.items = items
         self.eventAccess = eventAccess
         self.reminderAccess = reminderAccess
@@ -240,9 +316,14 @@ private final class Store: Sendable {
     var operations: CalendarReader.Operations {
         CalendarReader.Operations(
             eventAccess: { self.eventAccess }, reminderAccess: { self.reminderAccess },
-            events: { interval in
+            calendarIDs: {
+                self.catalogReads.withLock { $0 += 1 }
+                return Array(self.calendars.keys)
+            },
+            events: { interval, ids in
                 self.eventQueries.withLock { $0.append(interval) }
-                return self.events
+                self.filters.withLock { $0.append(ids) }
+                return (ids ?? Array(self.calendars.keys)).flatMap { self.calendars[$0] ?? [] }
                     .filter {
                         $0.start < interval.end.timeIntervalSince1970 && $0.end > interval.start.timeIntervalSince1970
                     }

@@ -149,6 +149,18 @@ extension WorkspaceManager {
         }
     }
 
+    func lastUsedToken(in workspaceId: WorkspaceDescriptor.ID, outside pid: pid_t) -> WindowToken? {
+        func canTakeFocus(_ entry: borrowing WindowState) -> Bool {
+            guard entry.workspaceId == workspaceId, entry.pid != pid, entry.layoutReason != .nativeFullscreen,
+                  entry.hiddenState?.isScratchpad != true
+            else { return false }
+            return !isWindowSuppressedByMacOS(entry)
+        }
+        return focusSessionSnapshot.windowFocusHistory.first { withEntry($0, canTakeFocus) == true }
+            ?? windowQueries.firstToken(in: workspaceId, mode: .tiling, where: canTakeFocus)
+            ?? windowQueries.firstToken(in: workspaceId, mode: .floating, where: canTakeFocus)
+    }
+
     func resolveWorkspaceFocusToken(in workspaceId: WorkspaceDescriptor.ID) -> WindowToken? {
         if let mostRecent = focusSessionSnapshot.lastFocusedByWorkspace[workspaceId],
            let mode = windowMode(for: mostRecent),

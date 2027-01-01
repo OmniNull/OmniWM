@@ -58,7 +58,7 @@ def review_summary(root, version, source_commit, notes, artifact_id, run_url):
         f"Release notes SHA-256: `{hashlib.sha256(notes.encode()).hexdigest()}`",
         "",
     ]
-    for name, filename in (("app", f"OmniWM-v{version}.zip"), ("ghostty", f"GhosttyKit.xcframework-v{version}.zip")):
+    for name, filename in (("app", f"OmniWM-v{version}-macos.zip"), ("ghostty", f"GhosttyKit.xcframework-v{version}.zip")):
         with (root / filename).open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         if digest != manifest["assets"][name]["sha256"]:

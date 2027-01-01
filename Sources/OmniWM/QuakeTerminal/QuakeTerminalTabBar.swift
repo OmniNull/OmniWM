@@ -90,7 +90,7 @@ final class QuakeTerminalTabBar: NSView {
             width: min(textSize.width, maxTextWidth),
             height: textSize.height
         )
-        attrStr.draw(with: textRect, options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin])
+        attrStr.draw(with: textRect, options: [.truncatesLastVisibleLine, .usesLineFragmentOrigin], context: nil)
 
         if isHovered || isSelected {
             let closeRect = self.closeButtonRect(for: index, tabRect: rect)

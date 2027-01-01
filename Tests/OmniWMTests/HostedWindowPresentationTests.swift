@@ -63,7 +63,8 @@ final class HostedWindowPresentationTests: XCTestCase {
             )
             XCTAssertEqual(tile.appName, metadata.title)
             XCTAssertEqual(tile.title, metadata.title)
-            try assertHostedSymbol(tile.appIcon, named: metadata.icon)
+            let symbol = NSImage(systemSymbolName: metadata.icon, accessibilityDescription: nil)
+            fixture.assertPicture(tile.appIcon, shows: try XCTUnwrap(symbol))
             XCTAssertEqual(fixture.controller.windowMarkRegistry.set(metadata.appId, for: entry.token), .inserted)
         }
         let response = IPCWindowMarkRequestExecutor(controller: fixture.controller).response(for: .list, id: "marks")
@@ -121,7 +122,7 @@ final class HostedWindowPresentationTests: XCTestCase {
         controller.commandHandler.frontmostFocusedWindowTokenProvider = { hosted.token }
         let driver = OverviewPreviewTestDriver()
         let capture = driver.makeCapture(consumer: .windowSwitcher, hasCaptureAccess: { false })
-        let switcher = WindowSwitcherController(controller: controller, previewCapture: capture)
+        let switcher = WindowSwitcherController(controller: controller, previewCapture: capture, marker: .unseen())
         defer { switcher.shutdown()
             driver.finish()
         }
@@ -131,10 +132,8 @@ final class HostedWindowPresentationTests: XCTestCase {
         let card = try XCTUnwrap(cards.first { $0.handle.id == hosted.token })
         XCTAssertTrue(card.handle === fixture.world.handle(for: hosted.token))
         XCTAssertEqual(card.toolTip, fixture.notes.title)
-        let labels = presentationSubviews(NSTextField.self, in: card).map(\.stringValue)
-        XCTAssertTrue(labels.contains(fixture.notes.title))
-        let image = try XCTUnwrap(presentationSubviews(NSImageView.self, in: card).first?.image)
-        try assertHostedSymbol(image, named: fixture.notes.icon)
+        XCTAssertEqual(card.name.text, fixture.notes.title)
+        try assertHostedSymbol(XCTUnwrap(card.item.icon), named: fixture.notes.icon)
         let control = try XCTUnwrap(cards.first { $0.handle.id == external.token })
         let nativeTitle = AXWindowService.titlePreferFast(windowId: UInt32(external.windowId)) ?? ""
         XCTAssertEqual(

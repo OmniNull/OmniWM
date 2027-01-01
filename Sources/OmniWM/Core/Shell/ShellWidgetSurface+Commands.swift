@@ -19,9 +19,8 @@ extension ShellWidgetSurface {
     func patchCommands(text: ShellTextStore) -> [ShellLayerCommand] {
         let revealTime = clock()
         var commands = closingReveals(at: revealTime)
-        let count = layout.patches.count
-        commands.reserveCapacity(count)
-        for index in 0 ..< count {
+        commands.reserveCapacity(layout.patches.count)
+        for index in 0 ..< layout.patches.count {
             switch layout.patches.op(at: index) {
             case let .insert(handle, parent, kind, after):
                 if kind == .input { insertTextInput(handle) }
@@ -40,13 +39,15 @@ extension ShellWidgetSurface {
             case let .setPaint(handle, paint):
                 trackMask(handle, masks: paint.masks)
                 commands.append(paintCommand(handle, paint))
-            case let .setText(handle, id, style, color, maxWidth, lines):
+            case let .setText(handle, id, style, color, maxWidth, lines, fontSmoothing):
                 if layout.core.kind(of: handle) == .input { continue }
-                commands.append(textCommand(
-                    handle,
-                    text: text,
-                    content: .init(id: id, style: style, color: color, maxWidth: maxWidth, lines: lines)
-                ))
+                let content = TextPatch(
+                    id: id, style: style, color: color, maxWidth: maxWidth, lines: lines,
+                    fontSmoothing: fontSmoothing
+                )
+                commands.append(textCommand(handle, text: text, content: content))
+            case let .setShapedText(handle):
+                if let command = shapedTextCommand(handle, text: text) { commands.append(command) }
             case let .setScroll(handle, offset, vertical):
                 commands.append(.scroll(slot: handle.slot, origin: Self.scrollOrigin(offset, vertical: vertical)))
             case let .setPath(handle):
@@ -59,8 +60,12 @@ extension ShellWidgetSurface {
                 commands.append(valueCommand(handle, value: value, color: color))
             }
         }
+        if fileImages.contains(where: { !layout.core.contains($0.value.handle) }) {
+            fileImages = fileImages.filter { layout.core.contains($0.value.handle) }
+        }
         if shaders.contains(where: { !layout.core.contains($0.value.handle) }) {
             shaders = shaders.filter { layout.core.contains($0.value.handle) }
+            programsChanged = true
         }
         commands += revealCommands(at: revealTime)
         commands += ownedContentCommands(text: text)
@@ -86,6 +91,7 @@ extension ShellWidgetSurface {
         let color: Color
         let maxWidth: Float
         let lines: UInt8
+        let fontSmoothing: Bool
     }
 
     func textCommand(_ handle: ElementHandle, text: ShellTextStore, content: TextPatch) -> ShellLayerCommand {
@@ -97,6 +103,7 @@ extension ShellWidgetSurface {
             color: palette.color(content.color, default: .foreground),
             maxWidth: CGFloat(content.maxWidth),
             lines: Int(content.lines),
+            fontSmoothing: content.fontSmoothing,
             animation: animation(for: handle)
         )
     }
@@ -105,8 +112,8 @@ extension ShellWidgetSurface {
         glassShapeHandles.removeAll { !layout.core.contains($0) }
         forgetResourceImage(handle)
         removeTextInput(handle)
-        shaders.removeValue(forKey: handle.slot)
-        assetImages.removeValue(forKey: handle.slot)
+        if shaders.removeValue(forKey: handle.slot) != nil { programsChanged = true }
+        fileImages.removeValue(forKey: handle.slot)
         paths.removeValue(forKey: handle.slot)
         forgetShape(handle)
     }
@@ -121,7 +128,9 @@ extension ShellWidgetSurface {
     private func shaderCommand(_ handle: ElementHandle, text: ShellTextStore) -> ShellLayerCommand {
         let content = layout.core.content(of: handle)
         let source = text.string(content.text)
-        let program = shaders[handle.slot].flatMap { $0.source == source ? $0.program : nil }
+        let known = shaders[handle.slot].flatMap { $0.source == source ? $0.program : nil }
+        if known == nil { programsChanged = true }
+        let program = known
             ?? resources.shaders.program(source: source, directories: shaderDirectories, packages: assetFolders)
         shaders[handle.slot] = ShaderBinding(
             handle: handle,
@@ -130,7 +139,7 @@ extension ShellWidgetSurface {
             assetURL: assetURL(source),
             textureURL: textureURL(content)
         )
-        return .shader(slot: handle.slot, program: program, input: shaderInput(content))
+        return .shader(slot: handle.slot, program: program, input: reportedInput(content))
     }
 
     private func glassCommand(_ handle: ElementHandle, text: ShellTextStore) -> ShellLayerCommand {
@@ -144,7 +153,7 @@ extension ShellWidgetSurface {
                 paint: layerPaint(handle, layout.core.paint(of: handle)),
                 params: content.params,
                 follow: content.glassFollow == 0 ? nil : content.glassFollowFixedRadius ? .fixed : .scaled,
-                spectrumMotion: motionPolicy.snapshot()
+                spectrumMotion: motionPolicy.interfaceSnapshot()
             ),
             animation: geometryAnimation(for: handle)
         )
@@ -175,60 +184,6 @@ extension ShellWidgetSurface {
         return layout.core.contains(owner) && !followSuppressesAnimation(of: handle) ? animation(for: owner) : nil
     }
 
-    private func textureURL(_ content: Content) -> URL? {
-        guard content.textureRef != 0, let source = text?.string(content.textureRef) else { return nil }
-        return assetURL(source) ?? ShellImageLibrary.resolve(source, in: directories)
-    }
-
-    func assetURL(_ source: String) -> URL? {
-        try? ShellAsset(source, packages: assetFolders).url
-    }
-
-    func refreshAssets(at url: URL? = nil) {
-        var commands: [ShellLayerCommand] = []
-        if let text, !effects.isEmpty { commands += effectCommands(text: text, refresh: true) }
-        for (slot, binding) in shaders where layout.core.contains(binding.handle)
-            && (url == nil || binding.assetURL == url || binding.textureURL == url)
-        {
-            let content = layout.core.content(of: binding.handle)
-            let nextURL = assetURL(binding.source)
-            let textureURL = textureURL(content)
-            guard url != nil || nextURL != binding.assetURL || textureURL != binding.textureURL else { continue }
-            let program = resources.shaders.program(
-                source: binding.source,
-                directories: shaderDirectories,
-                packages: assetFolders
-            )
-            shaders[slot]?.assetURL = nextURL
-            shaders[slot]?.textureURL = textureURL
-            guard !program.isCompiling || binding.program.pipeline == nil else { continue }
-            shaders[slot]?.program = program
-            commands.append(.shader(
-                slot: slot,
-                program: program,
-                input: shaderInput(layout.core.content(of: binding.handle))
-            ))
-        }
-        for (slot, binding) in assetImages where layout.core.contains(binding.handle)
-            && (url == nil || binding.url == url)
-        {
-            let nextURL = assetURL(binding.source)
-            guard url != nil || nextURL != binding.url else { continue }
-            assetImages[slot]?.url = nextURL
-            guard let frames = resources.images.image(binding.source, folders: directories, packages: assetFolders),
-                  frames !== binding.frames
-            else { continue }
-            assetImages[slot]?.frames = frames
-            commands.append(.image(
-                slot: slot,
-                image: frames.frames.first,
-                animation: animation(for: binding.handle),
-                frames: frames
-            ))
-        }
-        if !commands.isEmpty { scene.submit(commands, animated: animates && motionPolicy.animationsEnabled) }
-    }
-
     private func layerPath(_ content: Content, text: ShellTextStore) -> ShellLayerPath {
         let box = content.params
         return ShellLayerPath(
@@ -254,8 +209,12 @@ extension ShellWidgetSurface {
         return path
     }
 
-    private var loops: Bool {
-        motionPolicy.animationsEnabled && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    var loops: Bool {
+        motionPolicy.animationsEnabled && !Self.savesPower
+    }
+
+    func playback(_ paint: Paint) -> ShellPlayback? {
+        loops || paint.loopPaused ? ShellPlayback(speed: Double(paint.speed), paused: paint.loopPaused) : nil
     }
 
     func shaderInput(_ content: Content) -> ShellShaderInput {
@@ -284,22 +243,26 @@ extension ShellWidgetSurface {
     }
 
     func animation(for handle: ElementHandle, hover: Bool = false, press: Bool = false) -> ShellAnimation? {
-        if manipulation?.target == handle || followSuppressesAnimation(of: handle) { return nil }
         let content = layout.core.content(of: handle)
         let pressed = press && content.pressMotion != 0
         let hovered = !pressed && hover && content.hoverMotion != 0
         let wire = pressed ? content.pressMotion : hovered ? content.hoverMotion : content.motion
-        let curveWire = pressed ? content.pressMotionCurve : hovered ? 0 : content.motionCurve
         let reference = pressed ? content.pressMotionCurveRef : hovered ? 0 : content.motionCurveRef
-        let recipe = reference == 0 ? nil : text?.string(reference)
+        guard wire != 0 || reference != 0, manipulation?.target != handle,
+              !followSuppressesAnimation(of: handle) else { return nil }
+        let curveWire = pressed ? content.pressMotionCurve : hovered ? 0 : content.motionCurve
         let motion: ShellMotion?
         let curve: ShellCurve?
-        if curveWire == ShellCurve.custom, let recipe, recipe.hasPrefix("spring:") {
-            motion = ShellMotion(recipe: recipe)
+        switch curveWire == ShellCurve.custom && reference != 0 ? text?.motion(reference) : nil {
+        case let .spring(spring):
+            motion = spring
             curve = nil
-        } else {
+        case let .curve(custom):
             motion = ShellMotion(wire: wire)
-            curve = ShellCurve(wire: curveWire, custom: recipe)
+            curve = custom
+        case nil:
+            motion = ShellMotion(wire: wire)
+            curve = ShellCurve(wire: curveWire, custom: nil)
         }
         return motion.map {
             ShellAnimation(
@@ -357,131 +320,17 @@ extension ShellWidgetSurface {
             quarter: layout.core.content(of: handle).style & OMNI_STYLE_QUARTER != 0,
             loop: loops && !paint.loopPaused && paint.loop != 0 ? text
                 .flatMap { ShellLoop($0.string(paint.loop)) } : nil,
-            playback: loops ? ShellPlayback(speed: Double(paint.speed), paused: paint.loopPaused) : nil,
+            playback: playback(paint),
             appear: presence(paint.appear, for: handle),
             exit: presence(paint.exit, for: handle),
             reveal: reveal(paint.reveal),
             morph: morph(paint.morph),
             frameSize: CGRect(layout.core.layoutFrame(of: handle)).size,
-            marquee: layout.core.content(of: handle).marquee && motionPolicy.animationsEnabled,
+            marquee: layout.core.content(of: handle).marquee && loops,
             pulse: paint.pulse == 0 ? nil : text.flatMap { ShellPulseRecipe($0.string(paint.pulse)) },
             shadowOffset: CGSize(width: CGFloat(paint.shadowOffsetX), height: CGFloat(paint.shadowOffsetY)),
             gradient: paint.gradientSpecified
                 ? [paint.gradientFrom, paint.gradientTo].map { palette.color($0) ?? $0.cgColor } : nil
         )
-    }
-
-    private func imageCommand(
-        _ handle: ElementHandle,
-        _ string: String,
-        color: Color,
-        style: UInt32,
-        text: ShellTextStore
-    ) -> ShellLayerCommand? {
-        switch layout.core.kind(of: handle) {
-        case .symbol:
-            return .image(
-                slot: handle.slot,
-                image: symbolImage(string, color: color, style: style),
-                animation: animation(for: handle)
-            )
-        case .image:
-            return .image(
-                slot: handle.slot,
-                image: iconImage(handle, text: text),
-                animation: animation(for: handle)
-            )
-        case .bitmap:
-            let content = layout.core.content(of: handle)
-            if content.resourceImageRef != 0 {
-                assetImages.removeValue(forKey: handle.slot)
-                return resourceImageCommand(handle, content: content, text: text)
-            }
-            forgetResourceImage(handle)
-            if string.hasPrefix(ShellAsset.prefix) {
-                let frames = resources.images.image(string, folders: directories, packages: assetFolders)
-                let displayed = frames ?? assetImages[handle.slot]?.frames
-                assetImages[handle.slot] = AssetImageBinding(
-                    handle: handle,
-                    source: string,
-                    url: assetURL(string),
-                    frames: displayed
-                )
-                return .image(
-                    slot: handle.slot,
-                    image: displayed?.frames.first,
-                    animation: animation(for: handle),
-                    frames: displayed
-                )
-            }
-            assetImages.removeValue(forKey: handle.slot)
-            if let bitmap = resources.bitmap(string) {
-                return .image(slot: handle.slot, image: bitmap, animation: animation(for: handle))
-            }
-            let frames = resources.images.image(string, folders: directories)
-            return .image(
-                slot: handle.slot,
-                image: frames?.frames.first,
-                animation: animation(for: handle),
-                frames: frames
-            )
-        default:
-            return nil
-        }
-    }
-
-    private func iconImage(_ handle: ElementHandle, text: ShellTextStore) -> CGImage? {
-        let content = layout.core.content(of: handle)
-        let frame = layout.core.layoutFrame(of: handle)
-        let side = CGFloat(max(frame.width, frame.height)) * scale
-        guard side.isFinite, side > 0 else { return nil }
-        let reference = text.string(content.iconSource == .bundle ? content.text : content.iconRef)
-        let key = IconKey(
-            source: content.iconSource,
-            reference: reference,
-            pixels: Int(side.rounded(.up)),
-            tint: content.color
-        )
-        if let cached = iconImages[key] {
-            return cached
-        }
-        guard let icon = resources.icon(content.iconSource, reference) else {
-            guard content.placeholder != 0 else { return nil }
-            return symbolImage(text.string(content.placeholder), color: content.color, style: content.style)
-        }
-        var rect = CGRect(x: 0, y: 0, width: key.pixels, height: key.pixels)
-        let tint = palette.color(content.color, default: .foreground)
-        let image = icon.cgImage(forProposedRect: &rect, context: nil, hints: nil)
-            .map { content.color.isVisible || icon.isTemplate ? tinted($0, tint) : $0 }
-        iconImages[key] = image
-        return image
-    }
-
-    private func symbolImage(_ name: String, color: Color, style: UInt32) -> CGImage? {
-        let key = SymbolKey(name: name, color: color, style: style)
-        if let cached = symbolImages[key] {
-            return cached
-        }
-        let tintColor = palette.color(color, default: .foreground)
-        let tint = NSColor(cgColor: tintColor.copy(alpha: 1) ?? tintColor) ?? .labelColor
-        let pointSize = CGFloat(ShellTextStyle.symbolSize(for: style))
-        let configuration = NSImage.SymbolConfiguration(
-            pointSize: pointSize,
-            weight: ShellTextStyle.symbolWeight(for: style)
-        )
-        .applying(NSImage.SymbolConfiguration(paletteColors: [tint]))
-        let resolved: NSImage? = switch name {
-        case "omniwm": OmniWMBrandMark.tintedStatusImage(pointSize: pointSize, tint: tint)
-        case "omniwm.lock": OmniWMBrandMark.secureInputStatusImage(pointSize: pointSize, tint: tint)
-        default: NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(configuration)
-        }
-        guard let symbol = resolved else { return nil }
-        var rect = CGRect(
-            origin: .zero,
-            size: CGSize(width: symbol.size.width * scale, height: symbol.size.height * scale)
-        )
-        let image = symbol.cgImage(forProposedRect: &rect, context: nil, hints: nil).map { faded($0, tintColor.alpha) }
-        symbolImages[key] = image
-        return image
     }
 }

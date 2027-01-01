@@ -7,11 +7,11 @@ sidebar:
 
 ## Customization and the Hyper modifier
 
-All global shortcuts are customizable in **Settings > Keyboard Shortcuts**. A shortcut can also be an extra mouse button, alone or with modifiers: click the shortcut, then press the button over it. OmniWM consumes a bound press, so the app under the pointer does not also receive it, and a button used by the System Hyper Trigger or Overview must be unassigned there first. `Hyper` is the literal `Control + Option + Shift + Command` chord by default; which modifiers make up `Hyper` is configurable in Settings > Keyboard Shortcuts (for example, exclude `Shift` to keep `Hyper + Shift + …` free for extra bindings). Changing the combination retargets every shortcut that currently resolves to `Hyper` onto the new one, so the shortcut list updates in place as you toggle the modifiers.
+All global shortcuts are customizable in **Settings > Shortcuts**. A shortcut can also be an extra mouse button, alone or with modifiers: click the shortcut, then press the button over it. OmniWM consumes a bound press, so the app under the pointer does not also receive it, and a button used by the Hyper key or Overview must be unassigned there first. `Hyper` is the literal `Control + Option + Shift + Command` chord by default; which modifiers make up `Hyper` is configurable in Settings > Shortcuts (for example, exclude `Shift` to keep `Hyper + Shift + …` free for extra bindings). Changing the combination retargets every shortcut that currently resolves to `Hyper` onto the new one, so the shortcut list updates in place as you toggle the modifiers.
 
-Optionally pick a **System Hyper Trigger** — a single key (Caps Lock, F13–F20, or a left- or right-side modifier) or an extra mouse button that acts as `Hyper` while held (this needs the Input Monitoring permission). Leave the trigger as `None` if you already produce `Hyper` another way, such as a Karabiner Elements remap.
+Optionally pick a **Hyper key** — a single key (Caps Lock, F13–F20, or a left- or right-side modifier) or an extra mouse button that acts as `Hyper` while held. Leave the trigger as `None` if you already produce `Hyper` another way, such as a Karabiner Elements remap.
 
-Settings > Keyboard Shortcuts lists all actions that can be assigned a shortcut, including advanced actions.
+Settings > Shortcuts lists every action you can bind. Open a shortcut to see how it works. If you remember an action by an older name, search for that name here or in the Command Palette.
 
 An overlapping [`init.luau` shortcut](/config/init-luau/#rules-and-shortcuts-two-homes) takes precedence over a saved global shortcut or mode key. The saved chord or mode key stays visible with a note that `init.luau` overrides it. Assignments without an overlap, including mouse buttons, keep working.
 
@@ -19,15 +19,15 @@ Saved shortcuts keep their keys when OmniWM updates. macOS starts a diagnostic c
 
 ## Keyboard modes
 
-Keyboard modes help when OmniWM shortcuts clash with app shortcuts. Their actions — **Pause or Resume Shortcuts**, **Begin Prefix**, **Enter or Leave Window Mode**, and **Leave Keyboard Mode** — are unassigned by default; assign them in Settings > Keyboard Shortcuts.
+Keyboard modes help when OmniWM shortcuts clash with app shortcuts. Their actions — **Pause or Resume Shortcuts**, **Begin Prefix**, **Enter or Leave Window Mode**, and **Leave Keyboard Mode** — are unassigned by default; assign them in Settings > Shortcuts.
 
 - **Pause** hands every OmniWM shortcut except Pause and Leave Keyboard Mode, when assigned, to the focused app, so `Option + 3` types `#` again. Press it again to resume, or set [`pauseTimeoutSeconds`](/config/settings-reference/#keyboardmodes) to resume automatically. Use it for Screen Sharing, remote desktops, and virtual machines.
 - **Prefix** works like tmux: press the prefix shortcut, then a *mode key*. The mode key runs its action and OmniWM returns to normal. Move and resize actions can be repeated by pressing their mode key again within half a second. Escape, or a key without an action, cancels the prefix; an OmniWM shortcut or a key with Command, Control, or Option ends it and follows normal shortcut routing.
 - **Window mode** keeps mode keys active until you press Escape. Keys without an action are ignored while it is on; OmniWM shortcuts and keys with Command, Control, or Option keep working.
 
-Mode keys are a single key, optionally with `Shift`, set per action with [`modeKey`](/config/settings-reference/#hotkeys). They act only after the prefix or inside Window mode, so a plain `H` still reaches your editor at all other times. To reach an action only through the prefix, clear its direct shortcut and keep its mode key. Prefix and Window mode need the Input Monitoring permission and stay off while Secure Input is on or the screen is locked.
+Mode keys are a single key, optionally with `Shift`, set per action with [`modeKey`](/config/settings-reference/#hotkeys). They act only after the prefix or inside Window mode, so a plain `H` still reaches your editor at all other times. To reach an action only through the prefix, clear its direct shortcut and keep its mode key. Prefix and Window mode stay off while Secure Input is on or the screen is locked.
 
-While a mode is on, a pill at the bottom of every display names it. In Prefix and Window mode, the display you were working on also lists the mode keys above the pill. The focused window's border turns amber for Pause and green for Prefix and Window mode, and the menu bar shows the mode's name. On the workspace bar, the OmniWM button gains a matching chip; custom Luau widgets can read `ctx.data.bar.style.keyboardMode`. The OmniWM menu then offers **Resume Shortcuts**, **Cancel Prefix** or **Leave Window Mode**. Settings > Keyboard Shortcuts > Keyboard Modes sets the Pause timeout. Once Begin Prefix or Enter or Leave Window Mode has a shortcut, assignable global commands there get a **Mode Key** button, except for the keyboard-mode actions.
+While a mode is on, a pill at the bottom of every display names it. In Prefix and Window mode, the display you were working on also lists the mode keys above the pill. The focused window's border turns amber for Pause and green for Prefix and Window mode, and the menu bar shows the mode's name. On the workspace bar, the OmniWM button gains a matching chip; custom Luau widgets can read `ctx.data.bar.style.keyboardMode`. To resume shortcuts, cancel a prefix or leave the current mode, click the button in the colored strip at the top of the OmniWM menu. **Resume shortcuts** in Settings > Shortcuts sets the Pause timeout. Once Begin Prefix or Enter or Leave Window Mode has a shortcut, assignable global commands there get a **Mode Key** button, except for the keyboard-mode actions.
 
 To show a notice when the mode changes, add this to `init.luau`. OmniWM uses Hyprland’s event name, `keybinds.submap`, for its keyboard modes. The event’s `name` is `normal`, `paused`, `prefix` or `window`.
 
@@ -40,13 +40,15 @@ end)
 
 ## When a shortcut does not fire
 
-Confirm the binding and any registration warning in **Settings > Keyboard Shortcuts**, then check **Settings > Troubleshooting** for related diagnostics. If skhd, Raycast, or another shortcut utility is still running with the same binding, stop it or reassign the conflicting shortcut before editing `settings.luau`.
+If OmniWM says shortcuts are still blocked, [check Input Monitoring](/guides/install/#first-launch-setup). Window control normally covers shortcuts, including Hyper.
+
+Confirm the binding and any registration warning in **Settings > Shortcuts**, then check **Settings > Troubleshooting** for related diagnostics. If skhd, Raycast, or another shortcut utility is still running with the same binding, stop it or reassign the conflicting shortcut before editing `settings.luau`.
 
 [HotkeyClash](https://github.com/Wunderlandmedia/HotkeyClash) can inspect shortcuts across supported apps, config files, and macOS. It does not parse Raycast settings.
 
 ### Secure Input
 
-When macOS Secure Input is active, some shortcuts and keyboard modes are paused. Choose **Secure Input is on** from the OmniWM status menu while the indicator is visible to open the explanation. See the [Secure Input settings](/config/settings-reference/#general) for the automatic explanation and clipboard paste controls.
+When macOS Secure Input is active, some shortcuts and keyboard modes are paused. Click **Why?** in the Secure Input notice at the top of the OmniWM menu for an explanation. See the [Secure Input settings](/config/settings-reference/#general) for the automatic explanation and clipboard paste controls.
 
 The explanation shows **App reported by macOS** or **unknown** when OmniWM cannot resolve a name. macOS may name the app that was in front when Secure Input started.
 
@@ -69,15 +71,15 @@ The explanation shows **App reported by macOS** or **unknown** when OmniWM canno
 | Switch to Previous Workspace (Sequential) | `Unassigned` | `Shared` |
 | Move Focused Window to Workspace Up | `Control + Option + Shift + Up Arrow` | `Shared` |
 | Move Focused Window to Workspace Down | `Control + Option + Shift + Down Arrow` | `Shared` |
-| Move Focused Column to Workspace 1-9 | `Unassigned` | `Niri` |
-| Move Focused Column to Workspace Up | `Control + Option + Shift + Page Up` | `Niri` |
-| Move Focused Column to Workspace Down | `Control + Option + Shift + Page Down` | `Niri` |
+| Move Column or Row to Workspace 1-9 | `Unassigned` | `Niri` |
+| Move Column or Row to Workspace Up | `Control + Option + Shift + Page Up` | `Niri` |
+| Move Column or Row to Workspace Down | `Control + Option + Shift + Page Down` | `Niri` |
 
-Creating workspace 10 or higher adds its Switch, Move, and Move Column actions to **Settings > Keyboard Shortcuts** as `Unassigned`. The rows disappear when the workspace is removed.
+Creating workspace 10 or higher adds its Switch, Move, and Move Column or Row actions to **Settings > Shortcuts** as `Unassigned`. The rows disappear when the workspace is removed.
 
-Turn on **Settings > Workspaces > Go Back When Switching to the Current Workspace** ([`workspaceAutoBackAndForth`](/config/settings-reference/#general)) to make pressing the shortcut of the workspace you are on return to the previous one, as i3 and AeroSpace do.
+Turn on **Settings > Workspaces > The same shortcut again goes back** ([`workspaceAutoBackAndForth`](/config/settings-reference/#general)) to make pressing the shortcut of the workspace you are on return to the previous one, as i3 and AeroSpace do.
 
-Turn off **Settings > Workspaces > Workspace Switching > Wrap Around** ([`workspaceSwitchWrapAround`](/config/settings-reference/#general)) to stop the sequential shortcuts at the first and last workspace on the current monitor.
+Turn off **Settings > Workspaces > After the last one comes the first** ([`workspaceSwitchWrapAround`](/config/settings-reference/#general)) to stop the sequential shortcuts at the first and last workspace on the current monitor.
 
 ## Focus
 
@@ -85,15 +87,15 @@ Turn off **Settings > Workspaces > Workspace Switching > Wrap Around** ([`worksp
 |--------|------------------|--------|
 | Focus Left / Right / Up / Down | `Option + Arrow Keys` | `Shared` |
 | Focus Next / Previous Window (Wrap) | `Unassigned` | `Shared` |
-| Focus First / Last Window in Column | `Unassigned` | `Niri` |
+| Focus First / Last Window in Stack | `Unassigned` | `Niri` |
 | Focus Window or Workspace Down / Up | `Unassigned` | `Niri` |
 | Focus Previously Focused Window | `Option + Tab` | `Shared` |
-| Traverse Backward | `Unassigned` | `Niri` |
-| Traverse Forward | `Unassigned` | `Niri` |
-| Focus First Column | `Option + Home` | `Niri` |
-| Focus Last Column | `Option + End` | `Niri` |
-| Focus Column 1-9 | `Control + Option + 1-9` | `Niri` |
-| Focus Window 1-9 in Column | `Unassigned` | `Niri` |
+| Focus Down or Left | `Unassigned` | `Niri` |
+| Focus Up or Right | `Unassigned` | `Niri` |
+| Focus First Column or Row | `Option + Home` | `Niri` |
+| Focus Last Column or Row | `Option + End` | `Niri` |
+| Focus Column or Row 1-9 | `Control + Option + 1-9` | `Niri` |
+| Focus Window 1-9 in Stack | `Unassigned` | `Niri` |
 | Toggle Command Palette | `Control + Option + Space` | `Shared` |
 | Open Menu Anywhere | `Control + Option + M` | `Shared` |
 | Open Settings | `Unassigned` | `Shared` |
@@ -114,7 +116,7 @@ Turn off **Settings > Workspaces > Workspace Switching > Wrap Around** ([`worksp
 | Previous Track | `Unassigned` | `Shared` |
 | Toggle `<drawer or widget>` | `Unassigned` | `Shared` |
 
-Settings > Keyboard Shortcuts lists a Toggle action for every shell drawer and every shell widget with a popout. A bound Toggle stays in the list even while its drawer or widget is missing.
+Settings > Shortcuts lists a Toggle action for every shell drawer and every shell widget with a popout. A bound Toggle stays in the list even while its drawer or widget is missing.
 
 ### Window marks in the Command Palette
 
@@ -129,11 +131,13 @@ These are the defaults for marking a selected window in the Command Palette. The
 
 ### Command Palette
 
-The **Command Palette** section in **Settings > Keyboard Shortcuts** edits the keys used inside the palette. Its configured chords take precedence over global shortcuts while the palette is open. See the [palette defaults](/features/command-palette/#palette-shortcuts) for mode selection, Unified Search top hits, navigation, previews, revealing in Finder and window marks.
+The **Command Palette** section in **Settings > Shortcuts** edits the keys used inside the palette. Its configured chords take precedence over global shortcuts while the palette is open. See the [palette defaults](/features/command-palette/#palette-shortcuts) for mode selection, Unified Search top hits, navigation, previews, revealing in Finder and window marks.
 
 ### Overview shortcuts
 
 The **Overview** section edits the keys used inside Overview. The defaults are `Control + Tab` and `Control + Shift + Tab` to switch displays, `Tab` and `Shift + Tab` to cycle selections, and `Command + W` to close the selected window. The Overview toggle takes precedence if its global chord is also assigned to one of these actions. See [Overview](/features/overview/#finding-and-focusing-windows).
+
+A few keys inside Overview are fixed: `Command + Return` moves the chosen window, `Command + Z` and `Shift + Command + Z` undo and redo, and `Command + Plus`, `Command + Minus` and `Command + 0` zoom.
 
 ## Move Window
 
@@ -142,10 +146,16 @@ The **Overview** section edits the keys used inside Overview. The defaults are `
 | Move Left / Right / Up / Down | `Option + Shift + Arrow Keys` | `Shared` |
 | Move Window to Previous / Next Position | `Unassigned` | `Shared` |
 | Move Window Down or to Workspace Down / Up or to Workspace Up | `Unassigned` | `Niri` |
-| Pull Top Window from Next Column into Focused Column | `Unassigned` | `Niri` |
-| Push Bottom Window from Focused Column into New Column | `Unassigned` | `Niri` |
+| Pull a Window from the Next Stack | `Unassigned` | `Niri` |
+| Move a Window to a New Stack | `Unassigned` | `Niri` |
 
-The pull action treats the focused column as the destination and does nothing when there is no next column. The push action moves the bottom window from the focused column into a new following column. Neither action wraps, and there is no pull-from-previous action.
+For two side-by-side windows, try moving the left window to the right with `Option + Shift + Right Arrow`.
+
+- **Niri** normally stacks the windows so you can see both. Moving one out gives it a column of its own. If stacking is off or the windows cannot fit, the columns can swap instead. Up and Down reorder windows in a column. With rows, Up and Down move between rows and Left and Right reorder windows within a row.
+- **Dwindle** puts the windows in one tile as tabs. Only the active tab is visible. Repeat the move to give that tab a tile of its own.
+- To exchange whole columns or tiles, use **Swap Places Right** (`Control + Option + Shift + Right Arrow`). Groups stay together.
+
+**Pull a Window from the Next Stack** takes the top window of the next column or the rightmost window of the next row. **Move a Window to a New Stack** moves the bottom window of this column or the leftmost window of this row into a new one. Neither wraps.
 
 ## Monitor
 
@@ -159,26 +169,33 @@ The pull action treats the focused column as the destination and does nothing wh
 
 The workspace-to-monitor actions target the active workspace and intentionally use the same temporary runtime override as `omniwmctl workspace move-to-monitor --force`. They do not rewrite the workspace's Home Monitor or swap workspaces, and unsafe fullscreen, hidden-app, scratchpad, or focus states still block the move.
 
-The window-to-monitor actions send the focused window directly to the current workspace on the adjacent routed display, independently of **Move Window Across Monitor at Edge**. They do not wrap when no monitor exists in that direction. **Follow Window to Monitor** controls whether focus follows the window; when it is off, you remain in the source workspace.
+The window-to-monitor actions send the focused window directly to the current workspace on the adjacent routed display, independently of **At the edge, windows move to the next display**. They do not wrap when no monitor exists in that direction. **Follow a window you send to another workspace** controls whether focus follows the window; when it is off, you remain in the source workspace.
 
 ## Layout
+
+**Make Window Larger** and **Make Window Smaller** use the step you set for each layout under **Settings > Windows > One key press resizes by**. Both start at 5 percentage points. You can also set `niri.resizeStepPercent` and `dwindle.resizeStepPercent` from 1 to 100 in `settings.luau`. Explicit `omniwmctl` size arguments keep their own amounts.
+
+- In **Niri**, resize the whole column or row. Add `Shift` to give one window more or less room in its stack.
+- In **Dwindle**, move the tile’s nearest divider. All tabs resize together. **Make Tile Larger** and **Make Tile Smaller** still work if you have assigned them keys.
 
 | Action | Default Shortcut | Layout |
 |--------|------------------|--------|
 | Toggle OmniWM Fullscreen | `Option + Return` | `Shared` |
 | Toggle Native Fullscreen | `Unassigned` | `Shared` |
 | Balance Sizes | `Option + Shift + B` | `Shared` |
-| Set Visible Containers to Off / 1-5 | `Unassigned` | `Shared` |
-| Cycle Size Forward | `Option + .` | `Shared` |
-| Cycle Size Backward | `Option + ,` | `Shared` |
-| Move to Root | `Unassigned` | `Dwindle` |
-| Toggle Split | `Unassigned` | `Dwindle` |
-| Swap Split | `Unassigned` | `Dwindle` |
+| Make Window Larger | `Option + =` | `Shared` |
+| Make Window Smaller | `Option + -` | `Shared` |
+| Turn Off Automatic Fit / Fit 1 Column or Row / Fit 2–5 Columns or Rows | `Unassigned` | `Shared` |
+| Next Size | `Option + .` | `Shared` |
+| Previous Size | `Option + ,` | `Shared` |
+| Give Tile Its Own Side | `Unassigned` | `Dwindle` |
+| Rotate Divider | `Unassigned` | `Dwindle` |
+| Swap Sides of Divider | `Unassigned` | `Dwindle` |
 | Grow Horizontally / Vertically | `Unassigned` | `Dwindle` |
 | Shrink Horizontally / Vertically | `Unassigned` | `Dwindle` |
-| Grow / Shrink Focused Window | `Unassigned` | `Dwindle` |
-| Preselect Left / Right / Up / Down | `Unassigned` | `Dwindle` |
-| Clear Preselection | `Unassigned` | `Dwindle` |
+| Make Tile Larger / Make Tile Smaller | `Unassigned` | `Dwindle` |
+| Open Next Window on the Left / on the Right / Above / Below | `Unassigned` | `Dwindle` |
+| Cancel Next Window Placement | `Unassigned` | `Dwindle` |
 | Raise All Floating Windows | `Option + Shift + R` | `Shared` |
 | Toggle Floating/Tiled Focus | `Unassigned` | `Shared` |
 | Rescue Off-Screen Floating Windows | `Unassigned` | `Shared` |
@@ -187,37 +204,40 @@ The window-to-monitor actions send the focused window directly to the current wo
 | Toggle Scratchpad 1-10 | `Unassigned` | `Shared` |
 | Toggle Workspace Layout | `Option + Shift + L` | `Shared` |
 
-## Container and Column
+**Fit 2 Columns or Rows**, for example, tells Niri how many columns or rows to fit on screen. It changes the saved **Visible columns** setting even if you run it from Dwindle.
+
+**Give Tile Its Own Side** puts one tile on one side of the workspace and all the other tiles on the other. **Rotate Divider** turns the nearest divider. **Swap Sides of Divider** exchanges everything on its two sides.
+
+## Columns and Stacks
 
 | Action | Default Shortcut | Layout |
 |--------|------------------|--------|
-| Move Container Left / Right | `Control + Option + Shift + Left / Right Arrow` | `Shared` |
-| Move Container Up / Down | `Unassigned` | `Dwindle` |
-| Toggle Tabbed Mode for Focused Column | `Option + T` | `Niri` |
-| Toggle Container Full Primary Span | `Option + Shift + F` | `Niri` |
-| Expand Container to Available Primary Span | `Control + Option + F` | `Niri` |
-| Move Focused Column to First / Last Position | `Control + Option + Home / End` | `Niri` |
-| Move Focused Column to Position 1-9 | `Unassigned` | `Niri` |
-| Shrink / Grow Container Primary Span | `Option + -` / `Option + =` | `Niri` |
-| Shrink / Grow Window Secondary Span | `Option + Shift + -` / `Option + Shift + =` | `Niri` |
-| Shrink / Grow Window Primary Span | `Unassigned` | `Niri` |
-| Reset Window Secondary Span | `Control + Option + R` | `Niri` |
-| Cycle Window Primary Span Forward / Backward | `Unassigned` | `Niri` |
-| Cycle Window Secondary Span Forward / Backward | `Unassigned` | `Niri` |
-| Center Focused Column | `Unassigned` | `Niri` |
-| Align Focused Column Left / Right | `Unassigned` | `Niri` |
-| Center Visible Columns | `Unassigned` | `Niri` |
-| Center Focused Column: Never / Always / On Overflow | `Unassigned` | `Shared` |
+| Swap Places Left / Right | `Control + Option + Shift + Left / Right Arrow` | `Shared` |
+| Swap Places Up / Down | `Unassigned` | `Dwindle` |
+| Switch Between Stack and Tabs | `Option + T` | `Niri` |
+| Toggle Full Width or Height | `Option + Shift + F` | `Niri` |
+| Fill Free Space | `Control + Option + F` | `Niri` |
+| Move Column or Row to First / Last Position | `Control + Option + Home / End` | `Niri` |
+| Move Column or Row to Position 1-9 | `Unassigned` | `Niri` |
+| Less Room in Stack / More Room in Stack | `Option + Shift + -` / `Option + Shift + =` | `Niri` |
+| Shrink Column or Row / Grow Column or Row | `Unassigned` | `Niri` |
+| Reset Size in Stack | `Control + Option + R` | `Niri` |
+| Next / Previous Column or Row Size | `Unassigned` | `Niri` |
+| Next / Previous Size in Stack | `Unassigned` | `Niri` |
+| Center Column or Row | `Unassigned` | `Niri` |
+| Align Left or Bottom / Align Right or Top | `Unassigned` | `Niri` |
+| Center Visible Columns or Rows | `Unassigned` | `Niri` |
+| Turn Off Automatic Centering / Always Center Column or Row / Center Column or Row When Needed | `Unassigned` | `Shared` |
 
-The Align Focused Column shortcuts move the selected column once. They work with **Center Focused Column** set to **Always**. In a vertical strip, left aligns to the bottom and right aligns to the top.
+**Align Left or Bottom** and **Align Right or Top** line up a column with the left or right edge, or a row with the bottom or top edge. You can use either command once even with **The window you’re in** set to **Always**.
 
-The three mode shortcuts change the saved global Niri setting. See the [Luau recipe for keeping two columns side by side](/config/init-luau/#recipes).
+The three automatic centering shortcuts change the saved global Niri setting. See the [Luau recipe for keeping two columns side by side](/config/init-luau/#recipes).
 
-Niri grow/shrink actions use a configurable increment, defaulting to 5% instead of 10%. Change **Resize Increment** in Niri settings or `niri.resizeStepPercent` in `settings.luau` (1–100). Explicit `omniwmctl` size arguments keep their specified amounts.
+With a horizontal Niri layout, **Swap Places Left** and **Swap Places Right** exchange entire columns. In Dwindle, all four directions exchange tiles, including their tabs. These commands stay on the current display.
 
-`Consume or Expel Window Left / Right` exist as automation-only actions. They are reachable from `omniwmctl` but never appear in Settings > Keyboard Shortcuts, because they intentionally cannot be bound to a shortcut.
+**Toggle Full Width or Height** gives a Niri column the full width or a row the full height. Press again to restore its previous size. **Fill Free Space** expands a column into the available space. It uses the full height for a row and the full width for an always-centered column.
 
-The daily `Focus` and `Move` shortcuts adapt to the active layout and Niri orientation. In horizontal Niri orientation, `Move Left / Right` consumes or expels across columns while `Move Up / Down` reorders within a column. Vertical orientation rotates those roles: `Move Up / Down` consumes or expels across rows while `Move Left / Right` reorders within a row.
+The Command Palette also offers **Stack or Unstack Left (Down in Rows)** and **Stack or Unstack Right (Up in Rows)**. These always request a stack move, even when stacking is off. They have no shortcut rows. Their `omniwmctl` names are unchanged.
 
 ## Dwindle Groups
 
@@ -229,12 +249,12 @@ Dwindle groups use the existing Focus and Move bindings, so there are no separat
 | Select the next / previous tab | `Option + Down / Up Arrow` | Within a group, Down advances and Up goes back. At the group edge OmniWM tries a spatial tile, then the configured monitor transition, and wraps locally only when neither exit succeeds. |
 | Join a singleton into a tile or group | `Option + Shift + Arrow Keys` | Joins the focused singleton with the touching tile in that direction. With no tile on that side, moves the singleton to that edge of the workspace, where it takes half the space. |
 | Extract the active tab | `Option + Shift + Arrow Keys` | When the focused tile is grouped, extracts only its active tab onto the requested side. |
-| Move the complete tile or group | `Control + Option + Shift + Left / Right Arrow` | `Move Container` swaps the whole structure. Up / Down are advanced, unassigned Dwindle actions. |
+| Move the complete tile or group | `Control + Option + Shift + Left / Right Arrow` | `Swap Places Left` and `Swap Places Right` exchange whole tiles. Up and Down start unassigned. |
 | Select an exact tab | Click its tab rail item | Reveals and focuses that member without changing the group order. |
 
 Moving a tab directly from one existing group into another is intentionally a two-step operation: extract it first, then move the resulting singleton toward the destination group. A singleton uses the normal cross-monitor Move behavior only when its tile already covers that whole workspace edge; otherwise the first press moves it to that edge within the workspace and a second press crosses. A rejected group mutation does not fall through to tile swapping or monitor movement.
 
-The unassigned advanced actions are available in Settings > Keyboard Shortcuts. `Focus Next / Previous Window (Wrap)` always wraps within the active Niri column or Dwindle group. `Move Window to Previous / Next Position` changes the active member's position by one without wrapping. `Move Container` is the whole-structure escape hatch and never transfers to another monitor at a workspace edge. Dwindle join/extract and Move Container operations are intentionally unavailable while Overview is open; leave Overview before changing a Dwindle tree.
+The unassigned advanced actions are available in Settings > Shortcuts. `Focus Next / Previous Window (Wrap)` always wraps within the active Niri column or Dwindle group. `Move Window to Previous / Next Position` changes the active member's position by one without wrapping. In Overview, **Move** and **Swap Places** act on the chosen window. Use **Move…** to pick an exact destination.
 
 ## Quake Terminal (Inside Terminal)
 

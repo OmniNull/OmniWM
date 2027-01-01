@@ -10,14 +10,16 @@ With **macOS Fusion**, you arrange the Niri (scrolling) layout with the mouse, t
 There is nothing to turn on. Native title-bar movement works on landscape and portrait Niri strips and in Dwindle. The examples below show horizontal Niri; vertical strips use the corresponding vertical and horizontal directions. Dwindle uses its own tile and group placement rules; see [drag guidance](/guides/tips/#swap-windows-by-dragging).
 
 :::tip
-macOS has its own tiling, which starts when you drag a window to a screen edge or hold `Option`. It gets in the way of dragging. If any of it is on, the Niri settings list the macOS settings to turn off and give you a button that opens **Desktop & Dock**.
+macOS has its own tiling, which starts when you drag a window to a screen edge or hold `Option`. It gets in the way of dragging. If any of it is on, **Settings > Windows** lists the macOS settings to turn off and give you a button that opens **Desktop & Dock**.
 :::
 
 ## Moving a window
 
 Drag the window by its title bar. It lifts off the strip and follows the pointer, and its old place stays open as an empty **home spot**.
 
-On a horizontal strip, aim with the centre of the title bar, even if you grabbed it near one end. Near the screen edge the drop target shifts towards the pointer. Watch where the **drop space** opens before you let go.
+On a horizontal strip, aim with the centre of the title bar, even if you grabbed it near one end. Near the screen edge the drop target shifts towards the pointer.
+
+**The place where it lands lights up**, above all windows, and a label beside the pointer says it in words: "Right of Mail", "Above Notes", "As a tab with Editor". It always shows what happens if you let go now, also before a gap has opened. Over its old place you only see an outline.
 
 ![Dragging Notes past the window next to it: a narrow gap opens on Editor's far side, and Notes lands there on release.](../../../assets/macos-fusion/move-neighbour.svg)
 
@@ -29,7 +31,7 @@ On a horizontal strip, aim with the centre of the title bar, even if you grabbed
 - **A window further along:** pause on it. When everything involved fits on screen, the home spot moves next to it and the windows in between slide over. What you see is where the window will land.
 - **Which side:** pause over the left or right third to land on that side. Pausing over the middle third opens a [stacking hint](#stacks-and-tabs) when the target has room for one.
 - **Quick release:** you can sweep across several windows. If you let go before a gap or hint opens, the left half of the target lands your window to its left and the right half to its right. This also applies to the window next to you.
-- **Changing your mind:** move back over the home spot, or over the half of a window that faces it, and the window goes back to its old place. Esc doesn't cancel a drag; drag the window back, or use Undo afterwards.
+- **Changing your mind:** move back over the home spot, or over the half of a window that faces it, and the window goes back to its old place. Or press `Escape` while you still hold the button: everything goes back at once, and the window follows the pointer until you let go.
 - **The view stays:** after a drop, the strip goes back to where it was before the drag if the dropped window is visible there.
 - **Keys don't change a drag:** holding `Option`, `Command`, `Control` or `Shift` while dragging a title bar makes no difference. Use the title bar to move a window. Modified drags inside window content are left to the app.
 - **Clicking doesn't scroll:** pressing on a window that is only partly on screen doesn't move the strip. A plain click scrolls it into view when you let go.
@@ -61,7 +63,7 @@ A **stack** is a column with several windows, one above another.
 - **Not enough room:** if the windows can't all be as short as the stack needs, because an app won't let its window get that short, OmniWM takes the stacking back and shows a message over the window that went back. The same happens when a keyboard move or a resize leaves a stack without room. Taking windows out of a stack is never undone.
 - **Moving a whole stack:** a stack can't be dragged as a whole. Move its windows one at a time, or make the column tabbed first and drag it by its title bar.
 
-In a **tabbed column**, drag the title bar to move the column with all its tabs, drag an entry in the tab rail to pull that tab out, and rest a window over the column's middle third to add it as a tab: a blank entry appears right after the active tab, and letting go adds the window there. With **Tab Rails** set to **Hidden**, the window still joins as a tab, but no blank entry shows. Pulling a tab out needs the rail, so it isn't available while **Tab Rails** is set to **Hidden**.
+In a **tabbed column**, drag the title bar to move the column with all its tabs, drag an entry in the tab rail, or a tab in the top bar, to pull that tab out, and rest a window over the column's middle third to add it as a tab: a blank entry appears right after the active tab, and letting go adds the window there. With **Tabs of stacked windows** set to **Hidden**, the window still joins as a tab, but no blank entry shows. Pulling a tab out needs the rail, so it isn't available while **Tabs of stacked windows** is set to **Hidden**.
 
 ![Moving a tabbed column, pulling one tab out of its rail, and adding a window as a new tab.](../../../assets/macos-fusion/tabbed-columns.svg)
 
@@ -77,12 +79,12 @@ Dragging an edge or corner resizes a Niri tile in either orientation. The double
 | Left or right edge | That side stretches to the screen edge; again, the earlier width | Same, for the whole column | Same, for the whole column |
 | Title bar | The column goes to full width; again, back to how it was | Same, for the whole column | Same, for the whole column |
 
-- With **Center Focused Column** set to **Always**, a left or right edge double-click widens the column by the same amount and keeps it centred, so it doesn't reach the screen edge.
+- With **The window you’re in** set to **Always**, a left or right edge double-click widens the column by the same amount and keeps it centred, so it doesn't reach the screen edge.
 - A title-bar double-click puts the column back at its earlier width and place. If you resize it while it's at full width, the next double-click goes to full width again.
 - Double-clicks on buttons, including a tab’s close button, and text fields in a title bar still go to the app.
-- **Cycle Size Forward** (`Option + .`) and **Cycle Size Backward** (`Option + ,`) step through the preset widths around the column's centre. The cycle starts from the window's width: if that is visually a preset, the first step goes to the next one. A full cycle from a preset brings the window back to the width and place it started at.
+- **Next Size** (`Option + .`) and **Previous Size** (`Option + ,`) step through the preset widths around the column's centre. The cycle starts from the window's width: if that is visually a preset, the first step goes to the next one. A full cycle from a preset brings the window back to the width and place it started at.
 
-**Cycle Size** and **Cycle Window Primary Span** can skip horizontal presets that resolve to the current width because of a window's minimum size. If no preset gives a distinct width, the cycle advances to its usual next stop.
+**Next Column or Row Size** and **Previous Column or Row Size** also cycle through preset widths. All four commands can skip presets that would leave the width unchanged because a window is already at its minimum size. If no preset gives a distinct width, the cycle advances to its usual next stop.
 
 ![Widening Editor by its right edge: on release, the windows to its right slide over.](../../../assets/macos-fusion/edge-drag.svg)
 
@@ -90,11 +92,13 @@ Drag a window's edge or corner to resize it as anywhere in macOS. When you let g
 
 ## Peripheral Vision
 
-**Peripheral Vision** keeps a strip of the next window in view at each screen edge that has more windows beyond it. Click a peek to bring that window into view. Columns and resizes leave room for the peeks, and when a scroll ends on a peek, the view slides a little so it stays clear.
+**The next window peeks in** keeps a strip of the next window in view at each screen edge that has more windows beyond it. Click a peek to bring that window into view. Columns and resizes leave room for the peeks, and when a scroll ends on a peek, the view slides a little so it stays clear.
 
 ![A narrow strip of the next window shows at each screen edge with more windows beyond.](../../../assets/macos-fusion/edge-peek.svg)
 
-It is set as a share of the display's width, from 0% to 10%. It starts at 0%, which turns it off. Each display can have its own value: pick the display at the top of the Niri settings and set **Peripheral Vision** in its **Niri Layout** section. An edge shared with another display shows no peek.
+It is set as a share of the display's width, from 0% to 10%. It starts at 0%, which turns it off. Each display can have its own value: pick the display at the top of **Settings > Windows** and set **The next window peeks in**. An edge shared with another display shows no peek.
+
+**The edge arrow** works without a peek too. Move the pointer to the edge of the display, and an arrow appears where windows wait beyond it. After a short moment a plate beside it names the next one and says how many follow. Click to bring it into view; keep clicking to go on. Windows you already see are skipped. With focus following the mouse, resting at the edge does the same, and a line around the arrow shows how long. Turn it off with **Click the edge arrow to see the next window** in **Settings > Mouse**.
 
 ## More than one display
 
@@ -106,7 +110,7 @@ At the edge between two displays, the pointer holds for a moment while the strip
 
 ## Undo and Redo
 
-**Undo** (`Option + Command + Z`) takes back the last change to the windows in the workspace in front: a move, a stack, a resize or a column turned into tabs, from the mouse or the keyboard. Press it again to go further back, up to 20 changes. **Redo** (`Option + Shift + Command + Z`) puts back what Undo took back. Both keys can be changed in the **Undo and Redo** section of the Niri settings. They work on every Niri workspace, on portrait displays too.
+**Undo** (`Option + Command + Z`) takes back the last change to the windows in the workspace in front: a move, a stack, a resize or a column turned into tabs, from the mouse or the keyboard. Press it again to go further back, up to 20 changes. **Redo** (`Option + Shift + Command + Z`) puts back what Undo took back. Both keys can be changed under **Undo and redo for windows** in **Settings > Windows**. They work on every Niri workspace, on portrait displays too.
 
 - Each workspace keeps its own history.
 - A move to another workspace or display can be undone on either side, and undoing it changes the other workspace too, even one that isn't on screen. A swap between two displays is undone on both.
@@ -116,24 +120,24 @@ At the edge between two displays, the pointer holds for a moment while the strip
 ## Good to know
 
 - **The diagrams show horizontal Niri strips.** On a vertical strip, swap the scroll and stack axes. Dwindle uses its own [drag targets](/guides/tips/#swap-windows-by-dragging). Undo and Redo, and the slide when a window is minimized or hidden, work on every Niri workspace.
-- **Widths are yours to set.** On a horizontal strip **Visible Containers** starts at **Off**, leaving each column at its own width. Set a number and columns grow to fill the display when fewer are open. A new window opens at the span set in **Span Mode**, or as wide as its app makes it with **App’s Own Size**. The **Kept Sizes** settings decide what keeps its size when a window is already open, is pulled out of a stack, moves with its workspace to another display, or when the layout settings change.
-- **The ends of the strip** can stay on screen: with **Keep Strip Ends on Screen**, focusing or closing the first or last column leaves no empty space past the end. With **Center Focused Column** set to **Always**, the focused column is still centred.
-- **A strip that fits is centred** as a whole when **Always Center Single Column** is on.
+- **Widths are yours to set.** On a horizontal strip **Visible columns** starts at **Off**, leaving each column at its own width. Set a number and columns grow to fill the display when fewer are open. A new window opens at the span set in **New columns**, or as wide as its app makes it with **App’s own**. The **Keeping sizes** settings decide what keeps its size when a window is already open, is pulled out of a stack, moves with its workspace to another display, or when the layout settings change.
+- **The ends of the strip** can stay on screen: with **No empty space past the ends**, focusing or closing the first or last column leaves no empty space past the end. With **The window you’re in** set to **Always**, the focused column is still centred.
+- **A strip that fits is centred** as a whole when **Center columns that all fit** is on.
 - **Drags cut short** put the layout back as it was before the drag.
 
 ## Settings
 
-All in **Settings → Layouts → Niri**. The config file keys are in the [settings reference](/config/settings-reference/).
+All in **Settings → Windows**, with **Scrolling columns** selected. The config file keys are in the [settings reference](/config/settings-reference/).
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| **Visible Containers** (`fitToVisibleContainerCount`, `visibleContainerCount`) | With fewer columns than this number, columns grow to fill a landscape display; Off leaves every column at its own width | Off |
-| **Keep Strip Ends on Screen** (`keepStripEndsOnScreen`) | Focusing or closing the first or last column leaves no empty space past the end of the strip, except that **Center Focused Column** set to **Always** still centres the focused column | Off |
-| **Peripheral Vision** (`edgePeekPercent`) | How much of the next window stays in view at each screen edge with more windows, as a share of the display's width | 0% (off) |
-| **Span Mode** (`defaultContainerPrimarySpan`) | The span a new container starts at. **App’s Own Size** (`"app"`) uses the app's width in a horizontal strip or height in a vertical strip | 50% |
-| **Keep Existing Window Sizes** (`keepExistingWindowWidth`) | A window already open when OmniWM first tiles it keeps its width in a horizontal strip or height in a vertical strip | Off |
-| **Keep Size When Pulling Out or Gathering** (`keepSizeOnUnstack`) | A window moved out of a stack, or gathered into a new column, takes the size of the column it came from | Off |
-| **Keep Sizes When Moving a Workspace to Another Display** (`keepSizesOnDisplayMove`) | A workspace moved to another display keeps its automatically sized columns as they are | Off |
-| **Keep Sizes When Layout Settings Change** (`keepSizesOnSettingsChange`) | Changing Visible Containers or the default span leaves open columns as they are | Off |
+| **Visible columns** (`fitToVisibleContainerCount`, `visibleContainerCount`) | With fewer columns than this number, columns grow to fill a landscape display; Off leaves every column at its own width | Off |
+| **No empty space past the ends** (`keepStripEndsOnScreen`) | Focusing or closing the first or last column leaves no empty space past the end of the strip, except that **The window you’re in** set to **Always** still centres the focused column | Off |
+| **The next window peeks in** (`edgePeekPercent`) | How much of the next window stays in view at each screen edge with more windows, as a share of the display's width | 0% (off) |
+| **New columns** (`defaultContainerPrimarySpan`) | The span a new container starts at. **App’s own** (`"app"`) uses the app's width in a horizontal strip or height in a vertical strip | 50% |
+| **Windows that are already open** (`keepExistingWindowWidth`) | A window already open when OmniWM first tiles it keeps its width in a horizontal strip or height in a vertical strip | Off |
+| **Windows pulled out or gathered** (`keepSizeOnUnstack`) | A window moved out of a stack, or gathered into a new column, takes the size of the column it came from | Off |
+| **Workspaces moved to another display** (`keepSizesOnDisplayMove`) | A workspace moved to another display keeps its automatically sized columns as they are | Off |
+| **When these settings change** (`keepSizesOnSettingsChange`) | Changing Visible columns or the default span leaves open columns as they are | Off |
 | **Undo** | Take back the last change to the windows in this workspace | `Option + Command + Z` |
 | **Redo** | Put back what Undo took back | `Option + Shift + Command + Z` |

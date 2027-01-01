@@ -9,6 +9,12 @@ import QuartzCore
 
 @MainActor
 final class CommandPalettePanel {
+    @MainActor
+    struct Pointer {
+        var location: () -> CGPoint = { NSEvent.mouseLocation }
+        var hideUntilMoved: () -> Void = { NSCursor.setHiddenUntilMouseMoves(true) }
+    }
+
     static let width: CGFloat = 640
     static let expandedHeight: CGFloat = 430
     static let collapsedHeight: CGFloat = 56
@@ -19,6 +25,7 @@ final class CommandPalettePanel {
 
     private(set) var panel: NSPanel?
     private(set) var shell: CommandPaletteShellPresenter?
+    private let pointer: Pointer
     private var container: NSView?
     private var rebuildFromBundled = false
     private var appliedChrome: ShellPopoutChrome?
@@ -31,6 +38,7 @@ final class CommandPalettePanel {
         height: CommandPalettePanel.expandedHeight
     )
     private var transitionID = 0
+    private var powerState: PowerStateListener?
     private var dismissalCompletion: (@MainActor () -> Void)?
 
     var animatesPresentation: Bool {
@@ -45,9 +53,15 @@ final class CommandPalettePanel {
         ownedWindowRegistry.unregister(window)
     }
 
-    init(motionPolicy: MotionPolicy, ownedWindowRegistry: OwnedWindowRegistry) {
+    init(motionPolicy: MotionPolicy, registry: OwnedWindowRegistry, pointer: Pointer) {
         self.motionPolicy = motionPolicy
-        self.ownedWindowRegistry = ownedWindowRegistry
+        ownedWindowRegistry = registry
+        self.pointer = pointer
+        powerState = PowerStateListener { [weak self] in self?.refreshMotion() }
+    }
+
+    func refreshMotion() {
+        shell?.surface.refreshShaders()
     }
 
     func create(controller: CommandPaletteController) {
@@ -112,10 +126,7 @@ final class CommandPalettePanel {
             manager?.commandPaletteSource(bundled: true)
         }
         configureServices(presenter, manager: manager, controller: controller)
-        presenter.onQuery = { [weak controller] query in
-            guard let controller, controller.searchText != query else { return }
-            controller.searchText = query
-        }
+        presenter.onQuery = { [weak controller] query in controller?.updatePaletteQuery(query) }
         presenter.onCommand = { [weak controller] command in controller?.performShellCommand(command) }
         presenter.onMenu = { [weak controller, weak presenter] target, anchor in
             guard let presenter else { return }
@@ -233,14 +244,22 @@ final class CommandPalettePanel {
             NSRect(x: x, y: y + size.height - Self.collapsedHeight, width: size.width, height: Self.collapsedHeight),
             display: true
         )
-        shell?.surface.updateDisplayContext(scale: screen.backingScaleFactor)
+        shell?.updateDisplayContext(scale: screen.backingScaleFactor)
     }
 
     func backingPropertiesChanged(_ panel: NSPanel) {
-        shell?.surface.updateDisplayContext(scale: panel.backingScaleFactor)
+        shell?.updateDisplayContext(scale: panel.backingScaleFactor)
+    }
+
+    private func coverPointer(in frame: NSRect, excluding previous: NSRect = .zero) {
+        let location = pointer.location()
+        guard frame.contains(location), !previous.contains(location) else { return }
+        shell?.surface.deferHover(at: location)
+        pointer.hideUntilMoved()
     }
 
     func reveal(_ panel: NSPanel) {
+        coverPointer(in: panel.frame)
         guard animatesPresentation else { return }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = Self.revealDuration
@@ -250,12 +269,14 @@ final class CommandPalettePanel {
     }
 
     func expand(_ panel: NSPanel) {
+        let current = panel.frame
         let frame = NSRect(
-            x: panel.frame.minX,
-            y: panel.frame.maxY - displayedExpandedSize.height,
-            width: panel.frame.width,
+            x: current.minX,
+            y: current.maxY - displayedExpandedSize.height,
+            width: current.width,
             height: displayedExpandedSize.height
         )
+        coverPointer(in: frame, excluding: current)
         transitionID += 1
         panel.contentMinSize = NSSize(width: Self.width, height: Self.expandedHeight)
         guard animatesPresentation else {

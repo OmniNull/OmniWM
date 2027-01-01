@@ -41,6 +41,7 @@ extension ShellWidgetSurface {
         pointerGesture = gesture
         if let sample {
             if sample.phase == .began {
+                if gesture.source == .scroll, event.phase != nil { scrollOwner = (sample.handle, false) }
                 guard layout.core.contains(sample.handle) else {
                     pointerGesture = nil
                     return false
@@ -103,7 +104,7 @@ extension ShellWidgetSurface {
             finishGesture(at: gesturePosition, timestamp: timestamp, cancelled: true, event: event)
         }
         if pointerGesture == nil {
-            guard event.phase != .ended, event.phase != .cancelled,
+            guard event.phase != .ended, event.phase != .cancelled, event.phase == nil || scrollOwner == nil,
                   beginGesture(at: point, source: .scroll, timestamp: timestamp) else { return false }
         }
         guard pointerGesture?.source == .scroll else { return false }
@@ -121,5 +122,19 @@ extension ShellWidgetSurface {
         let canClaim = pointerGesture?.canClaim == true
         if event.phase == nil { _ = finishGesture(at: next, timestamp: timestamp, event: event) }
         return claimed || event.phase != nil && canClaim
+    }
+
+    func scroll(
+        _ owner: (handle: ElementHandle, isList: Bool), at point: CGPoint, event: ShellEvent, content delta: CGPoint,
+        momentum: Bool
+    ) {
+        if momentum || event.phase != nil { scrollOwner = owner }
+        guard layout.core.contains(owner.handle) else { return }
+        guard !owner.isList else { return scrollContent(owner.handle, by: delta) }
+        let content = layout.core.content(of: owner.handle)
+        guard content.scrollAction != 0, !momentum || content.scrollMomentum else { return }
+        var event = event
+        event.kind = .scroll
+        emit(content.scrollAction, capture: capture(owner.handle), point: point, event: event)
     }
 }

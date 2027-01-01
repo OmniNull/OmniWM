@@ -44,10 +44,10 @@ extension ShellLayerScene {
             dirtyGlass.insert(slot)
         }
         let fill = paint.material > 0 || glass ? nil : paint.fill
-        exitAnimations[slot] = preset
-        let animation = framedAnimation(preset, slot, animated)
+        let style = boxStyle(slot, paint, fill: fill, on: layer)
+        let animation = adoptAnimation(preset, slot, animated)
         if let animation {
-            animatePaint(animation, of: layer, slot: slot, to: paint, fill: fill)
+            animatePaint(animation, of: layer, slot: slot, to: paint, style)
         }
         scales[slot] = paint.scale == 1 ? nil : paint.scale
         rotations[slot] = paint.rotation == 0 ? nil : paint.rotation
@@ -68,9 +68,8 @@ extension ShellLayerScene {
         let pulseSize = paint.frameSize.map { paint.quarter ? CGSize(width: $0.height, height: $0.width) : $0 }
             ?? layer.bounds.size
         applyPulse(slot, paint.pulse, to: layer, size: pulseSize, animated: animated)
-        playbackSettings[slot] = paint.playback
-        updatePlayback(slot, contentsReplaced: false)
-        applyFill(fill, paint, to: layer, animation: animation)
+        updatePlayback(slot, paint.playback, contentsReplaced: false)
+        applyFill(slot, paint, style, to: layer, animation: animation)
         layer.opacity = paint.opacity
         layoutProgress(slot, animation: nil)
         layoutMaterial(slot, in: layer)
@@ -86,7 +85,9 @@ extension ShellLayerScene {
         }
     }
 
-    private func applyFill(_ fill: CGColor?, _ paint: ShellLayerPaint, to layer: CALayer, animation: ShellAnimation?) {
+    private func applyFill(
+        _ slot: Int32, _ paint: ShellLayerPaint, _ style: BoxStyle, to layer: CALayer, animation: ShellAnimation?
+    ) {
         if let shape = layer as? CAShapeLayer {
             if let animation {
                 let from = shape.presentation() ?? shape
@@ -95,8 +96,8 @@ extension ShellLayerScene {
                     to: shape,
                     "fillColor",
                     from: from.fillColor ?? Self.clear,
-                    to: fill ?? Self.clear,
-                    changed: !Self.same(shape.fillColor, fill)
+                    to: style.fill ?? Self.clear,
+                    changed: !Self.same(shape.fillColor, style.fill)
                 )
                 add(
                     animation,
@@ -107,15 +108,16 @@ extension ShellLayerScene {
                     changed: !Self.same(shape.strokeColor, paint.border)
                 )
             }
-            shape.fillColor = fill ?? Self.clear
+            shape.fillColor = style.fill ?? Self.clear
             shape.strokeColor = paint.border
             shape.lineWidth = paint.borderWidth
         } else {
             let fading = animation != nil
-            layer.backgroundColor = fill ?? (fading ? Self.clear : nil)
-            layer.borderColor = paint.border ?? Self.clear
-            layer.borderWidth = paint.borderWidth
-            layer.cornerRadius = paint.radius
+            layer.backgroundColor = style.fill ?? (fading ? Self.clear : nil)
+            layer.borderColor = style.border ?? Self.clear
+            layer.borderWidth = style.borderWidth
+            layer.cornerRadius = style.radius
+            radii[slot] = paint.radius > 0 ? paint.radius : nil
         }
     }
 
@@ -124,7 +126,7 @@ extension ShellLayerScene {
         of layer: CALayer,
         slot: Int32,
         to paint: ShellLayerPaint,
-        fill: CGColor?
+        _ style: BoxStyle
     ) {
         let from = layer.presentation() ?? layer
         if !(layer is CAShapeLayer) {
@@ -133,10 +135,10 @@ extension ShellLayerScene {
                 to: layer,
                 "backgroundColor",
                 from: from.backgroundColor ?? Self.clear,
-                to: fill ?? Self.clear,
-                changed: !Self.same(layer.backgroundColor, fill)
+                to: style.fill ?? Self.clear,
+                changed: !Self.same(layer.backgroundColor, style.fill)
             )
-            animateOutline(animation, of: layer, from: from, to: paint)
+            animateOutline(animation, of: layer, from: from, to: style)
         }
         add(
             animation,
@@ -174,31 +176,31 @@ extension ShellLayerScene {
     }
 
     private func animateOutline(
-        _ animation: ShellAnimation, of layer: CALayer, from: CALayer, to paint: ShellLayerPaint
+        _ animation: ShellAnimation, of layer: CALayer, from: CALayer, to style: BoxStyle
     ) {
         add(
             animation,
             to: layer,
             "borderColor",
             from: from.borderColor ?? Self.clear,
-            to: paint.border ?? Self.clear,
-            changed: !Self.same(layer.borderColor, paint.border)
+            to: style.border ?? Self.clear,
+            changed: !Self.same(layer.borderColor, style.border)
         )
         add(
             animation,
             to: layer,
             "borderWidth",
             from: from.borderWidth,
-            to: paint.borderWidth,
-            changed: layer.borderWidth != paint.borderWidth
+            to: style.borderWidth,
+            changed: layer.borderWidth != style.borderWidth
         )
         add(
             animation,
             to: layer,
             "cornerRadius",
             from: from.cornerRadius,
-            to: paint.radius,
-            changed: layer.cornerRadius != paint.radius
+            to: style.radius,
+            changed: layer.cornerRadius != style.radius
         )
     }
 
@@ -331,11 +333,11 @@ extension ShellLayerScene {
         }
     }
 
-    func updatePlayback(_ slot: Int32, contentsReplaced: Bool) {
-        guard let layer = layers[slot] else { return }
+    func updatePlayback(_ slot: Int32, _ next: ShellPlayback?, contentsReplaced: Bool) {
         let frames = imageFrames[slot].flatMap { $0.animated ? $0 : nil }
-        let playback = frames == nil ? nil : playbackSettings[slot]
+        let playback = frames == nil ? nil : next
         let current = playbacks[slot]
+        guard current != nil || playback != nil, let layer = layers[slot] else { return }
         if let current, current.frames === frames, current.playback == playback {
             if contentsReplaced, current.playback.paused {
                 layer.contents = current.frames.frame(at: current.phase)
@@ -372,6 +374,7 @@ extension ShellLayerScene {
             width: layer.bounds.width * min(max(entry.fraction, 0), 1),
             height: layer.bounds.height
         )
+        round(entry.fill, by: layer.cornerRadius, to: bounds.size, animation: animation)
         if let animation {
             add(
                 animation,
@@ -382,7 +385,6 @@ extension ShellLayerScene {
                 changed: entry.fill.bounds != bounds
             )
         }
-        entry.fill.cornerRadius = layer.cornerRadius
         entry.fill.bounds = bounds
     }
 }

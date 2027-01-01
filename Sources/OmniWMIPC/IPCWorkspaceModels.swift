@@ -7,12 +7,14 @@ import OmniWMAutomation
 public enum IPCWorkspaceActionName: String, Codable, Equatable, Sendable {
     case focusName = "focus-name"
     case moveToMonitor = "move-to-monitor"
+    case moveWindows = "move-windows"
     case rename
 }
 
 public enum IPCWorkspaceRequest: Equatable, Sendable {
     case focusName(target: WorkspaceTarget)
     case moveToMonitor(target: WorkspaceTarget, direction: IPCDirection, force: Bool = false)
+    case moveWindows(target: WorkspaceTarget, destination: WorkspaceTarget)
     case rename(target: WorkspaceTarget, displayName: String)
 
     public var name: IPCWorkspaceActionName {
@@ -21,6 +23,8 @@ public enum IPCWorkspaceRequest: Equatable, Sendable {
             .focusName
         case .moveToMonitor:
             .moveToMonitor
+        case .moveWindows:
+            .moveWindows
         case .rename:
             .rename
         }
@@ -30,6 +34,7 @@ public enum IPCWorkspaceRequest: Equatable, Sendable {
         switch self {
         case let .focusName(target),
              let .moveToMonitor(target, _, _),
+             let .moveWindows(target, _),
              let .rename(target, _):
             target
         }
@@ -40,6 +45,7 @@ extension IPCWorkspaceRequest: Codable {
     private enum CodingKeys: String, CodingKey {
         case name
         case workspaceTarget
+        case destination
         case direction
         case force
         case displayName
@@ -58,6 +64,11 @@ extension IPCWorkspaceRequest: Codable {
                 target: target,
                 direction: try container.decode(IPCDirection.self, forKey: .direction),
                 force: try container.decodeIfPresent(Bool.self, forKey: .force) ?? false
+            )
+        case .moveWindows:
+            self = try .moveWindows(
+                target: target,
+                destination: container.decode(WorkspaceTarget.self, forKey: .destination)
             )
         case .rename:
             self = .rename(
@@ -78,6 +89,8 @@ extension IPCWorkspaceRequest: Codable {
         case let .moveToMonitor(_, direction, force):
             try container.encode(direction, forKey: .direction)
             try container.encode(force, forKey: .force)
+        case let .moveWindows(_, destination):
+            try container.encode(destination, forKey: .destination)
         case let .rename(_, displayName):
             try container.encode(displayName, forKey: .displayName)
         }

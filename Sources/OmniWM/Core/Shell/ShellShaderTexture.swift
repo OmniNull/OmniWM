@@ -14,8 +14,7 @@ enum ShellShaderTexture {
               let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(
                   data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-                      | CGBitmapInfo.byteOrder32Big.rawValue
+                  space: space, bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast, byteOrder: .order32Big)
               ), let bytes = context.data
         else { return nil }
         if let image { context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height)) }

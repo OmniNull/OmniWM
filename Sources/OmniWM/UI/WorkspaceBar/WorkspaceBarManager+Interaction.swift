@@ -125,8 +125,12 @@ extension WorkspaceBarManager {
         switch action {
         case let .renameWorkspace(workspaceId):
             beginRename(workspaceId: workspaceId, monitorId: monitorId, anchor: renameAnchor)
+        case let .editShellWidget(_, .source(source)):
+            openShellSource(source)
         case let .editShellWidget(name, edit):
             editShellWidget(name, edit)
+        case let .editBar(page, place):
+            editBar(on: monitorId, page: page, place: place, at: CGPoint(x: renameAnchor.midX, y: renameAnchor.midY))
         case .openBarWidgetSettings:
             controller?.statusBarController?.openSettings(section: .styles)
         case let .openNetworkPermissions(name):
@@ -136,6 +140,23 @@ extension WorkspaceBarManager {
         default:
             controller?.performWorkspaceBarMenuAction(action, barMonitorId: monitorId)
         }
+    }
+
+    func openShellFailures(at badge: CGRect, on monitorId: Monitor.ID, slice: WorkspaceBarIslandSlice) {
+        guard let bar = barsByMonitor[monitorId],
+              let view = slice == .secondary ? bar.secondary?.hostingView : bar.primary.hostingView
+        else { return }
+        let failures = bar.model.content.shellFailures
+        if failures.count == 1 { return openShellSource(failures[0].source) }
+        present(
+            failures.map { .action($0.widget, .editShellWidget($0.widget, .source($0.source))) },
+            at: CGPoint(x: badge.minX, y: badge.maxY), in: view, monitorId: monitorId, renameAnchor: badge
+        )
+    }
+
+    private func openShellSource(_ source: URL) {
+        guard !NSWorkspace.shared.editSource(source) else { return }
+        NSWorkspace.shared.activateFileViewerSelecting([source])
     }
 
     func showWidgetMenu(_ request: ShellWidgetMenuRequest) {
@@ -158,42 +179,76 @@ extension WorkspaceBarManager {
         present(items, at: location, in: request.view, monitorId: request.monitor, renameAnchor: request.anchor.frame)
     }
 
+    func showBarMenu(_ event: NSEvent) {
+        guard let controller, let panel = event.window, let view = panel.contentView,
+              let instance = barsByMonitor.values.first(where: {
+                  $0.primary.panel === panel || $0.secondary?.panel === panel
+              })
+        else { return }
+        let island = instance.secondary.flatMap { $0.panel === panel ? $0 : nil } ?? instance.primary
+        let edge = controller.settings.workspaceBar.resolved(for: instance.monitor).position.popupEdge
+        let point = event.barEditPoint
+        let place = BarEditOverlay(island: island, edge: edge, lanes: instance.lanes(of: island))
+            .track(order: BarOrder(shellConfiguration.config)).destination(at: point, removing: nil)
+        hoverPreview?.dismiss()
+        present(
+            Self.barMenuItems(place: place), at: view.convert(event.locationInWindow, from: nil), in: view,
+            monitorId: instance.monitorId, renameAnchor: CGRect(origin: point, size: .zero)
+        )
+    }
+
     static func widgetMenuItems(
         for name: String,
         layout: ShellBarLayout?,
         vertical: Bool,
         permissions: Bool
     ) -> [WorkspaceBarMenuItem] {
-        var links = [WorkspaceBarMenuItem.action("Bar Widgets…", .openBarWidgetSettings)]
+        let title = ShellBarLayout.title(of: name)
+        var items = [WorkspaceBarMenuItem.action(
+            "Edit \(title)…", .editBar(.widget(name), nil), icon: "slider.horizontal.3"
+        )]
+        if let layout, let lane = layout.lane(of: name) {
+            let names = layout.names(in: lane)
+            let place = BarPlace(lane: lane, index: names.firstIndex(of: name) ?? 0)
+            items += [
+                .action("Add Widget Before \(title)…", .editBar(.widgets, place), icon: "plus"),
+                .submenu(
+                    "Move \(title)", moves(of: name, in: lane, names: names, vertical: vertical),
+                    icon: vertical ? "arrow.up.and.down" : "arrow.left.and.right"
+                ),
+                .action("Remove from Bar", .editShellWidget(name, .remove), icon: "minus.circle")
+            ]
+        }
+        items += [.separator] + barMenuItems(place: nil)
         if permissions {
-            links.append(.action("Network & Permissions…", .openNetworkPermissions(name)))
+            items.insert(.action("Permissions…", .openNetworkPermissions(name), icon: "network"), at: items.count - 1)
         }
-        guard let layout else { return [.header(ShellBarLayout.title(of: name))] + links }
-        let lane = layout.lane(of: name) ?? .trailing
-        let names = layout.names(in: lane)
-        let moves = ShellLane.allCases.filter { $0 != lane }.map { target in
-            WorkspaceBarMenuItem.action(
-                "Move to \(ShellBarLayout.side(target, vertical: vertical))",
-                .editShellWidget(name, .lane(target))
-            )
-        }
-        return [
-            .header(ShellBarLayout.title(of: name)),
+        return items
+    }
+
+    static func barMenuItems(place: BarPlace?) -> [WorkspaceBarMenuItem] {
+        (place == nil ? [] : [.action("Add Widget Here…", .editBar(.widgets, place), icon: "plus"), .separator]) + [
+            .action("Edit Bar…", .editBar(.widgets, nil), icon: "menubar.rectangle"),
+            .action("Try a Style…", .editBar(.styles, nil), icon: "paintpalette"),
+            .separator,
+            .action("Bar Settings…", .openBarWidgetSettings, icon: "gearshape")
+        ]
+    }
+
+    private static func moves(
+        of name: String, in lane: ShellLane, names: [String], vertical: Bool
+    ) -> [WorkspaceBarMenuItem] {
+        [
             .action(
-                vertical ? "Move Up" : "Move Left",
-                .editShellWidget(name, .earlier),
-                isEnabled: names.first != name
+                vertical ? "Up" : "Left", .editShellWidget(name, .earlier), isEnabled: names.first != name
             ),
             .action(
-                vertical ? "Move Down" : "Move Right",
-                .editShellWidget(name, .later),
-                isEnabled: names.last != name
-            )
-        ] + moves + [
-            .separator,
-            .action("Remove from Bar", .editShellWidget(name, .remove)),
+                vertical ? "Down" : "Right", .editShellWidget(name, .later), isEnabled: names.last != name
+            ),
             .separator
-        ] + links
+        ] + ShellLane.allCases.filter { $0 != lane }.map { target in
+            .action("To \(ShellBarLayout.side(target, vertical: vertical))", .editShellWidget(name, .lane(target)))
+        }
     }
 
     private func editShellWidget(_ name: String, _ edit: ShellWidgetEdit) {
@@ -205,6 +260,7 @@ extension WorkspaceBarManager {
                     case .later: layout.shift(name, by: 1)
                     case let .lane(target): layout.move(name, to: target)
                     case .remove: layout.remove(name)
+                    case .source: break
                     }
                 }
             } catch is CancellationError {
@@ -216,16 +272,9 @@ extension WorkspaceBarManager {
     }
 
     private func confirmMenuEdit(_ request: ShellLuauConfirmation) async throws -> Bool {
-        guard let controller else { throw request }
-        let presenter = controller.settings.formulaConfirmation
-        if presenter.canPresent?() != true {
-            SettingsWindowController.shared.show(
-                settings: controller.settings,
-                controller: controller,
-                section: .styles
-            )
-        }
-        return try await presenter.confirm(request)
+        if barEditor?.isEditing != true { editBar() }
+        guard let barEditor, barEditor.isEditing else { throw request }
+        return try await barEditor.confirmation.confirm(request)
     }
 
     func beginRename(workspaceId: WorkspaceDescriptor.ID, monitorId: Monitor.ID) -> Bool {

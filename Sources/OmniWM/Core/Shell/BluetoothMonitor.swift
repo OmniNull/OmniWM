@@ -167,12 +167,10 @@ class BluetoothMonitor: NSObject, ShellDeviceSource, CBCentralManagerDelegate {
     func perform(_ command: consuming ShellBluetoothCommand, mouseClick: Bool) {
         switch consume command {
         case .authorize:
-            if CBCentralManager.authorization == .notDetermined {
+            if CBCentralManager.authorization == .notDetermined, !PrivacyAccess.questionsAreBlocked {
                 central = central ?? CBCentralManager(delegate: self, queue: .main)
-            } else if let url = URL(
-                string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Bluetooth"
-            ) {
-                NSWorkspace.shared.open(url)
+            } else {
+                PrivacyPage.bluetooth.open()
             }
         case let .connection(id, connect):
             guard mouseClick, !changingConnection, value?.needsConnectionChange(id: id, connect: connect) == true

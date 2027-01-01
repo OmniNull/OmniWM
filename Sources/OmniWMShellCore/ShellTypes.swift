@@ -57,6 +57,14 @@ public struct Insets: Equatable, Sendable, BitwiseCopyable {
         self.right = right
         self.bottom = bottom
     }
+
+    func innerWidth(_ width: Float) -> Float {
+        Swift.max(0, width - left - right)
+    }
+
+    func innerHeight(_ height: Float) -> Float {
+        Swift.max(0, height - top - bottom)
+    }
 }
 
 public struct Size2: Equatable, Sendable, BitwiseCopyable {
@@ -150,11 +158,12 @@ public struct LayoutStyle: Equatable, Sendable, BitwiseCopyable {
     public var height: Float
     public var grow: Float
     public var gap: Float
-    public var padding: Float
+    public var padding: Insets
     public var centerCross: Bool
     public var align: UInt8
     public var dx: Float
     public var dy: Float
+    public var stretch: Bool
 
     public init(
         axis: Axis = .row,
@@ -162,11 +171,12 @@ public struct LayoutStyle: Equatable, Sendable, BitwiseCopyable {
         height: Float = -1,
         grow: Float = 0,
         gap: Float = 0,
-        padding: Float = 0,
+        padding: Insets = Insets(),
         centerCross: Bool = true,
         align: UInt8 = 0,
         dx: Float = 0,
-        dy: Float = 0
+        dy: Float = 0,
+        stretch: Bool = false
     ) {
         self.axis = axis
         self.width = width
@@ -178,6 +188,7 @@ public struct LayoutStyle: Equatable, Sendable, BitwiseCopyable {
         self.align = align
         self.dx = dx
         self.dy = dy
+        self.stretch = stretch
     }
 }
 
@@ -233,6 +244,7 @@ public struct Content: Equatable, Sendable, BitwiseCopyable {
     public var evenOdd: Bool
     public var attaches: Bool
     public var audio: Bool
+    public var fontSmoothing: Bool = true
     public var hoverAction: UInt32 = 0
     public var pressAction: UInt32 = 0
     public var gestureAction: UInt32 = 0
@@ -279,6 +291,21 @@ public struct Content: Equatable, Sendable, BitwiseCopyable {
     public var glassFollowFixedRadius = false
     public var cursor: ElementCursor = .none
     public var gesture: ShellGestureConfig = ShellGestureConfig()
+    public var letterSpacing: Int16 = 0
+    public var lineHeight: UInt16 = 0
+    public var wraps: Bool = false
+
+    var refersToText: Bool {
+        text != 0 || iconRef != 0 || placeholder != 0 || resourceImageRef != 0
+    }
+
+    public var isShaped: Bool {
+        wraps || letterSpacing != 0 || lineHeight != 0
+    }
+
+    public func textRoom(in width: Float) -> Float {
+        maxWidth > 0 ? Swift.min(maxWidth, width) : width
+    }
 
     public var hasPressEffect: Bool {
         pressScaleSpecified || pressScale > 0 || pressOpacity >= 0 || pressFillSpecified
@@ -289,6 +316,10 @@ public struct Content: Equatable, Sendable, BitwiseCopyable {
             (action != 0 || secondaryAction != 0 || scrollAction != 0 || opensPopout || menu || drag || scrolls
                 || pressAction != 0 || hoverAction != 0 || gesture
                 .axis != .none || focusable || hasPressEffect || dragItemsRef != 0 || cursor != .none)
+    }
+
+    public var declaresInput: Bool {
+        hoverAction != 0 || outsidePressAction != 0 || gestureTrack != 0 || resourceAccepts != 0
     }
 
     public var hasHoverEffect: Bool {
@@ -334,7 +365,8 @@ public struct Content: Equatable, Sendable, BitwiseCopyable {
         closeDuration: Float = -1,
         evenOdd: Bool = false,
         attaches: Bool = false,
-        audio: Bool = false
+        audio: Bool = false,
+        fontSmoothing: Bool = true
     ) {
         self.text = text
         self.reserve = reserve
@@ -375,11 +407,13 @@ public struct Content: Equatable, Sendable, BitwiseCopyable {
         self.evenOdd = evenOdd
         self.attaches = attaches
         self.audio = audio
+        self.fontSmoothing = fontSmoothing
     }
 }
 
 public struct TreeNode: Sendable, BitwiseCopyable {
     public var kind: ElementKind
+    public var emptyPlaces: UInt16
     public var subtreeEnd: Int32
     public var key: UInt64
     public var layout: LayoutStyle
@@ -390,11 +424,13 @@ public struct TreeNode: Sendable, BitwiseCopyable {
         kind: ElementKind,
         subtreeEnd: Int32,
         key: UInt64 = 0,
+        emptyPlaces: UInt16 = 0,
         layout: LayoutStyle = LayoutStyle(),
         paint: Paint = .none,
         content: Content = Content()
     ) {
         self.kind = kind
+        self.emptyPlaces = emptyPlaces
         self.subtreeEnd = subtreeEnd
         self.key = key
         self.layout = layout
@@ -409,13 +445,35 @@ public enum PatchOp: Sendable, BitwiseCopyable {
     case move(ElementHandle, parent: ElementHandle, after: ElementHandle)
     case setFrame(ElementHandle, Rect)
     case setPaint(ElementHandle, Paint)
-    case setText(ElementHandle, text: UInt32, style: UInt32, color: Color, maxWidth: Float, lines: UInt8)
+    case setText(
+        ElementHandle,
+        text: UInt32,
+        style: UInt32,
+        color: Color,
+        maxWidth: Float,
+        lines: UInt8,
+        fontSmoothing: Bool
+    )
+    case setShapedText(ElementHandle)
     case setValue(ElementHandle, value: UInt32, color: Color)
     case setShader(ElementHandle)
     case setPath(ElementHandle)
     case setGlass(ElementHandle)
     case setScroll(ElementHandle, offset: Float, vertical: Bool)
 }
+
+public typealias ShapeText = @convention(c) (
+    UnsafeMutableRawPointer?,
+    UnsafeMutablePointer<UInt32>?,
+    UInt32,
+    UInt32,
+    Int16,
+    UInt16,
+    Float,
+    UInt8,
+    UnsafeMutablePointer<Float>,
+    UnsafeMutablePointer<Float>
+) -> Void
 
 public typealias MeasureText = @convention(c) (
     UnsafeMutableRawPointer?,

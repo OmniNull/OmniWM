@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
+import Carbon
 @preconcurrency import CoreGraphics
 import Foundation
 
@@ -46,17 +47,28 @@ extension HotkeyCenter {
     }
 
     func handleWindowSwitcherEvent(type: CGEventType, event: CGEvent, source: WindowSwitcherInput.Source) -> Bool {
+        let keyCode = Int(event.getIntegerValueField(.keyboardEventKeycode))
+        let flags = event.flags
         let decision = windowSwitcherInput.handle(
             type: type,
-            keyCode: Int(event.getIntegerValueField(.keyboardEventKeycode)),
-            flags: event.flags,
+            keyCode: keyCode,
+            flags: flags,
             isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
             canBegin: isRunning && windowSwitcherEnabled && !commandHotkeysSuspended
-                && keyboardModeInput.kind == .normal,
+                && keyboardModeInput.kind == .normal && !hasRegisteredReverseSwitcherBinding(flags),
             source: source
         )
         if let action = decision.action { onWindowSwitcherAction?(action, windowSwitcherInput.generation) }
         return decision.consumed
+    }
+
+    private func hasRegisteredReverseSwitcherBinding(_ flags: CGEventFlags) -> Bool {
+        guard flags.contains(.maskShift) else { return false }
+        let keyCode = UInt32(kVK_Tab)
+        return carbonRegistrations.hasBinding(keyCode: keyCode, rawFlags: flags.rawValue)
+            || CommandHotkeyTapMatcher.firstMatch(
+                keyCode: keyCode, rawFlags: flags.rawValue, entries: sideSpecificDispatch
+            ) != nil
     }
 
     private func setupExternalWindowSwitcherTapIfNeeded(createTap: WindowSwitcherTapFactory) -> Bool {

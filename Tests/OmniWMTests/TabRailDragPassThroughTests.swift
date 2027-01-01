@@ -36,16 +36,21 @@ final class TabRailDragPassThroughTests: XCTestCase {
 
     func testATabRailPassesDragsAndReleasesOnWhenItTakesNoDrags() throws {
         for acceptsDrags in [false, true] {
-            let view = TabRailView(frame: NSRect(x: 0, y: 0, width: 40, height: 200), motionPolicy: MotionPolicy())
-            let recorder = EventRecorder()
-            view.nextResponder = recorder
-            view.acceptsDrags = { acceptsDrags }
+            let views: [any TabRailContentView] = [
+                TabRailView(frame: NSRect(x: 0, y: 0, width: 40, height: 200), motionPolicy: MotionPolicy()),
+                TabBarView(frame: NSRect(x: 0, y: 0, width: 200, height: TabBarMetrics.height))
+            ]
+            for view in views {
+                let recorder = EventRecorder()
+                view.nextResponder = recorder
+                view.acceptsDrags = { acceptsDrags }
 
-            view.mouseDragged(with: try mouseEvent(.leftMouseDragged))
-            view.mouseUp(with: try mouseEvent(.leftMouseUp))
+                view.mouseDragged(with: try mouseEvent(.leftMouseDragged))
+                view.mouseUp(with: try mouseEvent(.leftMouseUp))
 
-            XCTAssertEqual(recorder.dragged, acceptsDrags ? 0 : 1, "\(acceptsDrags)")
-            XCTAssertEqual(recorder.released, acceptsDrags ? 0 : 1, "\(acceptsDrags)")
+                XCTAssertEqual(recorder.dragged, acceptsDrags ? 0 : 1, "\(type(of: view)) \(acceptsDrags)")
+                XCTAssertEqual(recorder.released, acceptsDrags ? 0 : 1, "\(type(of: view)) \(acceptsDrags)")
+            }
         }
     }
 }

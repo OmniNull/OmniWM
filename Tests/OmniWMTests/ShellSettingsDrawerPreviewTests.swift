@@ -142,25 +142,6 @@ final class ShellSettingsDrawerPreviewTests: XCTestCase {
         }
     }
 
-    func testRetainedImageContextSeparatesDrawersAndIslandAndKeepsChromeChangesTogether() {
-        var config = ShellConfig()
-        config.drawers = [
-            .init(id: "first", edge: .left, widgets: ["clock"], hover: true),
-            .init(id: "second", edge: .left, widgets: ["clock"], hover: true)
-        ]
-        let first = ShellDesktopPreview.context(for: request(config, id: "first"))
-        XCTAssertNotEqual(first, ShellDesktopPreview.context(for: request(config, id: "second")))
-        for expanded in [false, true] {
-            let island = ShellSettingsPreview.Request(
-                config: config, surface: .island(expanded: expanded), style: .init(),
-                scale: 1, dark: false, fullWidth: false, sourceGeneration: 0
-            )
-            XCTAssertNotEqual(first, ShellDesktopPreview.context(for: island))
-        }
-        config.drawers[0].chrome.toggle()
-        XCTAssertEqual(first, ShellDesktopPreview.context(for: request(config, id: "first")))
-    }
-
     private func assertMaterialSuppression(_ tree: ShellSettingsPreviewRenderer.Tree, directory: URL) throws {
         let text = ShellTextStore()
         text.ingest(tree.strings, count: tree.stringCount)
@@ -168,7 +149,6 @@ final class ShellSettingsDrawerPreviewTests: XCTestCase {
             scale: 1, resources: ShellResources(motion: MotionPolicy(animationsEnabled: false)),
             directories: [directory]
         )
-        surface.text = text
         XCTAssertTrue(surface.layout.apply(tree.wire, text: text))
         surface.drawsRootMaterial = true
         let ordinary = paints(surface.commands(text: text))
@@ -221,7 +201,12 @@ final class ShellSettingsDrawerPreviewTests: XCTestCase {
     }
 
     private func pixels(_ image: CGImage) throws -> Data {
-        try XCTUnwrap(image.dataProvider?.data) as Data
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+            space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)), bitmapInfo: CGBitmapInfo(alpha: .premultipliedLast)
+        ))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return try Data(bytes: XCTUnwrap(context.data), count: image.width * image.height * 4)
     }
 
     private func pixelCount(_ color: [UInt8], in image: CGImage) throws -> Int {

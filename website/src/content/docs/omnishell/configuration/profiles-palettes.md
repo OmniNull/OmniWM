@@ -5,7 +5,7 @@ sidebar:
   order: 1
 ---
 
-A **profile** supplies the widgets, libraries, layout and appearance for a desktop style. A **palette** changes its colors. Select a style in **Settings > Styles & Widgets**, then choose **Use Style**. Browsing previews leaves the desktop unchanged until you apply one. The bar and island enable switches remain independent. Saved choices stay with their profile when you switch away and return.
+A **profile** supplies the widgets, libraries, layout and appearance for a desktop style. A **palette** changes its colors. Right-click the bar, choose **Try a Style…**, and pick one: it shows as a second bar next to yours, and nothing changes until you choose **Use**. The bar and island enable switches remain independent. Saved choices stay with their profile when you switch away and return.
 
 ## The shell folder
 
@@ -19,29 +19,29 @@ A **profile** supplies the widgets, libraries, layout and appearance for a deskt
 └── <profile>/          # styles you install and your own profiles
 ```
 
-`default/` holds the bundled widgets and themes, and OmniWM updates it with each release. If you edit a managed file, the next update keeps your copy beside it as `<file>.edited-<date>`. **Settings > Advanced > Shell Development > Edit Widget Source…** or `omniwmctl shell eject <widget>` creates an editable copy before you customize an inherited widget. For an OmniWM-managed profile, the copy goes into top-level `widgets/`; for your own profile, it goes into `<profile>/widgets/`. Top-level user overrides take precedence over the selected profile; widgets in your own profiles are left alone.
+`default/` holds the bundled widgets and themes, and OmniWM updates it with each release. If you edit a managed file, the next update keeps your copy beside it as `<file>.edited-<date>`. **Settings > General > Your own widgets > Edit a Widget** or `omniwmctl shell eject <widget>` creates an editable copy before you customize an inherited widget. For an OmniWM-managed profile, the copy goes into top-level `widgets/`; for your own profile, it goes into `<profile>/widgets/`. Top-level user overrides take precedence over the selected profile; widgets in your own profiles are left alone.
 
-`omniwmctl shell init <widget>` creates `<profile>/widgets/<widget>/init.luau` in the selected profile, including `default/` when that profile is selected. It leaves an existing destination folder intact. To make a widget an override for every profile, place its folder in top-level `widgets/`.
+`omniwmctl shell init <widget>` creates `widgets/<widget>/init.luau` at the top level, where every profile can use it and no style update replaces it. With a profile of your own selected, it creates `<profile>/widgets/<widget>/init.luau` instead. It refuses a name that a widget in any profile already has.
 
 Fonts in top-level `fonts/` and in `<profile>/fonts/` are available to that profile's widgets by family name. Put shared fonts in `fonts/` and style-specific fonts in that profile’s `fonts/` folder.
 
-A profile is any other folder in the shell folder. Choose it in **Settings > Styles & Widgets** with **Use Style**, with `profile = "<name>"` in `shell.luau`, or with `omniwmctl shell profile <name>`. The **Palette** picker recolors the selected style and `omniwmctl shell theme <name>` the active profile, and that profile keeps the choice. Anything a profile does not contain comes from `default/`.
+A profile is any other folder in the shell folder. Choose it from the style’s name at the top of **Settings > Bar**, with `profile = "<name>"` in `shell.luau`, or with `omniwmctl shell profile <name>`. **Colors** under **Settings > Bar > Look** recolors the style you use and `omniwmctl shell theme <name>` the active profile, and that profile keeps the choice. Anything a profile does not contain comes from `default/`.
 
 Each optional style describes its appearance, controls and credits in its [README](https://github.com/OmniNull/OmniWM/tree/main/styles). Each style brings its own palette when it needs one.
 
 ## Installing styles
 
-Open **Community** from the OmniWM status menu, or with the **Community** button in **Settings > Styles & Widgets**, to install, update or remove a style, then choose **Use Style**. Installing leaves your current style selected. Installed styles need the Luau profile and manifest described below.
+**Unreleased**. Build from `main` for the [new Community window](/help/community/#styles-widgets-and-recipes).
 
-For another public repository, choose **Add from GitHub…**, paste its main-page URL (`https://github.com/owner/repository`), and choose **Load**. Only install styles from authors you trust: a style runs code in OmniWM. Each browse uses one snapshot of the repository's default branch. Official styles use your app's release tag; development builds can use the checkout.
+Choose **Community** from OmniWM’s menu bar icon or **Community…** in **Edit Bar**. Open **Styles** and click **+** on a style to see a draft. Choose **Use It** to switch, or **Clear** to keep your bar. You can also open a block and choose **Use Lake**, for example. [Lefty](https://github.com/OmniNull/OmniWM/tree/main/styles/lefty) uses [Fill Left of Notch](/features/workspace-bar/#keep-your-macos-menu-bar-icons) to leave your menu bar icons visible.
 
-A package that carries a program shows **Contains a program** in its row and details, and the Install, Update and Replace sheets name each program. A program runs with your full user rights, outside OmniShell's sandbox; processes it starts, and their effects, can outlast an update or removal; network and link permissions don't limit it. If GitHub couldn't list a whole repository, or is limiting requests, its styles show **Programs not checked**, and the sheet checks the downloaded files instead. Official styles never carry programs.
+A style from another maker needs to be on your Mac before you can try it. For example, open Mullion, choose **Add Mullion…** and review what it can do. Your current style stays in place until you choose **Use Mullion**. A style without bar slots, such as Vitreus, can’t display the widgets you add.
 
-The official styles include [Lefty](https://github.com/OmniNull/OmniWM/tree/main/styles/lefty). It places the workspace bar over the app menus using [Fill Left of Notch](/features/workspace-bar/#keep-your-macos-menu-bar-icons).
+For another public repository, open **… > Add from GitHub…**, paste its main address (`https://github.com/owner/repository`) and choose **Show Them**. This shows the styles from one snapshot of its default branch. OmniWM remembers the repository while you have a style from it. Official styles come from your app’s release tag or, in development, the checkout.
 
-Other GitHub repositories with installed styles appear under **Added from GitHub**. Browsing alone does not save one; removing its last installed style removes its link.
+Only add styles you trust. Community checks the downloaded files for programs and names them before you decide. Programs run with your full rights, outside OmniShell’s sandbox. Network and link permissions don’t limit them. They can keep running after an update or removal.
 
-**Update** appears when the same source offers a newer style version. If you edited its files, **Back Up and Update** asks first. A same-named style from another source offers **Replace…**, showing both sources. Replacements and removals keep the previous copy in your shell folder's `.backups/`.
+Choose **Installed** to find updates. If you edited a style’s files, Community asks before updating. **Replace…** lets you swap in a same-named style from another source. Click **Remove** beside a style. If it was in use, the bar switches to Default. Click **Undo** to restore it. Replacing or removing a style keeps a backup in the shell folder’s `.backups/`.
 
 ## Writing a style
 
@@ -74,7 +74,7 @@ return {
                 },
             },
             workspaceBar = {
-                height = 40, -- also editable in Styles & Widgets
+                height = 40, -- also under Settings > Bar > Thickness
             },
             hiddenBar = {
                 enabled = true, -- also rehideIntervalSeconds
@@ -89,7 +89,11 @@ return {
 }
 ```
 
-Everything except `profile` and `weather` belongs to one profile, under `profiles.<name>`, so changing one profile never changes another. A profile folder's own `shell.luau` takes the same keys without the prefix, and your `profiles.<name>` settings win over it. Style options in **Settings > Styles & Widgets** save to the selected style. Use nested tables for groups. Groups merge across layers and a list such as `leading` replaces the entire inherited list. Display-specific choices are saved in `profiles.<name>.monitorBarOverrides`; they override that profile’s general bar settings. Resetting a control restores the profile default without changing another profile.
+Open **Settings > Bar > Calendars**. All calendars start visible. Turn a calendar off to hide its events from the agenda, selected days and month dots. Hidden events do not count toward the seven-day agenda’s 100-event limit. Reminders are unchanged.
+
+OmniShell saves hidden calendar IDs in the top-level `hiddenCalendars` list in your personal `shell.luau`. Calendars with the same name can be selected separately. If a full account sync changes a calendar’s ID, it appears as a new calendar and you may need to hide it again.
+
+Everything except `profile`, `weather` and `hiddenCalendars` belongs to one profile, under `profiles.<name>`, so changing one profile never changes another. A profile folder's own `shell.luau` takes the same keys without the prefix, and your `profiles.<name>` settings win over it. Changes in **Edit Bar** and **Settings > Bar** save to the style you use. Use nested tables for groups. Groups merge across layers and a list such as `leading` replaces the entire inherited list. Display-specific choices are saved in `profiles.<name>.monitorBarOverrides`; they override that profile’s general bar settings. Resetting a control restores the profile default without changing another profile.
 
 The bar lane, widget and drawer keys are described in [Bars, popouts, and drawers](/omnishell/configuration/bars-drawers/). Island roots and component instances are described in [Islands and components](/omnishell/configuration/islands-components/).
 
@@ -101,7 +105,7 @@ A theme in `themes/<name>.luau` sets palette roles under `light` and `dark` (for
 
 ### Wallpaper palette
 
-`theme = "wallpaper"` makes the palette from the main display's wallpaper, Material 3 style, and `scheme` picks how: `tonalSpot` (the default), `content`, `vibrant`, `expressive`, `fidelity`, `fruitSalad`, `rainbow`, `neutral` or `monochrome`; **Settings > Styles & Widgets > Palette** and `omniwmctl shell theme wallpaper <scheme>` set both. OmniWM writes it to `themes/wallpaper.luau` and makes it again when the wallpaper, the Space or the displays change. A still image wallpaper is read from its file, so the palette matches it as soon as it is set. An Aerial is read from the thumbnail macOS keeps for it, and if there is none, from what it shows on screen; when neither can be read the palette keeps its colors. Dynamic wallpapers and live wallpaper apps that draw at the desktop level like [Pixeldish](https://github.com/dappermint/pixeldish), are read from what they show on screen. OmniWM also looks at the main display's wallpaper once a minute, so a wallpaper that changes on its own, like a shuffled folder or a live wallpaper app, gets its palette within a minute.
+`theme = "wallpaper"` makes the palette from the main display's wallpaper, Material 3 style, and `scheme` picks how: `tonalSpot` (the default), `content`, `vibrant`, `expressive`, `fidelity`, `fruitSalad`, `rainbow`, `neutral` or `monochrome`; **Settings > Bar > Colors** and `omniwmctl shell theme wallpaper <scheme>` set both. OmniWM writes it to `themes/wallpaper.luau` and makes it again when the wallpaper, the Space or the displays change. A still image wallpaper is read from its file, so the palette matches it as soon as it is set. An Aerial is read from the thumbnail macOS keeps for it, and if there is none, from what it shows on screen; when neither can be read the palette keeps its colors. Dynamic wallpapers and live wallpaper apps that draw at the desktop level like [Pixeldish](https://github.com/dappermint/pixeldish), are read from what they show on screen. OmniWM also looks at the main display's wallpaper once a minute, so a wallpaper that changes on its own, like a shuffled folder or a live wallpaper app, gets its palette within a minute.
 
 ### Palette roles and bar fill
 
@@ -109,9 +113,9 @@ Besides the base roles, the palette has Material 3 style `highestSurface`, `acce
 
 `shell.luau`'s `workspaceBar` wins over the theme's. There, `barFill = "surface"` paints the bar with a palette role instead of its Settings background, and `barBorder = "border"` adds a 1 pt edge to that fill; add `/0.8` to a role for 80% opacity.
 
-**Custom Accent Color** and **Custom Text Color** work with every palette. Resetting a color restores the palette value. The native material and motion appear on the live desktop; Settings previews use the actual widget sources with sample data.
+**Accent color** and **Text color** work with every palette. The accent color also reaches popouts, the command palette and the themes OmniWM writes for [other apps](/features/app-theming/). The text color stays on the bar, so white text for a dark wallpaper doesn't end up on a light panel. Resetting a color restores the palette value. The native material and motion appear on the live desktop; Settings previews use the actual widget sources with sample data.
 
-Styles that declare an effect expose its controls under **Styles & Widgets > Bar**. To make your own effects, see [Effects and shaders](/omnishell/reference/effects-shaders/).
+Styles with an effect show its controls under **Settings > Bar > Moving background**. To make your own effects, see [Effects and shaders](/omnishell/reference/effects-shaders/).
 
 Use [development diagnostics](/omnishell/configuration/development/#diagnostics) to find unknown keys, invalid values and theme errors.
 

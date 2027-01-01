@@ -10,6 +10,11 @@ extension WindowToken {
     }
 }
 
+struct LiveResizeStart: Equatable {
+    let frame: CGRect
+    let followsMouse: Bool
+}
+
 @MainActor
 final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     nonisolated static let exampleID = "example"
@@ -17,12 +22,12 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     unowned let controller: WMController
     var windows: [WindowToken: NSWindow] = [:]
     var runtimes: [UUID: ShellAppRuntime] = [:]
-    var liveResizeStarts: [WindowToken: CGRect] = [:]
+    var liveResizeStarts: [WindowToken: LiveResizeStart] = [:]
     var applyingFrames: Set<WindowToken> = []
-    var closeGuards: [WindowToken: () -> Bool] = [:]
     var pendingSettingsWindow: PendingSettingsWindow?
     private(set) var isShuttingDown = false
     private var preparedForOpening = false
+    private var powerState: PowerStateListener?
     var makeWindow: @MainActor (ShellAppDefinition) -> NSWindow = ShellAppWindowManager.makeWindow
     var activateApplication: () -> Void = { NSApp.activate() }
     var focusWithoutRaising: (WindowToken) -> Void = { token in
@@ -39,9 +44,16 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     func prepareForOpening() {
         guard !preparedForOpening else { return }
         preparedForOpening = true
+        powerState = PowerStateListener { [weak self] in self?.refreshMotion() }
         ShellAppSnapshot.removeAll(apps: controller.shellAppCatalog.directory)
         controller.workspaceBarManager.shellConfiguration.onAppPackageChange = { [weak self] id, held in
             self?.packageChange(id, held: held)
+        }
+    }
+
+    func refreshMotion() {
+        for runtime in runtimes.values {
+            for slot in runtime.slots.values { slot.surface.refreshShaders() }
         }
     }
 
@@ -89,7 +101,13 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     func setFrame(_ frame: CGRect, for token: WindowToken, components: AXFrameComponents = .all) -> Bool {
         guard windows[token] != nil else { return false }
         if controller.workspaceManager.entry(for: token)?.target.hostedMetadata?.role.parent != nil { return true }
+        if isMovedByMacOS(token) { return true }
         return applyFrame(frame, to: token, components: components)
+    }
+
+    private func isMovedByMacOS(_ token: WindowToken) -> Bool {
+        liveResizeStarts[token] != nil
+            || controller.axManager.excludeFrameWriteForNativeTitleBarDrag(pid: token.pid, windowId: token.windowId)
     }
 
     @discardableResult
@@ -189,6 +207,7 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
     func shutdown() {
         guard !isShuttingDown else { return }
         isShuttingDown = true
+        powerState = nil
         controller.shellAppCatalog.stopObserving()
         controller.layoutRefreshController.workspaceSwipe.cancelAll(reason: "quit")
         if let request = controller.intentLedger.activeManagedRequest, windows[request.token] != nil {
@@ -202,7 +221,6 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
               let token = windows.first(where: { $0.value === window })?.key
         else { return }
         windows.removeValue(forKey: token)
-        closeGuards.removeValue(forKey: token)
         if let parent = window.sheetParent { parent.endSheet(window, returnCode: .cancel) }
         window.parent?.removeChildWindow(window)
         if let metadata = controller.workspaceManager.entry(for: token)?.target.hostedMetadata {

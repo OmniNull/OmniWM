@@ -70,20 +70,20 @@ final class ActionCatalogLookupTests: XCTestCase {
     func testClarifiedTitlesNameTheirActualTargetsAndDirection() {
         let cases: [(HotkeyCommand, String)] = [
             (.focusNavigation(.previous), "Focus Previously Focused Window"),
-            (.focusNavigation(.windowTop), "Focus First Window in Column"),
+            (.focusNavigation(.windowTop), "Focus First Window in Stack"),
             (.focusNavigation(.windowDownOrTop), "Focus Next Window (Wrap)"),
             (
                 .windowMovement(.consumeIntoColumn),
-                "Pull Top Window from Next Column into Focused Column"
+                "Pull a Window from the Next Stack"
             ),
             (
                 .windowMovement(.expelFromColumn),
-                "Push Bottom Window from Focused Column into New Column"
+                "Move a Window to a New Stack"
             ),
             (.monitorFocus(.previous), "Focus Previous Monitor in Order"),
             (.monitorFocus(.last), "Focus Last Active Monitor"),
             (.fullscreen(.managed), "Toggle OmniWM Fullscreen"),
-            (.column(.toggleTabbed), "Toggle Tabbed Mode for Focused Column"),
+            (.column(.toggleTabbed), "Switch Between Stack and Tabs"),
             (.workspace(.moveTo(1)), "Move Focused Window to Workspace 2")
         ]
 

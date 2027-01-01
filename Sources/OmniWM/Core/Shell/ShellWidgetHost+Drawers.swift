@@ -69,8 +69,8 @@ extension ShellWidgetHost {
             return false
         }
         let bar = widgets.values.lazy.flatMap(\.instances)
-            .first { $0.key.monitor == monitor && $0.key.placement == .bar }?.value.surface?.view
-            .window
+            .filter { $0.key.monitor == monitor && $0.key.placement == .bar }
+            .compactMap { $0.value.surface?.view.window }.first
         let drawer = ShellEdgeDrawer(
             id: id,
             edge: spec.edge,
@@ -157,6 +157,7 @@ extension ShellWidgetHost {
         for section in drawer.sections {
             let state = widgets[section.widget]
             state?.instances[section.key]?.popoutDeps = 0
+            state?.forgetFailedTrees { $0 == ShellTreeKey(bar: section.key, view: .popout) }
             state?.mailbox?.yield(.popout(section.key, false))
         }
         let placed = Array(drawerKeys.keys)
@@ -260,6 +261,7 @@ extension ShellWidgetHost {
         }
         let state = widgets[popout.widget]
         state?.instances[popout.key]?.popoutDeps = 0
+        state?.forgetFailedTrees { $0 == ShellTreeKey(bar: popout.key, view: .popout) }
         state?.mailbox?.yield(.popout(popout.key, false))
         if headless != nil {
             headless = nil
@@ -269,5 +271,14 @@ extension ShellWidgetHost {
         }
         publishDemand()
         onPopoutChange()
+    }
+
+    func reopenPopout(of state: WidgetState) {
+        guard let popout, popout.widget == state.name else { return }
+        guard state.instances[popout.key] != nil else {
+            closePopout()
+            return
+        }
+        state.mailbox?.yield(.popout(popout.key, true))
     }
 }

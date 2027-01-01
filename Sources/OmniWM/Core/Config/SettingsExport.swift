@@ -9,7 +9,9 @@ struct SettingsExport: Equatable {
     var focus: Focus
     var mouseWarp: MouseWarp
     var routing: Routing
-    var monitorRanking: [OutputId]
+    var monitorRanking: [OutputId] = []
+    var unmanagedMonitors: [OutputId] = []
+    var arrangesMonitorsAutomatically = false
     var gaps: Gaps
 
     var niri: Niri
@@ -49,11 +51,13 @@ struct SettingsExport: Equatable {
     var updateChecksEnabled: Bool
     var tileSettingsWindow = false
     var ipcEnabled: Bool
+    var externalClaimsEnabled = false
     var gestures: Gestures
     var statusBar: StatusBar
     var statusMenu = StatusMenu.defaults()
     var hiddenBar: HiddenBar
     var animationsEnabled: Bool
+    var animationFeel: MotionFeel
     var animationSpeed: Double
     var slideWorkspaceSwitches = false
     var workspaceSlideDirection = WorkspaceSlideDirection.swipe
@@ -72,6 +76,7 @@ struct SettingsExport: Equatable {
 
     var tabRailAppIcons = false
     var tabRailMode = TabRailMode.reserved
+    var tabRailPosition = TabRailPosition.left
     var shellPermissions = ShellPermissionDecisions()
 
     struct Island: Codable, Equatable {
@@ -140,6 +145,7 @@ struct SettingsExport: Equatable {
         var keepSizesOnSettingsChange: Bool?
         var keepStripEndsOnScreen: Bool?
         var showSharedEdgePreviews: Bool?
+        var picturesWhileSliding: Bool?
     }
 
     struct Dwindle: Codable, Equatable {
@@ -149,6 +155,7 @@ struct SettingsExport: Equatable {
         var singleWindowFit: SingleWindowFit
         var useGlobalGaps: Bool
         var moveToRootStable: Bool
+        var resizeStepPercent: Int?
     }
 
     struct Overview: Codable, Equatable {
@@ -245,6 +252,7 @@ struct SettingsExport: Equatable {
         var showMenuItems: Bool?
         var hiddenControls: [String]?
         var hiddenMenuItems: [String]?
+        var tiles: [String]?
 
         static func defaults() -> Self {
             Self(
@@ -252,7 +260,8 @@ struct SettingsExport: Equatable {
                 showControlHelp: true,
                 showMenuItems: true,
                 hiddenControls: [],
-                hiddenMenuItems: []
+                hiddenMenuItems: [],
+                tiles: StatusMenuTile.all.map(\.rawValue)
             )
         }
     }

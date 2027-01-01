@@ -108,9 +108,13 @@ final class ShellImageTests: XCTestCase {
         XCTAssertTrue(library.image("cat.gif", folders: [folder]) === frames)
         XCTAssertNil(library.image("cat.txt", folders: [folder]))
         XCTAssertEqual(loads, 1)
-        XCTAssertFalse(library.refresh())
+        var changed: [URL] = []
+        library.onAssetChange = { changed.append($0) }
+        library.refresh()
+        XCTAssertEqual(changed, [])
         try gif(at: url, delays: [0.1])
-        XCTAssertTrue(library.refresh())
+        library.refresh()
+        XCTAssertEqual(changed.map(\.lastPathComponent), ["cat.gif"])
         let replaced = try XCTUnwrap(library.image("cat.gif", folders: [folder]))
         XCTAssertFalse(replaced === frames)
         XCTAssertFalse(replaced.animated)
@@ -142,20 +146,16 @@ final class ShellImageTests: XCTestCase {
             defer { CATransaction.commit() }
             let layer = try XCTUnwrap(scene.layers[0])
             scene.imageFrames[0] = frames
-            scene.playbackSettings[0] = playing
             scene.submitTime = batch
-            scene.updatePlayback(0, contentsReplaced: true)
+            scene.updatePlayback(0, playing, contentsReplaced: true)
             scene.submitTime = nil
             let running = layer.animation(forKey: ShellLayerScene.framesKey) as? CAKeyframeAnimation
-            scene.playbackSettings[0] = ShellPlayback(speed: 2, paused: true)
-            scene.updatePlayback(0, contentsReplaced: false)
+            scene.updatePlayback(0, ShellPlayback(speed: 2, paused: true), contentsReplaced: false)
             let paused = (layer.animation(forKey: ShellLayerScene.framesKey) == nil, layer.contents != nil)
-            scene.playbackSettings[0] = nil
-            scene.updatePlayback(0, contentsReplaced: false)
+            scene.updatePlayback(0, nil, contentsReplaced: false)
             let stopped = layer.animation(forKey: ShellLayerScene.framesKey) == nil
             scene.imageFrames[0] = still
-            scene.playbackSettings[0] = playing
-            scene.updatePlayback(0, contentsReplaced: true)
+            scene.updatePlayback(0, playing, contentsReplaced: true)
             let single = layer.animation(forKey: ShellLayerScene.framesKey) == nil
             return (running?.speed, paused, stopped, single, running?.beginTime)
         }
@@ -165,6 +165,91 @@ final class ShellImageTests: XCTestCase {
         XCTAssertTrue(state.1.1)
         XCTAssertTrue(state.2)
         XCTAssertTrue(state.3)
+    }
+
+    func testAPictureWithoutAnyOtherPropertyPlays() throws {
+        ShellWidgetSurface.savesPowerOverride = false
+        defer { ShellWidgetSurface.savesPowerOverride = nil }
+        let folder = try folder("widget")
+        try gif(at: folder.appendingPathComponent("cat.gif"), delays: [0.1, 0.1])
+        let widget = try ShellRenderedWidget(name: "cat", source: """
+        function render(ctx) return ui.image{ image = "cat.gif", w = 4, h = 4 } end
+        """, directories: [folder], resources: ShellResources(motion: MotionPolicy(animationsEnabled: true)))
+        widget.render(ShellBarData())
+        let playback = ShellLayerScene.engineQueue.sync { widget.surface.scene.playbacks.values.first?.playback }
+        XCTAssertEqual(playback, ShellPlayback(speed: 1, paused: false))
+    }
+
+    func testLoopsAndPicturesRestAtOnceWhileMotionIsOffOrPowerIsSaved() throws {
+        ShellWidgetSurface.savesPowerOverride = false
+        defer { ShellWidgetSurface.savesPowerOverride = nil }
+        let folder = try folder("endless")
+        try gif(at: folder.appendingPathComponent("cat.gif"), delays: [0.1, 0.1])
+        let widget = try ShellRenderedWidget(name: "endless", source: """
+        function render(ctx)
+            return ui.row{ ui.box{ key = "turn", w = 4, h = 4, loop = { rotate = { 0, 360, 20 } } },
+                ui.image{ image = "cat.gif", w = 4, h = 4 } }
+        end
+        """, directories: [folder], resources: ShellResources(motion: MotionPolicy(animationsEnabled: true)))
+        widget.render(ShellBarData())
+        let surface = widget.surface
+        let turn = try XCTUnwrap(surface.layout.handle(forKey: "turn")).slot
+        func assertRuns(_ runs: Bool, line: UInt = #line) {
+            ShellLayerScene.engineQueue.sync {
+                XCTAssertEqual(surface.scene.loops[turn] != nil, runs, line: line)
+                XCTAssertEqual(surface.scene.playbacks.isEmpty, !runs, line: line)
+            }
+        }
+        assertRuns(true)
+        for rest in rests(widget) {
+            rest(true)
+            surface.refreshShaders()
+            assertRuns(false)
+            rest(false)
+            surface.refreshShaders()
+            assertRuns(true)
+        }
+    }
+
+    func testAPictureThatAWidgetHoldsKeepsItsFrameWhileMotionRests() throws {
+        ShellWidgetSurface.savesPowerOverride = false
+        defer { ShellWidgetSurface.savesPowerOverride = nil }
+        let folder = try folder("held")
+        let delays = [0.1, 0.1]
+        try gif(at: folder.appendingPathComponent("cat.gif"), delays: delays)
+        let widget = try ShellRenderedWidget(name: "held", source: """
+        function render(ctx) return ui.image{ image = "cat.gif", w = 4, h = 4, playing = false } end
+        """, directories: [folder], resources: ShellResources(motion: MotionPolicy(animationsEnabled: true)))
+        widget.render(ShellBarData())
+        let surface = widget.surface
+        let slot = surface.layout.core.rootHandle.slot
+        let second = try ShellLayerScene.engineQueue.sync {
+            let scene = surface.scene
+            CATransaction.begin()
+            defer { CATransaction.commit() }
+            scene.submitTime = 0
+            scene.updatePlayback(slot, ShellPlayback(speed: 1, paused: false), contentsReplaced: false)
+            scene.submitTime = delays[0] + delays[1] / 2
+            scene.updatePlayback(slot, ShellPlayback(speed: 1, paused: true), contentsReplaced: false)
+            scene.submitTime = nil
+            return try XCTUnwrap(scene.imageFrames[slot]).frames[1]
+        }
+        for rest in rests(widget) {
+            rest(true)
+            surface.refreshShaders()
+            rest(false)
+            surface.refreshShaders()
+            ShellLayerScene.engineQueue.sync {
+                XCTAssertTrue(surface.scene.layers[slot]?.contents as AnyObject? === second)
+            }
+        }
+    }
+
+    private func rests(_ widget: ShellRenderedWidget) -> [(Bool) -> Void] {
+        [
+            { widget.resources.motion.animationsEnabled = !$0 },
+            { ShellWidgetSurface.savesPowerOverride = $0 }
+        ]
     }
 
     func testWidgetsShowImagesFromTheirFolderStillWhileAnimationsAreOff() throws {

@@ -233,6 +233,47 @@ final class ShellWidgetInvalidationTests: XCTestCase {
         await package.close()
     }
 
+    func testATimedWidgetFollowsTheClockWhenItStartsInsideAnInterval() async throws {
+        let interval = 60
+        let start = interval / 3
+        let otherWidgetsTick = 2
+        var data = ShellWidgetData()
+        data.seconds = Double(start)
+        let package = await package("""
+        function render(ctx)
+            return ui.box{ w = ctx.data.seconds, h = 10 }
+        end
+        """, data: data)
+        await package.receive(.interval(Double(interval)))
+        for second in stride(from: start, through: interval * 3, by: otherWidgetsTick) {
+            data.seconds = Double(second)
+            await package.receive(.update(data))
+            let rendered = try await snapshot(package)
+            let shown = second < interval ? start : second / interval * interval
+            XCTAssertEqual(rendered.width, Float(shown), "second \(second)")
+        }
+        await package.close()
+    }
+
+    func testALongerIntervalStillStartsWithTheClock() async throws {
+        let short = 30
+        let long = 2 * short
+        var data = ShellWidgetData()
+        let package = await package("""
+        function render(ctx)
+            return ui.box{ w = ctx.data.seconds, h = 10 }
+        end
+        """, data: data)
+        for interval in [short, long] {
+            await package.receive(.interval(Double(interval)))
+            data.seconds = Double(interval)
+            await package.receive(.update(data))
+            let rendered = try await snapshot(package)
+            XCTAssertEqual(rendered.width, Float(interval))
+        }
+        await package.close()
+    }
+
     func testOneSecondIntervalRendersEveryFeedTick() async throws {
         var data = ShellWidgetData()
         data.seconds = 10
@@ -248,6 +289,31 @@ final class ShellWidgetInvalidationTests: XCTestCase {
             let rendered = try await snapshot(package)
             XCTAssertEqual(rendered.width, Float(second))
         }
+        await package.close()
+    }
+
+    func testSelectedBackingScaleTracksResolutionChangesOnTheSameDisplay() async throws {
+        let package = await package("""
+        local renders = 0
+        function render(ctx)
+            renders += 1
+            return ui.box{ w = renders * 100 + 100 / ctx.select("bar", "scale"), h = 10 }
+        end
+        """)
+        let initial = try await snapshot(package)
+        XCTAssertEqual(initial.width, 200)
+        var bar = ShellBarData(scale: 2)
+        await package.receive(.bars([Self.bar: bar]))
+        let retina = try await snapshot(package)
+        XCTAssertEqual(retina.width, 250)
+        bar.style.height = 30
+        await package.receive(.bars([Self.bar: bar]))
+        let resized = try await snapshot(package)
+        XCTAssertEqual(resized.width, 250)
+        bar.scale = 1
+        await package.receive(.bars([Self.bar: bar]))
+        let restored = try await snapshot(package)
+        XCTAssertEqual(restored.width, 400)
         await package.close()
     }
 

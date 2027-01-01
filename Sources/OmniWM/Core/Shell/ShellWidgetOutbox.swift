@@ -28,105 +28,6 @@ struct ShellWidgetFlexCommand: Equatable, Sendable {
     let name: String
 }
 
-struct ShellWidgetDelivery: Sendable {
-    struct Acknowledgement: Equatable, Sendable {
-        let invocationID: UInt64
-        let failed: Bool
-        let changed: Bool
-    }
-
-    struct Tree: Sendable {
-        var nodes: [UInt8] = []
-        var sequence = 0
-        var trace: ShellFrameTraceContext?
-
-        var demand: UInt64 {
-            nodes.withUnsafeBytes { bytes in
-                let header = bytes.loadUnaligned(as: omni_wire_header.self)
-                return header.deps | (header.flags & OMNI_WIRE_AUDIO != 0 ? ShellDataKey.spectrum.bit : 0)
-            }
-        }
-    }
-
-    let generation: Int
-    var epoch = 0
-    var trees: [ShellTreeKey: Tree] = [:]
-    var acknowledgements: [ShellTreeKey: Acknowledgement] = [:]
-    var strings: [UInt8] = []
-    var stringCount = 0
-    var failure: ShellScriptFailure?
-    var failedDeps: UInt64 = 0
-    var backgroundDemand: UInt64?
-    var reload = false
-    var requests: [ShellWidgetScriptRequest] {
-        effects?.commands ?? []
-    }
-
-    var flexCommands: [ShellWidgetFlexCommand] {
-        requests.compactMap { $0.kind == .flexCommand ? ShellWidgetFlexCommand(name: $0.text) : nil }
-    }
-
-    struct ServiceEffects: Sendable {
-        var desktop: [ShellDesktopSubmission] = []
-        var network: [ShellNetworkApproval] = []
-        var providers: [ShellProviderApproval] = []
-
-        var isEmpty: Bool {
-            desktop.isEmpty && network.isEmpty && providers.isEmpty
-        }
-
-        mutating func append(_ next: borrowing ServiceEffects) {
-            desktop.append(contentsOf: next.desktop)
-            network.append(contentsOf: next.network)
-            providers.append(contentsOf: next.providers)
-        }
-    }
-
-    struct Effects: Sendable {
-        var commands: [ShellWidgetScriptRequest] = []
-        var services: ServiceEffects?
-
-        mutating func append(_ next: borrowing Effects) {
-            commands.append(contentsOf: next.commands)
-            if let services = next.services {
-                if self.services == nil { self.services = services }
-                else { self.services?.append(services) }
-            }
-        }
-    }
-
-    var configurationRequests: [ShellConfigurationRequest] = []
-    var windowRequests: [ShellWindowRequest] = []
-    var effects: Effects?
-    var serviceEffects: ServiceEffects? {
-        effects?.services
-    }
-
-    mutating func updateEffects(_ update: (inout Effects) -> Void) {
-        if effects == nil { effects = Effects() }
-        update(&effects!)
-    }
-
-    mutating func updateServiceEffects(_ update: (inout ServiceEffects) -> Void) {
-        updateEffects { effects in
-            if effects.services == nil { effects.services = ServiceEffects() }
-            update(&effects.services!)
-        }
-    }
-
-    mutating func cancelDesktop(_ id: ShellServiceID) {
-        effects?.services?.desktop.removeAll { $0.request.id == id }
-        if effects?.services?.isEmpty == true {
-            effects?.services = nil
-            if effects?.commands.isEmpty == true { effects = nil }
-        }
-    }
-
-    init(generation: Int) {
-        self.generation = generation
-    }
-}
-
 final class ShellWidgetOutbox: Sendable {
     static let flexCommandLimit = 8
 
@@ -142,10 +43,19 @@ final class ShellWidgetOutbox: Sendable {
     }
 
     private let state = Mutex(State())
+    private let problems: @MainActor @Sendable (String, Int, [String]) -> Void
     private let drain: @MainActor @Sendable ([String: ShellWidgetDelivery]) -> Void
 
-    init(drain: @escaping @MainActor @Sendable ([String: ShellWidgetDelivery]) -> Void) {
+    init(
+        problems: @escaping @MainActor @Sendable (String, Int, [String]) -> Void = { _, _, _ in },
+        drain: @escaping @MainActor @Sendable ([String: ShellWidgetDelivery]) -> Void
+    ) {
+        self.problems = problems
         self.drain = drain
+    }
+
+    func report(name: String, generation: Int, problems: [String]) {
+        DispatchQueue.main.async { self.problems(name, generation, problems) }
     }
 
     func publish(
@@ -154,6 +64,8 @@ final class ShellWidgetOutbox: Sendable {
         key: ShellTreeKey,
         sequence: Int,
         output: UnsafeRawBufferPointer,
+        textSizes: UnsafeRawBufferPointer = .init(start: nil, count: 0),
+        shaped: ShellShapedTexts? = nil,
         trace: ShellFrameTraceContext? = nil
     ) {
         let header = output.loadUnaligned(as: omni_wire_header.self)
@@ -167,6 +79,7 @@ final class ShellWidgetOutbox: Sendable {
                     delivery.trees.removeAll()
                     delivery.strings.removeAll()
                     delivery.stringCount = 0
+                    delivery.shaped = nil
                 }
                 let tree = ShellWidgetDelivery.Tree(
                     nodes: Array(output[0 ..< nodeBytes]), sequence: sequence, trace: trace
@@ -174,8 +87,14 @@ final class ShellWidgetOutbox: Sendable {
                 if let previous = delivery.trees.updateValue(tree, forKey: key)?.trace {
                     ShellFrameTrace.shared.record(.coalesced, context: previous)
                 }
+                if delivery.failures != nil { delivery.failedTrees[key] = nil }
                 delivery.strings.append(contentsOf: output[nodeBytes...])
                 delivery.stringCount += Int(header.string_count)
+                if !textSizes.isEmpty {
+                    delivery.strings.append(contentsOf: textSizes)
+                    delivery.stringCount += textSizes.count / MemoryLayout<ShellTextSize>.stride
+                }
+                delivery.add(shaped)
             }
         }
         if needsDelivery {
@@ -187,6 +106,15 @@ final class ShellWidgetOutbox: Sendable {
         let needsDelivery = state.withLock { state in
             return Self.update(name: name, generation: generation, in: &state) { delivery in
                 delivery.backgroundDemand = background
+            }
+        }
+        if needsDelivery { deliver() }
+    }
+
+    func drewNewOptions(name: String, generation: Int) {
+        let needsDelivery = state.withLock { state in
+            return Self.update(name: name, generation: generation, in: &state) { delivery in
+                delivery.drewNewOptions = true
             }
         }
         if needsDelivery { deliver() }
@@ -310,11 +238,12 @@ final class ShellWidgetOutbox: Sendable {
         }
     }
 
-    func fail(name: String, generation: Int, failure: ShellScriptFailure, deps: UInt64 = 0) {
+    func fail(
+        name: String, generation: Int, failure: ShellScriptFailure, tree: ShellTreeKey? = nil, deps: UInt64 = 0
+    ) {
         let needsDelivery = state.withLock { state in
             return Self.update(name: name, generation: generation, in: &state) { delivery in
-                delivery.failure = delivery.failure ?? failure
-                delivery.failedDeps |= deps
+                delivery.fail(failure, tree: tree, deps: deps)
             }
         }
         if needsDelivery {
@@ -338,7 +267,7 @@ final class ShellWidgetOutbox: Sendable {
             }
             return Self.update(name: name, generation: generation, in: &state) { delivery in
                 staged.acknowledgements[key] = ShellWidgetDelivery.Acknowledgement(
-                    invocationID: invocationID, failed: failed || staged.failure != nil,
+                    invocationID: invocationID, failed: failed || staged.failures != nil,
                     changed: staged.trees[key] != nil
                 )
                 Self.merge(staged, into: &delivery)
@@ -354,6 +283,7 @@ final class ShellWidgetOutbox: Sendable {
                 delivery.trees.removeAll()
                 delivery.strings.removeAll()
                 delivery.stringCount = 0
+                delivery.shaped = nil
             }
             for (key, tree) in next.trees {
                 if let previous = delivery.trees[key]?.trace {
@@ -363,16 +293,17 @@ final class ShellWidgetOutbox: Sendable {
             }
             delivery.strings.append(contentsOf: next.strings)
             delivery.stringCount += next.stringCount
+            delivery.add(next.shaped)
         }
         for (key, acknowledgement) in next.acknowledgements
             where acknowledgement.invocationID > (delivery.acknowledgements[key]?.invocationID ?? 0)
         {
             delivery.acknowledgements[key] = acknowledgement
         }
-        delivery.failure = delivery.failure ?? next.failure
-        delivery.failedDeps |= next.failedDeps
+        delivery.takeFailures(of: next)
         delivery.backgroundDemand = next.backgroundDemand ?? delivery.backgroundDemand
         delivery.reload = delivery.reload || next.reload
+        delivery.drewNewOptions = delivery.drewNewOptions || next.drewNewOptions
         delivery.configurationRequests += next.configurationRequests
         delivery.windowRequests += next.windowRequests
         if let effects = next.effects {

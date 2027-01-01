@@ -1,0 +1,20 @@
+Drawn for OmniWM from the photos below, cropped and recolored. The picture is licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+This tribute does not imply endorsement of OmniWM.
+**Steve Jobs** · [photo](https://commons.wikimedia.org/wiki/File:Steve_Jobs_Headshot_2010-CROP2.jpg) by MetalGearLiquid, after Matt Yohe · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0)
+**Steve Wozniak** · [photo](https://commons.wikimedia.org/wiki/File:Steve_Wozniak_by_Gage_Skidmore.jpg) by Gage Skidmore · [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0)
+**Linus Torvalds** · [photo](https://commons.wikimedia.org/wiki/File:LC3Beijing2018_%28cropped%29.jpg) by Raysonho · [CC0](http://creativecommons.org/publicdomain/zero/1.0/deed.en)
+**Ken Thompson** · [photo](https://commons.wikimedia.org/wiki/File:Brian_Kernighan_and_Ken_Thompson.jpg) by A.C.Diller · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0)
+**John Carmack** · [photo](https://commons.wikimedia.org/wiki/File:John_Carmack_at_GDCA_2017_--_1_March_2017_%28cropped%29.jpeg) by Official GDC · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0)
+**John Romero** · [photo](https://commons.wikimedia.org/wiki/File:John_Romero_-_Jason_Scott_interview_%286951215353%29_%28cropped%29.jpg) by Jason Scott · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0)
+**Chris Metzen** · [photo](https://commons.wikimedia.org/wiki/File:Chris_Metzen_at_BlizzCon_2009.jpg) by Morten Skovgaard · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0)
+**Rob Pardo** · [photo](https://commons.wikimedia.org/wiki/File:Rob_Pardo_GDC_2010.jpg) by Official GDC · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0)
+**Bill Atkinson** · [photo](https://commons.wikimedia.org/wiki/File:Bill_Atkinson_at_25_years_of_HyperCard_event_%28cropped%29.jpeg) by Jay Cross · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0)
+**Susan Kare** · [photo](https://commons.wikimedia.org/wiki/File:SusanKare2019photo.jpg) by Cooper Hewitt · [CC BY 3.0](https://creativecommons.org/licenses/by/3.0)
+**Dennis Ritchie** · [photo](https://commons.wikimedia.org/wiki/File:Dennis_Ritchie_2011.jpg) by Denise Panyik-Dale · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0)
+**Chris Lattner** · [photo](https://commons.wikimedia.org/wiki/File:Chris_Lattner_at_FOSDEM_2011_%28colorized%29.jpg) by Waldyrious · [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0)
+**Douglas Engelbart** · [photo](https://commons.wikimedia.org/wiki/File:Douglas_Engelbart_in_2008.jpg) by Alex Handy · [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0)
+**Niklaus Wirth** · [photo](https://commons.wikimedia.org/wiki/File:Niklaus_Wirth,_UrGU.jpg) by Tyomitch · Copyrighted free use
+**Alexey Pajitnov** · [photo](https://commons.wikimedia.org/wiki/File:Alexey_Pajitnov_GDC_2024_%28cropped%29.jpg) by Official GDC · [CC BY 2.0](https://creativecommons.org/licenses/by/2.0)
+**Margaret Hamilton** · [photo](https://commons.wikimedia.org/wiki/File:Margaret_Hamilton_-_restoration_%28cropped%29.png) by Adam Cuerden · Public domain
+**Shigeru Miyamoto** · [photo](https://commons.wikimedia.org/wiki/File:Shigeru_Miyamoto_20230526.jpg) by Japan’s education ministry (文部科学省) · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0)
+**Kathleen Booth** · Original illustration of the Automatic Relay Computer and punched paper tape

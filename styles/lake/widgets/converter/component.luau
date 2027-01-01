@@ -9,7 +9,7 @@ end
 
 local function compact(ctx)
     return ui.box{ accepts = { "file", "image" }, onDrop = drop,
-        view.compact(ctx, "arrow.triangle.2.circlepath", service.pending(ctx.instance) and "Converting…" or "Convert") }
+        view.compact(ctx, "arrow.trianglehead.2.clockwise.rotate.90", service.pending(ctx.instance) and "Converting…" or "Convert") }
 end
 
 local function expanded(ctx)

@@ -7,6 +7,39 @@ import CoreGraphics
 import XCTest
 
 final class WindowModelTests: XCTestCase {
+    func testReconcileOrderUsesAllWorkspaceBytesThenProcessAndWindow() throws {
+        let model = WindowModel()
+        let workspaces = try [
+            "80000000-0000-0000-0000-000000000000",
+            "00000000-0000-0000-0000-000000000080",
+            "00000000-0000-0000-0000-00000000007F",
+            "7FFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF",
+            "00000000-0000-0000-8000-000000000000"
+        ].map { try XCTUnwrap(UUID(uuidString: $0)) }
+        var expected: [(workspace: UUID, token: WindowToken)] = []
+        let processes: [pid_t] = [467_002, 467_001, 467_002]
+        for pid in processes {
+            for workspace in workspaces {
+                let windowId = expected.count + 1
+                let token = model.upsert(
+                    window: AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: windowId),
+                    pid: pid,
+                    windowId: windowId,
+                    workspace: workspace
+                )
+                expected.append((workspace, token))
+            }
+        }
+        expected.sort {
+            if $0.workspace != $1.workspace { return $0.workspace < $1.workspace }
+            if $0.token.pid != $1.token.pid { return $0.token.pid < $1.token.pid }
+            return $0.token.windowId < $1.token.windowId
+        }
+        let records = model.reconcileWindowSnapshots()
+        XCTAssertEqual(records.map(\.workspaceId), expected.map(\.workspace))
+        XCTAssertEqual(records.map(\.token), expected.map(\.token))
+    }
+
     func testUpsertInstallsAndUpdatesLifetimeAuthorityAtomically() throws {
         let model = WindowModel()
         let workspaceId = WorkspaceDescriptor(name: "workspace").id

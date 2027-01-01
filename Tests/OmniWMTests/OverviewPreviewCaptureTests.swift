@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import CoreVideo
 import Foundation
 import IOSurface
 @testable import OmniWM
@@ -10,16 +9,9 @@ import XCTest
 
 final class OverviewPreviewCaptureTests: XCTestCase {
     func testFrameReservesSurfaceUntilItsLastOwnerReleasesIt() throws {
-        var pixelBuffer: CVPixelBuffer?
-        XCTAssertEqual(CVPixelBufferCreate(
-            kCFAllocatorDefault, 80, 60, kCVPixelFormatType_32BGRA,
-            [kCVPixelBufferIOSurfacePropertiesKey as String: [:]] as CFDictionary,
-            &pixelBuffer
-        ), kCVReturnSuccess)
-        let buffer = try XCTUnwrap(pixelBuffer)
-        let surface = try XCTUnwrap(CVPixelBufferGetIOSurface(buffer)?.takeUnretainedValue())
+        let surface = try makeOverviewPreviewSurface()
         let initialUseCount = IOSurfaceGetUseCount(surface)
-        var frame: OverviewPreviewFrame? = try XCTUnwrap(OverviewPreviewFrame(pixelBuffer: buffer))
+        var frame: OverviewPreviewFrame? = OverviewPreviewFrame(surface: surface)
         weak let lifetime = frame
         XCTAssertEqual(IOSurfaceGetUseCount(surface), initialUseCount + 1)
         XCTAssertTrue(IOSurfaceIsInUse(surface))
@@ -53,16 +45,40 @@ final class OverviewPreviewCaptureTests: XCTestCase {
         XCTAssertEqual(callbacks.withLock { $0 }, 2)
     }
 
-    func testFrameNormalizesRetinaContentRectangle() throws {
-        let frame = try makeOverviewPreviewFrame(
-            width: 200,
-            height: 100,
-            contentRect: CGRect(x: 10, y: 5, width: 80, height: 40),
-            scaleFactor: 2
+    func testFrameCropsToTheShapeOfItsWindow() throws {
+        let surface = try makeOverviewPreviewSurface(width: 200, height: 200)
+        let wide = CGSize(width: 320, height: 160)
+        let tall = CGSize(width: wide.height, height: wide.width)
+        let shape = wide.height / wide.width
+        XCTAssertEqual(
+            try XCTUnwrap(OverviewPreviewFrame(surface: surface, windowSize: wide)).contentsRect,
+            CGRect(x: 0, y: 0, width: 1, height: shape)
         )
-        XCTAssertEqual(frame.contentsRect, CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.8))
-        XCTAssertEqual(frame.surface.width, 200)
-        XCTAssertEqual(frame.surface.height, 100)
+        XCTAssertEqual(
+            try XCTUnwrap(OverviewPreviewFrame(surface: surface, windowSize: tall)).contentsRect,
+            CGRect(x: 0, y: 0, width: shape, height: 1)
+        )
+        let matching = try makeOverviewPreviewSurface(width: Int(wide.width), height: Int(wide.height))
+        XCTAssertEqual(
+            try XCTUnwrap(OverviewPreviewFrame(surface: matching, windowSize: wide)).contentsRect,
+            CGRect(x: 0, y: 0, width: 1, height: 1)
+        )
+        XCTAssertNil(OverviewPreviewFrame(surface: surface, windowSize: .zero))
+    }
+
+    func testSourceStopReportsFailureOnceAndOnlyWhileItsOutputIsWanted() throws {
+        let failures = Mutex(0)
+        let interrupted = OverviewPreviewStream(onReady: {}, onFailure: { failures.withLock { $0 += 1 } })
+        interrupted.offer(try makeOverviewPreviewFrame())
+        interrupted.sourceStopped()
+        interrupted.sourceStopped()
+        XCTAssertEqual(failures.withLock { $0 }, 1)
+        XCTAssertNil(interrupted.take())
+
+        let retired = OverviewPreviewStream(onReady: {}, onFailure: { failures.withLock { $0 += 1 } })
+        retired.invalidate()
+        retired.sourceStopped()
+        XCTAssertEqual(failures.withLock { $0 }, 1)
     }
 
     func testMailboxReleasesOverwrittenAndInvalidatedFrames() throws {

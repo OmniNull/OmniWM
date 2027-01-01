@@ -23,7 +23,11 @@ The folder name is the app's ID. OmniWM notices new apps and edits on its own. W
 
 ## Get apps from Community
 
-**Community** also lists apps. Installing one puts it in `~/.config/omniwm/apps/<id>/`; an ID that is already there, or `example`, is refused. Choose **Open** to start it. Its network permissions follow the package, as a widget's do: a host it newly declares or stops declaring asks again. An app can carry programs as a widget can; Community names them before you install or update it. Updating or removing an app stops its programs first and leaves its open windows on the version they opened with, images included. To list your own app, see [Publish to Community](/omnishell/guides/publish/).
+In the new [Community window](/help/community/#styles-widgets-and-recipes) on `main`, **Apps** appears when there are apps to show. Open an app’s block, click its **Add** button and review what it can do. Choose **Open** to start it.
+
+Community puts the app in `~/.config/omniwm/apps/<id>/`. It refuses an ID already in use and reserves `example`. A change to the hosts the app declares resets permission for the affected hosts. Community names any programs before you add or update the app. Updating or removing it stops its providers. Open windows keep the version they opened with, including its images.
+
+To list your own app, see [Publish to Community](/omnishell/guides/publish/).
 
 ## Declare the windows
 
@@ -50,21 +54,21 @@ Use `kind = "sheet"` for a child that blocks interaction with its main window. U
 
 ## Write the views
 
-`init.luau` exports a view for each name in `views`. Use `ctx.view.w` and `ctx.view.h` so the content follows the window size.
+`init.luau` exports a view for each name in `views`. `grow = 1` on the outer element fills the window and follows it while it is resized, without running your script first. `ctx.view.w` and `ctx.view.h` hold the size for views that change what they show with it.
 
 ```lua
 return {
     views = {
         window = function(ctx)
-            return ui.column{ w = ctx.view.w, h = ctx.view.h, pad = 20, gap = 12, center = false,
-                ui.text{ text = ctx.instance.state.result or "Ready", color = "foreground" },
+            return ui.column{ grow = 1, pad = 20, gap = 12, center = false,
+                ui.text{ text = ctx.instance.state.result or "Ready", wrap = true, color = "foreground" },
                 ui.stack{ key = "delete", w = 120, h = 36, fill = "accent", radius = 8,
                     onClick = function() omniwm.windows.open("confirm") end,
                     ui.text{ text = "Delete", color = "foreground" } },
             }
         end,
         confirm = function(ctx)
-            return ui.column{ w = ctx.view.w, h = ctx.view.h, pad = 16, gap = 12,
+            return ui.column{ grow = 1, pad = 16, gap = 12,
                 ui.text{ text = "Delete this note?", color = "foreground" },
                 ui.stack{ key = "confirm", w = 120, h = 36, fill = "accent", radius = 8,
                     onClick = function(next)
@@ -100,7 +104,7 @@ omniwmctl command app-new-window <id>
 
 Open reuses the most recently used window. New Window starts a separate instance.
 
-If an app has a mistake, such as a missing view or size, it isn't listed, and the error appears in **Settings → Styles & Widgets**. When two folders use the same ID, the first keeps it and the other shows an error.
+If an app has a mistake, such as a missing view or size, it isn't listed, and the error appears in **Edit Bar** and under **Settings > Bar**. When two folders use the same ID, the first keeps it and the other shows an error.
 
 ## Add a provider
 
@@ -123,7 +127,7 @@ swiftc provider.swift -o provider
 
 Open **Provider Review** and approve the program when prompted. Nothing runs until you do. The provider can be written in any language.
 
-Apps ask for the [network hosts](/omnishell/reference/services/#consent-and-policy) they declare the same way. Review or change your answers in **Settings → Network & Permissions**.
+Apps ask for the [network hosts](/omnishell/reference/services/#consent-and-policy) they declare the same way. Review or change your answers in **Settings → Permissions**.
 
 ## Limits
 

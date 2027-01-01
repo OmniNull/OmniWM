@@ -17,7 +17,7 @@ Organizations can manage OmniShell through forced preferences in **`com.barut.Om
 | `ShellProvidersAllowed` | Boolean | `true` | `false` stops and prevents native providers | `false` |
 | `ShellBlockedServices` | string array | `[]` | Force `weather` and/or `lyrics` off | Block both services |
 
-Every invalid forced value also shows a policy error in **Settings > Network & Permissions**. Use real Boolean values, not strings or integers. Unknown service names invalidate the whole services list. An invalid allowed-host list removes preapproval; it does not alone override a user Allow unless allowlist-only or another block applies.
+Every invalid forced value also shows a policy error in **Settings > Permissions**. Use real Boolean values, not strings or integers. Unknown service names invalidate the whole services list. An invalid allowed-host list removes preapproval; it does not alone override a user Allow unless allowlist-only or another block applies.
 
 Use exact host names or IP literals, without schemes, ports or paths. Case and trailing dots are normalized; a host covers any port, without wildcards or subdomain expansion. Managed Allow cannot add a missing declaration or permit non-loopback plain HTTP.
 

@@ -5,13 +5,21 @@ import AppKit
 import Foundation
 
 extension AXEventHandler {
-    private func isTiledInActiveLayout(_ entry: WindowState) -> Bool {
-        guard let controller, entry.mode == .tiling else { return false }
-        switch controller.workspaceManager.activeLayoutKind(for: entry.workspaceId) {
+    private func isLayoutTile(
+        _ token: WindowToken,
+        in workspaceId: WorkspaceDescriptor.ID,
+        excludingSelection: Bool = false,
+        controller: WMController
+    ) -> Bool {
+        switch controller.workspaceManager.activeLayoutKind(for: workspaceId) {
         case .niri:
-            return controller.niriEngine?.findNode(for: entry.token, in: entry.workspaceId) != nil
+            guard let node = controller.niriEngine?.findNode(for: token, in: workspaceId) else { return false }
+            return !excludingSelection || controller.workspaceManager.niriViewportState(for: workspaceId)
+                .selectedNodeId != node.id
         case .dwindle:
-            return controller.dwindleEngine?.containsWindow(entry.token, in: entry.workspaceId) == true
+            guard let engine = controller.dwindleEngine,
+                  engine.containsWindow(token, in: workspaceId) else { return false }
+            return !excludingSelection || engine.activeToken(in: workspaceId) != token
         }
     }
 
@@ -24,24 +32,45 @@ extension AXEventHandler {
     ) -> Bool {
         guard source == .focusedWindowChanged, origin == .external else { return false }
         guard case .unrelatedNoRequest = requestDisposition else { return false }
-        guard let controller else { return false }
-        guard !hasRecentMouseFocusIntent(for: observedEntry.token) else { return false }
-        guard isTiledInActiveLayout(observedEntry) else { return false }
-
-        guard let focusedToken = controller.workspaceManager.selectedManagedToken,
+        guard observedEntry.mode == .tiling, let controller,
+              let focusedToken = controller.workspaceManager.selectedManagedToken,
               focusedToken != observedEntry.token,
               focusedToken.pid == observedEntry.pid,
-              let focusedEntry = controller.workspaceManager.entry(for: focusedToken),
-              isTiledInActiveLayout(focusedEntry)
-        else {
-            return false
+              let focused = controller.workspaceManager.withEntry(
+                  focusedToken,
+                  { (mode: $0.mode, workspace: $0.workspaceId) }
+              )
+        else { return false }
+
+        let awaitingCloseQuery: Bool
+        switch focused.mode {
+        case .floating:
+            awaitingCloseQuery = lifecycleQueries.task != nil && hasPendingLifecycleDestruction(
+                focusedToken,
+                closeOnly: true
+            )
+            guard awaitingCloseQuery || hasPendingManagedReplacementDestroy(
+                focusedToken,
+                workspaceId: focused.workspace
+            )
+            else { return false }
+        case .tiling:
+            awaitingCloseQuery = false
+            guard isLayoutTile(focusedToken, in: focused.workspace, controller: controller) else { return false }
         }
+        guard isLayoutTile(
+            observedEntry.token,
+            in: observedEntry.workspaceId,
+            excludingSelection: focused.mode == .floating && focused.workspace == observedEntry.workspaceId,
+            controller: controller
+        )
+        else { return false }
 
         deferSameAppCloseProbe(
             focusedToken: focusedToken,
-            focusedWorkspaceId: focusedEntry.workspaceId,
+            focusedWorkspaceId: focused.workspace,
+            awaitingCloseQuery: awaitingCloseQuery,
             observedToken: observedEntry.token,
-            source: source,
             observationGeneration: observationGeneration
         )
         return true

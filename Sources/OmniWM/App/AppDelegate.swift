@@ -2,7 +2,6 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import Observation
 import OmniWMIPC
 
 struct MonitorSetupPresentationPolicy {
@@ -18,28 +17,6 @@ struct MonitorSetupPresentationPolicy {
     }
 }
 
-@MainActor @Observable
-public final class AppBootstrapState {
-    var settings: SettingsStore?
-    var controller: WMController?
-    var updateCoordinator: (any AppUpdateCoordinating)?
-
-    public init() {}
-
-    public var isReady: Bool {
-        settings != nil && controller != nil
-    }
-
-    public func showSettings() {
-        guard let settings, let controller else { return }
-        controller.settingsWindowController.show(
-            settings: settings,
-            controller: controller,
-            updateCoordinator: updateCoordinator
-        )
-    }
-}
-
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
     public nonisolated(unsafe) weak static var sharedBootstrap: AppBootstrapState?
@@ -49,17 +26,17 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     var welcomeWindowController = WelcomeWindowController.shared
+    var newYearGreeting = NewYearGreetingController()
     private var statusBarController: StatusBarController?
     private var ipcServer: IPCServerLifecycle?
     private var cliManager: AppCLIManager?
     private var updateCoordinator: (any AppUpdateCoordinating)?
     private var runtimeStateStore: RuntimeStateStore?
     private var launchOverlayController: LaunchOverlayController?
-    private var settingsConfigNoticeController: SettingsConfigNoticeController?
+    private(set) var settingsConfigNoticeController: SettingsConfigNoticeController?
     private(set) var monitorSetupScreenObserver: NSObjectProtocol?
     private(set) var monitorSetupEvaluationTask: Task<Void, Never>?
     private var launchOverlayFinished = false
-    private var launchPermissionsWindowController: LaunchPermissionsWindowController?
     private var didFinishBootstrap = false
     private var terminationPending = false
 
@@ -101,34 +78,47 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func beginPermissionGate() {
-        guard !didFinishBootstrap, launchPermissionsWindowController == nil else { return }
+        guard !didFinishBootstrap, !welcomeWindowController.isVisible, !newYearGreeting.isVisible else { return }
 
         let runtimeState = RuntimeStateStore(directory: OmniWMStoragePaths.live.stateDirectory)
         runtimeStateStore = runtimeState
         InactiveWindowDimmer.recover(runtimeState)
-        let windowController = LaunchPermissionsWindowController(runtimeState: runtimeState)
-        guard windowController.needsPrompt else {
+        let permissions = LaunchPermissionsModel()
+        guard !runtimeState.welcomePresented || !permissions.snapshot.isComplete else {
             finishBootstrap(runtimeState: runtimeState)
             return
         }
 
-        launchPermissionsWindowController = windowController
         NSApplication.shared.setActivationPolicy(.regular)
-        windowController.show(
-            onStart: { [weak self] in
-                self?.endPermissionGate()
-                self?.finishBootstrap(runtimeState: runtimeState)
-            },
-            onQuit: { [weak self] in
-                self?.endPermissionGate()
-                NSApplication.shared.terminate(nil)
-            }
-        )
+        greetThenWelcome(runtimeState: runtimeState, permissions: permissions)
     }
 
-    private func endPermissionGate() {
-        launchPermissionsWindowController = nil
-        NSApplication.shared.setActivationPolicy(.accessory)
+    func greetThenWelcome(runtimeState: RuntimeStateStore, permissions: LaunchPermissionsModel) {
+        guard !runtimeState.welcomePresented else {
+            beginWelcome(runtimeState: runtimeState, permissions: permissions)
+            return
+        }
+        newYearGreeting.showIfDue(
+            runtimeState, animates: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        ) { [weak self] in
+            self?.beginWelcome(runtimeState: runtimeState, permissions: permissions)
+        }
+    }
+
+    private func beginWelcome(runtimeState: RuntimeStateStore, permissions: LaunchPermissionsModel) {
+        let flow = WelcomeFlow(
+            reason: runtimeState.welcomePresented ? .permissionsOnly : .firstRun, permissions: permissions,
+            plan: runtimeState.welcomePresented ? nil : runtimeState.welcomePlan
+        )
+        flow.remember = { runtimeState.welcomePlan = $0 }
+        welcomeWindowController.begin(
+            flow, runtimeState: runtimeState,
+            start: { [weak self] in
+                NSApplication.shared.setActivationPolicy(.accessory)
+                self?.finishBootstrap(runtimeState: runtimeState)
+            },
+            quit: { NSApplication.shared.terminate(nil) }
+        )
     }
 
     func finishBootstrap(runtimeState: RuntimeStateStore) {
@@ -136,11 +126,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         didFinishBootstrap = true
 
         let storagePaths = OmniWMStoragePaths.live
-
         let settings = TOMLImportLaunch.loadSettings(
-            configDirectory: storagePaths.configDirectory,
-            runtimeState: runtimeState
+            configDirectory: storagePaths.configDirectory, runtimeState: runtimeState
         )
+        welcomeWindowController.flow?.apply(to: settings)
         let menuBarHold = MenuBarAutohideHold(runtimeState: runtimeState)
         let hiddenBarController = HiddenBarController.live(
             settings: settings,
@@ -204,11 +193,15 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func observeSettings(_ settings: SettingsStore, controller: WMController) {
         controller.commandHandler.openWelcome = { [weak self, weak controller] in
-            if let controller { self?.presentWelcome(settings: settings, controller: controller, reason: .reopened) }
+            if let controller { self?.presentWelcome(settings: settings, controller: controller) }
         }
         let configDirectory = settings.settingsFileURL.deletingLastPathComponent()
         ConfigAuthoringFiles.install(in: configDirectory)
         controller.startConfigScript(at: configDirectory.appendingPathComponent(ConfigScriptController.fileName))
+        settings.onExternalClaimsChanged = { [weak controller] in
+            controller?.serviceLifecycleManager.updateExternalClaims()
+        }
+        controller.serviceLifecycleManager.checkExternalClaimsAtLaunch()
         settings.onIPCEnabledChanged = { [weak self, weak controller] isEnabled in
             guard let self, let controller else { return }
             do {
@@ -285,10 +278,10 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         else { return }
         let shouldPresent = MonitorSetupPresentationPolicy.shouldAutomaticallyPresent(
             status: settings.monitorSetupStatus,
-            monitors: monitors,
+            monitors: settings.monitors.managedDisplays(in: monitors),
             launchOverlayFinished: launchOverlayFinished
         )
-        guard shouldPresent, !welcomeWindowController.isVisible else {
+        guard shouldPresent, !welcomeWindowController.holdsBackGuides else {
             if settings.monitorSetupStatus != .notPresented {
                 stopMonitorSetupPresentationObservation()
             }
@@ -403,27 +396,44 @@ extension AppDelegate {
     private func refreshConfigNotice() {
         guard launchOverlayFinished else { return }
         settingsConfigNoticeController?.refresh()
+        AppDelegate.sharedBootstrap?.controller?.serviceLifecycleManager.reconcileDisplayArrangement()
     }
 
     func launchOverlayDidFinish(runtimeState: RuntimeStateStore, controller: WMController) {
+        newYearGreeting.showIfDue(runtimeState, animates: controller.motionPolicy.animationsEnabled) { [weak self] in
+            self?.settleAfterLaunch(runtimeState: runtimeState, controller: controller)
+        }
+    }
+
+    private func settleAfterLaunch(runtimeState: RuntimeStateStore, controller: WMController) {
         launchOverlayFinished = true
         settingsConfigNoticeController?.refresh()
+        startOfferingDisplayArrangement(controller: controller)
         presentWelcomeIfNeeded(runtimeState: runtimeState, controller: controller)
     }
 
     private func presentWelcomeIfNeeded(runtimeState: RuntimeStateStore, controller: WMController) {
-        guard !runtimeState.welcomePresented else {
-            scheduleMonitorSetupEvaluation()
+        if welcomeWindowController.flow?.reason == .permissionsOnly { welcomeWindowController.close() }
+        guard welcomeWindowController.isVisible else {
+            if runtimeState.featureAccessPlace == nil {
+                scheduleMonitorSetupEvaluation()
+            } else {
+                presentWelcome(settings: controller.settings, controller: controller)
+            }
             return
         }
-        presentWelcome(settings: controller.settings, controller: controller, reason: .firstRun)
         runtimeState.welcomePresented = true
+        runtimeState.welcomePlan = nil
+        runtimeState.welcomeSetupChange = nil
+        welcomeWindowController.continueAfterStart(with: controller) { [weak self] in
+            self?.scheduleMonitorSetupEvaluation()
+        }
     }
 
-    func presentWelcome(settings: SettingsStore, controller: WMController, reason: WelcomeReason) {
+    func presentWelcome(settings: SettingsStore, controller: WMController) {
         monitorSetupEvaluationTask?.cancel()
         monitorSetupEvaluationTask = nil
-        welcomeWindowController.show(settings: settings, controller: controller, reason: reason) { [weak self] in
+        welcomeWindowController.show(settings: settings, controller: controller) { [weak self] in
             self?.scheduleMonitorSetupEvaluation()
         }
     }
@@ -466,7 +476,7 @@ extension AppDelegate {
                         application.reply(toApplicationShouldTerminate: false)
                         return
                     }
-                    CommunityWindowController.shared.cancelRecipeConfirmation()
+                    await CommunityWindowController.shared.finish()
                     await controller.stopConfigScriptForQuit()
                     controller.serviceLifecycleManager.stopRestoringWindows(forQuit: true, completion: completion)
                 }

@@ -30,22 +30,47 @@ extension View {
 
 struct SettingsFieldMark: ViewModifier {
     @Environment(SettingsStore.self) private var settings: SettingsStore?
+    @Environment(\.settingsIsCompact) private var isCompact
     let fields: [SettingsFieldID]
     var member: SettingsFieldMember?
     var leaves: [String] = []
     var element: String?
 
     func body(content: Content) -> some View {
-        let sites = settings?.fieldSources.sites(for: fields, member: member, leaves: leaves, element: element) ?? []
-        if !sites.isEmpty, let settings, let document = settings.fieldSources.document {
+        if !isCompact, let settings, settings.fieldSources.isFromCode(self) {
             VStack(alignment: .leading, spacing: 2) {
                 content
-                SettingsSourceButton(sites: sites, file: settings.settingsFileURL, source: document.source)
-                    .environment(\.isEnabled, true)
+                SettingsCodeMark(mark: self)
             }
         } else {
             content
         }
+    }
+}
+
+struct SettingsCodeMark: View {
+    @Environment(SettingsStore.self) private var settings: SettingsStore?
+    let mark: SettingsFieldMark?
+    var compactColor: Color?
+
+    var body: some View {
+        if let mark, let settings, let document = settings.fieldSources.document {
+            SettingsSourceButton(
+                sites: settings.fieldSources.sites(of: mark), file: settings.settingsFileURL, source: document.source,
+                title: compactColor == nil ? nil : "Code", compactColor: compactColor
+            )
+            .environment(\.isEnabled, true)
+        }
+    }
+}
+
+extension SettingsFieldSources {
+    func sites(of mark: SettingsFieldMark) -> [SettingsCodeSite] {
+        sites(for: mark.fields, member: mark.member, leaves: mark.leaves, element: mark.element)
+    }
+
+    func isFromCode(_ mark: SettingsFieldMark) -> Bool {
+        !sites(of: mark).isEmpty
     }
 }
 
@@ -57,39 +82,53 @@ extension SettingsFieldMark {
     init(_ path: SettingsFieldID, row: String?, leaf: String...) {
         self.init(fields: [path], member: .row(row), leaves: leaf)
     }
+
+    init(_ path: SettingsFieldID, index: Int?, leaf: String...) {
+        self.init(fields: [path], member: .index(index), leaves: leaf)
+    }
 }
 
-private struct SettingsSourceButton: View {
+struct SettingsSourceButton: View {
     let sites: [SettingsCodeSite]
     let file: URL
     let source: Data
+    var title: String?
+    var compactColor: Color?
     @State private var selection: SettingsSourceSelection?
 
     var body: some View {
         if let first = sites.first {
             Group {
-                if sites.count == 1 {
-                    Button(label(first)) { open(first) }
+                if let compactColor {
+                    links(first).buttonStyle(.plain).menuIndicator(.hidden).foregroundStyle(compactColor).fixedSize()
+                        .help(label(first))
                 } else {
-                    Menu(label(first)) {
-                        ForEach(sites) { site in Button(label(site)) { open(site) } }
-                    }
+                    links(first).buttonStyle(.link)
                 }
             }
-            .buttonStyle(.link)
             .font(.caption)
             .sheet(item: $selection) { selection in
                 VStack(alignment: .leading) {
                     Text(verbatim: selection.file.lastPathComponent + ":" + String(selection.site.line)).font(.headline)
                     SettingsSourceText(selection: selection)
                     HStack {
-                        Button("Edit Settings File") { NSWorkspace.shared.open(selection.file) }
+                        Button("Edit Settings File") { _ = NSWorkspace.shared.editSource(selection.file) }
                         Spacer()
                         Button("Close") { self.selection = nil }.keyboardShortcut(.cancelAction)
                     }
                 }
                 .padding()
                 .frame(minWidth: 540, minHeight: 320)
+            }
+        }
+    }
+
+    @ViewBuilder private func links(_ first: SettingsCodeSite) -> some View {
+        if sites.count == 1 {
+            Button(title ?? label(first)) { open(first) }
+        } else {
+            Menu(title ?? label(first)) {
+                ForEach(sites) { site in Button(label(site)) { open(site) } }
             }
         }
     }

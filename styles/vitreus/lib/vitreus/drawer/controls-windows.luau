@@ -77,14 +77,27 @@ local function wifi(ctx, c, items)
     if data and data.rssi then
         items[#items + 1] = label(c, "controls-wifi-signal", tostring(data.rssi) .. " dBm", 156, 142, 13)
     end
-    items[#items + 1] = button(c, "controls-wifi-settings", "Wi-Fi Settings", 156, 208, 276, 42, "wifi settings")
+    local setup = data and data.power and data.location ~= "authorized"
+    if setup then
+        items[#items + 1] = label(c, nil, "Wi-Fi names need Location Services.", 156, 180, 13, palette.roles.faint)
+        items[#items + 1] = button(c, "controls-wifi-setup", "Set Up Wi-Fi Names…", 156, 212, 276, 36, "wifi authorize")
+    end
+    items[#items + 1] = button(c, "controls-wifi-settings", "Wi-Fi Settings",
+        156, if setup then 262 else 208, 276, 42, "wifi settings")
 end
 
 local function bluetooth(ctx, c, items)
     local data = ctx.data.bluetooth
+    items[#items + 1] = button(c, "controls-bluetooth-settings", "Bluetooth Settings", 156, 274,
+        276, 36, "bluetooth settings")
+    if data and data.access ~= "granted" then
+        items[#items + 1] = label(c, "controls-bluetooth-state", "See your paired devices here.", 156, 116, 13, palette.roles.faint)
+        items[#items + 1] = button(c, "controls-bluetooth-setup", "Set Up the Bluetooth Device List…",
+            156, 158, 276, 36, "bluetooth authorize")
+        return
+    end
     local rows = (data and data.devices) or {}
     items[#items + 1] = label(c, "controls-bluetooth-state", if not data then "Bluetooth unavailable"
-        elseif data.access ~= "granted" then "Allow access in Bluetooth Settings"
         elseif data.power then "Devices" else "Bluetooth is off", 156, 70, 13, palette.roles.faint)
     local list = { key = "controls-bluetooth-list", w = 276 * c.du, h = 152 * c.du, gap = 4 * c.du,
         align = "topLeading", dx = 18 * c.du, dy = 86 * c.du, scroll = true, center = false }
@@ -104,8 +117,6 @@ local function bluetooth(ctx, c, items)
         kit.label(kit.canvas(list.w, 34 * c.du, c.du, c.rs), { text = "No devices", size = 14,
             color = palette.roles.faint }) }) end
     items[#items + 1] = ui.column(list)
-    items[#items + 1] = button(c, "controls-bluetooth-settings", "Bluetooth Settings", 156, 274,
-        276, 36, "bluetooth settings")
 end
 
 local function caffeine(ctx, c, items)
@@ -158,9 +169,25 @@ end
 
 local function notifications(ctx, c, items)
     local data = ctx.data.notifications
-    local rows = visibleNotifications(data)
     items[#items + 1] = button(c, "controls-notifications-focus", "Do Not Disturb · Focus Settings", 156, 76,
         276, 36, "focus settings")
+    if data and (data.state == "accessDenied" or data.state == "unavailable") then
+        local denied = data.state == "accessDenied"
+        items[#items + 1] = label(c, nil, if denied then "To show notifications here,"
+            else "Notifications can’t be read right now.", 156, 150, 13, palette.roles.faint)
+        items[#items + 1] = label(c, nil, if denied then "OmniWM needs Full Disk Access."
+            else "Check Full Disk Access.", 156, 170, 13, palette.roles.faint)
+        if denied then
+            items[#items + 1] = label(c, nil, "Click it in System Settings, then the plus sign.", 156, 190, 11,
+                palette.roles.faint)
+        end
+        items[#items + 1] = button(c, "controls-notifications-center", "Open macOS’s List", 156, 216,
+            276, 36, "notifications center")
+        items[#items + 1] = button(c, "controls-notifications-setup", "Set Up…", 156, 266,
+            276, 36, "notifications settings")
+        return
+    end
+    local rows = visibleNotifications(data)
     items[#items + 1] = label(c, nil, "HISTORY", 60, 110, 10.5, palette.roles.faint, "bold", 84)
     items[#items + 1] = button(c, "controls-notifications-clear", "Clear", 268, 110, 52, 24, "notifications dismiss-all")
     local list = { key = "controls-notifications-list", w = 276 * c.du, h = 238 * c.du, gap = 6 * c.du,
@@ -185,8 +212,7 @@ local function notifications(ctx, c, items)
         })
     end
     if #rows == 0 then
-        local status = if not data then "History unavailable" elseif data.state == "accessDenied" then
-            "Allow notification history in Settings" elseif data.state == "loading" then "Loading history…"
+        local status = if not data then "History unavailable" elseif data.state == "loading" then "Loading history…"
             elseif data.state == "ready" or data.state == "empty" then "All clear" else data.error or "History unavailable"
         list[#list + 1] = ui.stack({ w = list.w, h = 198 * c.du,
             kit.label(kit.canvas(list.w, 198 * c.du, c.du, c.rs), { text = status, size = 13,

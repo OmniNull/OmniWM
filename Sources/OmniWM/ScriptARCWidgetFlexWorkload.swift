@@ -42,6 +42,9 @@ private func measurePaletteFlexControl(_ fixture: ScriptARCFixture, report: Bool
 
 extension ShellWidgetPackage {
     fileprivate func measureWidgetMessage(_ message: ShellWidgetMessage) async {
+        let counted = DispatchSemaphore(value: 0)
+        DispatchQueue.main.async { counted.wait() }
+        defer { counted.signal() }
         script_arc_follow_timer()
         await receive(message)
         script_arc_finish()

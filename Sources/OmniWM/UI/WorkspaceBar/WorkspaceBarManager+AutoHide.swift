@@ -65,6 +65,7 @@ extension WorkspaceBarManager {
         for index in autoHideState.targets.indices {
             guard let instance = barsByMonitor[autoHideState.targets[index].id] else { continue }
             let isPinned = dragController.isDragging
+                || barEditLayer?.monitor == instance.monitorId
                 || menuMonitorId == instance.monitorId
                 || (renamePanel?.isVisible == true && renameMonitorId == instance.monitorId)
                 || hoverPreview?.visibleTarget.map { instance.monitor.frame.contains($0.attachment.anchor) } == true
@@ -77,6 +78,7 @@ extension WorkspaceBarManager {
     }
 
     func rebuildAutoHideTargets() {
+        syncBarEditLayer()
         guard let controller else { return }
         let hadTargets = !autoHideState.targets.isEmpty
         let targets = barsByMonitor.values.compactMap { instance -> WorkspaceBarAutoHideTarget? in

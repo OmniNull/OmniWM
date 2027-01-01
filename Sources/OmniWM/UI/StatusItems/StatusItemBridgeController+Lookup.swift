@@ -80,3 +80,62 @@ enum StatusItemDiscovery {
         return icons
     }
 }
+
+extension StatusItemBridgeController {
+    struct Targets: Equatable {
+        var bundles: Set<String> = []
+        var pins: Set<StatusItemTarget> = []
+        var mirrors: Set<StatusItemTarget> = []
+        var readouts = false
+
+        mutating func merge(_ other: Targets) {
+            bundles.formUnion(other.bundles)
+            pins.formUnion(other.pins)
+            mirrors.formUnion(other.mirrors)
+            readouts = readouts || other.readouts
+        }
+    }
+
+    static func runningTargets(_ bundles: Set<String>) -> [String: [pid_t]] {
+        var running: [String: [pid_t]] = [:]
+        for app in NSWorkspace.shared.runningApplications {
+            guard let bundle = app.bundleIdentifier, bundles.contains(bundle), !app.isTerminated else { continue }
+            running[bundle, default: []].append(app.processIdentifier)
+        }
+        return running
+    }
+
+    static func appName(for bundleID: String) -> String {
+        if let name = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first?.localizedName,
+           !name.isEmpty
+        {
+            return name
+        }
+        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) {
+            return FileManager.default.displayName(atPath: url.path)
+        }
+        return bundleID
+    }
+
+    static func slots(in config: ShellConfig) -> [String: Targets] {
+        var slots: [String: Targets] = [:]
+        let placed = config.leading + config.center + config.trailing + config.drawers.flatMap(\.widgets)
+        for slot in placed where ShellSlotID.base(slot) == "status-item" {
+            let fields = ShellWidgetSettingsModel.fields(widget: slot, config: config)
+            guard let bundle = fields["bundleID"]?.string?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !bundle.isEmpty
+            else { continue }
+            let display = fields["display"]?.string ?? "themed"
+            var targets = Targets(bundles: [bundle], readouts: display == "themed" || display == "text_only")
+            let identifier = fields["identifier"]?.string.flatMap { $0.isEmpty ? nil : $0 }
+            let configuredOrdinal = (fields["ordinal"]?.number ?? 0).rounded(.down)
+            if let ordinal = Int(exactly: identifier == nil ? max(0, configuredOrdinal) : 0) {
+                let pin = StatusItemTarget(bundleID: bundle, ordinal: ordinal, identifier: identifier)
+                targets.pins.insert(pin)
+                if display == "mirror" { targets.mirrors.insert(pin) }
+            }
+            slots[slot, default: Targets()].merge(targets)
+        }
+        return slots
+    }
+}

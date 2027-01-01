@@ -115,17 +115,58 @@ extension SkyLight {
         } succeeded: { $0 != nil }
     }
 
+    func visitWindowsAbove(_ windowId: Int, _ visit: @MainActor (Int) -> Bool) -> Bool {
+        func scan(_ count: Int, idAt: (Int) -> Int) -> Bool {
+            for index in 0 ..< count {
+                let id = idAt(index)
+                if id == windowId { return true }
+                if !visit(id) { return false }
+            }
+            return false
+        }
+
+        if let read = queries.getOnScreenWindowList {
+            let connection = getMainConnectionID()
+            let stackCapacity = 256
+            let found = withUnsafeTemporaryAllocation(of: CGWindowID.self, capacity: stackCapacity) { ids -> Bool? in
+                var count: Int32 = 0
+                guard connection != 0, let base = ids.baseAddress,
+                      read(connection, 0, Int32(ids.count), base, &count) == .success,
+                      count > 0, count < ids.count
+                else { return nil }
+                return scan(Int(count)) { Int(ids[$0]) }
+            }
+            if let found { return found }
+        }
+        guard let windows = omniwm_copy_on_screen_window_ids() else { return false }
+        return scan(CFArrayGetCount(windows)) { Int(bitPattern: CFArrayGetValueAtIndex(windows, $0)) }
+    }
+
     func onScreenWindowRanksFrontToBack() -> [UInt32: Int] {
-        guard let windows = omniwm_copy_on_screen_window_ids() else { return [:] }
-        let count = CFArrayGetCount(windows)
-        var ranks: [UInt32: Int] = [:]
-        ranks.reserveCapacity(count)
-        for rank in 0 ..< count {
-            let value = CFArrayGetValueAtIndex(windows, rank)
-            guard let id = UInt32(exactly: UInt(bitPattern: value)), ranks[id] == nil else { continue }
-            ranks[id] = rank
+        var ranks = [UInt32: Int](minimumCapacity: 32)
+        _ = Self.visitOnScreenWindows(on: immediateQueryConnection()) { window in
+            if ranks[window.id] == nil { ranks[window.id] = ranks.count }
+            return true
         }
         return ranks
+    }
+
+    func normalWindowsDeferred(in rect: CGRect) async throws -> [OnScreenWindow]? {
+        let area = rect.insetBy(
+            dx: SkyLightSwipeCapture.parkedWindowReveal,
+            dy: SkyLightSwipeCapture.parkedWindowReveal
+        )
+        return try await captureConnection()?.onScreenWindows { window in
+            window.level == CGWindowLevelForKey(.normalWindow) && window.frame.intersects(area)
+        }
+    }
+
+    func isWindowOnScreen(_ windowId: Int) -> Bool {
+        guard let id = CGWindowID(exactly: windowId) else { return false }
+        return MainThreadAXSpanTrace.measure(.windowServerQuery, windowId: windowId, count: 1) {
+            let windows = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[CFString: Any]]
+            return windows?.first?[kCGWindowIsOnscreen] as? Bool == true
+        } succeeded: { _ in true }
     }
 
     func hasOverlappingWindowsAbove(
@@ -134,10 +175,10 @@ extension SkyLight {
         landingFrame: CGRect? = nil
     ) -> Bool? {
         MainThreadAXSpanTrace.measure(.focusCoverageQuery, windowId: Int(windowId), count: candidates.count) {
-            guard let windows = CGWindowListCopyWindowInfo(
-                [.optionOnScreenAboveWindow, .optionIncludingWindow], windowId
-            ) as? [[String: Any]] else { return nil as Bool? }
-            return Self.hasOverlappingWindowsAbove(windowId, among: candidates, landingFrame: landingFrame, in: windows)
+            let connection = immediateQueryConnection()
+            return Self.hasOverlappingWindowsAbove(windowId, among: candidates, landingFrame: landingFrame) {
+                Self.visitOnScreenWindows(on: connection, $0)
+            }
         } succeeded: { $0 != nil }
     }
 
@@ -145,31 +186,52 @@ extension SkyLight {
         _ windowId: UInt32,
         among candidates: Set<UInt32>,
         landingFrame: CGRect? = nil,
-        in windows: [[String: Any]]
+        visiting visitWindows: ((OnScreenWindow) -> Bool) -> Bool
     ) -> Bool? {
-        guard let targetIndex = windows.firstIndex(where: { $0[kCGWindowNumber as String] as? UInt32 == windowId }),
-              let targetBounds = windows[targetIndex][kCGWindowBounds as String] as? [String: Any],
-              let targetFrame = CGRect(dictionaryRepresentation: targetBounds as CFDictionary)
-        else { return nil }
-        for window in windows[..<targetIndex] {
-            guard let candidateId = window[kCGWindowNumber as String] as? UInt32,
-                  candidates.contains(candidateId)
-            else { continue }
-            guard let bounds = window[kCGWindowBounds as String] as? [String: Any],
-                  let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary)
-            else { return nil }
-            if overlapsForFocusRaise(targetFrame, frame) ||
-                (landingFrame.map { overlapsForFocusRaise($0, frame) } ?? false)
-            {
-                return true
+        withTemporaryAllocation(of: CGRect.self, capacity: candidates.count) { above in
+            var target: CGRect?
+            let complete = visitWindows { window in
+                if window.id == windowId {
+                    target = window.frame
+                } else if candidates.contains(window.id), !above.isFull {
+                    above.append(window.frame)
+                }
+                return target == nil
             }
+            guard complete, let target else { return nil }
+            for index in above.span.indices {
+                let frame = above.span[index]
+                if overlapsForFocusRaise(target, frame) ||
+                    (landingFrame.map { overlapsForFocusRaise($0, frame) } ?? false)
+                {
+                    return true
+                }
+            }
+            return false
         }
-        return false
     }
 
     private static func overlapsForFocusRaise(_ target: CGRect, _ candidate: CGRect) -> Bool {
         let overlap = target.intersection(candidate)
         return !overlap.isNull && overlap.width > 4 && overlap.height > 4
+    }
+
+    func queryAfterSubmittedWindowOperations(
+        windowIds: Set<UInt32>
+    ) async throws -> [UInt32: WindowServerInfo]? {
+        try Task.checkCancellation()
+        guard !isTransactionScopeActive, let connection = windowInfoConnection() else { return nil }
+        let main = getMainConnectionID()
+        guard main != 0 else { return nil }
+        let create = transactions.transactionCreate
+        let commit = transactions.transactionCommit
+        let query = windowInfoQuery(windowIds)
+        return try await connection.perform { independent in
+            guard let marker = create(main)?.takeRetainedValue() else { return nil }
+            let synchronous: Int32 = 1
+            commit(marker, synchronous)
+            return query.read(connectionId: independent)
+        }
     }
 
     func queryWindowInfoDeferred(

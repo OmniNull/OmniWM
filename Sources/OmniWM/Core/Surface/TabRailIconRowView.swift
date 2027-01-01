@@ -20,7 +20,7 @@ final class TabRailIconRowView: NSView {
             "bounds": NSNull(), "position": NSNull()
         ]
         layer?.addSublayer(selectionLayer)
-        imageView.image = image ?? NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil)
+        imageView.image = image ?? NSImage(systemSymbolName: "interface.window", accessibilityDescription: nil)
         imageView.imageScaling = .scaleProportionallyUpOrDown
         imageView.setAccessibilityElement(false)
         addSubview(imageView)

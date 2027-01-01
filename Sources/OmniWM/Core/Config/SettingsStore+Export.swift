@@ -8,7 +8,6 @@ extension SettingsStore {
             focus: focus.export(),
             mouseWarp: pointer.export(),
             routing: monitors.export(),
-            monitorRanking: monitors.ranking,
             gaps: gaps.export(),
             niri: niri.export(),
             workspaceConfigurations: workspaces.configurations,
@@ -39,8 +38,8 @@ extension SettingsStore {
             statusMenu: statusMenu.export(),
             hiddenBar: hiddenBar.export(),
             animationsEnabled: animationsEnabled,
+            animationFeel: animationFeel,
             animationSpeed: animationSpeed,
-            slideWorkspaceSwitches: slideWorkspaceSwitches,
             pausePalettePasteDuringSecureInput: pausePalettePasteDuringSecureInput,
             showSecureInputExplanation: showSecureInputExplanation,
             launcher: launcher,
@@ -50,6 +49,7 @@ extension SettingsStore {
             appTheming: appTheming.export(),
             shellPermissions: shellPermissions.export()
         )
+        monitors.exportDisplays(into: &export)
         workspaces.exportBehavior(into: &export)
         exportWindowBehavior(into: &export)
         return export
@@ -58,7 +58,10 @@ extension SettingsStore {
     private func exportWindowBehavior(into export: inout SettingsExport) {
         export.tabRailAppIcons = tabRailAppIcons
         export.tabRailMode = tabRailMode
+        export.tabRailPosition = tabRailPosition
         export.tileSettingsWindow = tileSettingsWindow
+        export.externalClaimsEnabled = externalClaimsEnabled
+        export.slideWorkspaceSwitches = slideWorkspaceSwitches
         export.workspaceSlideDirection = workspaceSlideDirection
     }
 
@@ -67,11 +70,13 @@ extension SettingsStore {
         updateChecksEnabled = export.updateChecksEnabled
         tileSettingsWindow = export.tileSettingsWindow
         ipcEnabled = export.ipcEnabled
+        externalClaimsEnabled = export.externalClaimsEnabled
         gestures.apply(export.gestures)
         statusBar.apply(export.statusBar)
         statusMenu.apply(export.statusMenu)
         hiddenBar.apply(export.hiddenBar)
         animationsEnabled = export.animationsEnabled
+        animationFeel = export.animationFeel
         animationSpeed = export.animationSpeed
         slideWorkspaceSwitches = export.slideWorkspaceSwitches
         workspaceSlideDirection = export.workspaceSlideDirection
@@ -85,6 +90,7 @@ extension SettingsStore {
 
         tabRailAppIcons = export.tabRailAppIcons
         tabRailMode = export.tabRailMode
+        tabRailPosition = export.tabRailPosition
         shellPermissions.apply(export.shellPermissions)
         appTheming.apply(export.appTheming)
     }

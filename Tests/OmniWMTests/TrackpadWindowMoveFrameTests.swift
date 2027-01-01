@@ -592,7 +592,7 @@ final class TrackpadWindowMoveFrameTests: XCTestCase {
     }
 
     private func settledParkWasSubmitted(for token: WindowToken) -> Bool {
-        tracedFrameEvents(for: token).contains { $0.contains("outcome=sls-park-intent/settled") }
+        tracedFrameEvents(for: token).contains { $0.contains("outcome=park-intent/settled") }
     }
 
     func testChangedTrackpadPointDoesNotHideAnOffscreenWindowAgain() throws {
@@ -627,7 +627,7 @@ final class TrackpadWindowMoveFrameTests: XCTestCase {
             manager.markParkPending(for: hidden.windowId, pid: hidden.pid)
             XCTAssertEqual(fixture.base.manager.worldSeq, world)
             XCTAssertEqual(manager.pendingParkWindowIds, [hidden.windowId])
-            XCTAssertTrue(manager.pendingParkWindowIdsAwaitingSkyLightMove.contains(hidden.windowId))
+            XCTAssertTrue(manager.pendingParkWindowIdsWithoutIntent.contains(hidden.windowId))
             FrameApplyTrace.shared.beginCapture()
             defer { FrameApplyTrace.shared.endCapture() }
 
@@ -655,8 +655,8 @@ final class TrackpadWindowMoveFrameTests: XCTestCase {
                 [(entry, side)], monitor: fixture.monitor, isAnimationTick: true, preserveWorkspaceInactive: false
             )
             XCTAssertEqual(manager.pendingParkWindowIds, [hidden.windowId])
-            XCTAssertNotNil(manager.skyLightLivePosition(for: hidden.windowId))
-            XCTAssertFalse(manager.pendingParkWindowIdsAwaitingSkyLightMove.contains(hidden.windowId))
+            XCTAssertNotNil(manager.parkIntentOrigin(for: hidden.windowId))
+            XCTAssertFalse(manager.pendingParkWindowIdsWithoutIntent.contains(hidden.windowId))
             XCTAssertNil(manager.pendingParkFrameRequest(for: hidden.windowId))
             FrameApplyTrace.shared.beginCapture()
             defer { FrameApplyTrace.shared.endCapture() }

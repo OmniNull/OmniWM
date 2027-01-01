@@ -61,7 +61,7 @@ extension NiriLayoutHandler {
             case let .keep(reason):
                 MouseTrace.record("overflow-kept win=\(token.windowId) \(reason)")
             case let .undo(columnId, joined, asked, shown, age):
-                guard stepLayoutHistory(.undo, in: workspaceId, keepingFocus: true) else {
+                guard stepLayoutHistory(.undo, in: workspaceId, focus: .keep) else {
                     MouseTrace.record("overflow-kept win=\(token.windowId) undo-refused")
                     continue
                 }
@@ -101,7 +101,7 @@ extension NiriLayoutHandler {
         guard isShownOnADisplay(workspaceId) else { return .keep("rule=not-shown") }
         guard let step = engine.newestLayoutStep(in: workspaceId) else { return .keep("rule=no-newest-step") }
         let age = layoutStepClock() - step.timing.recordedAt
-        guard controller?.userActionCount == step.timing.userActionCountAtStart,
+        guard let controller, !controller.hasUserActed(since: step.timing.userActionCountAtStart, in: workspaceId),
               reportedAt >= step.timing.startedAt
         else {
             return .keep("rule=user-acted-since")
@@ -129,8 +129,7 @@ extension NiriLayoutHandler {
         guard asked < stacking(CGRect(origin: .zero, size: startSize)) - 1 else {
             return .keep("rule=not-squeezed")
         }
-        guard let controller,
-              let axRef = controller.workspaceManager.entry(for: token)?.axRef,
+        guard let axRef = controller.workspaceManager.entry(for: token)?.axRef,
               let shownFrame = controller.mouseEventHandler.nativeWindowFrameProvider(axRef),
               stacking(shownFrame) > asked + AXRecentFrameWriteFailure.maxAcceptedSizeSnap
         else { return .keep("rule=fits-now") }
@@ -158,8 +157,44 @@ extension NiriLayoutHandler {
     }
 }
 
+struct UserActionCounter: ~Copyable {
+    private(set) var total: UInt64 = 0
+    private var lastGlobal: UInt64 = 0
+    private var lastScroll: [WorkspaceDescriptor.ID: UInt64] = [:]
+
+    mutating func noteGlobal() {
+        total &+= 1
+        lastGlobal = total
+        if !lastScroll.isEmpty {
+            lastScroll.removeAll(keepingCapacity: true)
+        }
+    }
+
+    mutating func noteScroll(from source: WorkspaceDescriptor.ID, to destination: WorkspaceDescriptor.ID) {
+        total &+= 1
+        lastScroll[source] = total
+        lastScroll[destination] = total
+    }
+
+    func hasUserActed(since count: UInt64, in workspaceId: WorkspaceDescriptor.ID) -> Bool {
+        lastGlobal > count || lastScroll[workspaceId, default: 0] > count
+    }
+}
+
 extension WMController {
+    var userActionCount: UInt64 {
+        userActions.total
+    }
+
     func noteUserAction() {
-        userActionCount &+= 1
+        userActions.noteGlobal()
+    }
+
+    func noteStatusItemScroll(from source: WorkspaceDescriptor.ID, to destination: WorkspaceDescriptor.ID) {
+        userActions.noteScroll(from: source, to: destination)
+    }
+
+    func hasUserActed(since count: UInt64, in workspaceId: WorkspaceDescriptor.ID) -> Bool {
+        userActions.hasUserActed(since: count, in: workspaceId)
     }
 }

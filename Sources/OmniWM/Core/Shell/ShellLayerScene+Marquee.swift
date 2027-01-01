@@ -63,9 +63,9 @@ extension ShellLayerScene {
             animation.fromValue = 0
             animation.toValue = -distance
             animation.duration = distance / ShellMarquee.pointsPerSecond
-            animation.repeatCount = .infinity
             animation.isRemovedOnCompletion = false
             animation.timingFunction = CAMediaTimingFunction(name: .linear)
+            animation.repeatForever()
             let time = now()
             animation.beginTime = label.convertTime(time, from: nil)
             label.add(animation, forKey: ShellMarquee.animationKey)

@@ -30,26 +30,34 @@ enum ShellNotificationActionOutcome: String, Sendable {
     case timeout
 }
 
+extension SystemActionName {
+    static let notificationCenterPath = "/System/Library/CoreServices/NotificationCenter.app"
+    static let closeNotification = SystemActionName("Close", bundle: notificationCenterPath)
+    static let clearNotificationStack = SystemActionName("Clear All", bundle: notificationCenterPath)
+    static let showNotificationDetails = SystemActionName("Show Details", bundle: notificationCenterPath)
+}
+
 enum ShellNotificationAction {
     static func dismiss<Target>(
+        named name: SystemActionName = .closeNotification,
         resolve: () throws -> Target,
         actions: (Target) throws -> [String],
         press: (Target, String) throws -> Bool
     ) throws -> ShellNotificationActionOutcome {
         let target = try resolve()
-        var close: String?
-        for action in try actions(target) where action.hasPrefix("Name:Close\n") {
-            guard close == nil else { return .ambiguous }
-            close = action
+        switch try name.match(in: actions(target)) {
+        case .none: return .unsupported
+        case .several: return .ambiguous
+        case let .one(close): return try press(target, close) ? .dispatched : .failed
         }
-        guard let close else { return .unsupported }
-        return try press(target, close) ? .dispatched : .failed
     }
 
-    static func clearStack(actions: () throws -> [String]?, press: (String) throws -> Bool) rethrows -> Bool {
-        guard let names = try actions() else { return false }
-        let clearAll = names.filter { $0.split(separator: "\n", maxSplits: 1).first == "Name:Clear All" }
-        guard clearAll.count == 1 else { return false }
-        return try press(clearAll[0])
+    static func clearStack(
+        named name: SystemActionName = .clearNotificationStack,
+        actions: () throws -> [String]?,
+        press: (String) throws -> Bool
+    ) rethrows -> Bool {
+        guard let actions = try actions(), case let .one(clearAll) = name.match(in: actions) else { return false }
+        return try press(clearAll)
     }
 }

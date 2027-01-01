@@ -32,6 +32,9 @@ extension NiriLayoutEngine {
             shareLiveColumn(target, with: window, move: &move, context: context)
             keepLiveColumnWidths(landing: landing != nil, move: &move, context: context)
             if let hintBase, let target {
+                move.landedSpan = liveLandedSpan(
+                    of: window, in: target, joinedBy: move.heldTabs.count, context: context
+                )
                 applyLiveLandingHint(window, in: target, base: hintBase, context: context)
             }
             return true

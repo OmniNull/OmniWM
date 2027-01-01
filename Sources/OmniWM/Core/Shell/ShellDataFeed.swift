@@ -66,7 +66,7 @@ final class ShellDataFeed {
     var started = false
     var paused = false
     private var powerSource: CFRunLoopSource?
-    private var lowPowerObserver: (any NSObjectProtocol)?
+    private var powerState: PowerStateListener?
     var cpuMeter = CPUMeter()
     var data = ShellWidgetData()
     var tick = 0
@@ -84,7 +84,9 @@ final class ShellDataFeed {
     var samplingGeneration: UInt32 = 0
     var tickChanged = false
     var onSample: (() -> Void)?
+    static let diskInterval = 30
     var diskWanted = false
+    var diskTick = 0
     lazy var host = SystemStatsSampler.hostInfo()
     var weatherLocation: ShellWeatherLocation?
     var weatherQuery: ShellWeatherLocation?
@@ -359,23 +361,14 @@ extension ShellDataFeed {
         }
         CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
         powerSource = source
-        lowPowerObserver = NotificationCenter.default.addObserver(
-            forName: .NSProcessInfoPowerStateDidChange,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.powerSourcesChanged()
-            }
-        }
+        powerState = PowerStateListener { [weak self] in self?.powerSourcesChanged() }
     }
 
     func removePowerSource() {
         guard let powerSource else { return }
         CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSource, .commonModes)
         self.powerSource = nil
-        lowPowerObserver.map(NotificationCenter.default.removeObserver)
-        lowPowerObserver = nil
+        powerState = nil
         Unmanaged.passUnretained(self).release()
     }
 

@@ -39,6 +39,7 @@ final class CarbonHotkeyRegistration {
     private var pressedHotKeys: Set<PressedHotKey> = []
     private var retiredHotKeyIds: Set<UInt32> = []
     private var nextId: UInt32 = 1
+    private var dragEscapes: [ActiveRegistration] = []
 
     var count: Int {
         activeByBinding.count
@@ -46,6 +47,11 @@ final class CarbonHotkeyRegistration {
 
     var registeredCommands: Set<HotkeyCommand> {
         Set(idToRegistration.values.map(\.command))
+    }
+
+    func hasBinding(keyCode: UInt32, rawFlags: UInt64) -> Bool {
+        let modifiers = ModifierFlagMask.carbonModifiers(independent: rawFlags)
+        return activeByBinding[KeyBinding(keyCode: keyCode, modifiers: modifiers)] != nil
     }
 
     func installEventHandler(center: HotkeyCenter) {
@@ -92,16 +98,8 @@ final class CarbonHotkeyRegistration {
         if syntheticRegistrationCounts != nil {
             syntheticRegistrationCounts?.registered += 1
         } else {
-            let hotKeyID = EventHotKeyID(signature: OSType(0x4F4D_4E49), id: id)
-            let status = RegisterEventHotKey(
-                registration.binding.keyCode,
-                registration.binding.modifiers,
-                hotKeyID,
-                GetApplicationEventTarget(),
-                0,
-                &reference
-            )
-            guard status == noErr, reference != nil else {
+            reference = Self.reference(for: registration.binding, id: id)
+            guard reference != nil else {
                 failures[registration.command] = .systemReserved
                 FallbackFiringRecorder.shared.note(.input, "hotkeyRegistrationFailed")
                 return
@@ -109,6 +107,46 @@ final class CarbonHotkeyRegistration {
         }
         activeByBinding[registration.binding] = ActiveRegistration(id: id, reference: reference)
         recordRegistration(registration, id: id)
+    }
+
+    private static func reference(for binding: borrowing KeyBinding, id: UInt32) -> EventHotKeyRef? {
+        var reference: EventHotKeyRef?
+        let hotKeyID = EventHotKeyID(signature: OSType(0x4F4D_4E49), id: id)
+        let status = RegisterEventHotKey(
+            binding.keyCode, binding.modifiers, hotKeyID, GetApplicationEventTarget(), 0, &reference
+        )
+        return status == noErr ? reference : nil
+    }
+
+    func registerDragEscape(modifiers: UInt32) {
+        let binding = KeyBinding(keyCode: UInt32(kVK_Escape), modifiers: modifiers)
+        if let shortcut = activeByBinding[binding] {
+            dragEscapes.append(ActiveRegistration(id: shortcut.id, reference: nil))
+            return
+        }
+        let id = nextId
+        nextId &+= 1
+        if syntheticRegistrationCounts != nil {
+            dragEscapes.append(ActiveRegistration(id: id, reference: nil))
+        } else if let reference = Self.reference(for: binding, id: id) {
+            dragEscapes.append(ActiveRegistration(id: id, reference: reference))
+        }
+    }
+
+    func unregisterDragEscapes() {
+        for escape in dragEscapes {
+            if let reference = escape.reference { UnregisterEventHotKey(reference) }
+        }
+        dragEscapes.removeAll()
+    }
+
+    func isDragEscape(_ id: UInt32) -> Bool {
+        for index in dragEscapes.indices where dragEscapes[index].id == id { return true }
+        return false
+    }
+
+    var dragEscapeIds: [UInt32] {
+        dragEscapes.map(\.id)
     }
 
     func recordRegistration(_ registration: HotkeyPlannedRegistration, id: UInt32) {

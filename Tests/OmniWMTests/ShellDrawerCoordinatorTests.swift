@@ -23,12 +23,13 @@ extension ShellDesktopEditorTests {
         let defaultConfig = try await fixture.configuration.previewConfig(profile: "default")
         XCTAssertNotNil(defaultConfig.drawers.first { $0.id == "root-only" })
         XCTAssertFalse(defaultConfig.styleDrawers.contains("root-only"))
-        let before = try document(fixture)
-        await drawerEdit(fixture) { fixture.editor.resetDrawer("inherited") }
+        let before = try others(than: "celestial", in: fixture)
+        try await fixture.configuration.reset(table: "drawer.inherited", profile: "celestial")
+        await fixture.editor.reload()
         XCTAssertEqual(fixture.editor.drawer("inherited")?.reach, 17)
         XCTAssertEqual(fixture.editor.drawer("inherited")?.edge, .left)
         XCTAssertTrue(fixture.editor.isStyleDrawer("inherited"))
-        XCTAssertEqual(outsideProfile("celestial", try document(fixture)), outsideProfile("celestial", before))
+        XCTAssertEqual(try others(than: "celestial", in: fixture), before)
         let reset = try String(contentsOf: fixture.shell.appendingPathComponent("shell.luau"), encoding: .utf8)
         XCTAssertNil(try ShellLuauDocument(Data(reset.utf8)).value["profiles"]?["celestial"]?["drawer"]?["inherited"])
         do {
@@ -72,7 +73,7 @@ extension ShellDesktopEditorTests {
     }
 
     func testDrawerCoordinatorRejectsFreshDuplicateNamesAndEmptyMemberEdits() async throws {
-        let fixture = try await drawerFixture()
+        let fixture = try await fixture(style: "celestial")
         let file = fixture.shell.appendingPathComponent("shell.luau")
         let before = try Data(contentsOf: file)
         await rejectsDrawerOperation {
@@ -94,7 +95,7 @@ extension ShellDesktopEditorTests {
     }
 
     func testDrawerCoordinatorRejectsInstalledWidgetNamesBeforeWriting() async throws {
-        let fixture = try await drawerFixture()
+        let fixture = try await fixture(style: "celestial")
         XCTAssertNotNil(fixture.editor.layout?.source(of: "clock"))
         let file = fixture.shell.appendingPathComponent("shell.luau")
         let original = try Data(contentsOf: file)
@@ -105,7 +106,7 @@ extension ShellDesktopEditorTests {
     }
 
     func testBackToBackDrawerMemberEditsReadTheFreshOrderedList() async throws {
-        let fixture = try await drawerFixture()
+        let fixture = try await fixture(style: "celestial")
         try await fixture.configuration.addDrawer("tools", edge: .left, widget: "clock", profile: "celestial")
         async let weather: Void = fixture.configuration
             .editDrawerWidgets("tools", profile: "celestial") { $0.append("weather") }
@@ -118,7 +119,6 @@ extension ShellDesktopEditorTests {
         XCTAssertEqual(members.first, "clock")
         XCTAssertEqual(members.count, 3)
         XCTAssertEqual(Set(members), ["clock", "weather", "volume"])
-        XCTAssertEqual(fixture.configuration.config.profile, "default")
     }
 
     private func rejectsDrawerOperation(_ operation: () async throws -> Void) async {

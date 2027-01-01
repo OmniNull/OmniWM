@@ -32,7 +32,7 @@ end
 
 function render(ctx: Context)
     local data = ctx.data
-    local style = data.bar.style
+    local style = ctx.select("bar", "style")
     local scale = style.height / 60
     local items = {}
     if setting(ctx, "audio", false) and data.volume then

@@ -79,46 +79,44 @@ final class ManagedFocusAliasAdmissionTests: XCTestCase {
     }
 
     func testExternalAppSwitchRetainsLiveIdentityAuthority() throws {
-        for source in [ActivationEventSource.workspaceDidActivateApplication, .cgsFrontAppChanged] {
-            for matchesLiveIdentity in [true, false] {
-                let controller = WindowAdmissionTestSupport.controller()
-                let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(
-                    for: "1",
-                    createIfMissing: true
-                ))
-                let token = WindowToken(pid: 814_021, windowId: 814_022)
-                let observedPID: pid_t = 814_023
-                _ = WindowAdmissionTestSupport.track(token, in: workspaceId, controller: controller)
-                let request = controller.intentLedger.beginManagedRequest(token: token, workspaceId: workspaceId)
-                _ = controller.workspaceManager.beginManagedFocusRequest(
-                    token,
-                    in: workspaceId,
-                    requestId: request.requestId
+        for matchesLiveIdentity in [true, false] {
+            let controller = WindowAdmissionTestSupport.controller()
+            let workspaceId = try XCTUnwrap(controller.workspaceManager.workspaceId(
+                for: "1",
+                createIfMissing: true
+            ))
+            let token = WindowToken(pid: 814_021, windowId: 814_022)
+            let observedPID: pid_t = 814_023
+            _ = WindowAdmissionTestSupport.track(token, in: workspaceId, controller: controller)
+            let request = controller.intentLedger.beginManagedRequest(token: token, workspaceId: workspaceId)
+            _ = controller.workspaceManager.beginManagedFocusRequest(
+                token,
+                in: workspaceId,
+                requestId: request.requestId
+            )
+            var queries = 0
+            controller.axEventHandler.windowInfoProvider = {
+                queries += 1
+                return matchesLiveIdentity ? WindowServerInfo(id: $0, pid: observedPID, level: 0, frame: .zero) :
+                    nil
+            }
+            controller.factResolver.factProvider = { _ in nil }
+            controller.hasStartedServices = true
+            defer { controller.hasStartedServices = false }
+
+            controller.axEventHandler.handleAppActivation(pid: observedPID, source: .workspaceDidActivateApplication)
+
+            XCTAssertEqual(queries, 1)
+            if matchesLiveIdentity {
+                XCTAssertEqual(controller.intentLedger.activeManagedRequest?.requestId, request.requestId)
+                XCTAssertEqual(controller.workspaceManager.pendingFocusedToken, token)
+            } else {
+                XCTAssertNil(controller.intentLedger.activeManagedRequest)
+                XCTAssertNil(controller.workspaceManager.pendingFocusedToken)
+                XCTAssertEqual(
+                    controller.workspaceManager.nativeFocusOwner,
+                    .external(pid: observedPID, windowId: nil)
                 )
-                var queries = 0
-                controller.axEventHandler.windowInfoProvider = {
-                    queries += 1
-                    return matchesLiveIdentity ? WindowServerInfo(id: $0, pid: observedPID, level: 0, frame: .zero) :
-                        nil
-                }
-                controller.factResolver.factProvider = { _ in nil }
-                controller.hasStartedServices = true
-                defer { controller.hasStartedServices = false }
-
-                controller.axEventHandler.handleAppActivation(pid: observedPID, source: source)
-
-                XCTAssertEqual(queries, 1)
-                if matchesLiveIdentity {
-                    XCTAssertEqual(controller.intentLedger.activeManagedRequest?.requestId, request.requestId)
-                    XCTAssertEqual(controller.workspaceManager.pendingFocusedToken, token)
-                } else {
-                    XCTAssertNil(controller.intentLedger.activeManagedRequest)
-                    XCTAssertNil(controller.workspaceManager.pendingFocusedToken)
-                    XCTAssertEqual(
-                        controller.workspaceManager.nativeFocusOwner,
-                        .external(pid: observedPID, windowId: nil)
-                    )
-                }
             }
         }
     }
@@ -151,11 +149,11 @@ final class ManagedFocusAliasAdmissionTests: XCTestCase {
         controller.hasStartedServices = true
 
         for observationGeneration in UInt64(1) ... 8 {
-            controller.axEventHandler.handleAppActivation(pid: observerPID, source: .cgsFrontAppChanged)
+            controller.axEventHandler.handleAppActivation(pid: observerPID, source: .workspaceDidActivateApplication)
             controller.axEventHandler.handleActivationFactsResolved(
                 ActivationFacts(
                     pid: observerPID,
-                    source: .cgsFrontAppChanged,
+                    source: .workspaceDidActivateApplication,
                     origin: .external,
                     observationGeneration: observationGeneration,
                     requestedAtSeq: controller.intentLedger.intent(id: request.requestId)?.issuedAtSeq ?? 0,

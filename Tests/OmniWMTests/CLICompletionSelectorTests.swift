@@ -54,6 +54,17 @@ final class CLICompletionSelectorTests: XCTestCase {
         ])
     }
 
+    func testShellRenderOffersItsPopoutFlagOnce() {
+        let render = ["omniwmctl", "shell", "render", "clock", "clock.png"]
+        let popout = CLICompletionCatalog.shellRenderPopoutFlag
+        assertSuggestions([
+            (["omniwmctl", "shell", "ren"], ["render"]),
+            (render + [""], [popout]),
+            (render + [popout, ""], []),
+            (["omniwmctl", "shell", "toggle", "clock", ""], [])
+        ])
+    }
+
     func testGlobalFlagsAndTheirValuesComeFromTheCatalog() {
         let formats = CLICompletionCatalog.flagValuesByName["--format"] ?? []
         let sortValues = CLICompletionCatalog.flagValuesByName["--sort"] ?? []

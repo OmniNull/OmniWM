@@ -11,7 +11,7 @@ function render(ctx: Context)
     if not state then
         return ui.box{ w = 0, h = 0 }
     end
-    local vertical = ctx.data.bar.style.vertical
+    local vertical = ctx.select("bar", "style", "vertical")
     local behaviour = { onClick = ui.popout, help = if vertical then state.help else nil }
     local button = look.worldClockBar and look.worldClockBar(ctx, state)
     if not button then

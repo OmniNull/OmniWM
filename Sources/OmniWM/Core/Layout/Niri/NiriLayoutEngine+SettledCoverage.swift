@@ -49,7 +49,7 @@ extension NiriLayoutEngine {
                     gap: context.gaps,
                     workingFrame: context.workingFrame,
                     sourceMonitor: HiddenPlacementMonitorContext(sourceMonitor),
-                    monitors: monitors.values.map(HiddenPlacementMonitorContext.init),
+                    monitors: placementContexts,
                     orientation: context.orientation,
                     scale: sourceMonitor.scale,
                     edgePicturesAvailable: edgePicturesAvailable,

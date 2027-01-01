@@ -26,12 +26,14 @@ final class SettingsStore {
     private let autosaveEnabled: Bool
     private(set) var isApplyingExport = false
     @ObservationIgnored private var restoringFormulaDraft = false
+    @ObservationIgnored var hasGroupedEdit: Bool?
     private var isApplyingRuntimeState = false
     @ObservationIgnored private var lastEffectiveTrackpadAvailability: Bool?
     @ObservationIgnored private(set) var layoutConfigurationRevision: UInt64 = 0
 
     var onIPCEnabledChanged: (@MainActor (Bool) -> Void)?
     var onSlideWorkspaceSwitchesChanged: (@MainActor () -> Void)?
+    @ObservationIgnored var onPicturesWhileSlidingChanged: (@MainActor (Bool) -> Void)?
     var onShowSecureInputExplanationChanged: (@MainActor (Bool) -> Void)?
     var onExternalSettingsReloaded: (@MainActor () -> Void)?
     var onConfirmedSettingsEdit: (@MainActor () -> Void)?
@@ -125,6 +127,15 @@ final class SettingsStore {
         didSet { scheduleSave() }
     }
 
+    @ObservationIgnored var onExternalClaimsChanged: (@MainActor () -> Void)?
+    var externalClaimsEnabled = SettingsStore.defaultExport.externalClaimsEnabled {
+        didSet {
+            saveChange(\.externalClaimsEnabled, from: oldValue) { _ in
+                if !isApplyingExport { onExternalClaimsChanged?() }
+            }
+        }
+    }
+
     var ipcEnabled = SettingsStore.defaultExport.ipcEnabled {
         didSet { saveChange(\.ipcEnabled, from: oldValue) { onIPCEnabledChanged?($0) } }
     }
@@ -140,6 +151,10 @@ final class SettingsStore {
 
     var animationsEnabled = SettingsStore.defaultExport.animationsEnabled {
         didSet { scheduleSave() }
+    }
+
+    var animationFeel = SettingsStore.defaultExport.animationFeel {
+        didSet { if animationFeel != oldValue { scheduleSave() } }
     }
 
     var animationSpeed = SettingsStore.defaultExport.animationSpeed {
@@ -223,6 +238,14 @@ final class SettingsStore {
         _tabRailMode
     }
 
+    var tabRailPosition = SettingsStore.defaultExport.tabRailPosition {
+        didSet { scheduleSave() }
+    }
+
+    var tabRailPositionUntracked: TabRailPosition {
+        _tabRailPosition
+    }
+
     var monitorSetupStatus = RuntimeStateStore.defaultMonitorSetupStatus {
         didSet { runtimeState.monitorSetupStatus = monitorSetupStatus }
     }
@@ -250,7 +273,7 @@ final class SettingsStore {
         pointer.onChange = { [weak self] in self?.pointerSettingsDidChange() }
         monitors.onChange = { [weak self] in self?.scheduleSave() }
         gaps.onChange = { [weak self] in self?.layoutConfigurationDidChange() }
-        niri.onChange = { [weak self] in self?.scheduleSave() }
+        observeNiriSettings()
         dwindle.onChange = { [weak self] in self?.scheduleSave() }
         gestures.onChange = { [weak self] in
             self?.pointerSettingsDidChange()
@@ -377,8 +400,17 @@ extension SettingsStore {
         if self[keyPath: setting] == enabled, !restoringFormulaDraft { onChange(enabled) }
     }
 
+    private func observeNiriSettings() {
+        niri.onChange = { [weak self] in self?.scheduleSave() }
+        niri.onPicturesWhileSlidingEdit = { [weak self] oldValue in
+            guard let self else { return }
+            saveChange(\.niri.picturesWhileSliding, from: oldValue) { onPicturesWhileSlidingChanged?($0) }
+        }
+    }
+
     func scheduleSave() {
         guard autosaveEnabled, !isApplyingExport else { return }
+        guard hasGroupedEdit == nil else { return hasGroupedEdit = true }
         persistence.scheduleSave(toExport())
     }
 }
@@ -409,6 +441,8 @@ extension SettingsStore {
         monitors.routingMode = export.routing.mode
         monitors.arrangements = export.routing.arrangements
         monitors.ranking = MonitorRanking.normalized(export.monitorRanking)
+        monitors.unmanaged = MonitorRanking.normalized(export.unmanagedMonitors)
+        monitors.arrangesAutomatically = export.arrangesMonitorsAutomatically
         gaps.apply(export.gaps)
 
         niri.apply(export.niri, baseline: SettingsStore.defaultExport.niri)

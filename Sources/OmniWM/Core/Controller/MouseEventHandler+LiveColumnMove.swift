@@ -28,7 +28,8 @@ extension MouseEventHandler {
     }
 
     func runDeferredClickScroll() {
-        guard let token = state.deferredClickScroll else { return }
+        guard let token = state.deferredClickScroll,
+              controller?.shellAppWindowManager.liveResizeStarts[token] == nil else { return }
         state.deferredClickScroll = nil
         guard let controller,
               let engine = controller.niriEngine,
@@ -98,7 +99,7 @@ extension MouseEventHandler {
               let controller,
               controller.isNiriStrip(entry.workspaceId),
               let start = drag.liveStartFrame ?? drag.adoptionStartFrame,
-              let observed = entry.axRef.flatMap(nativeWindowFrameProvider),
+              let observed = fastNativeWindowFrame(for: entry),
               Self.isNativeMove(from: start, to: observed),
               let engine = controller.niriEngine,
               let context = liveColumnContext(for: entry.workspaceId),
@@ -125,10 +126,7 @@ extension MouseEventHandler {
         state.liveDragLayoutStart = layoutStart
         let referenceFrame = livePointer.location == nil ? drag.pressFrame : observed
         let pointer = livePointer.location ?? state.leftPressLocation
-        let referenceOffset: CGFloat? = if let referenceFrame, let pointer {
-            context.primaryStart(of: referenceFrame) + context.primarySpan(of: referenceFrame) / 2
-                - context.primaryCoordinate(of: pointer)
-        } else { nil }
+        let referenceOffset = Self.referenceOffset(of: referenceFrame, from: pointer, in: context)
         liveDragSession = .init(referenceOffset: referenceOffset)
         drag.liveDrag = true
         drag.adoptionStartFrame = start
@@ -139,7 +137,17 @@ extension MouseEventHandler {
             holdLiveEdgeZone(startingAt: location, monitorFrame: monitor.frame, orientation: context.orientation)
         }
         controller.syncLiveDragPointerHold(active: true)
+        state.nativeTitleBarDrag = drag
+        if let pointer { followDragSign(to: pointer) }
         return true
+    }
+
+    private static func referenceOffset(
+        of frame: CGRect?, from pointer: CGPoint?, in context: NiriInteractionContext
+    ) -> CGFloat? {
+        guard let frame, let pointer else { return nil }
+        return context.primaryStart(of: frame) + context.primarySpan(of: frame) / 2
+            - context.primaryCoordinate(of: pointer)
     }
 
     private func traceLiveDragCheck(_ drag: MouseInputState.NativeTitleBarDrag, entry: WindowState) {
@@ -148,7 +156,7 @@ extension MouseEventHandler {
             return
         }
         let start = drag.liveStartFrame ?? drag.adoptionStartFrame
-        let observed = entry.axRef.flatMap(nativeWindowFrameProvider)
+        let observed = fastNativeWindowFrame(for: entry)
         traceLiveDragDecline(
             "check token=\(TraceFormat.token(entry.token)) declined=\(drag.liveDragDeclined) "
                 + "resize=\(drag.dwindleResizeWorkspaceId != nil) "
@@ -217,8 +225,7 @@ extension MouseEventHandler {
             ? engine.liveDraggedColumn(for: move)?.windowNodes.map(\.token) ?? [token]
             : [token]
         let releaseFrame = (
-            releasedFrame
-                ?? controller.workspaceManager.entry(for: token).flatMap { $0.axRef.flatMap(nativeWindowFrameProvider) }
+            releasedFrame ?? controller.workspaceManager.entry(for: token).flatMap(fastNativeWindowFrame)
         ).map { frame in startSize.map { CGRect(origin: frame.origin, size: $0) } ?? frame }
         traceLiveStrip("release-before", in: workspaceId, at: livePointer.location)
         let ended = controller.workspaceManager.withNiriViewportState(for: workspaceId) { viewportState in
@@ -367,6 +374,7 @@ extension MouseEventHandler {
         liveDragSession = nil
         state.nativeTitleBarDrag?.liveDrag = false
         livePointer.samples = []
+        showDragLanding(dragLanding)
     }
 
     private func runLiveDropScroll() {

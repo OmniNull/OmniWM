@@ -3573,32 +3573,32 @@ final class RuntimeArchitectureTests: XCTestCase {
     }
 
     @MainActor
-    func testPendingParksAwaitingSkyLightMoveExcludeWindowsAlreadyMovedBySkyLight() {
+    func testPendingParksWithoutIntentExcludeWindowsWithARecordedIntent() {
         let manager = AXManager()
         defer { manager.cleanup() }
         let pid: pid_t = 71038
         manager.markParkPending(for: 10, pid: pid)
         manager.markParkPending(for: 20, pid: pid)
-        manager.recordSkyLightMove(windowId: 20, origin: CGPoint(x: -799, y: 16))
-        manager.recordSkyLightMove(windowId: 30, origin: CGPoint(x: 2559, y: 16))
+        manager.recordParkIntent(windowId: 20, origin: CGPoint(x: -799, y: 16))
+        manager.recordParkIntent(windowId: 30, origin: CGPoint(x: 2559, y: 16))
 
         XCTAssertEqual(manager.pendingParkWindowIds, [10, 20])
-        XCTAssertEqual(manager.pendingParkWindowIdsAwaitingSkyLightMove, [10])
+        XCTAssertEqual(manager.pendingParkWindowIdsWithoutIntent, [10])
 
-        manager.clearSkyLightLivePosition(for: 20)
+        manager.clearParkIntent(for: 20)
 
-        XCTAssertEqual(manager.pendingParkWindowIdsAwaitingSkyLightMove, [10, 20])
+        XCTAssertEqual(manager.pendingParkWindowIdsWithoutIntent, [10, 20])
     }
 
     @MainActor
-    func testAcceptedFrameApplyClearsOnlyItsSkyLightLiveOrigin() {
+    func testAcceptedFrameApplyClearsOnlyItsParkIntent() {
         let manager = AXManager()
         defer { manager.cleanup() }
         let pid: pid_t = 71037
         let firstWindow = AXWindowRef(element: AXUIElementCreateApplication(pid), windowId: 10)
         let firstFrame = CGRect(x: 10, y: 20, width: 300, height: 200)
-        manager.recordSkyLightMove(windowId: 10, origin: firstFrame.origin)
-        manager.recordSkyLightMove(windowId: 20, origin: CGPoint(x: 50, y: 60))
+        manager.recordParkIntent(windowId: 10, origin: firstFrame.origin)
+        manager.recordParkIntent(windowId: 20, origin: CGPoint(x: 50, y: 60))
 
         manager.handleAcceptedFrameApplySuccess(
             AXFrameApplyResult(
@@ -3618,8 +3618,8 @@ final class RuntimeArchitectureTests: XCTestCase {
             )
         )
 
-        XCTAssertNil(manager.skyLightLivePosition(for: 10))
-        XCTAssertEqual(manager.skyLightLivePosition(for: 20), CGPoint(x: 50, y: 60))
+        XCTAssertNil(manager.parkIntentOrigin(for: 10))
+        XCTAssertEqual(manager.parkIntentOrigin(for: 20), CGPoint(x: 50, y: 60))
     }
 
     @MainActor
@@ -3635,7 +3635,7 @@ final class RuntimeArchitectureTests: XCTestCase {
             height: translatedFrame.height
         )
         manager.confirmFrameWrite(for: windowId, frame: frame)
-        manager.recordSkyLightMove(windowId: windowId, origin: translatedFrame.origin)
+        manager.recordParkIntent(windowId: windowId, origin: translatedFrame.origin)
 
         XCTAssertEqual(
             manager.animationFrameComponents(for: windowId, targetFrame: translatedFrame),
@@ -3649,7 +3649,7 @@ final class RuntimeArchitectureTests: XCTestCase {
         manager.cleanup()
 
         XCTAssertNil(manager.lastAppliedFrame(for: windowId))
-        XCTAssertNil(manager.skyLightLivePosition(for: windowId))
+        XCTAssertNil(manager.parkIntentOrigin(for: windowId))
         XCTAssertEqual(
             manager.animationFrameComponents(for: windowId, targetFrame: translatedFrame),
             .all

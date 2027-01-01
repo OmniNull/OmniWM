@@ -179,7 +179,7 @@ local function ring(value: number?, icon: string, tint: string)
         stack[#stack + 1] = ui.path{ d = gauge.track, w = RESOURCE, h = RESOURCE, fill = "secondaryContainer" }
     end
     if gauge.value then
-        stack[#stack + 1] = ui.path{ d = gauge.value, w = RESOURCE, h = RESOURCE, fill = tint, animate = "normal" }
+        stack[#stack + 1] = ui.path{ d = gauge.value, w = RESOURCE, h = RESOURCE, fill = tint }
     end
     stack[#stack + 1] = surface.icon(icon, { size = tokens.icon.large * 0.85, color = tint })
     return ui.stack(stack)

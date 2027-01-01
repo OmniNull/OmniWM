@@ -18,14 +18,10 @@ final class NiriPictureStreamSession {
         }
     }
 
-    typealias Build = @MainActor () throws -> any OverviewPreviewStreamControl
-    typealias Prepare = @MainActor (
-        Request, OverviewPreviewStream, @escaping @MainActor (Build?) -> Void
-    ) -> Task<Void, Never>?
+    typealias MakeStream = @MainActor (Request, OverviewPreviewStream) -> (any OverviewPreviewStreamControl)?
 
     enum Phase {
-        case preparing
-        case ready(Build)
+        case ready
         case starting
         case running
         case failed
@@ -33,9 +29,8 @@ final class NiriPictureStreamSession {
     }
 
     let request: Request
-    var phase: Phase = .preparing
+    var phase: Phase = .ready
     var output: OverviewPreviewStream?
-    var preparation: Task<Void, Never>?
     var startTask: Task<Void, Never>?
     var control: (any OverviewPreviewStreamControl)?
 
@@ -46,38 +41,19 @@ final class NiriPictureStreamSession {
     func stop(failed: Bool = false) {
         phase = failed ? .failed : .stopped
         output?.invalidate()
-        preparation?.cancel()
-        preparation = nil
         startTask?.cancel()
         startTask = nil
         control?.stop()
         control = nil
     }
 
-    static func prepareNative(
-        _ request: Request,
-        output: OverviewPreviewStream,
-        completion: @escaping @MainActor (Build?) -> Void
-    ) -> Task<Void, Never>? {
-        Task { @MainActor in
-            guard ScreenCapturePermissionMonitor.shared.isGranted else { completion(nil)
-                return
-            }
-            let discovery = await PreviewCaptureCoordinator.shared.window(for: request.token)
-            guard !Task.isCancelled else { return }
-            guard let window = discovery.window,
-                  window.windowID == request.token.windowId,
-                  window.owningApplication?.processID == request.token.pid,
-                  ScreenCapturePermissionMonitor.shared.isGranted
-            else { completion(nil)
-                return
-            }
-            completion {
-                try OverviewNativePreviewStream(
-                    window: window, pixelWidth: request.pixelWidth, pixelHeight: request.pixelHeight, output: output
-                )
-            }
-        }
+    static func makeNative(
+        _ request: Request, output: OverviewPreviewStream
+    ) -> (any OverviewPreviewStreamControl)? {
+        guard ScreenCapturePermissionMonitor.shared.isGranted else { return nil }
+        return OverviewNativePreviewStream(
+            token: request.token, pixelWidth: request.pixelWidth, pixelHeight: request.pixelHeight, output: output
+        )
     }
 }
 

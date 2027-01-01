@@ -133,6 +133,33 @@ final class ShellScriptHostTests: XCTestCase {
         XCTAssertEqual(store.string(nodes[2].content.reserve), "100%")
     }
 
+    func testAnEmptyChildLeavesItsSiblingsAndTheirPlaces() throws {
+        for (children, empty) in [
+            ("nil, box, box", [1, 0]), ("box, nil, box", [0, 1]), ("box, false, nil, box", [0, 2]),
+            ("nil, nil, nil, box, nil", [3]), ("box, box, nil", [0, 0]), ("nil", [])
+        ] as [(String, [UInt16])] {
+            let script = try Script("function render() local box = ui.box{ w = 1 } return ui.row{ \(children) } end")
+            XCTAssertEqual(script.render().status, OMNI_OK, script.message)
+            let nodes = decode(script.output)
+            XCTAssertEqual(nodes.dropFirst().map(\.kind), empty.map { _ in .box }, children)
+            XCTAssertEqual(nodes.dropFirst().map(\.emptyPlaces), empty, children)
+        }
+    }
+
+    @MainActor
+    func testEveryPlaceUpToTheNodeLimitIsCounted() throws {
+        let last = ShellWidgetLayout.nodeCapacity
+        let script = try Script("function render() return ui.row{ [\(last)] = ui.box{}, [\(last + 1)] = ui.box{} } end")
+        XCTAssertEqual(script.render().status, OMNI_OK, script.message)
+        XCTAssertEqual(decode(script.output).dropFirst().map(\.emptyPlaces), [UInt16(last - 1)])
+    }
+
+    func testAnInputStillRefusesChildrenAfterAnEmptyPlace() throws {
+        let script = try Script("function render() return ui.input{ key = \"field\", nil, ui.box{} } end")
+        XCTAssertNotEqual(script.render().status, OMNI_OK)
+        XCTAssertTrue(script.message.contains("does not accept children"), script.message)
+    }
+
     func testGeometryNumbersStayFiniteThroughLayout() throws {
         let measure: MeasureText = { _, _, _, _, _, width, height in
             width.pointee = 10
@@ -163,7 +190,7 @@ final class ShellScriptHostTests: XCTestCase {
         XCTAssertEqual(huge.render().status, OMNI_OK, huge.message)
         let nodes = decode(huge.output)
         XCTAssertEqual(nodes[0].layout.gap, 1e6)
-        XCTAssertEqual(nodes[0].layout.padding, 0)
+        XCTAssertEqual(nodes[0].layout.padding, Insets())
         XCTAssertEqual(nodes[2].layout.width, 1e6)
         XCTAssertEqual(nodes[2].layout.height, 1e6)
         XCTAssertEqual(nodes[4].layout.width, 1e6)
@@ -559,6 +586,23 @@ final class ShellScriptHostTests: XCTestCase {
         XCTAssertEqual(CTFontGetSize(ShellTextStyle.font(for: 3)), 10)
         XCTAssertEqual(ShellTextStyle.symbolSize(for: 0), ShellWireDecoder.symbolSize)
         XCTAssertEqual(ShellTextStyle.symbolSize(for: expected), 15)
+    }
+
+    func testTextFontSmoothingDefaultsOnAndCanBeDisabled() throws {
+        let script = try Script("""
+        function render(ctx)
+            return ui.row{
+                ui.text{ text = "default" },
+                ui.text{ text = "crisp", fontSmoothing = false },
+                ui.text{ text = "smoothed", fontSmoothing = true },
+            }
+        end
+        """)
+        XCTAssertEqual(script.render().status, OMNI_OK, script.message)
+        let nodes = decode(script.output)
+        XCTAssertTrue(nodes[1].content.fontSmoothing)
+        XCTAssertFalse(nodes[2].content.fontSmoothing)
+        XCTAssertTrue(nodes[3].content.fontSmoothing)
     }
 
     func testStyleFontsUseUncompressedSFNT() throws {
