@@ -7,8 +7,6 @@ sidebar:
 
 ## Styles, Widgets and Recipes
 
-**Unreleased**. Build from `main` to try the new Community window.
-
 Click OmniWM’s menu bar icon and choose **Community**. Use **Everything** to look around, or choose **Styles**, **Widgets** or **Recipes**. Press **⌘F** to search all of it. The **…** menu has **Sort By** and **Check Again**.
 
 1. Click **+** on a style or widget to preview it on a draft bar. For a style from another maker, add it to your Mac first. Pick a different style to swap it in. Click a checkmark to take one thing out, or **Clear** to start over.

@@ -32,7 +32,7 @@ Click OmniWM’s icon in the macOS menu bar or the **OmniWM** button on the work
 
 ### Choose your tiles
 
-**Unreleased**. The menu starts with every tile. Remove the ones you don’t need and arrange the rest.
+The menu starts with every tile. Remove the ones you don’t need and arrange the rest.
 
 1. Click **Edit Tiles**.
 2. Click **−** on a tile to remove it. Its setting stays as it is. Click its name below, marked **+**, to bring it back.

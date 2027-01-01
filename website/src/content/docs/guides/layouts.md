@@ -34,7 +34,7 @@ Each new window divides a tile in two. To pick the side once, use **Open Next Wi
 **When one window is left** in **Settings > Windows** decides how big a window is while it has the workspace to itself. Niri and Dwindle each have this setting, and any display can have its own.
 
 - **Fills the screen**, the default, fills the work area.
-- **Takes a part** is a share of the width, 75% to start with. The window sits in the middle, at full height. **Unreleased** (available when building from `main`).
+- **Takes a part** is a share of the width, 75% to start with. The window sits in the middle, at full height.
 - **Keeps a size** is a fixed size in points, never larger than the work area.
 - **Stays a column**, only in Niri, keeps the size of a normal column or row.
 

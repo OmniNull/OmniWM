@@ -31,8 +31,6 @@ Each optional style describes its appearance, controls and credits in its [READM
 
 ## Installing styles
 
-**Unreleased**. Build from `main` for the [new Community window](/help/community/#styles-widgets-and-recipes).
-
 Choose **Community** from OmniWM’s menu bar icon or **Community…** in **Edit Bar**. Open **Styles** and click **+** on a style to see a draft. Choose **Use It** to switch, or **Clear** to keep your bar. You can also open a block and choose **Use Lake**, for example. [Lefty](https://github.com/OmniNull/OmniWM/tree/main/styles/lefty) uses [Fill Left of Notch](/features/workspace-bar/#keep-your-macos-menu-bar-icons) to leave your menu bar icons visible.
 
 A style from another maker needs to be on your Mac before you can try it. For example, open Mullion, choose **Add Mullion…** and review what it can do. Your current style stays in place until you choose **Use Mullion**. A style without bar slots, such as Vitreus, can’t display the widgets you add.
