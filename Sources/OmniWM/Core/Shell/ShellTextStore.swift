@@ -8,21 +8,27 @@ import OmniWMShellCore
 import Synchronization
 
 enum ShellTextStyle {
+    // Core Text fonts are immutable and may be used on multiple threads.
+    private struct ResolvedFont: @unchecked Sendable {
+        let value: CTFont
+    }
+
     private static let weights: [NSFont.Weight] = [
         .ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black
     ]
-    private static let fonts = Mutex<[UInt32: CTFont]>([:])
+    private static let fonts = Mutex<[UInt32: ResolvedFont]>([:])
 
     static func font(for style: UInt32) -> CTFont {
         fonts.withLock { cache in
-            if let font = cache[style] { return font }
+            if let resolved = cache[style] { return resolved }
             let (font, cacheable) = resolveFont(for: style)
+            let resolved = ResolvedFont(value: font)
             if cacheable {
                 if cache.count >= 256 { cache.removeAll(keepingCapacity: true) }
-                cache[style] = font
+                cache[style] = resolved
             }
-            return font
-        }
+            return resolved
+        }.value
     }
 
     private static func resolveFont(for style: UInt32) -> (CTFont, Bool) {
