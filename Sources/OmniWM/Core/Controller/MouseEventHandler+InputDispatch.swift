@@ -487,8 +487,8 @@ extension MouseEventHandler {
     }
 
     private func ownWindowInterruptsDrag(_ button: MouseButton, at location: CGPoint) -> Bool {
-        !isCapturedInteraction(button) && !isLiveColumnDragActive && liveDragSession?.carriedWindow == nil
-            && shouldBlockOwnWindowInput(at: location)
+        !isCapturedInteraction(button) && !isLiveColumnDragActive && state.nativeTitleBarDrag?.dwindleLiveDrag != true
+            && liveDragSession?.carriedWindow == nil && shouldBlockOwnWindowInput(at: location)
     }
 
     private func warpDraggedPointer(at location: CGPoint) {
