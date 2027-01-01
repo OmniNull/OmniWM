@@ -32,6 +32,9 @@ struct OmniWMApp: App {
                 Button("Quit OmniWM") { bootstrap.quitFromShortcut() }
                     .keyboardShortcut("q", modifiers: .command)
             }
+            CommandGroup(replacing: .help) {
+                Link("OmniWM Guide", destination: URL(string: "https://omniwm.app/guides/quick-start/")!)
+            }
         }
     }
 }

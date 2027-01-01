@@ -51,10 +51,11 @@ extension ShellAppWindowManager {
                 continue
             }
             let window = restoration.window
+            let isPutAway = isPutAway(window)
             manager.observeHostedWindowGeometry(frame: window.frame, for: token)
-            manager.setWindowMinimized(window.isMiniaturized, token: token, source: .service)
+            manager.setWindowMinimized(isPutAway, token: token, source: .service)
             manager.setHiddenState(nil, for: token)
-            if window.isMiniaturized {
+            if isPutAway {
                 setContentVisible(false, token: token)
             } else {
                 setHidden(false, for: token)
@@ -62,17 +63,22 @@ extension ShellAppWindowManager {
         }
     }
 
+    private func isPutAway(_ window: NSWindow) -> Bool {
+        window.isMiniaturized || AppPresence.shared.isHidden(window)
+    }
+
     func reconcileManagementResume() {
         guard controller.hasStartedServices else { return }
         let manager = controller.workspaceManager
         for (token, window) in windows {
             guard let entry = manager.entry(for: token), entry.target.hostedMetadata != nil else { continue }
+            let isPutAway = isPutAway(window)
             if entry.target.hostedMetadata?.role == .main {
-                manager.setWindowMinimized(window.isMiniaturized, token: token, source: .service)
+                manager.setWindowMinimized(isPutAway, token: token, source: .service)
             }
             if manager.hiddenState(for: token) == nil {
                 manager.observeHostedWindowGeometry(frame: window.frame, for: token)
-                if entry.mode == .floating, entry.target.hostedMetadata?.role == .main, !window.isMiniaturized {
+                if entry.mode == .floating, entry.target.hostedMetadata?.role == .main, !isPutAway {
                     controller.axEventHandler.updateFloatingWindowGeometryAndMonitorMembership(
                         entry: entry, frame: window.frame
                     )

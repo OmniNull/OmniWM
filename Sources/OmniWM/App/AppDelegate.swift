@@ -41,12 +41,12 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private var terminationPending = false
 
     public func applicationShouldHandleReopen(_: NSApplication, hasVisibleWindows _: Bool) -> Bool {
-        Self.sharedBootstrap?.showSettings()
+        if !AppPresence.shared.comeForward() { Self.sharedBootstrap?.showSettings() }
         return false
     }
 
     public func applicationDidFinishLaunching(_: Notification) {
-        NSApplication.shared.setActivationPolicy(.accessory)
+        AppPresence.shared.launched()
         _ = OmniWMBuildInfo.executableSHA256
         bootstrapApplication()
     }
@@ -89,7 +89,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        NSApplication.shared.setActivationPolicy(.regular)
         greetThenWelcome(runtimeState: runtimeState, permissions: permissions)
     }
 
@@ -114,7 +113,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         welcomeWindowController.begin(
             flow, runtimeState: runtimeState,
             start: { [weak self] in
-                NSApplication.shared.setActivationPolicy(.accessory)
                 self?.finishBootstrap(runtimeState: runtimeState)
             },
             quit: { NSApplication.shared.terminate(nil) }

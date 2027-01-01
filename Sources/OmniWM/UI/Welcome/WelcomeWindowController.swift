@@ -20,6 +20,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     private var quit: @MainActor () -> Void = {}
     private var onDismiss: (@MainActor () -> Void)?
     private let registry: OwnedWindowRegistry
+    private let presence: AppPresence
     private let permissions: @MainActor () -> LaunchPermissionsModel
     private let orderFront: @MainActor (NSWindow) -> Void
     private let access: @MainActor (WMController?) -> FeatureAccessModel.Environment
@@ -28,6 +29,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
 
     init(
         registry: OwnedWindowRegistry = .shared,
+        presence: AppPresence = .shared,
         permissions: @escaping @MainActor () -> LaunchPermissionsModel = { LaunchPermissionsModel() },
         access: @escaping @MainActor (WMController?) -> FeatureAccessModel.Environment = FeatureAccessModel.Environment
             .live,
@@ -42,6 +44,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         }
     ) {
         self.registry = registry
+        self.presence = presence
         self.permissions = permissions
         self.orderFront = orderFront
         self.access = access
@@ -116,6 +119,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
             self.window = nil
             window.delegate = nil
             window.close()
+            presence.closed(window)
         }
         controller = nil
         display = nil
@@ -127,6 +131,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         if let session, session.trial != nil {
             session.comeBack(goesOn: false)
         } else if let window, let flow, !flow.isStarting, !flow.step.isOnDesktop {
+            presence.opened(window)
             orderFront(window)
         }
     }
@@ -243,6 +248,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
             in: area
         )
         window.setFrame(frame, display: true, animate: window.isVisible)
+        presence.opened(window)
         orderFront(window)
     }
 

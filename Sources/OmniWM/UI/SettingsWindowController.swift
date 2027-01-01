@@ -51,6 +51,7 @@ final class SettingsWindowController {
         if let launcherRequest { navigation.presentLauncherEntry(launcherRequest) }
         if let appRuleDraft { navigation.presentRuleDraft(appRuleDraft) }
 
+        presenter.restore()
         if let window = presenter.window,
            controller.shellAppWindowManager.showSettingsWindow(window)
         {

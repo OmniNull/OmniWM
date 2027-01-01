@@ -8,17 +8,20 @@ import SwiftUI
 final class HostedWindowPresenter {
     private(set) var window: NSWindow?
     private let ownedWindowRegistry: OwnedWindowRegistry
+    private let presence: AppPresence
     private let orderFront: @MainActor (NSWindow) -> Void
     private var closeObserver: (any NSObjectProtocol)?
 
     init(
         ownedWindowRegistry: OwnedWindowRegistry = .shared,
+        presence: AppPresence = .shared,
         orderFront: @escaping @MainActor (NSWindow) -> Void = { window in
             window.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
         }
     ) {
         self.ownedWindowRegistry = ownedWindowRegistry
+        self.presence = presence
         self.orderFront = orderFront
     }
 
@@ -34,6 +37,7 @@ final class HostedWindowPresenter {
         content: () -> some View
     ) {
         if let window {
+            presence.opened(window)
             orderFront(window)
             return
         }
@@ -52,6 +56,7 @@ final class HostedWindowPresenter {
         configure(window)
         center(window)
         ownedWindowRegistry.register(window)
+        presence.opened(window)
         orderFront(window)
 
         closeObserver = NotificationCenter.default
@@ -65,10 +70,15 @@ final class HostedWindowPresenter {
                     self.ownedWindowRegistry.windowWillClose(window)
                     self.window = nil
                     onWillClose()
+                    self.presence.closed(window)
                 }
             }
         self.window = window
         onPresented(window)
+    }
+
+    func restore() {
+        if let window { presence.restore(window) }
     }
 
     func close() {

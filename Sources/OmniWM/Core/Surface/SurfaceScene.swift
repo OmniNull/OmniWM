@@ -102,6 +102,7 @@ final class SurfaceScene {
             unregister(id: existingId)
         }
         unregister(id: node.id)
+        window.canHide = false
 
         var node = node
         node.window = window

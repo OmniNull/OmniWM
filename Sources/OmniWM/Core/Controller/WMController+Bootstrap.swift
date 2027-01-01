@@ -203,6 +203,10 @@ extension WMController {
         ownedWindowRegistry.onWindowWillClose = { [weak self] in
             self?.releaseStaleOwnedSurfaceFocus()
         }
+        AppPresence.shared.hiddenChanged = { [weak self] window, isHidden in
+            self?.shellAppWindowManager.setMinimized(isHidden, window: window)
+            self?.releaseStaleOwnedSurfaceFocus()
+        }
     }
 
     func setHotkeyRecordingActive(_ active: Bool) {

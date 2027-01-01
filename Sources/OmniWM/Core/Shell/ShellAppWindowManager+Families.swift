@@ -8,6 +8,7 @@ extension ShellAppWindowManager {
     func restoreFamilyIfMinimized(for token: WindowToken) -> Bool {
         guard let parent = controller.workspaceManager.hostedFamilyRoot(for: token), let window = windows[parent]
         else { return false }
+        AppPresence.shared.restore(window)
         if window.isMiniaturized { window.deminiaturize(nil) }
         return !window.isMiniaturized
     }
