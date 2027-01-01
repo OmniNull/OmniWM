@@ -11,8 +11,21 @@ enum ShellTextStyle {
     private static let weights: [NSFont.Weight] = [
         .ultraLight, .thin, .light, .regular, .medium, .semibold, .bold, .heavy, .black
     ]
+    private static let fonts = Mutex<[UInt32: CTFont]>([:])
 
     static func font(for style: UInt32) -> CTFont {
+        fonts.withLock { cache in
+            if let font = cache[style] { return font }
+            let (font, cacheable) = resolveFont(for: style)
+            if cacheable {
+                if cache.count >= 256 { cache.removeAll(keepingCapacity: true) }
+                cache[style] = font
+            }
+            return font
+        }
+    }
+
+    private static func resolveFont(for style: UInt32) -> (CTFont, Bool) {
         let base = style & OMNI_STYLE_BASE_MASK
         let defaultSize: CGFloat = base == 3 || base == 4 ? 10 : 12
         let defaultWeight: NSFont.Weight = switch base {
@@ -27,7 +40,7 @@ enum ShellTextStyle {
             var axes = [tag("wght"): CGFloat(index + 1) * 100, tag("opsz"): size]
             if filled { axes[tag("FILL")] = 1 }
             let custom = font(family: family, size: size, axes: axes, weight: weights[index])
-            if CTFontCopyFamilyName(custom) as String == family { return custom }
+            if CTFontCopyFamilyName(custom) as String == family { return (custom, true) }
         }
         let weight = self.weight(of: style) ?? defaultWeight
         let font: NSFont = switch base {
@@ -36,7 +49,8 @@ enum ShellTextStyle {
         case 5: rounded(.monospacedDigitSystemFont(ofSize: size, weight: weight))
         default: .systemFont(ofSize: size, weight: weight)
         }
-        return font as CTFont
+        // A custom family may become available after an initial fallback.
+        return (font as CTFont, style & OMNI_STYLE_FONT_MASK == 0)
     }
 
     static func font(family: String, size: CGFloat, axes: [UInt32: CGFloat], weight: NSFont.Weight? = nil) -> CTFont {
@@ -140,8 +154,6 @@ enum ShellTextStyle {
 }
 
 enum ShellTextMeasurer {
-    private static let fonts = Mutex<[UInt32: CTFont]>([:])
-
     static let callback: omni_measurer = {
         _, text, length, style, letterSpacing, lineHeight, maxWidth, lines, width, height in
         guard let text, let width, let height else { return }
@@ -157,19 +169,14 @@ enum ShellTextMeasurer {
         _ string: String, style: UInt32, letterSpacing: Int16 = 0, lineHeight: UInt16 = 0,
         width: Float = 0, lines: UInt8 = 1
     ) -> Size2 {
-        fonts.withLock { cache in
-            if cache[style] == nil {
-                if cache.count >= 256 { cache.removeAll(keepingCapacity: true) }
-                cache[style] = ShellTextStyle.font(for: style)
-            }
-            guard letterSpacing != 0 || lineHeight != 0 else {
-                return ShellTextStyle.measure(string, font: cache[style]!, style: style, width: width, lines: lines)
-            }
-            return ShellShapedText.size(of: string, font: cache[style]!, key: ShellTextKey(
-                id: 0, style: style, letterSpacing: letterSpacing, lineHeight: lineHeight,
-                width: width > 0 ? width : .infinity, lines: UInt32(ShellTextStyle.lineLimit(lines, maxWidth: width))
-            ))
+        let font = ShellTextStyle.font(for: style)
+        guard letterSpacing != 0 || lineHeight != 0 else {
+            return ShellTextStyle.measure(string, font: font, style: style, width: width, lines: lines)
         }
+        return ShellShapedText.size(of: string, font: font, key: ShellTextKey(
+            id: 0, style: style, letterSpacing: letterSpacing, lineHeight: lineHeight,
+            width: width > 0 ? width : .infinity, lines: UInt32(ShellTextStyle.lineLimit(lines, maxWidth: width))
+        ))
     }
 }
 
