@@ -823,6 +823,30 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
         }
     }
 
+    func testASizeOmniWMOrderedAfterTheReleaseIsNoResizeByHand() throws {
+        for (index, isWritten) in [false, true].enumerated() {
+            let fixture = try makeFixture(.niri, pid: pid_t(834_121 + index))
+            let blocker = blockRefreshes(fixture)
+            defer { unblockRefreshes(fixture, blocker: blocker) }
+            let drag = try beginEdgeDrag(fixture, of: fixture.tokens[0])
+            letGo(fixture, of: drag, afterMovingRight: 0)
+            XCTAssertEqual(fixture.phase, .awaitingFrameChange, "\(isWritten)")
+            let half = CGSize(width: drag.start.width / 2, height: drag.start.height / 2)
+            let ordered = CGRect(origin: drag.start.center, size: half)
+            if isWritten {
+                fixture.controller.axManager.confirmFrameWrite(for: drag.token.windowId, frame: ordered)
+            } else {
+                fixture.controller.axManager.applyFramesParallel([AXFrameApplicationTarget(
+                    pid: drag.token.pid, window: try XCTUnwrap(fixture.entry(drag.token).axRef), frame: ordered
+                )])
+            }
+
+            XCTAssertTrue(try report(CGRect(origin: drag.start.origin, size: half), for: drag, in: fixture))
+
+            XCTAssertEqual(try fixture.frame(drag.token), drag.start, "\(isWritten)")
+        }
+    }
+
     func testALateResizeIsSizedByItsOwnDragAfterAPressOnAnOmniWMSurface() throws {
         let fixture = try makeFixture(.niri, pid: 834_018)
         let blocker = blockRefreshes(fixture)
@@ -2028,6 +2052,29 @@ final class NativeResizeAdoptionTests: NiriInteractionTestCase {
 
         XCTAssertEqual(fixture.phase, .awaitingCorrection)
         XCTAssertEqual(try fixture.frame(token).width, start.width, accuracy: FrameTolerance.frameWrite)
+    }
+
+    func testASizeReportedAfterAMoveWasPutInPlaceIsCorrected() throws {
+        let fixture = try makeFixture(.niri, pid: 834_123)
+        let blocker = blockRefreshes(fixture)
+        defer { unblockRefreshes(fixture, blocker: blocker) }
+        let token = fixture.tokens[0]
+        let start = try fixture.frame(token)
+        try fixture.release(token, at: start.offsetBy(dx: 40, dy: 40))
+        XCTAssertEqual(fixture.phase, .awaitingCorrection)
+        let placed = try fixture.frame(token)
+        fixture.handler.nativeWindowFrameProvider = { _ in placed }
+        fixture.handler.handleNativeTitleBarDragFrameApplySucceeded(
+            try succeeded(fixture, token: token, frame: placed, requestId: 1)
+        )
+        XCTAssertEqual(fixture.phase, .awaitingFrameChange)
+        fixture.controller.layoutRefreshController.stopScrollAnimation(for: fixture.monitor.displayId)
+
+        fixture.handler.nativeWindowFrameProvider = { _ in self.grown(start, right: 200) }
+        XCTAssertTrue(fixture.handler.handleNativeTitleBarDragFrameChanged(for: try fixture.entry(token)))
+
+        XCTAssertEqual(fixture.phase, .awaitingCorrection)
+        XCTAssertEqual(try fixture.frame(token), placed)
     }
 
     func testPendingWriteAtDragStartDisablesAdoption() throws {
