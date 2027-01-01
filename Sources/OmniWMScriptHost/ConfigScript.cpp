@@ -2245,6 +2245,7 @@ struct RowLayout {
     bool pushesColumns;
     bool detailed;
     bool pushesDetails;
+    bool pushesTopmost;
 };
 
 void pushNumberField(lua_State *L, const char *name, double value) {
@@ -2453,7 +2454,7 @@ void pushLookupRow(lua_State *L, std::string_view &rows, uint8_t kind, RowLayout
             lua_pushstring(L, flags & OMNI_CONFIG_WINDOW_NATIVE_FULLSCREEN ? "native" : "omniwm");
             lua_rawsetfield(L, -2, "fullscreen");
         }
-        if (flags & OMNI_CONFIG_WINDOW_TOPMOST) {
+        if (layout.pushesTopmost && (flags & OMNI_CONFIG_WINDOW_TOPMOST)) {
             pushDetailFlag(L, "topmost", true);
         }
         lua_pushboolean(L, flags & OMNI_CONFIG_WINDOW_MINIMIZED);
@@ -2998,6 +2999,7 @@ void pushLookups(lua_State *L, omni_config_span snapshot, uint32_t reads) {
             .pushesColumns = (kind & columnedLists) && (reads & (kind << OMNI_CONFIG_READ_COLUMN_SHIFT)),
             .detailed = (flags & OMNI_CONFIG_SECTION_DETAILS) != 0,
             .pushesDetails = (kind & detailedLists) && (requestedDetails & (kind << OMNI_CONFIG_READ_DETAIL_SHIFT)),
+            .pushesTopmost = (reads & OMNI_CONFIG_READ_TOPMOST) != 0,
         };
         if ((layout.pushesFrames && !layout.framed) || (layout.pushesColumns && !layout.columned) ||
             (layout.columned && !(kind & columnedLists)) || (layout.pushesDetails && !layout.detailed) ||

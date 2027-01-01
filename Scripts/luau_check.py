@@ -20,6 +20,7 @@ REJECTIONS = {
     "argument-kind.luau": "None of the overloads for function that accept 1 arguments are compatible.",
     "argument-missing.luau": "No overload for function accepts 0 arguments.",
     "argument-value.luau": "None of the overloads for function that accept 1 arguments are compatible.",
+    "focus-policy-empty.luau": "missing field 'fallback'",
     "member-typo.luau": "Key 'focuss' not found in table 'ConfigCommands'",
     "mode-directive.luau": "ModeError: every checked file must be analyzed in strict mode",
     "namespace-typo.luau": "does not have key 'dispach'",

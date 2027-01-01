@@ -170,7 +170,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
     export type ConfigInitialNiriPlacement =
         { kind: "default" } | { kind: "own-column", tabbed: boolean? } | { kind: "focused-tab" }
     export type ConfigFocusPolicy = {
-        read fallback: ("topmost" | "default")?,
+        read fallback: "topmost" | "default",
     }
 
     export type ConfigPlacementPolicy = {

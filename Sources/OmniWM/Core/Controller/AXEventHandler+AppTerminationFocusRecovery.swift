@@ -49,7 +49,7 @@ extension AXEventHandler {
               departure.token.pid != pid,
               isWorkspaceActive(departure.workspaceId),
               controller.intentLedger.activeManagedRequest == nil,
-              !hasRecentMouseFocusIntent(forPID: pid)
+              !hasTerminationMouseIntent(forPID: pid)
         else { return false }
 
         let hasEnded = applicationIsTerminatedProvider(departure.token.pid)
@@ -256,8 +256,13 @@ extension AXEventHandler {
         }
     }
 
+    private func hasTerminationMouseIntent(forPID pid: pid_t) -> Bool {
+        if controller?.usesTopmostFocus == true, !mouseIntentSinceManagedFocus { return false }
+        return hasRecentMouseFocusIntent(forPID: pid)
+    }
+
     private func hasExplicitFocusIntent(forPID pid: pid_t) -> Bool {
-        hasRecentMouseFocusIntent(forPID: pid)
+        hasTerminationMouseIntent(forPID: pid)
             || controller?.intentLedger.activeManagedRequest?.token.pid == pid
     }
 

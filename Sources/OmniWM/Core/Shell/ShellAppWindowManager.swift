@@ -223,9 +223,14 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
         windows.removeValue(forKey: token)
         if let parent = window.sheetParent { parent.endSheet(window, returnCode: .cancel) }
         window.parent?.removeChildWindow(window)
+        var focusedChild: WindowToken?
         if let metadata = controller.workspaceManager.entry(for: token)?.target.hostedMetadata {
             if metadata.role == .main {
-                for child in childTokens(of: token) { closeChild(child, recoverFocus: false) }
+                let children = childTokens(of: token)
+                if let focused = controller.workspaceManager.nativeManagedFocusToken, children.contains(focused) {
+                    focusedChild = focused
+                }
+                for child in children { closeChild(child, recoverFocus: false) }
                 runtimes.removeValue(forKey: metadata.instanceID)?.close()
                 publishApprovals()
             } else {
@@ -241,7 +246,7 @@ final class ShellAppWindowManager: NSObject, NSWindowDelegate {
             return
         }
         if controller.usesTopmostFocus {
-            controller.axEventHandler.handleRemoved(token: token, evidence: .windowClosed)
+            controller.axEventHandler.handleRemoved(token: token, evidence: .windowClosed, focusedChild: focusedChild)
         } else {
             controller.axEventHandler.retireManagedWindow(
                 entry, reason: .destroyed(shouldRecoverFocus: true, allowsPreferredRecoveryToken: true)

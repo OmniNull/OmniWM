@@ -33,6 +33,35 @@ final class ConfigScriptWindowDetailsTests: XCTestCase {
         }
     }
 
+    func testTopmostIsOnlyVisibleToListenersThatRequestIt() async throws {
+        let fixture = try ConfigScriptWindowFixture(monitors: displays)
+        let base = fixture.base
+        base.add([1], to: base.workspace("1"))
+        try await fixture.focus(1, on: "1")
+        let token = base.token(1)
+        base.controller.axEventHandler.frontToBackWindowProvider = { [token] }
+        let source = """
+        omniwm.on("workspace.active", function(ctx)
+            assert(ctx.windows[1].topmost == true and ctx.workspaceWindows[1].topmost == true)
+        end, { reads = { "windows", "workspaceWindows", "topmost" } })
+        omniwm.on("workspace.active", function(ctx)
+            assert(ctx.windows[1].topmost == nil and ctx.workspaceWindows[1].topmost == nil)
+        end, { reads = { "windows", "workspaceWindows" } })
+        """
+        let result = try await ConfigScriptLoader().evaluate(Data(source.utf8), hyperMask: 0)
+        let generation = try XCTUnwrap(result.generation)
+        var pool = ConfigScriptSnapshotPool()
+        let snapshot = base.controller.configScriptSnapshot(
+            reads: [.windows, .workspaceWindows, .topmost], target: base.controller.configScriptTarget(), pool: &pool
+        )
+        XCTAssertEqual(result.events.count, 2)
+        for listener in result.events {
+            _ = try await generation.invoke(
+                function: listener.function, event: ConfigScriptEventPayload(name: "observed"), snapshot: snapshot
+            )
+        }
+    }
+
     func testDetailsCannotSpendSharedBaseBytesOrTakeFramesAndColumnsWithThem() async throws {
         let fixture = try ConfigScriptWindowFixture(monitors: displays)
         let base = fixture.base

@@ -14,6 +14,9 @@ final class ConfigScriptPlacementDeclarationTests: XCTestCase {
     func testTopmostPolicy() async throws {
         let evaluation = try await load(["omniwm.focusPolicy { fallback = 'topmost' }"])
         XCTAssertEqual(evaluation.focusPolicies.first?.topmost, true)
+        let standard = try await load(["omniwm.focusPolicy { fallback = 'default' }"])
+        XCTAssertEqual(standard.focusPolicies.first?.topmost, false)
+        try await assertRejected("omniwm.focusPolicy {}", reason: "requires an action")
         try await assertRejected("omniwm.focusPolicy { fallback = 'unknown' }", reason: "fallback expects")
     }
 

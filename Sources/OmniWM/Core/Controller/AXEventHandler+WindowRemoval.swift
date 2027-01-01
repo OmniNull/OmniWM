@@ -126,7 +126,8 @@ extension AXEventHandler {
     }
 
     func handleRemoved(
-        token: WindowToken, evidence: WindowDestroyEvidence, destroyedAXWindow: AXWindowRef? = nil
+        token: WindowToken, evidence: WindowDestroyEvidence, destroyedAXWindow: AXWindowRef? = nil,
+        focusedChild: WindowToken? = nil
     ) {
         guard let controller else { return }
         guard let entry = controller.workspaceManager.entry(for: token) else {
@@ -143,7 +144,9 @@ extension AXEventHandler {
         let usesTopmostFocus = controller.usesTopmostFocus
         let followsMissingFocus = missingFocusCloseCandidate == token
         if followsMissingFocus { missingFocusCloseCandidate = nil }
-        let wasFocused = followsMissingFocus || controller.workspaceManager.nativeManagedFocusToken == token
+        let lostChildFocus = focusedChild != nil && controller.workspaceManager.nativeFocusOwner == .none
+        let wasFocused = lostChildFocus || followsMissingFocus || controller.workspaceManager
+            .nativeManagedFocusToken == token
         let recovery = prepareManagedWindowRemoval(
             entry, destroyedAXWindow: destroyedAXWindow, suppressRecovery: usesTopmostFocus
         )
@@ -162,20 +165,14 @@ extension AXEventHandler {
             {
                 controller.workspaceManager.clearNativeFocusOwner()
             }
-            recoverTopmostFocusAfterClose(entry, controller: controller)
+            recoverTopmostFocusAfterClose(entry, focusedChild: focusedChild, controller: controller)
         }
         scheduleWindowRuleReevaluationIfNeeded(targets: [.pid(token.pid)])
     }
 
-    func invalidateWindowlessClose(ifFocusMovedTo owner: NativeFocusOwner) {
-        if let candidate = missingFocusCloseCandidate,
-           owner != .external(pid: candidate.pid, windowId: nil)
-        {
-            missingFocusCloseCandidate = nil
-        }
-    }
-
-    private func recoverTopmostFocusAfterClose(_ entry: WindowState, controller: WMController) {
+    private func recoverTopmostFocusAfterClose(
+        _ entry: WindowState, focusedChild: WindowToken?, controller: WMController
+    ) {
         guard controller.intentLedger.activeManagedRequest == nil,
               !controller.shouldSuppressManagedFocusRecovery,
               isWorkspaceActive(entry.workspaceId),
@@ -189,7 +186,9 @@ extension AXEventHandler {
             return
         }
         let frontmostPID = frontmostApplicationPIDProvider()
-        let hasNewMouseFocus = !hasRecentMouseFocusIntent(for: entry.token)
+        let hasNewMouseFocus = mouseIntentSinceManagedFocus
+            && !hasRecentMouseFocusIntent(for: entry.token)
+            && focusedChild.map { hasRecentMouseFocusIntent(for: $0) } != true
             && hasRecentMouseFocusIntent(forPID: frontmostPID ?? entry.pid)
         guard !hasNewMouseFocus,
               let next = windows.first(where: {

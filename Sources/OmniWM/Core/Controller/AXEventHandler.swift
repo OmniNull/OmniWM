@@ -39,6 +39,7 @@ final class AXEventHandler {
     var focusLossRescans = FocusLossRescans()
     private var windowCloseFocusRecoveryContext: WindowCloseFocusRecoveryContext?
     private var recentMouseFocusIntent: RecentMouseFocusIntent?
+    private(set) var mouseIntentSinceManagedFocus = false
     var recentUnmanagedPointerClickExpiresAt: Date?
     private var diagnostics = AXEventDiagnostics()
     private var nextManagedReplacementEventSequence: UInt64 = 0
@@ -116,6 +117,7 @@ final class AXEventHandler {
         resetManagedReplacementState()
         endWindowCloseFocusRecovery(reason: "cleanup")
         missingFocusCloseCandidate = nil
+        mouseIntentSinceManagedFocus = false
         cancelSameAppCloseProbe(reason: "cleanup")
         resetCreatedWindowRetryState()
         terminalFrameFailureStateByWindowId.removeAll()
@@ -237,7 +239,17 @@ extension AXEventHandler {
         return true
     }
 
+    func nativeFocusOwnerChanged(_ owner: NativeFocusOwner) {
+        if case .managed = owner { mouseIntentSinceManagedFocus = false }
+        if let candidate = missingFocusCloseCandidate,
+           owner != .external(pid: candidate.pid, windowId: nil)
+        {
+            missingFocusCloseCandidate = nil
+        }
+    }
+
     func noteMouseFocusIntent(token: WindowToken) {
+        mouseIntentSinceManagedFocus = true
         recentMouseFocusIntent = RecentMouseFocusIntent(
             token: token,
             expiresAt: Date().addingTimeInterval(Self.mouseFocusIntentDuration)

@@ -28,10 +28,70 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         let recorder: OperationRecorder
     }
 
-    func testTopmostFocusAfterCloseChoosesFloatingWindowAboveTiledWindow() throws {
+    func testOnlyMouseIntentAfterManagedFocusBlocksTopmostRecovery() async throws {
+        for newerClick in [false, true] {
+            let fixture = try makeFixture(suffix: newerClick ? 54 : 55)
+            defer { stop(fixture) }
+            let controller = fixture.controller
+            // Settle the fixture's initial relayout before simulating the focus changes.
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+            fixture.recorder.operations.removeAll()
+            let handler = controller.axEventHandler
+            let departing = fixture.departingToken
+            let clicked = fixture.finderToken
+            let next = fixture.fallbackToken
+            controller.scriptFocusPolicies = [ConfigFocusPolicy(topmost: true)]
+            handler.applicationIsTerminatedProvider = { _ in false }
+            handler.frontmostApplicationPIDProvider = { clicked.pid }
+            handler.frontToBackWindowProvider = { [next, clicked] }
+            XCTAssertTrue(controller.workspaceManager.confirmManagedFocus(
+                clicked, in: fixture.workspaceId, activateWorkspaceOnMonitor: false
+            ))
+            if !newerClick { handler.noteMouseFocusIntent(token: clicked) }
+            XCTAssertTrue(controller.workspaceManager.confirmManagedFocus(
+                departing, in: fixture.workspaceId, activateWorkspaceOnMonitor: false
+            ))
+            if newerClick { handler.noteMouseFocusIntent(token: clicked) }
+            handler.handleRemoved(token: departing, evidence: .windowClosed)
+            XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, newerClick ? nil : next)
+            if newerClick {
+                // The click preceded removal, but its native focus notification arrives afterward.
+                XCTAssertTrue(fixture.recorder.operations.isEmpty)
+                XCTAssertTrue(controller.workspaceManager.confirmManagedFocus(
+                    clicked, in: fixture.workspaceId, activateWorkspaceOnMonitor: false
+                ))
+            }
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+            let requested = fixture.recorder.operations.contains("focus:\(next.pid):\(next.windowId)")
+            XCTAssertEqual(requested, !newerClick, "\(fixture.recorder.operations)")
+        }
+    }
+
+    func testTopmostQuitIgnoresClickBeforeKeyboardFocus() throws {
+        let fixture = try makeFixture(suffix: 56)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let handler = controller.axEventHandler
+        let next = fixture.fallbackToken
+        controller.scriptFocusPolicies = [ConfigFocusPolicy(topmost: true)]
+        handler.frontToBackWindowProvider = { [next] }
+        XCTAssertTrue(controller.workspaceManager.confirmManagedFocus(
+            fixture.finderToken, in: fixture.workspaceId, activateWorkspaceOnMonitor: false
+        ))
+        handler.noteMouseFocusIntent(token: fixture.finderToken)
+        XCTAssertTrue(controller.workspaceManager.confirmManagedFocus(
+            fixture.departingToken, in: fixture.workspaceId, activateWorkspaceOnMonitor: false
+        ))
+
+        try quit(fixture, bringingForward: fixture.finderToken.pid)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, next)
+    }
+
+    func testTopmostFocusAfterCloseChoosesFloatingWindowAboveTiledWindow() async throws {
         let fixture = try makeFixture(suffix: 42)
         defer { stop(fixture) }
         let controller = fixture.controller
+        controller.axEventHandler.applicationIsTerminatedProvider = { _ in false }
         controller.scriptFocusPolicies = [ConfigFocusPolicy(topmost: true)]
         let floating = WindowToken(pid: fixture.departingToken.pid, windowId: fixture.departingToken.windowId + 1)
         _ = addWindow(floating, mode: .floating, workspaceId: fixture.workspaceId, controller: controller)
@@ -41,6 +101,7 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         controller.axEventHandler.frontToBackWindowProvider = { [departing, floating, tiled] }
 
         controller.axEventHandler.handleRemoved(token: departing, evidence: .windowClosed)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
 
         XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, floating)
     }
@@ -71,10 +132,11 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         XCTAssertEqual(fixture.recorder.operations, focusOperations)
     }
 
-    func testTopmostFallbackAloneMovesFocusWhenTheLastWindowCloses() throws {
+    func testTopmostFallbackAloneMovesFocusWhenTheLastWindowCloses() async throws {
         let fixture = try makeFixture(suffix: 50)
         defer { stop(fixture) }
         let controller = fixture.controller
+        controller.axEventHandler.applicationIsTerminatedProvider = { _ in false }
         let departing = fixture.departingToken
         let next = fixture.finderToken
         controller.scriptFocusPolicies = [ConfigFocusPolicy(topmost: true)]
@@ -82,6 +144,11 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         controller.axEventHandler.frontToBackWindowProvider = { [next] }
         controller.axEventHandler.handleRemoved(token: departing, evidence: .windowClosed)
         XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, next)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertTrue(fixture.recorder.operations.contains("focus:\(next.pid):\(next.windowId)"))
+        let focused = controller.intentLedger.activeManagedRequest?.token ?? controller.workspaceManager
+            .nativeManagedFocusToken
+        XCTAssertEqual(focused, next)
     }
 
     func testTopmostResumeRefreshesCandidateAfterMinimize() throws {
@@ -130,10 +197,11 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         }
     }
 
-    func testFailedWindowListDoesNotMarkFrontmostAppWindowless() throws {
+    func testFailedWindowListDoesNotMarkFrontmostAppWindowless() async throws {
         let fixture = try makeFixture(suffix: 48)
         defer { stop(fixture) }
         let controller = fixture.controller
+        controller.axEventHandler.applicationIsTerminatedProvider = { _ in false }
         let departing = fixture.departingToken
         let sibling = WindowToken(pid: departing.pid, windowId: departing.windowId + 1)
         _ = addWindow(sibling, mode: .floating, workspaceId: fixture.workspaceId, controller: controller)
@@ -142,6 +210,7 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         controller.axEventHandler.frontToBackWindowProvider = { nil }
 
         controller.axEventHandler.handleRemoved(token: departing, evidence: .windowClosed)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
 
         XCTAssertNil(controller.workspaceManager.externalFocusIdentity)
         XCTAssertNotNil(controller.workspaceManager.entry(for: sibling))

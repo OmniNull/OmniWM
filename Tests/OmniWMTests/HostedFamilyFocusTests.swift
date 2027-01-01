@@ -7,6 +7,41 @@ import XCTest
 
 @MainActor
 final class HostedFamilyFocusTests: XCTestCase {
+    func testTopmostRecoveryOnlyWhenClosingFamilyHeldFocus() async throws {
+        for focusChild in [true, false] {
+            let fixture = try HostedManagementFixture()
+            defer { fixture.close() }
+            let controller = fixture.controller
+            controller.scriptFocusPolicies = [ConfigFocusPolicy(topmost: true)]
+            let independent = try fixture.open()
+            let parent = try fixture.open()
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+            let utility = try await openHostedUtility(parent, fixture: fixture)
+            if focusChild {
+                _ = controller.focusWindow(utility.token)
+                fixture.manager.windowDidBecomeKey(fixture.notification(
+                    utility.window, name: NSWindow.didBecomeKeyNotification
+                ))
+                XCTAssertEqual(fixture.world.nativeManagedFocusToken, utility.token)
+            } else {
+                try fixture.select(independent)
+            }
+            let next = fixture.external
+            controller.axEventHandler.frontToBackWindowProvider = { [next] }
+            parent.window.close()
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+            XCTAssertNil(fixture.world.entry(for: utility.token))
+            XCTAssertNil(fixture.world.entry(for: parent.token))
+            if focusChild {
+                XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, next)
+            } else {
+                XCTAssertNil(controller.intentLedger.activeManagedRequest)
+                XCTAssertEqual(fixture.world.nativeManagedFocusToken, independent.token)
+            }
+        }
+    }
+
     func testFamilyAssignmentAndGatherRetargetTheExactChildRequestBeforeNativeConfirmation() async throws {
         for gather in [false, true] {
             let fixture = try HostedManagementFixture(layout: .niri)
