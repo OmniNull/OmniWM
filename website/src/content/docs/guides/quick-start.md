@@ -32,7 +32,7 @@ If you know tiling already, take **Quick Setup…** on the first page. It picks 
 
 **Undo Setup Changes** restores your old settings. Mac permissions stay as you set them. **Skip Setup** keeps your settings and leaves out the extras, practice and the tour. On a fresh install that means Niri and the standard shortcuts. To go through it again, look under **More** in the OmniWM menu for **Welcome to OmniWM** or search for **Welcome** in the Command Palette.
 
-The tour shows how to find any window, put windows together, change how much room windows get, set up workspaces, switch windows, drop down a terminal, choose the tiles of your menu, pin your favorite settings and add widgets from the community. It ends with the people who sponsor OmniWM. Columns, workspaces, the window switcher and the tiles can be set right there. To see an example again, choose **Explore OmniWM** under **More** in the OmniWM menu and pick it from the list.
+The tour shows how to find any window, put windows together, change how much room windows get, set up workspaces, switch windows, open a terminal with one key, choose the tiles of your menu, pin your favorite settings and add widgets from the community. It ends with the people who sponsor OmniWM. Columns, workspaces, the window switcher and the tiles can be set right there. To see an example again, choose **Explore OmniWM** under **More** in the OmniWM menu and pick it from the list.
 
 :::note[Separate Spaces]
 OmniWM needs **Displays have separate Spaces**, which is on unless you changed it. If it’s off, the second page says so. Turn it on in **System Settings > Desktop & Dock > Mission Control**, then log out of macOS and back in. OmniWM arranges no windows until then. The same page tells you when Stage Manager is on.

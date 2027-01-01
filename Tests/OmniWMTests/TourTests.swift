@@ -58,8 +58,9 @@ final class TourTests: XCTestCase {
                         !tabbed.contains { $0.maxX < frame.minX && $0.minY == frame.minY && $0.height == frame.height }
                     }
                     for (index, frame) in frames.enumerated() {
+                        let isInView = scene.displays.contains { $0.frame.intersects(frame) }
                         XCTAssertTrue(
-                            areas.contains { frame.minX >= $0.minX && frame.maxY <= $0.maxY },
+                            !isInView || areas.contains { frame.minX >= $0.minX && frame.maxY <= $0.maxY },
                             "\(layout) \(part) \(frame)"
                         )
                         for other in frames.dropFirst(index + 1) {
@@ -101,9 +102,7 @@ final class TourTests: XCTestCase {
         XCTAssertEqual(course(fixture).lesson(.find).rows.first?.keys, palette.binding.humanReadableString)
         let own = KeyBinding(keyCode: UInt32(kVK_ANSI_P), modifiers: UInt32(cmdKey | controlKey))
         fixture.settings.updateBinding(for: palette.id, newBinding: own)
-        for part in [TourPart.find, .terminal] {
-            XCTAssertEqual(course(fixture).lesson(part).rows.first?.keys, own.humanReadableString)
-        }
+        XCTAssertEqual(course(fixture).lesson(.find).rows.first?.keys, own.humanReadableString)
 
         fixture.settings.hotkeysEnabled = false
         for part in [TourPart.together, .columns] {
@@ -141,8 +140,46 @@ final class TourTests: XCTestCase {
         for isOn in [false, true] {
             fixture.settings.quakeTerminal.enabled = isOn
             fixture.settings.commandPalette.disabledModes = isOn ? [] : CommandPaletteMode.allCases
-            XCTAssertEqual(course(fixture).lesson(.terminal).control, isOn ? nil : .settings(.quakeOn))
+            XCTAssertEqual(
+                course(fixture).lesson(.terminal).control, .settings(isOn ? .quakeAutoHide : .quakeOn)
+            )
             XCTAssertEqual(course(fixture).lesson(.find).control == nil, isOn)
+        }
+    }
+
+    func testTheTerminalStaysInViewWhileWindowsMoveUnlessItHides() throws {
+        let fixture = WelcomeFixture()
+        defer { fixture.cleanup() }
+        try inEveryLayout(fixture) { layout in
+            for hides in [false, true] {
+                fixture.settings.quakeTerminal.autoHide = hides
+                let shots = course(fixture).lesson(.terminal).film.shots
+                let moves = zip(shots, shots.dropFirst()).filter { $0.scene.focused != $1.scene.focused }
+                XCTAssertEqual(moves.isEmpty, hides, layout)
+                XCTAssertEqual(shots.contains { $0.scene.displays[0].current > 0 }, !hides, layout)
+                for (_, after) in moves {
+                    guard case .terminal(_, staysOnTop: true) = after.scene.panel else {
+                        XCTFail("\(layout) \(String(describing: after.scene.panel))")
+                        continue
+                    }
+                }
+            }
+        }
+    }
+
+    func testTheTerminalStandsWhereItsSettingPutsIt() {
+        let fixture = WelcomeFixture()
+        defer { fixture.cleanup() }
+        let desk = CGRect(origin: .zero, size: TourScene.size).divided(atDistance: TourScene.menuBar, from: .minYEdge)
+            .remainder
+        for position in QuakeTerminalPosition.allCases {
+            fixture.settings.quakeTerminal.position = position
+            let frame = course(fixture).lesson(.terminal).film.opening.terminalFrame
+            XCTAssertTrue(desk.contains(frame), "\(position)")
+            XCTAssertEqual(frame.minY == desk.minY, position == .top, "\(position)")
+            XCTAssertEqual(frame.maxY == desk.maxY, position == .bottom, "\(position)")
+            XCTAssertEqual(frame.minX == desk.minX, position == .left, "\(position)")
+            XCTAssertEqual(frame.maxX == desk.maxX, position == .right, "\(position)")
         }
     }
 

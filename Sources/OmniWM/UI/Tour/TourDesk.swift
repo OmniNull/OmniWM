@@ -90,15 +90,14 @@ struct TourDesk: View {
     @ViewBuilder private var panel: some View {
         switch scene.panel {
         case let .windows(query):
-            centered(TourPalette(query: query, findsCommands: false), top: 66)
+            centered(TourPalette(query: query, findsCommands: false, here: windowsInView), top: 66)
         case let .commands(query):
             centered(TourPalette(query: query, findsCommands: true), top: 66)
         case let .switcher(look, window):
             centered(TourSwitcher(look: look, chosen: window, ready: ready), top: look == .picture ? 142 : 126)
-        case let .terminal(text):
-            TourTerminal(text: text)
-                .offset(x: (TourScene.size.width - 560) / 2, y: TourScene.menuBar)
-                .transition(.move(edge: .top))
+        case let .terminal(text, staysOnTop):
+            TourTerminal(text: text, staysOnTop: staysOnTop).placed(at: scene.terminalFrame)
+                .transition(entrance(of: scene.terminal.position))
         case let .menu(content):
             TourMenu(content: content).transition(.opacity.combined(with: .offset(y: -8)))
         case let .pins(content): TourPins(content: content).transition(.opacity)
@@ -106,6 +105,20 @@ struct TourDesk: View {
         case let .sponsors(chosen): TourSponsors(chosen: chosen).transition(.opacity)
         case nil:
             EmptyView()
+        }
+    }
+
+    private var windowsInView: Set<TourScene.Window> {
+        Set(scene.frames.filter { $0.value.intersects(scene.displays[0].frame) }.keys)
+    }
+
+    private func entrance(of position: QuakeTerminalPosition) -> AnyTransition {
+        switch position {
+        case .top: .move(edge: .top)
+        case .bottom: .move(edge: .bottom)
+        case .left: .move(edge: .leading)
+        case .right: .move(edge: .trailing)
+        case .center: .opacity
         }
     }
 

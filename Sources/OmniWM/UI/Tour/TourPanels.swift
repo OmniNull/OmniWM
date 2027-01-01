@@ -14,12 +14,13 @@ struct TourPalette: View {
         (.mail, "Workspace 2"), (.calendar, "Workspace 2"), (.notes, "Workspace 3"), (.music, "Workspace 3")
     ]
     private static let commands = [
-        ("Toggle Quake Terminal", "terminal"), ("Toggle Overview", "square.grid.3x2"),
+        ("Make Window Larger", "plus.rectangle"), ("Make Window Smaller", "minus.rectangle"),
         ("Switch Between Stack and Tabs", "rectangle.split.1x2")
     ]
 
     let query: String
     let findsCommands: Bool
+    var here: Set<TourScene.Window> = []
 
     private func matches(_ text: String) -> Bool {
         query.isEmpty || text.localizedCaseInsensitiveContains(query)
@@ -59,7 +60,11 @@ struct TourPalette: View {
             } else {
                 let hits = Self.windows.filter { matches($0.0.app) }
                 ForEach(hits, id: \.0) { window, place in
-                    row("\(window.app) · \(window.title)", detail: place, isChosen: window == hits[0].0) {
+                    row(
+                        "\(window.app) · \(window.title)",
+                        detail: here.contains(window) ? "Workspace 1" : place,
+                        isChosen: window == hits[0].0
+                    ) {
                         TourAppIcon(window: window, size: 22)
                     }
                 }
@@ -143,18 +148,27 @@ struct TourSwitcher: View {
 
 struct TourTerminal: View {
     let text: String
+    let staysOnTop: Bool
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12)
         Text(text).font(.system(size: 12.5, design: .monospaced)).lineSpacing(6)
             .foregroundStyle(Color(red: 0.85, green: 0.95, blue: 0.9))
             .padding(16)
-            .frame(width: 560, height: 212, alignment: .topLeading)
-            .background(Color(red: 0.05, green: 0.05, blue: 0.07).opacity(0.96))
-            .clipShape(.rect(bottomLeadingRadius: 12, bottomTrailingRadius: 12))
-            .overlay {
-                UnevenRoundedRectangle(bottomLeadingRadius: 12, bottomTrailingRadius: 12)
-                    .strokeBorder(.white.opacity(0.14))
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color(red: 0.05, green: 0.05, blue: 0.07), in: shape)
+            .overlay { shape.strokeBorder(.white.opacity(staysOnTop ? 0.5 : 0.2)) }
+            .overlay(alignment: .topTrailing) {
+                if staysOnTop {
+                    Label("Always on top", systemImage: "square.2.layers.3d.top.filled")
+                        .font(.system(size: 12.5, weight: .bold)).foregroundStyle(.black)
+                        .padding(.horizontal, 12).frame(height: 28)
+                        .background(Color.tourAccent, in: .capsule)
+                        .padding(11)
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
+                }
             }
+            .shadow(color: .black.opacity(staysOnTop ? 0.65 : 0.45), radius: staysOnTop ? 24 : 14, y: 10)
     }
 }
 

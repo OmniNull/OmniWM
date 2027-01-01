@@ -61,7 +61,7 @@ struct TourScene: Equatable {
         case windows(String)
         case commands(String)
         case switcher(WindowSwitcherLook, Window)
-        case terminal(String)
+        case terminal(String, staysOnTop: Bool = false)
         case menu(TourMenu.Content)
         case pins(TourPins.Content)
         case store(TourStore.Content)
@@ -72,22 +72,41 @@ struct TourScene: Equatable {
     static let menuBar: CGFloat = 20
     static let gap: CGFloat = 10
     static let tabWidth: CGFloat = 8
+    private static let smallestTerminal = CGSize(width: 300, height: 130)
 
     private(set) var frames: [Window: CGRect] = [:]
     private(set) var focused: Window?
     private(set) var tabs: [Tabs] = []
     var displays = [Display(frame: CGRect(origin: .zero, size: size), workspaces: ["1", "2", "3"])]
     var panel: Panel?
+    var terminal = QuakePlacementOverride(
+        position: .center, widthPercent: QuakeTerminalGeometryPolicy.defaultDimensionPercent,
+        heightPercent: QuakeTerminalGeometryPolicy.defaultDimensionPercent
+    )
     var caption: String?
     var pointer: CGPoint?
     var dimsOthers = false
+
+    var terminalFrame: CGRect {
+        let room = CGRect(x: 0, y: 0, width: Self.size.width, height: Self.size.height - Self.menuBar)
+        let wanted = QuakeTerminalGeometryPolicy.configuredFrameSize(
+            visibleFrame: room, widthPercent: terminal.widthPercent, heightPercent: terminal.heightPercent
+        )
+        let size = CGSize(
+            width: max(wanted.width, Self.smallestTerminal.width),
+            height: max(wanted.height, Self.smallestTerminal.height)
+        )
+        let origin = terminal.position.finalOrigin(visibleFrame: room, windowSize: size)
+        return CGRect(origin: CGPoint(x: origin.x, y: Self.size.height - origin.y - size.height), size: size)
+    }
 
     static func area(of display: CGRect) -> CGRect {
         display.divided(atDistance: menuBar, from: .minYEdge).remainder.insetBy(dx: gap, dy: gap)
     }
 
     mutating func arrange(
-        _ columns: [Column], focus: Window? = nil, runsAcross: Bool = true, on display: Int = 0, clears: Bool = true
+        _ columns: [Column], from first: Int = 0, focus: Window? = nil, runsAcross: Bool = true, on display: Int = 0,
+        clears: Bool = true
     ) {
         if clears {
             tabs = []
@@ -107,7 +126,7 @@ struct TourScene: Equatable {
                 x: area.minX + top, y: area.maxY - end - hidden, width: bottom - top, height: end - start
             )
         }
-        var start: CGFloat = 0
+        var start = -columns.prefix(first).reduce(0) { $0 + (length + Self.gap) * $1.share }
         for column in columns {
             let span = (length + Self.gap) * column.share - Self.gap
             let height = (depth + Self.gap) / CGFloat(column.windows.count) - Self.gap
@@ -122,6 +141,25 @@ struct TourScene: Equatable {
             }
             start += span + Self.gap
         }
+    }
+
+    mutating func keepReady(_ columns: [Column], runsAcross: Bool) {
+        let here = frames
+        arrange(columns, runsAcross: runsAcross)
+        moveAll(runsAcross: runsAcross, by: 1)
+        frames.merge(here) { $1 }
+    }
+
+    mutating func changeWorkspace(to index: Int, focus: Window, runsAcross: Bool) {
+        displays[0].current = index
+        focused = focus
+        moveAll(runsAcross: runsAcross, by: -1)
+    }
+
+    private mutating func moveAll(runsAcross: Bool, by displays: CGFloat) {
+        let offset = runsAcross ? CGVector(dx: 0, dy: Self.size.height * displays)
+            : CGVector(dx: Self.size.width * displays, dy: 0)
+        frames = frames.mapValues { $0.offsetBy(dx: offset.dx, dy: offset.dy) }
     }
 
     mutating func waitOutside(_ window: Window, runsAcross: Bool) {

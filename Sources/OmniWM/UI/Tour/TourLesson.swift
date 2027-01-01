@@ -24,9 +24,6 @@ struct TourLesson {
 
 @MainActor
 struct TourCourse {
-    private static let word = "mai"
-    private static let search = "quake"
-
     let controller: WMController
     let monitor: Monitor?
 
@@ -34,26 +31,26 @@ struct TourCourse {
         controller.settings
     }
 
-    private var isColumns: Bool {
+    var isColumns: Bool {
         monitor.map { WelcomeDisplay($0, of: controller).isScrolling }
             ?? (settings.workspaces.defaultLayoutType != .dwindle)
     }
 
-    private var runsAcross: Bool {
+    var runsAcross: Bool {
         !isColumns || monitor.map(settings.monitors.effectiveOrientation) != .vertical
     }
 
-    private var line: String {
+    var line: String {
         runsAcross ? "column" : "row"
     }
 
-    private func keys(_ command: HotkeyCommand) -> String? {
+    func keys(_ command: HotkeyCommand) -> String? {
         guard settings.hotkeysEnabled else { return nil }
         return settings.hotkeyBindings.first { $0.command == command && !$0.binding.isUnassigned }?
             .binding.humanReadableString.replacing("Grave", with: "`")
     }
 
-    private func keys(inPalette shortcut: PaletteShortcut) -> String? {
+    func keys(inPalette shortcut: PaletteShortcut) -> String? {
         controller.presentationShortcuts().chords(for: .paletteShortcut(shortcut)).first?.humanReadableString
     }
 
@@ -91,38 +88,6 @@ struct TourCourse {
         case .community: community
         case .sponsors: sponsors
         }
-    }
-
-    private var find: TourLesson {
-        let across = runsAcross, isColumns = isColumns
-        var start = opening(.init(0.5, .story), .init(0.5, .photo), focus: .story)
-        start.waitOutside(.mail, runsAcross: runsAcross)
-        var film = TourFilm(start)
-        film.cut(row: 0, hold: .milliseconds(900)) { $0.panel = .windows("") }
-        film.type(Self.word, row: 1, hold: .milliseconds(900)) { $0.panel = .windows($1) }
-        film.cut(row: 2, isPeak: true) { scene in
-            scene.panel = nil
-            scene.arrange(
-                isColumns ? [.init(0.5, .story), .init(0.5, .mail), .init(0.5, .photo)]
-                    : [.init(0.34, .story), .init(0.32, .mail), .init(0.34, .photo)],
-                focus: .mail, runsAcross: across
-            )
-            scene.caption = "Mail came to you. You’re still on workspace 1."
-        }
-        let isOn = settings.commandPalette.isModeEnabled(.windows)
-        return TourLesson(
-            text: "One field finds every window, every app and everything OmniWM can do. A window from another workspace can come to you.",
-            rows: [
-                .init(keys: keys(.openCommandPalette), text: "Open it"),
-                .init(
-                    keys: Self.word.uppercased().map(String.init).joined(separator: "+"),
-                    text: "In Windows, type a few letters"
-                ),
-                .init(keys: keys(inPalette: .alternate), text: "Bring it beside your window")
-            ],
-            control: isOn ? nil : .open("Turn On…", .settings(.page(SettingsRoute(section: .commandPalette)))),
-            film: film
-        )
     }
 
     private var stack: TourLesson {
@@ -275,59 +240,6 @@ struct TourCourse {
         return TourLesson(
             text: "Each one can have a name, its own layout\(isOneOfSeveral ? " and a home display" : ""). Here’s the one you’re in, if you like to start with it.",
             control: .workspace, film: film
-        )
-    }
-
-    private var switcher: TourLesson {
-        let look = settings.windowSwitcher.look, across = runsAcross
-        var film = TourFilm(opening(
-            .init(0.34, .story), .init(0.33, .photo), .init(0.33, .notes, .list), focus: .story
-        ))
-        film.cut(row: 0, hold: .milliseconds(900)) { $0.panel = .switcher(look, .notes) }
-        film.cut(row: 0, hold: .milliseconds(1_100), isPeak: true) { $0.panel = .switcher(look, .list) }
-        film.cut {
-            $0.panel = nil
-            $0.arrange(
-                [.init(0.34, .story), .init(0.33, .photo), .init(0.33, .notes, .list)], focus: .list, runsAcross: across
-            )
-        }
-        let shortcuts = settings.windowSwitcher.export().shortcuts
-        let keys = shortcuts.optionTab != .disabled ? "Option+Tab" : shortcuts
-            .commandTab != .disabled ? "Command+Tab" : nil
-        return TourLesson(
-            text: keys == nil ? "Choose a shortcut to switch between windows, even two from the same app."
-                :
-                "Hold the first key, press Tab until it’s the right window, then let go. It finds every window, also two of the same app.",
-            rows: [.init(keys: keys, text: "Next window")],
-            control: keys == nil ? .open(
-                "Choose Its Keys…",
-                .settings(.page(SettingsRoute(section: .windowSwitcher)))
-            ) :
-                .switcher,
-            film: film
-        )
-    }
-
-    private var terminal: TourLesson {
-        let prompt = "~ ❯ "
-        var film = TourFilm(opening(.init(0.5, .story), .init(0.5, .photo), focus: .story))
-        film.cut(row: 0, hold: .milliseconds(900)) { $0.panel = .windows("") }
-        film.cut(row: 1, hold: .milliseconds(700)) { $0.panel = .commands("") }
-        film.type(Self.search, row: 1, hold: .milliseconds(900)) { $0.panel = .commands($1) }
-        film.cut(hold: .milliseconds(500)) { $0.panel = .terminal(prompt) }
-        film.type("ls", hold: .milliseconds(250)) { $0.panel = .terminal(prompt + $1) }
-        film.cut(isPeak: true) {
-            $0.panel = .terminal("\(prompt)ls\nDesktop   Documents   Downloads   Music   Pictures\n\(prompt)")
-        }
-        film.cut(row: 2) { $0.panel = nil }
-        return TourLesson(
-            text: "It drops down over your windows and keeps running when you send it away. Forgot the key? Search for it.",
-            rows: [
-                .init(keys: keys(.openCommandPalette), text: "Open the palette"),
-                .init(keys: keys(inPalette: .mode(.commands)), text: "Commands. Type a few letters"),
-                .init(keys: keys(.presentation(.quakeTerminal)), text: "Or use its own key, down and up")
-            ],
-            control: settings.quakeTerminal.enabled ? nil : .settings(.quakeOn), film: film
         )
     }
 }

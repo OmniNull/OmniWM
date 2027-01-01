@@ -69,32 +69,57 @@ extension TourCourse {
     }
 
     var pins: TourLesson {
-        var content = TourPins.Content(pins: [.border, .gap, .movement], shelf: [.columns, .loop])
+        let small: [SettingsBlock] = [
+            .control(.space), .movement, .control(isColumns ? .visibleColumns : .splitRatio), .startAtLogin,
+            .focusFollowsMouse, .shortcut("")
+        ]
+        let mini: [SettingsControlKey] = [.slideWorkspaces, .dimOn, .glowOn, .switcherOn, .quakeOn, .barOn]
+        let margins = TourPins.Pin(block: .control(.margins), size: .wide)
+        let border = TourPins.Pin(block: .border, size: SettingsBlock.border.bestSize)
+        var content = TourPins.Content(
+            pins: small.map { TourPins.Pin(block: $0, size: .small) } + [margins],
+            shelf: [border] + mini.map { TourPins.Pin(block: .control($0), size: .mini) }
+        )
         var start = desk()
         start.panel = .pins(content)
         var film = TourFilm(start)
-        film.move(to: TourPins.plus(of: .columns, in: content))
-        content.shelf.removeAll { $0 == .columns }
-        content.pins.append(.columns)
-        film.cut(hold: .milliseconds(1_100)) {
+        film.move(to: TourPins.edit(in: content))
+        content.isEditing = true
+        film.cut(hold: .milliseconds(800)) { $0.panel = .pins(content) }
+        film.move(to: TourPins.minus(of: margins.block, in: content))
+        content.pins.removeAll { $0 == margins }
+        film.cut(hold: .milliseconds(1_000)) {
             $0.panel = .pins(content)
-            $0.caption = "Pin what you use"
+            $0.caption = "Minus takes one off"
         }
-        film.move(to: TourPins.minus(of: .movement, in: content))
-        content.pins.removeAll { $0 == .movement }
-        film.cut(hold: .milliseconds(1_100)) {
+        film.move(to: TourPins.plus(of: .border, in: content))
+        content.shelf.removeAll { $0 == border }
+        content.pins.append(border)
+        film.cut(hold: .milliseconds(1_200)) {
             $0.panel = .pins(content)
-            $0.caption = "Take off what you don’t"
+            $0.caption = "Plus pins what you use"
+        }
+        film.move(to: TourPins.done(in: content))
+        content.isEditing = false
+        film.cut(hold: .milliseconds(600)) {
+            $0.panel = .pins(content)
+            $0.caption = nil
         }
         film.move(to: TourPins.corner(of: .border, in: content))
-        content.wide = .border
-        film.cut(hold: .milliseconds(1_600), isPeak: true) {
+        content.resize(.border, to: .large)
+        film.cut(hold: .milliseconds(800)) {
             $0.pointer = TourPins.corner(of: .border, in: content)
             $0.panel = .pins(content)
-            $0.caption = "Pull the corner for more"
+            $0.caption = "Pull its corner"
+        }
+        content.isClose = true
+        film.cut(hold: .milliseconds(1_800), isPeak: true) {
+            $0.pointer = TourPins.corner(of: .border, in: content)
+            $0.panel = .pins(content)
+            $0.caption = "Now it shows all its options"
         }
         return TourLesson(
-            text: "Settings opens with the controls you pinned. In Edit Pins, plus adds one, minus takes it off, and pulling its corner shows more of it.",
+            text: "Settings opens with the controls you pinned. In Edit Pins, plus adds one and minus takes it off. Pull a corner to see more of it.",
             control: .open("Open Pinned Settings…", .settings(.tab(.pinned))), film: film
         )
     }
