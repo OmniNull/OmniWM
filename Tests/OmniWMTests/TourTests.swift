@@ -110,6 +110,27 @@ final class TourTests: XCTestCase {
         }
     }
 
+    func testOneSearchNeedsNoSecondKeyForCommands() {
+        let fixture = WelcomeFixture()
+        defer { fixture.cleanup() }
+        let palette = fixture.settings.commandPalette
+        for isOn in [true, false] {
+            palette.unifiedSearch = isOn
+            let lesson = course(fixture).lesson(.find)
+            XCTAssertEqual(lesson.rows.last?.keys == nil, isOn)
+            XCTAssertEqual(lesson.film.opening.searchesAll, isOn)
+            XCTAssertNil(lesson.control)
+        }
+        palette.searchedModes = [.applications]
+        XCTAssertNil(course(fixture).lesson(.find).control)
+        palette.unifiedSearch = true
+        XCTAssertNotNil(course(fixture).lesson(.find).control)
+        XCTAssertFalse(TourTrial.isAvailable(for: .find, on: fixture.controller))
+        palette.disabledModes = palette.searchedModes
+        XCTAssertNil(course(fixture).lesson(.find).control)
+        XCTAssertTrue(TourTrial.isAvailable(for: .find, on: fixture.controller))
+    }
+
     func testStackingFollowsTheDisplayAndItsSetting() throws {
         let fixture = WelcomeFixture()
         defer { fixture.cleanup() }

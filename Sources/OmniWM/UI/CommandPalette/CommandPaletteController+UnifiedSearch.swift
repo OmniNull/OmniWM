@@ -6,12 +6,10 @@ import AppKit
 @MainActor
 extension CommandPaletteController {
     func beginUnifiedSearchSession(requestedMode: CommandPaletteMode?, settings: SettingsStore) {
-        let settings = settings.commandPalette
-        let requestsUnifiedSearch = requestedMode == nil && settings.unifiedSearch
-        let searchedModes = requestsUnifiedSearch ? settings.searchedModes : []
-        let disabled = requestsUnifiedSearch ? settings.disabledModes : []
-        unifiedSearchedModes = disabled.isEmpty ? searchedModes : searchedModes.filter { !disabled.contains($0) }
-        isUnifiedSearch = requestsUnifiedSearch && (searchedModes.isEmpty || !unifiedSearchedModes.isEmpty)
+        let modes = settings.commandPalette.unifiedModes
+        unifiedSearchedModes = modes ?? []
+        offersUnifiedSearch = modes != nil
+        isUnifiedSearch = requestedMode == nil && offersUnifiedSearch
         unifiedResults = UnifiedSearchResults()
         unifiedLearnedPicks = []
         unifiedSelectionFollowsFirstRow = true
@@ -44,6 +42,10 @@ extension CommandPaletteController {
 
     func unifiedSearchTextDidChange(from oldValue: String) {
         guard searchText != oldValue else { return }
+        startUnifiedSearch()
+    }
+
+    private func startUnifiedSearch() {
         selectedItemID = nil
         unifiedSelectionFollowsFirstRow = true
         pendingUnifiedSelection = nil
@@ -75,9 +77,16 @@ extension CommandPaletteController {
     }
 
     func deferUntilUnifiedResultsArrive(_ selection: PendingUnifiedSelection) -> Bool {
-        guard unifiedSelectionFollowsFirstRow, !unifiedPendingSearches.isEmpty else { return false }
+        guard unifiedSelectionFollowsFirstRow, !isUnifiedRowSettled(for: selection) else { return false }
         pendingUnifiedSelection = selection
         return true
+    }
+
+    private func isUnifiedRowSettled(for selection: PendingUnifiedSelection) -> Bool {
+        guard !unifiedPendingSearches.isEmpty else { return true }
+        guard unifiedPendingSearches == [.files] else { return false }
+        let index = if case let .topHit(index) = selection { index } else { 0 }
+        return index < unifiedResults.topHitsSettledBeforeFiles
     }
 
     func highlightUnifiedRow(_ id: CommandPaletteSelectionID?) {
@@ -118,6 +127,24 @@ extension CommandPaletteController {
         } else {
             selectedMode = target
         }
+    }
+
+    func returnToUnifiedSearch() {
+        guard offersUnifiedSearch, !isUnifiedSearch else { return }
+        applicationActions = nil
+        closeLauncherQuickLook()
+        finishShellFileIconDemand([])
+        invalidateLauncherSearch()
+        launcherResultsFocused = false
+        launcherFilter = .all
+        selectedApplicationChip = nil
+        selectedFileChip = nil
+        clearLauncherResults()
+        isUnifiedSearch = true
+        presentation.shell?.beginSession()
+        loadMenuItemsIfNeeded()
+        startUnifiedSearch()
+        syncShellContent()
     }
 
     func recordUnifiedSearchPick(for id: CommandPaletteSelectionID?) {
@@ -175,7 +202,7 @@ extension CommandPaletteController {
     private func unifiedSearchDidPublish(_ mode: CommandPaletteMode) {
         unifiedPendingSearches.remove(mode)
         filterInputDidChange()
-        guard unifiedPendingSearches.isEmpty, let pending = pendingUnifiedSelection else { return }
+        guard let pending = pendingUnifiedSelection, isUnifiedRowSettled(for: pending) else { return }
         pendingUnifiedSelection = nil
         switch pending {
         case let .current(trigger):
@@ -207,7 +234,7 @@ extension CommandPaletteController {
         case .clipboard:
             clipboardCandidates()
         case .commands:
-            CommandPaletteSearch.filterCommandItems(commandItems, query: searchText)
+            CommandPaletteSearch.filterCommandItems(commandItems, query: searchText, skipsLetters: false)
                 .filter(\.isLayoutCompatible)
                 .map { item in
                     UnifiedSearchCandidate(

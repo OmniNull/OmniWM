@@ -16,12 +16,13 @@ extension CommandPaletteController {
     func shellMenuItems(for target: String) -> [CommandPaletteNativeMenu.Item] {
         guard isVisible, sessionModesEnabled, applicationActions == nil else { return [] }
         if target == "modes" {
-            guard isExpanded, !isUnifiedSearch else { return [] }
+            guard isExpanded else { return [] }
             return CommandPaletteNativeMenu.modes(
-                selected: selectedMode,
+                selected: isUnifiedSearch ? nil : selectedMode,
+                offersEverything: offersUnifiedSearch,
                 enabledModes: enabledModes,
                 menuAvailable: isMenuModeAvailable,
-                clearHistory: selectedMode == .clipboard && isClipboardHistoryEnabled
+                clearHistory: !isUnifiedSearch && selectedMode == .clipboard && isClipboardHistoryEnabled
                     && clipboardItems.contains(where: { !$0.isPinned }),
                 shortcuts: shortcuts
             )
@@ -68,8 +69,10 @@ extension CommandPaletteController {
         }
         guard available else { return false }
         switch action {
+        case .everything:
+            returnToUnifiedSearch()
         case let .mode(mode):
-            selectMode(mode)
+            if isUnifiedSearch { leaveUnifiedSearch(to: mode) } else { selectMode(mode) }
         case let .clipboardPastePlain(id):
             pasteClipboardItem(id, withoutFormatting: true)
         case let .clipboardPin(id, pinned):

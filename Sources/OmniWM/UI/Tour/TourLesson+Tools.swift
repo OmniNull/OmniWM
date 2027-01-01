@@ -8,10 +8,15 @@ extension TourCourse {
     private static let search = "smaller"
 
     var find: TourLesson {
-        let across = runsAcross, isColumns = isColumns
+        let across = runsAcross, isColumns = isColumns, palette = settings.commandPalette
+        let modes = palette.unifiedModes, searchesAll = modes != nil
+        func finds(_ mode: CommandPaletteMode) -> Bool {
+            modes?.contains(mode) ?? palette.isModeEnabled(mode)
+        }
         var start = opening(.init(0.5, .story), .init(0.5, .photo), focus: .story)
         start.waitOutside(.mail, runsAcross: runsAcross)
-        start.listsAll = settings.commandPalette.openExpanded
+        start.listsAll = palette.openExpanded
+        start.searchesAll = searchesAll
         var film = TourFilm(start)
         film.cut(row: 0, hold: .milliseconds(900)) { $0.panel = .windows("") }
         film.type(Self.word, row: 1, hold: .milliseconds(900)) { $0.panel = .windows($1) }
@@ -24,14 +29,13 @@ extension TourCourse {
             )
             scene.caption = "Mail came to you. You’re still on workspace 1."
         }
-        let isOn = settings.commandPalette.isModeEnabled(.windows)
-        let findsCommands = settings.commandPalette.isModeEnabled(.commands)
+        let findsCommands = finds(.commands)
         if findsCommands {
             film.cut(row: 0, hold: .milliseconds(700)) {
                 $0.panel = .windows("")
                 $0.caption = nil
             }
-            film.cut(row: 3, hold: .milliseconds(600)) { $0.panel = .commands("") }
+            if !searchesAll { film.cut(row: 3, hold: .milliseconds(600)) { $0.panel = .commands("") } }
             film.type(Self.search, row: 3, hold: .milliseconds(900)) { $0.panel = .commands($1) }
             film.cut {
                 $0.panel = nil
@@ -49,13 +53,17 @@ extension TourCourse {
                 .init(keys: keys(.openCommandPalette), text: "Open it"),
                 .init(
                     keys: Self.word.uppercased().map(String.init),
-                    text: "In Windows, type a few letters"
+                    text: searchesAll ? "Type a few letters" : "In Windows, type a few letters"
                 ),
                 .init(keys: keys(inPalette: .alternate), text: "Bring it beside your window")
             ] + (findsCommands ? [
-                .init(keys: keys(inPalette: .mode(.commands)), text: "Or find a command the same way")
+                searchesAll ? .init(icon: "command", text: "Or type what OmniWM should do")
+                    : .init(keys: keys(inPalette: .mode(.commands)), text: "Or find a command the same way")
             ] : []),
-            control: isOn ? nil : .open("Turn On…", .settings(.page(SettingsRoute(section: .commandPalette)))),
+            control: finds(.windows) ? nil : .open(
+                "Turn On…",
+                .settings(.page(SettingsRoute(section: .commandPalette)))
+            ),
             film: film
         )
     }

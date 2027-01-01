@@ -28,9 +28,12 @@ extension CommandPaletteController {
     func handleKeyDown(_ event: NSEvent) -> Bool {
         guard sessionModesEnabled else { return true }
         let modifiers = event.modifierFlags.intersection([.shift, .command, .control, .option])
-        let action = shortcuts.paletteAction(
+        var action = shortcuts.paletteAction(
             keyCode: event.keyCode, modifiers: modifiers, mode: isUnifiedSearch ? nil : selectedMode
         )
+        if case .topHit? = action, unifiedQuery.isEmpty {
+            action = shortcuts.paletteAction(keyCode: event.keyCode, modifiers: modifiers, mode: selectedMode)
+        }
         if action != nil || Self.isEditingKey(event.keyCode),
            let inputClient = presentation.panel?.firstResponder as? NSTextInputClient,
            inputClient.hasMarkedText()
@@ -45,6 +48,7 @@ extension CommandPaletteController {
         if applicationActions != nil {
             return handleApplicationActionKey(event, action: action, modifiers: modifiers)
         }
+        if event.isARepeat, modifiers.isEmpty, event.keyCode == UInt16(kVK_Delete), searchText.isEmpty { return true }
         if !isUnifiedSearch, handleLauncherScopeKey(event, modifiers: modifiers) { return true }
         if let action, handlePaletteShortcut(action) { return true }
         guard modifiers.isEmpty else { return false }
@@ -126,7 +130,11 @@ extension CommandPaletteController {
             for: action, currentMode: selectedMode,
             isMenuModeAvailable: isMenuModeAvailable, enabledModes: enabledModes
         ) else { return false }
-        if !isUnifiedSearch { selectedMode = target }
+        if !isUnifiedSearch {
+            selectedMode = target
+        } else if unifiedQuery.isEmpty {
+            leaveUnifiedSearch(to: target)
+        }
         return true
     }
 
@@ -142,6 +150,8 @@ extension CommandPaletteController {
         switch Int(keyCode) {
         case kVK_Escape:
             dismiss(reason: .cancel)
+        case kVK_Delete where searchText.isEmpty && offersUnifiedSearch && !isUnifiedSearch:
+            returnToUnifiedSearch()
         case kVK_UpArrow:
             moveKeySelection(by: -1)
         case kVK_DownArrow:

@@ -16,7 +16,7 @@ enum CommandPalettePresentation {
         hasMenuFocusTarget
     }
 
-    static func searchPlaceholder(for mode: CommandPaletteMode) -> String {
+    static func searchPlaceholder(for mode: CommandPaletteMode?) -> String {
         switch mode {
         case .windows: "Search windows..."
         case .menu: "Search menu items..."
@@ -24,6 +24,7 @@ enum CommandPalettePresentation {
         case .commands: "Search OmniWM commands..."
         case .applications: "Search apps and saved entries..."
         case .files: "Search files..."
+        case nil: "Search everything..."
         }
     }
 

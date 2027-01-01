@@ -9,7 +9,7 @@ extension SettingsExport {
         static let defaultSearchedModes: [CommandPaletteMode] = [.windows, .applications, .commands, .files]
 
         var disabledModes: [CommandPaletteMode] = []
-        var unifiedSearch = false
+        var unifiedSearch = true
         var searchedModes = CommandPalette.defaultSearchedModes
         var openExpanded = false
     }
@@ -18,7 +18,7 @@ extension SettingsExport {
 extension SettingsExport.CommandPalette {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        unifiedSearch = try container.decodeIfPresent(Bool.self, forKey: .unifiedSearch) ?? false
+        unifiedSearch = try container.decodeIfPresent(Bool.self, forKey: .unifiedSearch) ?? true
         func modes(_ key: CodingKeys, default fallback: [CommandPaletteMode]) throws -> [CommandPaletteMode] {
             guard let names = try container.decodeIfPresent([String].self, forKey: key) else { return fallback }
             return Self.firstOccurrenceOfEachMode(names.compactMap(CommandPaletteMode.init(rawValue:)))
@@ -75,6 +75,12 @@ final class CommandPaletteSettings {
 
     var openExpanded = CommandPaletteSettings.defaults.openExpanded {
         didSet { onChange?() }
+    }
+
+    var unifiedModes: [CommandPaletteMode]? {
+        guard unifiedSearch else { return nil }
+        let modes = searchedModes.filter(isModeEnabled)
+        return modes.isEmpty && !searchedModes.isEmpty ? nil : modes
     }
 
     func export() -> SettingsExport.CommandPalette {

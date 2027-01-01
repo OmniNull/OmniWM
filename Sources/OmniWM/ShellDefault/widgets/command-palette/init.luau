@@ -91,15 +91,13 @@ local function field(ctx, m, width)
     input.size = 30
     input.weight = "light"
     local row = { w = width, h = SEARCH, gap = 10, pad = 24 }
-    if not m.unified then
-        local symbol = "magnifyingglass"
-        for _, mode in m.modes do
-            if m.expanded and mode.selected then
-                symbol = mode.symbol
-            end
+    local symbol = "magnifyingglass"
+    for _, mode in m.modes do
+        if m.expanded and mode.selected then
+            symbol = mode.symbol
         end
-        row[#row + 1] = look.glyph{ name = symbol, size = 20, weight = "medium", color = "secondaryForeground" }
     end
+    row[#row + 1] = look.glyph{ name = symbol, size = 20, weight = "medium", color = "secondaryForeground" }
     row[#row + 1] = ui.input(input)
     if m.browseModes then
         row[#row + 1] = ui.stack{ w = CONTROL, h = CONTROL, radius = look.radius(8), hover = look.hover,
@@ -419,12 +417,10 @@ function popout(ctx)
         placeholder = "", modes = {}, rows = {}, actions = {}, state = "results", mode = "" }
     local width = m.width
     local content = { w = width, h = m.height, pad = 0, gap = 0 }
-    if not m.expanded and not m.unified then
+    if not m.expanded then
         content[1] = ui.row{ w = width, h = SEARCH, gap = 10,
             field(ctx, m, width - (#m.modes * (TAB + 8)) - 10),
             tabs(ctx, m) }
-    elseif not m.expanded then
-        content[1] = field(ctx, m, width)
     else
         local bodyHeight = math.max(m.height - SEARCH - 1, 0)
         content[#content + 1] = field(ctx, m, width)

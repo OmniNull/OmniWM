@@ -45,7 +45,7 @@ final class CommandPaletteNativeMenuTests: XCTestCase {
         let fixture = CommandPaletteFocusFixture(initialMode: restoredMode)
         defer { fixture.cleanup() }
         let names = disabled.map { "'\($0.rawValue)'" }.joined(separator: ", ")
-        let source = "return { commandPalette = { disabledModes = { \(names) } } }"
+        let source = "return { commandPalette = { unifiedSearch = false, disabledModes = { \(names) } } }"
         let config = try SettingsLuauFixture.decode(Data(source.utf8))
         let settings = fixture.controller.settings.commandPalette
         settings.apply(config.commandPalette)
@@ -76,6 +76,25 @@ final class CommandPaletteNativeMenuTests: XCTestCase {
         let updated = CommandPaletteMode.allCases.filter { $0 == restoredMode || !disabled.contains($0) }
         XCTAssertEqual(fixture.palette.shellData(size: expandedSize).modes.map(\.id), updated.map(\.rawValue))
         XCTAssertEqual(actions(in: fixture.palette.shellMenuItems(for: "modes")), updated.map { .mode($0) })
+    }
+
+    func testTheMenuLeadsToEverythingWhenTheSettingIsOn() throws {
+        let everything = CommandPaletteNativeMenu.Action.everything
+        for isOn in [true, false] {
+            let fixture = CommandPaletteFocusFixture()
+            defer { fixture.cleanup() }
+            fixture.controller.settings.commandPalette.unifiedSearch = isOn
+            _ = try fixture.show(mode: .commands)
+            fixture.palette.expandResults()
+            let items = actions(in: fixture.palette.shellMenuItems(for: "modes"))
+            XCTAssertEqual(items, (isOn ? [everything] : []) + CommandPaletteMode.allCases.map { .mode($0) })
+
+            XCTAssertEqual(fixture.palette.performShellMenuAction(everything, target: "modes"), isOn)
+            XCTAssertEqual(fixture.palette.isUnifiedSearch, isOn)
+            XCTAssertTrue(fixture.palette.performShellMenuAction(.mode(.windows), target: "modes"))
+            XCTAssertFalse(fixture.palette.isUnifiedSearch)
+            XCTAssertEqual(fixture.palette.selectedMode, .windows)
+        }
     }
 
     func testDisablingEveryModeLeavesThePaletteClosedWithoutCapturingFocus() {
@@ -253,7 +272,7 @@ final class CommandPaletteNativeMenuTests: XCTestCase {
         XCTAssertFalse(fixture.palette.isConfirmingClipboardClear)
         XCTAssertEqual(fixture.palette.clipboardItems.map(\.id), [item.id])
         fixture.palette.isUnifiedSearch = true
-        XCTAssertTrue(fixture.palette.shellMenuItems(for: "modes").isEmpty)
+        XCTAssertFalse(actions(in: fixture.palette.shellMenuItems(for: "modes")).contains(.clipboardClear))
         XCTAssertFalse(fixture.palette.performShellMenuAction(.clipboardClear, target: "modes"))
     }
 

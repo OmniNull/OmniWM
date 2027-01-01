@@ -21,6 +21,7 @@ struct TourPalette: View {
     let query: String
     let findsCommands: Bool
     let listsAll: Bool
+    let searchesAll: Bool
     var here: Set<TourScene.Window> = []
 
     private func matches(_ text: String) -> Bool {
@@ -32,7 +33,8 @@ struct TourPalette: View {
             HStack(spacing: 10) {
                 Image(systemName: "magnifyingglass").opacity(0.7)
                 if query.isEmpty {
-                    Text(findsCommands ? "Find a command" : "Find a window").opacity(0.4)
+                    Text(searchesAll ? "Search everything" : findsCommands ? "Find a command" : "Find a window")
+                        .opacity(0.4)
                 } else {
                     HStack(spacing: 1) {
                         Text(query)
@@ -40,7 +42,7 @@ struct TourPalette: View {
                     }
                 }
                 Spacer(minLength: 0)
-                ForEach(["Windows", "Commands"], id: \.self) { mode in
+                ForEach(searchesAll ? [] : ["Windows", "Commands"], id: \.self) { mode in
                     Text(mode).font(.system(size: 10, weight: .semibold)).padding(.horizontal, 7).frame(height: 18)
                         .background(
                             .white.opacity((mode == "Commands") == findsCommands ? 0.22 : 0),

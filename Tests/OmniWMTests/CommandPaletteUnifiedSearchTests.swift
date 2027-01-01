@@ -77,6 +77,89 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         XCTAssertEqual(fixture.palette.selectedMode, .clipboard)
     }
 
+    func testACategoryNarrowsTheSearchAndBackspaceWidensIt() throws {
+        let (fixture, recorder) = makeFixture()
+        defer { fixture.cleanup() }
+        _ = try fixture.show()
+        let palette = fixture.palette
+
+        palette.searchText = "rep"
+        palette.performShellCommand("mode files")
+        XCTAssertFalse(palette.isUnifiedSearch)
+        XCTAssertEqual(palette.selectedMode, .files)
+        XCTAssertEqual(palette.searchText, "rep")
+
+        XCTAssertFalse(palette.handleKeyDown(key(kVK_Delete)))
+        XCTAssertFalse(palette.isUnifiedSearch)
+        palette.searchText = ""
+        XCTAssertTrue(palette.handleKeyDown(key(kVK_Delete)))
+        XCTAssertTrue(palette.isUnifiedSearch)
+        XCTAssertFalse(palette.handleKeyDown(key(kVK_Delete)))
+
+        palette.searchText = "rep"
+        publishFiles(recorder, ["Report.pdf"])
+        publishApplications(recorder, [("Reporter", "com.example.Reporter")])
+        XCTAssertEqual(palette.selectedItemID, .application(.results, "/Applications/Reporter.app"))
+    }
+
+    func testGoingBackToEverythingSearchesForWhatIsInTheField() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .files])
+        defer { fixture.cleanup() }
+        _ = try fixture.show(mode: .commands)
+        fixture.palette.searchText = "rep"
+        XCTAssertTrue(recorder.appSubmissions.isEmpty)
+
+        fixture.palette.returnToUnifiedSearch()
+
+        XCTAssertTrue(fixture.palette.isUnifiedSearch)
+        XCTAssertEqual(recorder.appSubmissions.map(\.query), ["rep"])
+        XCTAssertEqual(recorder.fileSubmissions.map(\.query), ["rep"])
+        publishFiles(recorder, ["Report.pdf"])
+        publishApplications(recorder, [])
+        XCTAssertEqual(fixture.palette.selectedItemID, .file(.results, "/tmp/Report.pdf"))
+    }
+
+    func testGoingBackToEverythingDropsTheFiltersOfACategory() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .files])
+        defer { fixture.cleanup() }
+        _ = try fixture.show(mode: .applications)
+        let palette = fixture.palette
+        palette.selectLauncherFilter(.saved)
+        palette.selectedApplicationChip = LauncherChip(
+            id: "games", title: "Games", filter: .applicationCategory("Games")
+        )
+        palette.selectedFileChip = palette.fileChips.first
+
+        palette.returnToUnifiedSearch()
+        palette.searchText = "cal"
+        publishApplications(recorder, [("Calendar", "com.example.Calendar")])
+
+        XCTAssertEqual(palette.selectedItemID, .application(.results, "/Applications/Calendar.app"))
+        XCTAssertNil(palette.selectedApplicationChip)
+        XCTAssertNil(palette.selectedFileChip)
+    }
+
+    func testHoldingBackspaceStopsAtTheEmptyField() throws {
+        let (fixture, _) = makeFixture()
+        defer { fixture.cleanup() }
+        _ = try fixture.show(mode: .commands)
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Delete, isARepeat: true)))
+        XCTAssertFalse(fixture.palette.isUnifiedSearch)
+        fixture.palette.searchText = "b"
+        XCTAssertFalse(fixture.palette.handleKeyDown(key(kVK_Delete, isARepeat: true)))
+    }
+
+    func testBackspaceStaysInTheCategoryWhenTheSettingIsOff() throws {
+        let (fixture, _) = makeFixture()
+        defer { fixture.cleanup() }
+        fixture.controller.settings.commandPalette.unifiedSearch = false
+        _ = try fixture.show(mode: .commands)
+        XCTAssertFalse(fixture.palette.handleKeyDown(key(kVK_Delete)))
+        fixture.palette.returnToUnifiedSearch()
+        XCTAssertFalse(fixture.palette.isUnifiedSearch)
+        XCTAssertEqual(fixture.palette.selectedMode, .commands)
+    }
+
     func testEmptyQueryListsWindowsOnlyWhenWindowsIsSearched() throws {
         let (fixture, _) = makeFixture()
         defer { fixture.cleanup() }
@@ -354,11 +437,48 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         publishApplications(recorder, [("Replay", "com.example.Replay")])
         XCTAssertEqual(fixture.palette.selectedItemID, replay)
         XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
-        XCTAssertTrue(recorder.openedApplications.isEmpty)
-
-        publishFiles(recorder, ["Replica.txt"])
         XCTAssertEqual(recorder.openedApplications, [URL(fileURLWithPath: "/Applications/Replay.app")])
         XCTAssertTrue(recorder.openedFiles.isEmpty)
+    }
+
+    func testEnterWaitsForFilesOnlyWhileOneCouldStillComeFirst() throws {
+        let report = URL(fileURLWithPath: "/tmp/Report.pdf")
+        for (query, app, isLearned, waits) in [
+            ("rep", "Reporter", false, false), ("rep", "Crash Reporter", false, false),
+            ("rep", "Crash Reporter", true, true), ("rep", "Strepsils", false, true)
+        ] {
+            let (fixture, recorder) = makeFixture(searchedModes: [.applications, .files])
+            defer { fixture.cleanup() }
+            if isLearned { fixture.controller.settings.recordLauncherLaunch(targetID: report.path, query: query) }
+            _ = try fixture.show()
+            fixture.palette.searchText = query
+            XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+            XCTAssertTrue(recorder.openedApplications.isEmpty)
+
+            publishApplications(recorder, [(app, "com.example.App")])
+            XCTAssertEqual(recorder.openedApplications.isEmpty, waits, app)
+            guard waits else { continue }
+            publishFiles(recorder, [report.lastPathComponent])
+            XCTAssertEqual(recorder.openedFiles, [report], app)
+            XCTAssertTrue(recorder.openedApplications.isEmpty, app)
+        }
+    }
+
+    func testCommandAndANumberChoosesItsCategoryUntilSomethingIsTyped() throws {
+        for mode in CommandPaletteMode.allCases where mode != .menu {
+            let (fixture, recorder) = makeFixture(searchedModes: [.applications, .files])
+            defer { fixture.cleanup() }
+            _ = try fixture.show()
+            XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.mode(mode))))
+            XCTAssertFalse(fixture.palette.isUnifiedSearch)
+            XCTAssertEqual(fixture.palette.selectedMode, mode)
+
+            fixture.palette.returnToUnifiedSearch()
+            fixture.palette.searchText = "rep"
+            publishApplications(recorder, [("Reporter", "com.example.Reporter")])
+            XCTAssertTrue(fixture.palette.handleKeyDown(try CommandPaletteTestShortcuts.event(.topHit(0))))
+            XCTAssertEqual(recorder.openedApplications, [URL(fileURLWithPath: "/Applications/Reporter.app")])
+        }
     }
 
     func testEnterWaitsWhenTheChosenRowDisappearsAndNothingIsLeft() throws {
@@ -487,7 +607,7 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         }
     }
 
-    private func key(_ keyCode: Int, modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
+    private func key(_ keyCode: Int, modifiers: NSEvent.ModifierFlags = [], isARepeat: Bool = false) -> NSEvent {
         NSEvent.keyEvent(
             with: .keyDown,
             location: .zero,
@@ -497,7 +617,7 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
             context: nil,
             characters: "",
             charactersIgnoringModifiers: "",
-            isARepeat: false,
+            isARepeat: isARepeat,
             keyCode: UInt16(keyCode)
         )!
     }

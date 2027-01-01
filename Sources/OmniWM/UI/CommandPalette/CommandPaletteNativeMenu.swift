@@ -6,6 +6,7 @@ import AppKit
 @MainActor
 final class CommandPaletteNativeMenu: NSObject {
     enum Action: Equatable {
+        case everything
         case mode(CommandPaletteMode)
         case clipboardPastePlain(UUID)
         case clipboardPin(UUID, Bool)
@@ -84,12 +85,15 @@ final class CommandPaletteNativeMenu: NSObject {
     }
 
     static func modes(
-        selected: CommandPaletteMode, enabledModes: [CommandPaletteMode] = CommandPaletteMode.allCases,
+        selected: CommandPaletteMode?, offersEverything: Bool = false,
+        enabledModes: [CommandPaletteMode] = CommandPaletteMode.allCases,
         menuAvailable: Bool, clearHistory: Bool, shortcuts: PresentationShortcuts = .defaults
     ) -> [Item] {
-        var items = enabledModes.map { mode in
+        var items: [Item] = offersEverything
+            ? [.action("Everything", .everything, checked: selected == nil), .separator] : []
+        items += enabledModes.map { mode in
             let hint = CommandPalettePresentation.modeHint(for: mode, shortcuts: shortcuts)
-            let title = hint.shortcut.isEmpty ? hint.title : "\(hint.title)  \(hint.shortcut)"
+            let title = selected == nil || hint.shortcut.isEmpty ? hint.title : "\(hint.title)  \(hint.shortcut)"
             return Item.action(
                 title,
                 .mode(mode),

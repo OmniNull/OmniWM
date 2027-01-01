@@ -576,11 +576,11 @@ return {
 
 ## commandPalette
 
-Settings for the [command palette](/features/command-palette/#unified-search). The table and its keys are optional; when absent, every key takes its default. Configure these values in **Settings > Palette**.
+Settings for the [command palette](/features/command-palette/#one-search-for-everything). The table and its keys are optional; when absent, every key takes its default. Configure these values in **Settings > Palette**.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `unifiedSearch` | boolean | `false` | Open Command Palette shows unified search instead of the last-used mode. Each mode's own Command Palette shortcut still opens just that mode. |
+| `unifiedSearch` | boolean | `true` | Open Command Palette searches everything at once. Set it to `false` to open the last-used mode instead, which was the default before 0.9.8. Each mode's own Command Palette shortcut still opens just that mode. |
 | `openExpanded` | boolean | `false` | The palette opens with its results showing in every mode and in unified search, instead of only the search field. Unified search without Windows among its searched modes still opens collapsed until you type. Launcher and Files already open with their results showing. Settings > Palette > Show results right away. |
 | `disabledModes` | string array | `{}` | Modes hidden from the picker, mode menu, Tab cycle and unified search. Their shortcuts and CLI commands do nothing. Enabling a mode again restores its unified-search preference. |
 | `searchedModes` | string array | `{ "windows", "applications", "commands", "files" }` | Palette modes unified search covers, in the order their groups appear: `windows`, `menu`, `clipboard`, `commands`, `applications` (Launcher), `files`. Unknown and repeated names are ignored. |

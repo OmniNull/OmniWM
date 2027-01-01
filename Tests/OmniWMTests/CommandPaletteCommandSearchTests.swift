@@ -132,6 +132,23 @@ final class CommandPaletteCommandSearchTests: XCTestCase {
         )
     }
 
+    func testWithoutSkippedLettersEveryTypedWordStartsAWordOfTheTitle() {
+        let items = CommandPaletteSearch.buildCommandItems(from: makeController())
+        func found(_ query: String, _ skipsLetters: Bool) -> Set<String> {
+            Set(CommandPaletteSearch.filterCommandItems(items, query: query, skipsLetters: skipsLetters).map(\.id))
+        }
+        for query in ["mail", "word", "spot"] {
+            XCTAssertFalse(found(query, true).isEmpty)
+            XCTAssertEqual(found(query, false), [], query)
+        }
+        for (query, id) in [
+            ("swap left", "moveColumn.left"), ("center row", "alignColumn.center"), ("balance", "balanceSizes")
+        ] {
+            XCTAssertTrue(found(query, false).contains(id), query)
+        }
+        XCTAssertFalse(found("left swap", false).contains("moveColumn.left"))
+    }
+
     func testSearchRanksAbbreviationsAfterTitleMetadataAndShortcutMatches() {
         let items = [
             item(id: "abbreviation", title: "Find Open Custom Settings"),

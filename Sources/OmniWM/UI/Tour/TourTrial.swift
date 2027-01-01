@@ -54,7 +54,8 @@ final class TourTrial: NSObject {
         guard controller.isEnabled else { return false }
         switch part {
         case .find:
-            return controller.settings.commandPalette.isModeEnabled(.windows)
+            let palette = controller.settings.commandPalette
+            return (palette.unifiedModes?.contains(.windows) ?? palette.isModeEnabled(.windows))
                 && !controller.presentationShortcuts().chords(for: .paletteShortcut(.alternate)).isEmpty
         case .together: return true
         case .columns:
@@ -221,7 +222,9 @@ final class TourTrial: NSObject {
         case let .separate(direction): return .move(direction)
         case .grow,
              .shrink: return .sizing(.resizeContainerPrimarySpan(grow: step == .grow))
-        case .openPalette: return .openCommandPaletteMode(.windows)
+        case .openPalette:
+            return controller.settings.commandPalette.unifiedModes == nil ? .openCommandPaletteMode(.windows)
+                : .openCommandPalette
         case .showTerminal,
              .hideTerminal: return .presentation(.quakeTerminal)
         default: return nil

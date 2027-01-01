@@ -7,9 +7,11 @@ sidebar:
 
 Open the palette with `Control + Option + P` (configurable with the other [keyboard shortcuts](/guides/keyboard-shortcuts/)) and search windows, app menus, clipboard history, OmniWM commands, applications, or files from one shared surface.
 
-## Modes
+## One search for everything
 
-The palette has six modes with these default shortcuts.
+Type a few letters and the palette looks through your windows, apps, OmniWM’s commands and files together. The best three matches come first as **Top Hits**, then one group per category.
+
+The six round buttons beside the field narrow the search to one category, and so does the **…** menu after you started typing. Each category has a key too, as long as the field is empty:
 
 - **Windows** — `Cmd + 1`
 - **Menu** — `Cmd + 2`
@@ -18,18 +20,16 @@ The palette has six modes with these default shortcuts.
 - **Launcher** — `Cmd + 5`
 - **Files** — `Cmd + 6`
 
-`Tab` and `Shift + Tab` cycle through the available modes by default. The mode shortcuts also accept the corresponding keypad digits.
+While you type, `Cmd + 1` to `Cmd + 3` open the top hits instead. Inside a category these keys always switch, and `Tab` and `Shift + Tab` go through the categories. The digits on the keypad work as well. To search everything again, press `Backspace` in the empty field or choose **Everything** in the **…** menu.
 
-## Unified search
-
-Unified search runs one query across several modes at once, the way Alfred and Spotlight do. Turn on **Search everything at once** in **Settings > Palette**, or set `commandPalette.unifiedSearch = true` in `settings.luau`. Open Command Palette (`Control + Option + P`) then shows unified search, with no mode tabs. The per-mode actions, **Command Palette: Windows** through **Command Palette: Files**, still open one mode with its previews, chips and pin and delete actions. That is true whether they come from a shortcut, IPC, an OmniShell launcher widget, or Commands mode.
+Starting in 0.9.8, new setups search everything at once. If you updated and your palette still opens in the category you used last, turn on **Search everything at once** in **Settings > Palette**, or set `commandPalette.unifiedSearch = true` in `settings.luau`. Turn it off to go back. The commands **Command Palette: Windows** through **Command Palette: Files** always open one category, whether you give them a key or run them from IPC, an OmniShell launcher widget or Commands.
 
 - **Searched modes** decide which modes unified search covers and the order of their groups. The defaults are Windows, Launcher, Commands, and Files. Menu reads the frontmost app's menus each time the palette opens. Clipboard needs clipboard history turned on.
 - Before you type, unified search lists windows in focus-history order, as Windows mode does. When Windows is not a searched mode, the palette stays collapsed until you type, even with **Show results right away** on.
 - Results appear as up to three **Top Hits**, followed by one group per searched mode. Each group shows at most five rows. A **Show all in …** row opens that mode with the same query when it has more results. A top hit does not appear again in its group.
 - Top hits learn from what you pick. Picking a result after typing a query remembers it for that query, and it then ranks first whenever you type the start of that query again. Results you picked more often come first, then the most recent pick. A learned result only appears while its mode still returns it. Any remaining slots go to the closest title matches, with ties broken by your mode order. A remembered window stands for its app and brings back that app's most recently focused window. Apps and files learn from the Launcher's launch history, so a launch from Launcher or Files mode counts too. Clipboard picks are never remembered. **Clear Pick History** in Settings forgets the windows, commands, and menu items unified search learned; Launcher keeps its launch history.
 - `Enter`, `Shift + Enter`, and `Cmd + Enter` do what they do in the selected row's own mode. `Cmd + 1`, `Cmd + 2`, and `Cmd + 3` open the first, second, and third top hit. The window mark chords work only while a window row is selected. `Up` / `Down` move through every row and wrap around, and `Tab` / `Shift + Tab` jump to the next or previous group.
-- Apps and Files results arrive after the other groups. Until you move the selection, it stays on the first row as results arrive, and `Enter` or `Cmd + 1` to `Cmd + 3` pressed before Apps and Files answer runs once they do, unless you move the selection while it waits. After you move the selection, late results leave it where it is, and `Enter` acts right away. If new results drop the row you moved to, the selection goes back to following the first row. While you keep typing, the previous Apps and Files rows stay until the new results replace them.
+- Apps and files answer a little later than the rest, files last. Until you move the selection it stays on the first row, and `Enter` or `Cmd + 1` to `Cmd + 3` wait only while a better match could still come there. Files come after windows, apps and commands with a matching title, so they rarely make you wait. Drag Files to the top in **Settings > Palette** if you want them first. After you move the selection, late results leave it where it is, and `Enter` acts right away. If new results drop the row you moved to, the selection goes back to following the first row. While you keep typing, the previous apps and files stay until the new ones replace them.
 
 ## Palette shortcuts
 
@@ -45,7 +45,7 @@ The palette opens with only its search field, except in Launcher and Files. Typi
 - `Enter` activates the selected result.
 - In Windows mode, `Shift + Enter` summons the selected window to the right of the focused one when available, or moves it into an empty current workspace, including floating windows. Floating windows cannot be summoned right.
 - In Launcher and Files, `Cmd + R`, `Cmd + Return` or `Cmd + Keypad Enter` reveals an app or file target in Finder.
-- When category chips are available, type `/`, choose one with `Left` / `Right`, and press `Tab` or `Enter`. With an empty query, `Backspace` clears the selected category.
+- In Launcher and Files, type `/` to choose a filter with `Left` / `Right`, then press `Tab` or `Enter`. In an empty field, `Backspace` clears the filter first, then goes back to searching everything.
 - In Files, `Cmd + Y` toggles the selected file's preview. `Space` opens or closes Quick Look once results are focused, for example after pressing `Down`.
 - `Escape` closes an open file preview first, or dismisses the palette when no preview is open.
 
@@ -61,7 +61,7 @@ In Windows mode, **Mark selected window** (`Control + Option + Shift + M`) names
 
 Commands mode lists OmniWM actions by category, including actions without a shortcut. Each row shows the layout it supports and its current shortcut, or **Unassigned** / **No shortcut** when none is available. Type to search across command names, related terms, and shortcuts; results then appear in relevance order without category headings.
 
-You can skip letters or words in a command name. For example, `center row` finds **Center Column or Row**. These matches appear after direct matches for the text you typed.
+You can skip letters or words in a command name. For example, `center row` finds **Center Column or Row**. These matches appear after direct matches for the text you typed. When you search everything, you can skip words but not letters, so unrelated commands stay out of the way.
 
 **Rename Workspace** renames the active workspace when it's one of your configured workspaces: it opens the workspace bar's rename field, or a small dialog when no bar is shown. Workspaces Overview creates on the fly can't be renamed.
 

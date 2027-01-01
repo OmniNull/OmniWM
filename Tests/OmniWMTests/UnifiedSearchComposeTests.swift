@@ -39,8 +39,52 @@ final class UnifiedSearchComposeTests: XCTestCase {
             learnedPicks: []
         )
 
-        XCTAssertEqual(results.topHits, [prefixApp.id, prefixFile.id, wordStart.id])
+        XCTAssertEqual(results.topHits, [prefixApp.id, wordStart.id, prefixFile.id])
         XCTAssertEqual(results.groups.map(\.mode), [.windows, .commands])
+    }
+
+    func testFilesComeAfterOtherMatchesUnlessTheyAreFirstInTheOrder() {
+        let code = app("Visual Studio Code"), codeFile = file("Code.txt"), decode = command("decode", "Decode")
+        let results: [CommandPaletteMode: [UnifiedSearchCandidate]] = [
+            .applications: [code], .commands: [decode], .files: [codeFile]
+        ]
+        for (order, topHits, settled) in [
+            ([CommandPaletteMode.applications, .commands, .files], [code.id, codeFile.id, decode.id], 1),
+            ([.files, .applications, .commands], [codeFile.id, code.id, decode.id], 0)
+        ] {
+            let found = UnifiedSearch.compose(query: "code", searchedModes: order, results: results, learnedPicks: [])
+            XCTAssertEqual(found.topHits, topHits)
+            XCTAssertEqual(found.topHitsSettledBeforeFiles, settled)
+        }
+    }
+
+    func testFilesInTheMiddleOfTheOrderNeverHideABetterApp() {
+        let code = app("Visual Studio Code")
+        let files = (1 ... UnifiedSearch.topHitLimit).map { file("code\($0).txt") }
+        for found in [[], files].map({ files in
+            UnifiedSearch.compose(
+                query: "code", searchedModes: [.windows, .files, .applications],
+                results: [.applications: [code], .files: files], learnedPicks: []
+            )
+        }) {
+            XCTAssertEqual(found.topHits.first, code.id)
+            XCTAssertEqual(found.topHitsSettledBeforeFiles, 1)
+        }
+    }
+
+    func testAnUnconfirmedLearnedFileKeepsItsPlaceOpen() {
+        let safari = app("Safari"), notes = file("Safari notes.txt")
+        let keys = [safari, notes].compactMap(\.pickKey)
+        let order: [CommandPaletteMode] = [.applications, .files]
+        for (learned, files, settled) in [
+            ([keys[1]], [], 0), ([keys[0], keys[1]], [], 1), ([keys[0]], [], 1), ([keys[1]], [notes], 0)
+        ] {
+            let found = UnifiedSearch.compose(
+                query: "saf", searchedModes: order, results: [.applications: [safari], .files: files],
+                learnedPicks: learned
+            )
+            XCTAssertEqual(found.topHitsSettledBeforeFiles, settled)
+        }
     }
 
     func testLearnedWindowPickBoostsThatAppsMostRecentlyFocusedWindow() {

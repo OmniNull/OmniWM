@@ -219,11 +219,12 @@ final class CommandPaletteShellModesTests: XCTestCase {
         let data = snapshot(fixture, whole: true)
         XCTAssertTrue(data.unified)
         XCTAssertNotNil(palette.presentation.shell)
-        XCTAssertTrue(data.modes.isEmpty)
+        XCTAssertEqual(data.modes.map(\.id), CommandPaletteMode.allCases.map(\.rawValue))
+        XCTAssertFalse(data.modes.contains(where: \.selected))
         XCTAssertTrue(data.actions.isEmpty)
-        XCTAssertFalse(data.browseModes)
+        XCTAssertTrue(data.browseModes)
         XCTAssertNil(data.preview)
-        XCTAssertEqual(data.placeholder, "Search…")
+        XCTAssertEqual(data.placeholder, CommandPalettePresentation.searchPlaceholder(for: nil))
         XCTAssertEqual(data.rows.count, palette.unifiedResults.lines.count)
         XCTAssertEqual(Set(data.rows.map(\.id)).count, data.rows.count)
         let titles = Dictionary(
@@ -267,7 +268,7 @@ final class CommandPaletteShellModesTests: XCTestCase {
         XCTAssertEqual(empty.state, "empty")
         XCTAssertTrue(empty.rows.isEmpty)
         XCTAssertTrue(empty.actions.isEmpty)
-        XCTAssertTrue(empty.modes.isEmpty)
+        XCTAssertFalse(empty.modes.contains(where: \.selected))
         XCTAssertNil(empty.preview)
     }
 

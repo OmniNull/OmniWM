@@ -87,7 +87,6 @@ extension CommandPaletteController {
         }
     }
 
-    static let shellSearchPlaceholder = "Search…"
     private static let shellTopHitsHeading = shellUnifiedHeading(
         id: "heading-unified-top", title: "Top Hits"
     )
