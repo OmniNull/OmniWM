@@ -16,6 +16,17 @@ final class ShellFontLibrary: Sendable {
         let families: [String]?
     }
 
+    // Core Text fonts are immutable and may be used on multiple threads.
+    private struct Face: @unchecked Sendable {
+        let font: CTFont
+        let weight: CGFloat
+    }
+
+    private struct Family: Sendable {
+        let name: String
+        let faces: [Face]
+    }
+
     private struct Registry {
         var files: [URL: Scan] = [:]
         var owners: [String: UInt8] = [:]
@@ -29,7 +40,7 @@ final class ShellFontLibrary: Sendable {
     private static let signatures: [[UInt8]] = [[0, 1, 0, 0], Array("true".utf8), Array("OTTO".utf8)]
 
     private let registry = Mutex(Registry())
-    private let published = Mutex<[String]>([])
+    private let published = Mutex<[Family]>([])
 
     static func folders(_ directories: [URL]) -> [URL] {
         directories.map { $0.appendingPathComponent("fonts", isDirectory: true) }
@@ -76,6 +87,30 @@ final class ShellFontLibrary: Sendable {
     }
 
     func family(of style: UInt32) -> String? {
+        publishedFamily(for: style)?.name
+    }
+
+    func font(for style: UInt32, size: CGFloat, axes: [UInt32: CGFloat], weight: CGFloat) -> CTFont? {
+        guard let family = publishedFamily(for: style) else { return nil }
+        let attributes: [CFString: Any] = [
+            kCTFontFamilyNameAttribute: family.name,
+            kCTFontVariationAttribute: axes,
+            kCTFontTraitsAttribute: [kCTFontWeightTrait: weight]
+        ]
+        let matched = CTFontCreateWithFontDescriptor(
+            CTFontDescriptorCreateWithAttributes(attributes as CFDictionary), size, nil
+        )
+        if CTFontCopyFamilyName(matched) as String == family.name { return matched }
+
+        // Name matching can substitute the system font even when the style owns a face.
+        guard let face = family.faces.min(by: { abs($0.weight - weight) < abs($1.weight - weight) }) else {
+            return nil
+        }
+        let variations = CTFontDescriptorCreateWithAttributes([kCTFontVariationAttribute: axes] as CFDictionary)
+        return CTFontCreateCopyWithAttributes(face.font, size, nil, variations)
+    }
+
+    private func publishedFamily(for style: UInt32) -> Family? {
         let index = Int((style & OMNI_STYLE_FONT_MASK) >> OMNI_STYLE_FONT_SHIFT) - Int(OMNI_STYLE_FONT_CUSTOM)
         guard index >= 0 else { return nil }
         return published.withLock { families in index < families.count ? families[index] : nil }
@@ -89,25 +124,31 @@ final class ShellFontLibrary: Sendable {
             }
             return nil
         }
-        var registered = false
+        var faces: [Face] = []
         for file in files {
+            let url = file.resolvingSymlinksInPath().standardizedFileURL as CFURL
             var error: Unmanaged<CFError>?
-            let succeeded = CTFontManagerRegisterFontsForURL(
-                file.resolvingSymlinksInPath().standardizedFileURL as CFURL, .process, &error
-            )
+            let succeeded = CTFontManagerRegisterFontsForURL(url, .process, &error)
             let code = error.map { CFErrorGetCode($0.takeRetainedValue()) }
             if succeeded || code == CTFontManagerError.alreadyRegistered.rawValue
                 || code == CTFontManagerError.duplicatedName.rawValue
             {
-                registered = true
+                let descriptors = CTFontManagerCreateFontDescriptorsFromURL(url) as? [CTFontDescriptor] ?? []
+                for descriptor in descriptors
+                    where CTFontDescriptorCopyAttribute(descriptor, kCTFontFamilyNameAttribute) as? String == family
+                {
+                    let font = CTFontCreateWithFontDescriptor(descriptor, 12, nil)
+                    let weight = CTFontCopyTraits(font) as NSDictionary
+                    faces.append(Face(font: font, weight: weight[kCTFontWeightTrait] as? CGFloat ?? 0))
+                }
             } else {
                 registry.files[file] = Scan(fingerprint: registry.files[file]?.fingerprint, families: nil)
                 Log.shell.error("Failed to load the style font \(file.path)")
             }
         }
-        guard registered else { return nil }
+        guard !faces.isEmpty else { return nil }
         let id = published.withLock { families in
-            families.append(family)
+            families.append(Family(name: family, faces: faces))
             return UInt8(Int(OMNI_STYLE_FONT_CUSTOM) + families.count - 1)
         }
         registry.owners[family] = id

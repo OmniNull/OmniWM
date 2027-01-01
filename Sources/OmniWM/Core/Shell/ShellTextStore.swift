@@ -42,11 +42,12 @@ enum ShellTextStyle {
         let size = self.size(of: style).map { CGFloat($0) } ?? defaultSize
         let index = weightIndex(of: style) ?? weights.firstIndex(of: defaultWeight) ?? 3
         let filled = style & OMNI_STYLE_FILLED != 0
-        if let family = ShellFontLibrary.shared.family(of: style) {
+        if style & OMNI_STYLE_FONT_MASK != 0 {
             var axes = [tag("wght"): CGFloat(index + 1) * 100, tag("opsz"): size]
             if filled { axes[tag("FILL")] = 1 }
-            let custom = font(family: family, size: size, axes: axes, weight: weights[index])
-            if CTFontCopyFamilyName(custom) as String == family { return (custom, true) }
+            if let custom = ShellFontLibrary.shared.font(for: style, size: size, axes: axes, weight: weights[index].rawValue) {
+                return (custom, true)
+            }
         }
         let weight = self.weight(of: style) ?? defaultWeight
         let font: NSFont = switch base {
@@ -57,16 +58,6 @@ enum ShellTextStyle {
         }
         // A custom family may become available after an initial fallback.
         return (font as CTFont, style & OMNI_STYLE_FONT_MASK == 0)
-    }
-
-    static func font(family: String, size: CGFloat, axes: [UInt32: CGFloat], weight: NSFont.Weight? = nil) -> CTFont {
-        var attributes: [CFString: Any] = [kCTFontFamilyNameAttribute: family, kCTFontVariationAttribute: axes]
-        if let weight { attributes[kCTFontTraitsAttribute] = [kCTFontWeightTrait: weight.rawValue] }
-        return CTFontCreateWithFontDescriptor(
-            CTFontDescriptorCreateWithAttributes(attributes as CFDictionary),
-            size,
-            nil
-        )
     }
 
     static func tag(_ text: String) -> UInt32 {
