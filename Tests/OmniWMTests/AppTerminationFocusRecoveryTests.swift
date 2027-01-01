@@ -114,10 +114,15 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         let floating = WindowToken(pid: fixture.finderToken.pid, windowId: fixture.departingToken.windowId + 1)
         _ = addWindow(floating, mode: .floating, workspaceId: fixture.workspaceId, controller: controller)
         let tiled = fixture.fallbackToken
-        controller.axEventHandler.frontToBackWindowProvider = { [tiled, floating] }
+        var reads = 0
+        controller.axEventHandler.frontToBackWindowProvider = {
+            reads += 1
+            return reads == 1 ? nil : [tiled, floating]
+        }
 
         controller.axEventHandler.handleAppTerminated(pid: fixture.departingToken.pid, frontmostPID: floating.pid)
 
+        XCTAssertEqual(reads, 2)
         XCTAssertNil(controller.workspaceManager.entry(for: fixture.departingToken))
         XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, tiled)
         let focusOperations = ["focus:\(tiled.pid):\(tiled.windowId)", "raise"]
@@ -197,6 +202,100 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         }
     }
 
+    func testTopmostRecoveryContinuesWhenPendingTargetClosesOrQuits() async throws {
+        for quit in [false, true] {
+            let fixture = try makeFixture(suffix: quit ? 57 : 58)
+            defer { stop(fixture) }
+            let controller = fixture.controller
+            let handler = controller.axEventHandler
+            let first = fixture.departingToken
+            let second = fixture.fallbackToken
+            let third = fixture.finderToken
+            controller.scriptFocusPolicies = [ConfigFocusPolicy(topmost: true)]
+            handler.applicationIsTerminatedProvider = { _ in false }
+            handler.frontToBackWindowProvider = { [first, second, third] }
+
+            handler.handleRemoved(token: first, evidence: .windowClosed)
+            XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, second)
+            XCTAssertNil(controller.workspaceManager.nativeManagedFocusToken)
+            if quit {
+                handler.applicationIsTerminatedProvider = { $0 == second.pid }
+                handler.handleAppTerminated(pid: second.pid)
+            } else {
+                handler.handleRemoved(token: second, evidence: .windowClosed)
+            }
+            XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, third)
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+            XCTAssertTrue(fixture.recorder.operations.contains("focus:\(third.pid):\(third.windowId)"))
+        }
+    }
+
+    func testClosingSupersededTopmostTargetPreservesNewerRequest() throws {
+        let fixture = try makeFixture(suffix: 59)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let handler = controller.axEventHandler
+        let pending = fixture.fallbackToken
+        let selected = fixture.finderToken
+        controller.scriptFocusPolicies = [ConfigFocusPolicy(topmost: true)]
+        handler.applicationIsTerminatedProvider = { _ in false }
+        handler.frontToBackWindowProvider = { [pending, selected] }
+        handler.handleRemoved(token: fixture.departingToken, evidence: .windowClosed)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, pending)
+
+        let newer = try XCTUnwrap(controller.focusWindow(selected))
+        handler.frontToBackWindowProvider = {
+            XCTFail("A newer request already owns focus")
+            return []
+        }
+        handler.handleRemoved(token: pending, evidence: .windowClosed)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.requestId, newer.requestId)
+    }
+
+    func testReissuingFocusForSameWindowEndsTopmostRecovery() throws {
+        let fixture = try makeFixture(suffix: 61)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let handler = controller.axEventHandler
+        let pending = fixture.fallbackToken
+        controller.scriptFocusPolicies = [ConfigFocusPolicy(topmost: true)]
+        handler.applicationIsTerminatedProvider = { _ in false }
+        handler.frontToBackWindowProvider = { [pending] }
+        handler.handleRemoved(token: fixture.departingToken, evidence: .windowClosed)
+        let recovery = try XCTUnwrap(controller.intentLedger.activeManagedRequest)
+        XCTAssertEqual(recovery.token, pending)
+
+        let newer = try XCTUnwrap(controller.focusWindow(pending))
+        XCTAssertEqual(newer.requestId, recovery.requestId)
+        handler.frontToBackWindowProvider = {
+            XCTFail("The pending request no longer belongs to topmost recovery")
+            return []
+        }
+        handler.handleRemoved(token: pending, evidence: .windowClosed)
+        XCTAssertNil(controller.intentLedger.activeManagedRequest)
+    }
+
+    func testTopmostRecoveryRetriesFailedReadBeforeUsingStackingOrder() async throws {
+        let fixture = try makeFixture(suffix: 60)
+        defer { stop(fixture) }
+        let controller = fixture.controller
+        let handler = controller.axEventHandler
+        let next = fixture.finderToken
+        let remembered = fixture.fallbackToken
+        controller.scriptFocusPolicies = [ConfigFocusPolicy(topmost: true)]
+        handler.applicationIsTerminatedProvider = { _ in false }
+        var reads = 0
+        handler.frontToBackWindowProvider = {
+            reads += 1
+            return reads == 1 ? nil : [next, remembered]
+        }
+        handler.handleRemoved(token: fixture.departingToken, evidence: .windowClosed)
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, next)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(reads, 2)
+        XCTAssertFalse(fixture.recorder.operations.contains("focus:\(remembered.pid):\(remembered.windowId)"))
+    }
+
     func testFailedWindowListDoesNotMarkFrontmostAppWindowless() async throws {
         let fixture = try makeFixture(suffix: 48)
         defer { stop(fixture) }
@@ -205,13 +304,27 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         let departing = fixture.departingToken
         let sibling = WindowToken(pid: departing.pid, windowId: departing.windowId + 1)
         _ = addWindow(sibling, mode: .floating, workspaceId: fixture.workspaceId, controller: controller)
+        // Isolate removal from the separate relayout triggered by first-time AX size measurements.
+        for token in [fixture.finderToken, fixture.fallbackToken, sibling] {
+            controller.workspaceManager.setCachedConstraints(.unconstrained, for: token)
+        }
         controller.scriptFocusPolicies = [ConfigFocusPolicy(topmost: true)]
         controller.axEventHandler.frontmostApplicationPIDProvider = { departing.pid }
-        controller.axEventHandler.frontToBackWindowProvider = { nil }
+        var reads = 0
+        controller.axEventHandler.frontToBackWindowProvider = {
+            reads += 1
+            return nil
+        }
 
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        XCTAssertEqual(controller.workspaceManager.nativeManagedFocusToken, departing)
+        fixture.recorder.operations.removeAll()
         controller.axEventHandler.handleRemoved(token: departing, evidence: .windowClosed)
         await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
 
+        XCTAssertEqual(reads, 2)
+        XCTAssertNil(controller.intentLedger.activeManagedRequest)
+        XCTAssertTrue(fixture.recorder.operations.isEmpty)
         XCTAssertNil(controller.workspaceManager.externalFocusIdentity)
         XCTAssertNotNil(controller.workspaceManager.entry(for: sibling))
     }

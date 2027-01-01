@@ -64,6 +64,7 @@ final class AXEventHandler {
     var managedWindowIdentityRebindFinalizationProvider:
         ((AXManagedWindowIdentity, AXManagedWindowIdentity) async -> Bool)?
     var managedWindowIdentityRebindTargetIsAliveProvider: ((pid_t) -> Bool)?
+    private var topmostRecoveryGeneration: UInt64?
     var missingFocusCloseCandidate: WindowToken?
     var frontToBackWindowProvider: () -> [WindowToken]? = {
         guard let windows = CGWindowListCopyWindowInfo(
@@ -116,6 +117,7 @@ final class AXEventHandler {
         resetCreatePlacementContextState()
         resetManagedReplacementState()
         endWindowCloseFocusRecovery(reason: "cleanup")
+        topmostRecoveryGeneration = nil
         missingFocusCloseCandidate = nil
         mouseIntentSinceManagedFocus = false
         cancelSameAppCloseProbe(reason: "cleanup")
@@ -237,6 +239,21 @@ extension AXEventHandler {
             return false
         }
         return true
+    }
+
+    func requestTopmostFocus(_ token: WindowToken, controller: WMController) {
+        guard let request = controller.focusWindow(token),
+              controller.intentLedger.activeManagedRequest(requestId: request.requestId) != nil
+        else { return }
+        topmostRecoveryGeneration = controller.intentLedger.focusIssuanceGeneration
+    }
+
+    func pendingTopmostFocus(_ controller: WMController) -> WindowToken? {
+        // Reissuing focus for the same token can reuse its request ID, but advances the generation.
+        guard controller.usesTopmostFocus,
+              topmostRecoveryGeneration == controller.intentLedger.focusIssuanceGeneration
+        else { return nil }
+        return controller.intentLedger.activeManagedRequest?.token
     }
 
     func nativeFocusOwnerChanged(_ owner: NativeFocusOwner) {

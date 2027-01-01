@@ -145,8 +145,9 @@ extension AXEventHandler {
         let followsMissingFocus = missingFocusCloseCandidate == token
         if followsMissingFocus { missingFocusCloseCandidate = nil }
         let lostChildFocus = focusedChild != nil && controller.workspaceManager.nativeFocusOwner == .none
-        let wasFocused = lostChildFocus || followsMissingFocus || controller.workspaceManager
-            .nativeManagedFocusToken == token
+        let wasFocused = lostChildFocus || followsMissingFocus
+            || controller.workspaceManager.nativeManagedFocusToken == token
+            || pendingTopmostFocus(controller) == token
         let recovery = prepareManagedWindowRemoval(
             entry, destroyedAXWindow: destroyedAXWindow, suppressRecovery: usesTopmostFocus
         )
@@ -179,23 +180,22 @@ extension AXEventHandler {
               !controller.workspaceManager.hasPendingNativeFullscreenTransition(in: entry.workspaceId)
         else { return }
 
-        guard let windows = frontToBackWindowProvider() else {
-            if let frontmostPID = frontmostApplicationPIDProvider() {
-                requestTargetedFullRescan(for: [frontmostPID])
-            }
-            return
-        }
         let frontmostPID = frontmostApplicationPIDProvider()
         let hasNewMouseFocus = mouseIntentSinceManagedFocus
             && !hasRecentMouseFocusIntent(for: entry.token)
             && focusedChild.map { hasRecentMouseFocusIntent(for: $0) } != true
             && hasRecentMouseFocusIntent(forPID: frontmostPID ?? entry.pid)
         guard !hasNewMouseFocus,
-              let next = windows.first(where: {
+              let next = topmostRecoveryWindows()?.first(where: {
                   $0 != entry.token && isEligibleTopmostFocusWindow($0, controller: controller)
               })
         else { return }
-        controller.focusWindow(next)
+        requestTopmostFocus(next, controller: controller)
+    }
+
+    func topmostRecoveryWindows() -> [WindowToken]? {
+        // Retry a failed read once. A full rescan could restore focus from history instead.
+        frontToBackWindowProvider() ?? frontToBackWindowProvider()
     }
 
     func isEligibleTopmostFocusWindow(_ token: WindowToken, controller: WMController) -> Bool {

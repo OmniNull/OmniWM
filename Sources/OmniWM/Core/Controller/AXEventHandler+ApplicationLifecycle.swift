@@ -59,7 +59,7 @@ extension AXEventHandler {
                !controller.shouldSuppressManagedFocusRecovery,
                isEligibleTopmostFocusWindow(token, controller: controller)
             {
-                controller.focusWindow(token)
+                requestTopmostFocus(token, controller: controller)
             }
         } else {
             validateFocusAfterAppTermination(

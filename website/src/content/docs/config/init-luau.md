@@ -298,6 +298,8 @@ omniwm.focusPolicy {
 
 Declare `fallback` globally without `match`. With `fallback = "topmost"`, recovery after a close or quit uses the frontmost eligible managed window across active displays, floating or tiled. Use `"default"` for ordinary recovery.
 
+If the chosen window closes before macOS confirms focus, OmniWM checks the stacking order again unless a newer focus request has taken over. If macOS fails to return the window list, OmniWM retries once. If both reads fail, this recovery attempt ends without requesting focus.
+
 ### Read the topmost window
 
 Include `"topmost"` alongside `"windows"` or `"workspaceWindows"` in callback reads.

@@ -124,7 +124,8 @@ extension AXEventHandler {
         controller: WMController
     ) -> (token: WindowToken, workspaceId: WorkspaceDescriptor.ID)? {
         let manager = controller.workspaceManager
-        if let token = manager.nativeManagedFocusToken ?? manager.activeNativeFullscreenFocusOwnerToken,
+        if let token = manager.nativeManagedFocusToken ?? manager.activeNativeFullscreenFocusOwnerToken
+            ?? pendingTopmostFocus(controller),
            let entry = manager.entry(for: token)
         {
             return (token, entry.workspaceId)
@@ -152,7 +153,7 @@ extension AXEventHandler {
                   controller.focusPolicyEngine.evaluate(.managedFocusRecovery).allowsFocusChange,
                   !controller.isSystemModalFocusActive
             else { return nil }
-            return frontToBackWindowProvider()?.first {
+            return topmostRecoveryWindows()?.first {
                 $0.pid != departure.token.pid && isEligibleTopmostFocusWindow($0, controller: controller)
             }
         }
