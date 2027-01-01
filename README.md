@@ -714,6 +714,23 @@ Thank you to these creators for showing OmniWM in action.
       <br>
       <sub>@Yang-Yiming</sub>
     </td>
+    <td align="center" valign="top">
+      <a href="https://umich.edu/">
+        <img src="https://www.google.com/s2/favicons?domain=umich.edu&sz=96" width="72" alt="University of Michigan">
+      </a>
+      <br>
+      <a href="https://umich.edu/"><strong>University of Michigan</strong></a>
+      <br>
+      <sub>━━━━━━━━</sub>
+      <br>
+      <a href="https://github.com/gavin-bender" title="Gavin Bender">
+        <img src="https://github.com/gavin-bender.png?size=96" width="72" alt="Gavin Bender">
+      </a>
+      <br>
+      <a href="https://github.com/gavin-bender"><strong>Gavin Bender</strong></a>
+      <br>
+      <sub>@gavin-bender</sub>
+    </td>
   </tr>
 </table>
 
@@ -812,6 +829,9 @@ Thank you to these creators for showing OmniWM in action.
       </a>
       <a href="https://github.com/Fletcher-Alderton" title="Fletcher Alderton">
         <img src="https://github.com/Fletcher-Alderton.png?size=96" width="72" alt="Fletcher Alderton">
+      </a>
+      <a href="https://github.com/gavin-bender" title="Gavin Bender">
+        <img src="https://github.com/gavin-bender.png?size=96" width="72" alt="Gavin Bender">
       </a>
       <a href="https://github.com/georgiansarghi" title="georgian">
         <img src="https://github.com/georgiansarghi.png?size=96" width="72" alt="georgian">
@@ -941,6 +961,9 @@ Thank you to these creators for showing OmniWM in action.
       </a>
       <a href="https://github.com/QuantumKuba" title="QuantumKuba">
         <img src="https://github.com/QuantumKuba.png?size=96" width="72" alt="QuantumKuba">
+      </a>
+      <a href="https://github.com/rafabittt" title="Rafael Bittencourt">
+        <img src="https://github.com/rafabittt.png?size=96" width="72" alt="Rafael Bittencourt">
       </a>
       <a href="https://github.com/Rarasinhoo" title="Raul Roberto da Silva">
         <img src="https://github.com/Rarasinhoo.png?size=96" width="72" alt="Raul Roberto da Silva">
