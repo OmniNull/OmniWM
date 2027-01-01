@@ -14,7 +14,6 @@ final class SettingsControlCoverageTests: XCTestCase {
         "Keep Awake and Move Mouse to Focused Window have status-menu controls.": [
             .generalPreventSleepEnabled, .focusMoveMouseToFocusedWindow
         ],
-        "The menu’s tiles are chosen in the menu itself, with Edit Tiles.": [.statusMenuTiles],
         "The hotkey master switch and scratchpad labels are file preferences.": [
             .generalHotkeysEnabled,
             .scratchpadsLabels

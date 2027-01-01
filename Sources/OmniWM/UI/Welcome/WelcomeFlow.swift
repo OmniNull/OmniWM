@@ -8,7 +8,7 @@ enum WelcomeReason: Equatable {
 }
 
 enum WelcomeStep: CaseIterable {
-    case choose, quick, allow, extras, ready, focus, move, overview, read, gap, width
+    case choose, quick, allow, extras, ready, focus, move, overview, tour, read, gap, width
 
     var isOnDesktop: Bool {
         switch self {
@@ -22,6 +22,7 @@ enum WelcomeStep: CaseIterable {
              .allow,
              .extras,
              .ready,
+             .tour,
              .read: false
         }
     }
@@ -187,21 +188,22 @@ final class WelcomeFlow {
             stepChanged?(origin)
             return
         }
-        go(to: plan.practices ? .focus : .read)
+        go(to: plan.practices ? .focus : .tour)
     }
 
     func next() {
         switch step {
         case .focus,
              .move,
-             .overview: go(to: practiceSteps.drop { $0 != step }.dropFirst().first ?? .read)
+             .overview: go(to: practiceSteps.drop { $0 != step }.dropFirst().first ?? .tour)
         case .extras:
             hasPassedExtras = true
             plan?.hasPassedExtras = true
             remember?(plan)
             look()
             show(nextStep())
-        case .gap,
+        case .tour,
+             .gap,
              .width: go(to: .read)
         case .read: finish?()
         case .choose,
@@ -212,7 +214,7 @@ final class WelcomeFlow {
     }
 
     func endPractice() {
-        if step.isOnDesktop { go(to: .read) }
+        if step.isOnDesktop { go(to: step == .gap || step == .width ? .read : .tour) }
     }
 
     func adjust(_ step: WelcomeStep) {

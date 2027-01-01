@@ -31,7 +31,6 @@ struct WelcomeRead: View {
     let canUndo: Bool
     var problem: String?
     let undo: () -> Void
-    let explore: () -> Void
     let done: () -> Void
 
     static let size = NSSize(width: 720, height: 480)
@@ -51,13 +50,17 @@ struct WelcomeRead: View {
             .padding(.top, 26)
             Spacer(minLength: 14)
             HStack {
-                if canUndo {
-                    Button("Undo Setup Changes", action: undo).buttonStyle(.link)
-                    Text("Your macOS permissions stay as they are.").font(.system(size: 12))
-                        .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 4) {
+                    if canUndo {
+                        HStack {
+                            Button("Undo Setup Changes", action: undo).buttonStyle(.link)
+                            Text("Your macOS permissions stay as they are.").foregroundStyle(.secondary)
+                        }
+                    }
+                    Text("You find the tour again in OmniWM’s menu, under More.").foregroundStyle(.secondary)
                 }
+                .font(.system(size: 12))
                 Spacer(minLength: 12)
-                Button("Explore OmniWM…", action: explore).buttonStyle(.link)
                 Button("Done", action: done)
                     .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.large)
                     .keyboardShortcut(.defaultAction)

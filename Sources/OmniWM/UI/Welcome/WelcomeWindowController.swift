@@ -23,14 +23,15 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     private let permissions: @MainActor () -> LaunchPermissionsModel
     private let orderFront: @MainActor (NSWindow) -> Void
     private let access: @MainActor (WMController?) -> FeatureAccessModel.Environment
-    private let exploreWindow: ExploreWindowController
+    private(set) var session: TourSession?
+    private let closeExplore: @MainActor () -> Void
 
     init(
         registry: OwnedWindowRegistry = .shared,
         permissions: @escaping @MainActor () -> LaunchPermissionsModel = { LaunchPermissionsModel() },
         access: @escaping @MainActor (WMController?) -> FeatureAccessModel.Environment = FeatureAccessModel.Environment
             .live,
-        exploreWindow: ExploreWindowController = .shared,
+        closeExplore: @escaping @MainActor () -> Void = { ExploreWindowController.shared.close() },
         orderFront: @escaping @MainActor (NSWindow) -> Void = { window in
             guard !(window is NSPanel) else {
                 window.orderFrontRegardless()
@@ -44,16 +45,12 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         self.permissions = permissions
         self.orderFront = orderFront
         self.access = access
-        self.exploreWindow = exploreWindow
+        self.closeExplore = closeExplore
         super.init()
     }
 
     var isVisible: Bool {
         flow != nil
-    }
-
-    var holdsBackGuides: Bool {
-        isVisible || exploreWindow.hasNextStep
     }
 
     func begin(
@@ -84,9 +81,10 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         settings: SettingsStore, controller: WMController, onDismiss: @escaping @MainActor () -> Void
     ) {
         guard flow == nil else {
-            if let window, let flow, !flow.isStarting, !flow.step.isOnDesktop { orderFront(window) }
+            comeForward()
             return
         }
+        closeExplore()
         settle(on: controller, onDismiss: onDismiss)
         let runtimeState = settings.runtimeState
         self.runtimeState = runtimeState
@@ -109,6 +107,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         self.onDismiss = nil
         practice?.close()
         practice = nil
+        endTour()
         extras = nil
         hidePointer()
         flow = nil
@@ -124,12 +123,37 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         onDismiss?()
     }
 
-    func explore() {
-        guard let controller else { return }
-        let screen = window?.screen ?? .main, onDismiss = onDismiss
-        self.onDismiss = nil
-        close()
-        exploreWindow.show(controller, on: screen, onClose: onDismiss)
+    func comeForward() {
+        if let session, session.trial != nil {
+            session.comeBack(goesOn: false)
+        } else if let window, let flow, !flow.isStarting, !flow.step.isOnDesktop {
+            orderFront(window)
+        }
+    }
+
+    private var mustSeeTour: Bool {
+        flow?.step == .tour && flow?.reason == .firstRun
+    }
+
+    private func beginTour() {
+        guard session == nil, let flow, let controller else { return }
+        let session = TourSession(
+            controller: controller, isRequired: flow.reason == .firstRun,
+            monitor: { [weak self] in
+                self?.chooseDisplay()
+                return self?.display?.monitor
+            },
+            orderFront: orderFront,
+            showWindow: { [weak self] in if $0 { self?.place(for: .tour) } else { self?.window?.orderOut(nil) } },
+            finish: flow.next
+        )
+        flow.setup?.tourEdits = session.tour.undo
+        self.session = session
+    }
+
+    private func endTour() {
+        session?.close()
+        session = nil
     }
 
     private func settle(on controller: WMController, onDismiss: @escaping @MainActor () -> Void) {
@@ -161,6 +185,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
 
     func windowShouldClose(_: NSWindow) -> Bool {
         guard let flow else { return true }
+        guard !mustSeeTour else { return false }
         if flow.start == nil { close() } else { quit() }
         return false
     }
@@ -175,6 +200,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
     private func show(_ step: WelcomeStep) {
         chooseDisplay()
         if step != .extras, step != .allow { runtimeState?.featureAccessPlace = nil }
+        if step == .tour { beginTour() } else { endTour() }
         guard step.isOnDesktop else {
             practice?.close()
             practice = nil
@@ -203,9 +229,9 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         default: false
         }
         window.level = isBeside ? .floating : .normal
-        let asks = step == .allow && flow.stage == .ask
+        let stays = mustSeeTour || step == .allow && flow.stage == .ask
         for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
-            window.standardWindowButton(button)?.isHidden = asks
+            window.standardWindowButton(button)?.isHidden = stays
         }
         let content = WelcomeView.size(of: step, in: flow, extras: extras).fitting(in: area)
         let size = window.frameRect(forContentRect: CGRect(origin: .zero, size: content)).size
@@ -235,7 +261,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         window.delegate = self
         let view = WelcomeView(flow: flow, extras: { [weak self] in self?.extras }, quit: { [weak self] in
             self?.quit()
-        }, explore: { [weak self] in self?.explore() }, sentences: { [weak self] in
+        }, tour: { [weak self] in self?.session?.page }, sentences: { [weak self] in
             guard let display = self?.display, let setup = flow.setup else { return [] }
             return WelcomeDesk(setup: setup, display: display, adjust: flow.adjust).sentences
         })
@@ -286,7 +312,7 @@ struct WelcomeView: View {
     let flow: WelcomeFlow
     let extras: () -> FeatureAccessModel?
     let quit: () -> Void
-    let explore: () -> Void
+    let tour: () -> TourPage?
     let sentences: () -> [[WelcomePiece]]
 
     static func size(of step: WelcomeStep, in flow: WelcomeFlow, extras: FeatureAccessModel?) -> NSSize {
@@ -296,6 +322,7 @@ struct WelcomeView: View {
         case .allow,
              .ready: WelcomeAllow.size(for: flow)
         case .extras: extras?.waiting == nil ? WelcomeExtras.size : WelcomeSettingsHelper.size
+        case .tour: TourPage.size
         case .read,
              .focus,
              .move,
@@ -306,7 +333,9 @@ struct WelcomeView: View {
     }
 
     var body: some View {
-        ScaledPage(natural: Self.size(of: flow.step, in: flow, extras: extras())) { page }
+        if flow.step == .tour { tour() } else {
+            ScaledPage(natural: Self.size(of: flow.step, in: flow, extras: extras())) { page }
+        }
     }
 
     @ViewBuilder private var page: some View {
@@ -327,11 +356,12 @@ struct WelcomeView: View {
         case .read:
             WelcomeRead(
                 sentences: sentences(), canUndo: flow.setup?.canUndo == true, problem: problem,
-                undo: flow.undoSetup, explore: explore, done: flow.next
+                undo: flow.undoSetup, done: flow.next
             )
         case .focus,
              .move,
              .overview,
+             .tour,
              .gap,
              .width:
             EmptyView()

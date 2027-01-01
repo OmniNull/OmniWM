@@ -25,13 +25,14 @@ These guides follow current `main`. Features newer than the latest [GitHub relea
 2. [Give OmniWM control of all apps](/guides/install/#first-launch-setup) so it can arrange your windows and hear shortcuts.
 3. Pick any [optional features](/guides/install/#optional-features) you’d like, such as pictures in Overview, or click **Next** to skip them. Then click **Arrange My Windows**.
 4. Practice with your own windows or click **End Practice**.
-5. The last page says in plain words how your desktop works now. Click a word to change it. An arrow shows where the OmniWM menu is.
+5. Take the tour. Ten short examples play by themselves on a small desktop while the keys light up. Click **Next** whenever you like, you don't have to wait for an example to end. **Try It Yourself** lets you press the same keys with your own windows.
+6. The last page says in plain words how your desktop works now. Click a word to change it. An arrow shows where the OmniWM menu is.
 
 If you know tiling already, take **Quick Setup…** on the first page. It picks a layout and keys for people who come from AeroSpace, yabai, i3 or Amethyst, or from niri or PaperWM. If you come from Rectangle or Magnet, windows share the display, you click and drag, and the macOS menu bar stays.
 
-**Undo Setup Changes** restores your old settings. Mac permissions stay as you set them. **Skip Setup** keeps your settings and leaves out practice and extras. On a fresh install that means Niri and the standard shortcuts. To go through it again, look under **More** in the OmniWM menu for **Welcome to OmniWM** or search for **Welcome** in the Command Palette.
+**Undo Setup Changes** restores your old settings. Mac permissions stay as you set them. **Skip Setup** keeps your settings and leaves out the extras, practice and the tour. On a fresh install that means Niri and the standard shortcuts. To go through it again, look under **More** in the OmniWM menu for **Welcome to OmniWM** or search for **Welcome** in the Command Palette.
 
-**Explore OmniWM…** on the last page shows what else there is, each with a shortcut or a button: the Command Palette, the window switcher, the Quake terminal, stacks and tabs, workspaces, the community store and pinned settings. You find it again under **More** in the OmniWM menu.
+The tour shows how to find any window, put windows together, change how much room windows get, set up workspaces, switch windows, drop down a terminal, choose the tiles of your menu, pin your favorite settings and add widgets from the community. It ends with the people who sponsor OmniWM. Columns, workspaces, the window switcher and the tiles can be set right there. To see an example again, choose **Explore OmniWM** under **More** in the OmniWM menu and pick it from the list.
 
 :::note[Separate Spaces]
 OmniWM needs **Displays have separate Spaces**, which is on unless you changed it. If it’s off, the second page says so. Turn it on in **System Settings > Desktop & Dock > Mission Control**, then log out of macOS and back in. OmniWM arranges no windows until then. The same page tells you when Stage Manager is on.

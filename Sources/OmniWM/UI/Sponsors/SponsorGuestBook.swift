@@ -6,6 +6,7 @@ import SwiftUI
 struct SponsorGuestBook: View {
     @Bindable var model: SponsorsModel
     let animation: Animation?
+    let isSample: Bool
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
 
@@ -65,7 +66,7 @@ struct SponsorGuestBook: View {
     private var search: some View {
         SettingsSearchBox(
             text: $model.query, prompt: "Name or GitHub username", move: { model.step($0) },
-            emptyCommand: runWithoutSearch,
+            emptyCommand: runWithoutSearch, isSample: isSample,
             open: { model.next() }
         )
         .frame(height: 34)
@@ -135,7 +136,7 @@ struct SponsorGuestBook: View {
                 }
                 .contentShape(.rect)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(SponsorButtonStyle())
             .layoutPriority(1)
             Spacer(minLength: 0)
             ViewThatFits(in: .horizontal) {
@@ -161,7 +162,7 @@ struct SponsorGuestBook: View {
             .overlay { Capsule().strokeBorder(palette.askEdge, lineWidth: 0.8) }
             .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(SponsorButtonStyle())
         .help("Open the Sponsors page on GitHub")
     }
 
@@ -196,7 +197,7 @@ private struct SponsorRow: View {
                         }
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(SponsorButtonStyle())
                     .font(.system(size: 12.5))
                     .foregroundStyle(palette.rowHandle)
                     .help("Open \(person.title) on GitHub")

@@ -224,6 +224,7 @@ final class WMController {
     private(set) lazy var spaceTracker = SpaceTracker(controller: self)
     @ObservationIgnored
     private(set) lazy var commandHandler = CommandHandler(controller: self)
+    @ObservationIgnored var onTourCommand: (@MainActor () -> Void)?
     @ObservationIgnored
     private(set) lazy var workspaceNavigationHandler = WorkspaceNavigationHandler(controller: self)
     @ObservationIgnored

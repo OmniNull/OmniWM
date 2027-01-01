@@ -8,6 +8,7 @@ enum WelcomePart: String, CaseIterable {
     case permission = "Permission"
     case extras = "Extras"
     case practice = "Practice"
+    case tour = "Tour"
 }
 
 struct WelcomeSteps: View {

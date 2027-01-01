@@ -98,7 +98,10 @@ final class CommandHandler {
     ) -> ExternalCommandResult {
         var changeStart = layoutChangeStart(recording: command, controller: controller)
         let mixedTransferSource = mixedTransferSelection(for: command, controller: controller)
-        defer { finishLayoutChange(changeStart, transfer: mixedTransferSource, controller: controller) }
+        defer {
+            finishLayoutChange(changeStart, transfer: mixedTransferSource, controller: controller)
+            controller.onTourCommand?()
+        }
         return dispatch(command, source: source, controller: controller, changeStart: &changeStart)
     }
 

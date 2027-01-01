@@ -156,10 +156,11 @@ final class WelcomeSetup {
     let settings: SettingsStore
     private(set) var errorMessage: String?
     private var undoEdit: WelcomeSetupUndo?
+    var tourEdits: SettingsUndo?
     @ObservationIgnored private var span: (before: SettingsExport, after: SettingsExport)?
 
     var canUndo: Bool {
-        undoEdit != nil
+        undoEdit != nil || tourEdits?.name != nil
     }
 
     var hasStandardShortcuts: Bool {
@@ -221,7 +222,9 @@ final class WelcomeSetup {
 
     @discardableResult
     func undo() -> Bool {
-        guard let undoEdit else { return false }
+        let undidTour = tourEdits?.name != nil
+        while tourEdits?.name != nil { tourEdits?.undo() }
+        guard let undoEdit else { return undidTour }
         var draft = settings.toExport()
         undoEdit.restore(in: &draft)
         do {

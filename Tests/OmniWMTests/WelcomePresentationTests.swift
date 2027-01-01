@@ -139,7 +139,7 @@ final class WelcomePresentationTests: XCTestCase {
             flow.arrangeWindows()
             XCTAssertEqual(fixture.starts, 1)
 
-            for step in [WelcomeStep.focus, .move, .overview, .read] {
+            for step in [WelcomeStep.focus, .move, .overview, .tour, .read] {
                 XCTAssertEqual(flow.step, step)
                 flow.next()
             }
@@ -176,7 +176,7 @@ final class WelcomePresentationTests: XCTestCase {
             flow.next()
         }
 
-        XCTAssertEqual(flow.step, .read)
+        XCTAssertEqual(flow.step, .tour)
     }
 
     func testARestartForAnExtraComesBackToItWithTheChoice() throws {
@@ -271,7 +271,7 @@ final class WelcomePresentationTests: XCTestCase {
         flow.arrangeWindows()
 
         XCTAssertEqual(fixture.starts, 1)
-        XCTAssertEqual(flow.step, .read)
+        XCTAssertEqual(flow.step, .tour)
         XCTAssertEqual(fixture.settings.workspaces.defaultLayoutType, .niri)
         XCTAssertNil(fixture.runtimeState.welcomePlan)
     }
@@ -567,6 +567,7 @@ final class WelcomePresentationTests: XCTestCase {
             case .read:
                 flow.arrange(.tiling)
                 flow.endPractice()
+                flow.next()
             default: break
             }
             XCTAssertEqual(flow.step, step)

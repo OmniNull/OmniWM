@@ -47,8 +47,11 @@ final class WelcomeFixture {
         }
     }
 
+    @MainActor
     final class Shown {
         var windows: [NSWindow] = []
+        weak var explore: ExploreWindowController?
+        weak var welcome: WelcomeWindowController?
     }
 
     let root: URL
@@ -106,7 +109,7 @@ final class WelcomeFixture {
         let permissions = permissions
         explore = ExploreWindowController(presenter: HostedWindowPresenter(
             ownedWindowRegistry: controller.ownedWindowRegistry, orderFront: { recorder.windows.append($0) }
-        ))
+        ), orderFront: { recorder.windows.append($0) }, setup: { recorder.welcome ?? .shared })
         welcome = WelcomeWindowController(registry: controller.ownedWindowRegistry, permissions: {
             Self.permissionsModel(permissions)
         }, access: { _ in
@@ -114,7 +117,9 @@ final class WelcomeFixture {
                 current: { permissions.features.contains($0) ? .granted : .unknown }, ask: { _, _ in },
                 restart: { permissions.restarts += 1 }, questionsBlocked: false
             )
-        }, exploreWindow: explore, orderFront: { recorder.windows.append($0) })
+        }, closeExplore: { recorder.explore?.close() }, orderFront: { recorder.windows.append($0) })
+        recorder.explore = explore
+        recorder.welcome = welcome
         delegate = AppDelegate()
         delegate.welcomeWindowController = welcome
         delegate.newYearGreeting = NewYearGreetingController { .distantFuture }
@@ -219,6 +224,7 @@ final class WelcomeFixture {
 
     func cleanup() {
         welcome.close()
+        explore.close()
         delegate.stopMonitorSetupPresentationObservation()
         try? FileManager.default.removeItem(at: root)
     }

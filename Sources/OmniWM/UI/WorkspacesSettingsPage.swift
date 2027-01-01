@@ -225,21 +225,6 @@ private struct SettingsWorkspaceCard: View {
     let editor: SettingsWorkspaceEditor
     let displays: SettingsDisplays
     let openShortcut: (String) -> Void
-    @State private var name: String
-    @FocusState private var isNaming: Bool
-
-    init(
-        workspace: WorkspaceConfiguration,
-        editor: SettingsWorkspaceEditor,
-        displays: SettingsDisplays,
-        openShortcut: @escaping (String) -> Void
-    ) {
-        self.workspace = workspace
-        self.editor = editor
-        self.displays = displays
-        self.openShortcut = openShortcut
-        _name = State(initialValue: workspace.displayName ?? "")
-    }
 
     private var shortcut: HotkeyBinding? {
         guard let number = WorkspaceIDPolicy.workspaceNumber(from: workspace.name) else { return nil }
@@ -253,21 +238,13 @@ private struct SettingsWorkspaceCard: View {
             HStack {
                 Text("Name or emoji")
                 Spacer(minLength: 12)
-                TextField("Name or emoji", text: $name, prompt: Text("Only the number"))
-                    .textFieldStyle(.plain)
-                    .padding(.horizontal, 10)
-                    .frame(width: 210, height: 30)
-                    .background(.primary.opacity(0.07), in: .rect(cornerRadius: 9))
-                    .focused($isNaming)
-                    .onSubmit(rename)
-                    .onChange(of: isNaming) { _, isNaming in if !isNaming { rename() } }
-                    .onChange(of: workspace.displayName) { _, next in name = next ?? "" }
+                SettingsWorkspaceNameField(workspace: workspace, editor: editor, width: 210)
             }
             .settingsField(.workspaces, row: row, leaf: "displayName")
             HStack {
                 Text("Home display")
                 Spacer(minLength: 12)
-                homeMenu
+                SettingsWorkspaceHomeMenu(workspace: workspace, editor: editor, displays: displays)
             }
             .settingsField(.workspaces, row: row, leaf: "monitorAssignment")
             Text(homeCaption).font(.caption).foregroundStyle(.secondary)
@@ -295,7 +272,6 @@ private struct SettingsWorkspaceCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .settingsPanel(cornerRadius: 20, tint: .blue)
-        .onDisappear(perform: rename)
     }
 
     private var header: some View {
@@ -334,7 +310,66 @@ private struct SettingsWorkspaceCard: View {
         }
     }
 
-    private var homeMenu: some View {
+    private var homeCaption: String {
+        switch workspace.monitorAssignment {
+        case .main: "Moves along when another display becomes the main one."
+        case .secondary,
+             .tertiary: "Counts the displays that are connected, in the order under Displays."
+        case let .specificDisplay(output):
+            if let monitor = output.resolveMonitor(in: displays.monitors) {
+                if !displays.isManaged(monitor) {
+                    "OmniWM leaves this display alone. The workspace stays on another display."
+                } else if monitor.displayUUID == nil {
+                    "macOS can only identify this display for the current session."
+                } else {
+                    "Returns to this display when you reconnect it."
+                }
+            } else {
+                "\(output.name) isn’t connected. The workspace stays on another display."
+            }
+        }
+    }
+}
+
+struct SettingsWorkspaceNameField: View {
+    let workspace: WorkspaceConfiguration
+    let editor: SettingsWorkspaceEditor
+    let width: CGFloat
+    @State private var name: String
+    @FocusState private var isNaming: Bool
+
+    init(workspace: WorkspaceConfiguration, editor: SettingsWorkspaceEditor, width: CGFloat) {
+        self.workspace = workspace
+        self.editor = editor
+        self.width = width
+        _name = State(initialValue: workspace.displayName ?? "")
+    }
+
+    var body: some View {
+        TextField("Name or emoji", text: $name, prompt: Text("Only the number"))
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 10)
+            .frame(width: width, height: 30)
+            .background(.primary.opacity(0.07), in: .rect(cornerRadius: 9))
+            .focused($isNaming)
+            .onSubmit(rename)
+            .onChange(of: isNaming) { _, isNaming in if !isNaming { rename() } }
+            .onChange(of: workspace.displayName) { _, next in name = next ?? "" }
+            .onDisappear(perform: rename)
+    }
+
+    private func rename() {
+        guard name != workspace.displayName ?? "" else { return }
+        editor.rename(workspace, to: name)
+    }
+}
+
+struct SettingsWorkspaceHomeMenu: View {
+    let workspace: WorkspaceConfiguration
+    let editor: SettingsWorkspaceEditor
+    let displays: SettingsDisplays
+
+    var body: some View {
         let home = WorkspaceHomeSelection(workspace.monitorAssignment, monitors: displays.monitors)
         return Menu {
             ForEach([MonitorAssignment.main, .secondary, .tertiary], id: \.self) { role in
@@ -355,33 +390,8 @@ private struct SettingsWorkspaceCard: View {
         .fixedSize()
     }
 
-    private var homeCaption: String {
-        switch workspace.monitorAssignment {
-        case .main: "Moves along when another display becomes the main one."
-        case .secondary,
-             .tertiary: "Counts the displays that are connected, in the order under Displays."
-        case let .specificDisplay(output):
-            if let monitor = output.resolveMonitor(in: displays.monitors) {
-                if !displays.isManaged(monitor) {
-                    "OmniWM leaves this display alone. The workspace stays on another display."
-                } else if monitor.displayUUID == nil {
-                    "macOS can only identify this display for the current session."
-                } else {
-                    "Returns to this display when you reconnect it."
-                }
-            } else {
-                "\(output.name) isn’t connected. The workspace stays on another display."
-            }
-        }
-    }
-
     private func live(on assignment: MonitorAssignment) {
         editor.move(workspace, to: assignment)
-    }
-
-    private func rename() {
-        guard name != workspace.displayName ?? "" else { return }
-        editor.rename(workspace, to: name)
     }
 }
 

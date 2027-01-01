@@ -10,14 +10,19 @@ struct SettingsSearchBox: View {
     var place: SettingsDestination?
     var move: (Int) -> Void = { _ in }
     var emptyCommand: (Selector) -> Bool = { _ in false }
+    var isSample = false
     let open: () -> Void
 
     var body: some View {
         HStack(spacing: 7) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            SettingsSearchInput(
-                text: $text, prompt: prompt, place: place, move: move, emptyCommand: emptyCommand, open: open
-            )
+            if isSample {
+                Text(prompt).foregroundStyle(.tertiary).frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                SettingsSearchInput(
+                    text: $text, prompt: prompt, place: place, move: move, emptyCommand: emptyCommand, open: open
+                )
+            }
             if text.isEmpty {
                 Text("⌘F").foregroundStyle(.tertiary)
             } else {

@@ -115,7 +115,7 @@ struct WelcomeSampleDesktop: View {
     }
 }
 
-private struct WelcomeSampleTitleBar: View {
+struct WelcomeSampleTitleBar: View {
     let title: String
     let unit: CGFloat
 
@@ -136,7 +136,7 @@ private struct WelcomeSampleTitleBar: View {
     }
 }
 
-private struct WelcomeSampleCalendar: View {
+struct WelcomeSampleCalendar: View {
     let date: Date
     let unit: CGFloat
 
