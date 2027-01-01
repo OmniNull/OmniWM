@@ -30,7 +30,8 @@ final class SurfaceReconciler {
     var frameRegistrationsAvailableForTesting: Bool?
     fileprivate let borderApplier: BorderSurfaceApplier
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
-    private let scratchpadBackdropManager = ScratchpadBackdropManager()
+    let scratchpadBackdropManager = ScratchpadBackdropManager()
+    var showsScratchpadBackdrops = false
     private let statusBarSettings: StatusBarSettings
     private let applyTabRails: TabRailApply
     private let applyNativeFullscreenPlaceholders: NativeFullscreenPlaceholderApply
@@ -276,7 +277,7 @@ extension SurfaceReconciler {
         if forceOrdering {
             applyTabRails(controller, appliedScene.tabRails, true)
             applyNativeFullscreenPlaceholders(controller, appliedScene.placeholders, true)
-            scratchpadBackdropManager.apply(appliedScene.scratchpadBackdrops, forceOrdering: true)
+            if showsScratchpadBackdrops { scratchpadBackdropManager.reorder() }
         }
         appliedScene.border = outcome.didApply ? desiredBorder : nil
         if outcome.needsWindowLevelRetry {
@@ -323,7 +324,9 @@ extension SurfaceReconciler {
             applyNativeFullscreenPlaceholders(controller, desired.placeholders, forceOrdering)
         }
         parkingEdgeMaskManager.apply(desired.parkingEdgeMasks)
-        scratchpadBackdropManager.apply(desired.scratchpadBackdrops, forceOrdering: forceOrdering)
+        if showsScratchpadBackdrops || controller.workspaceManager.revealedScratchpadIndex() != nil {
+            reconcileScratchpadBackdrops(on: controller, forceOrdering: forceOrdering)
+        }
         if showsDragSign { controller.mouseEventHandler.refreshDragLanding() }
         appliedScene = desired
         controller.publishPointerEdgeTopology()
@@ -452,6 +455,7 @@ extension SurfaceReconciler {
         cleanupBorder()
         parkingEdgeMaskManager.removeAll()
         scratchpadBackdropManager.removeAll()
+        showsScratchpadBackdrops = false
         nativeFullscreenState.cleanup()
         appliedScene = .empty
         controller?.scriptLayoutObserver?.layoutBaseline = .waitingForServices

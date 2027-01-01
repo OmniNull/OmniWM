@@ -102,7 +102,6 @@ struct DesiredSurfaceScene: Equatable {
     var bars: [DesiredBarSurface] = []
     var islands: [DesiredIslandSurface] = []
     var parkingEdgeMasks: [DesiredParkingEdgeMask] = []
-    var scratchpadBackdrops: [DesiredScratchpadBackdrop] = []
     var niriColumns: [WorkspaceDescriptor.ID: NiriColumnSummary] = [:]
     var niriColumnsAreFlexOnly = false
 

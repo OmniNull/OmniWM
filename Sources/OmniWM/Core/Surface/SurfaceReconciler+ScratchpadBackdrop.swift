@@ -40,6 +40,13 @@ extension SurfaceReconciler {
         }
         manager.onPress = { [weak self] in self?.controller?.dismissScratchpad(on: $0) }
     }
+
+    func reconcileScratchpadBackdrops(on controller: WMController, forceOrdering: Bool) {
+        let world = WorldView(controller: controller)
+        let backdrops = world.hasStartedServices ? world.scratchpadBackdrops() : []
+        showsScratchpadBackdrops = !backdrops.isEmpty
+        scratchpadBackdropManager.apply(backdrops, forceOrdering: forceOrdering)
+    }
 }
 
 extension WMController {

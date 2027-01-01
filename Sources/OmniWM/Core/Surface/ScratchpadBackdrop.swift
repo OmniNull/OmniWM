@@ -59,6 +59,7 @@ enum ScratchpadBackdropRegion {
 @MainActor
 final class ScratchpadBackdropManager {
     private var panels: [Monitor.ID: ScratchpadBackdropPanel] = [:]
+    private var applied: [DesiredScratchpadBackdrop] = []
     var animationsEnabled: @MainActor () -> Bool = { true }
     var memberFrames: @MainActor ([WindowToken]) -> [CGRect] = { _ in [] }
     var onPress: @MainActor (Monitor.ID) -> Void = { _ in }
@@ -68,6 +69,7 @@ final class ScratchpadBackdropManager {
     }
 
     func apply(_ backdrops: [DesiredScratchpadBackdrop], forceOrdering: Bool) {
+        applied = backdrops
         for (id, panel) in panels where !backdrops.contains(where: { $0.monitorId == id }) {
             panel.leave(animated: animationsEnabled())
         }
@@ -78,7 +80,12 @@ final class ScratchpadBackdropManager {
         }
     }
 
+    func reorder() {
+        apply(applied, forceOrdering: true)
+    }
+
     func removeAll() {
+        applied = []
         for panel in panels.values {
             panel.destroy()
         }
