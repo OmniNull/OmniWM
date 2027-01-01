@@ -82,7 +82,7 @@ Dragging an edge or corner resizes a Niri tile in either orientation. The double
 - With **The window you’re in** set to **Always**, a left or right edge double-click widens the column by the same amount and keeps it centred, so it doesn't reach the screen edge.
 - A title-bar double-click puts the column back at its earlier width and place. If you resize it while it's at full width, the next double-click goes to full width again.
 - Double-clicks on buttons, including a tab’s close button, and text fields in a title bar still go to the app.
-- **Next Size** (`Option + .`) and **Previous Size** (`Option + ,`) step through the preset widths around the column's centre. The cycle starts from the window's width: if that is visually a preset, the first step goes to the next one. A full cycle from a preset brings the window back to the width and place it started at.
+- **Next Size** (`Control + Option + S`) and **Previous Size** (`Control + Option + Shift + S`) step through the preset widths around the column's centre. The cycle starts from the window's width: if that is visually a preset, the first step goes to the next one. A full cycle from a preset brings the window back to the width and place it started at.
 
 **Next Column or Row Size** and **Previous Column or Row Size** also cycle through preset widths. All four commands can skip presets that would leave the width unchanged because a window is already at its minimum size. If no preset gives a distinct width, the cycle advances to its usual next stop.
 
@@ -110,7 +110,7 @@ At the edge between two displays, the pointer holds for a moment while the strip
 
 ## Undo and Redo
 
-**Undo** (`Option + Command + Z`) takes back the last change to the windows in the workspace in front: a move, a stack, a resize or a column turned into tabs, from the mouse or the keyboard. Press it again to go further back, up to 20 changes. **Redo** (`Option + Shift + Command + Z`) puts back what Undo took back. Both keys can be changed under **Undo and redo for windows** in **Settings > Windows**. They work on every Niri workspace, on portrait displays too.
+**Undo** (`Control + Option + Z`) takes back the last change to the windows in the workspace in front: a move, a stack, a resize or a column turned into tabs, from the mouse or the keyboard. Press it again to go further back, up to 20 changes. **Redo** (`Control + Option + Shift + Z`) puts back what Undo took back. Both keys can be changed under **Undo and redo for windows** in **Settings > Windows**. They work on every Niri workspace, on portrait displays too.
 
 - Each workspace keeps its own history.
 - A move to another workspace or display can be undone on either side, and undoing it changes the other workspace too, even one that isn't on screen. A swap between two displays is undone on both.
@@ -139,5 +139,5 @@ All in **Settings → Windows**, with **Scrolling columns** selected. The config
 | **Windows pulled out or gathered** (`keepSizeOnUnstack`) | A window moved out of a stack, or gathered into a new column, takes the size of the column it came from | Off |
 | **Workspaces moved to another display** (`keepSizesOnDisplayMove`) | A workspace moved to another display keeps its automatically sized columns as they are | Off |
 | **When these settings change** (`keepSizesOnSettingsChange`) | Changing Visible columns or the default span leaves open columns as they are | Off |
-| **Undo** | Take back the last change to the windows in this workspace | `Option + Command + Z` |
-| **Redo** | Put back what Undo took back | `Option + Shift + Command + Z` |
+| **Undo** | Take back the last change to the windows in this workspace | `Control + Option + Z` |
+| **Redo** | Put back what Undo took back | `Control + Option + Shift + Z` |

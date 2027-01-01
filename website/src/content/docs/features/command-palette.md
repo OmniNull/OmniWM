@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Open the palette with `Control + Option + Space` (configurable with the other [keyboard shortcuts](/guides/keyboard-shortcuts/)) and search windows, app menus, clipboard history, OmniWM commands, applications, or files from one shared surface.
+Open the palette with `Control + Option + P` (configurable with the other [keyboard shortcuts](/guides/keyboard-shortcuts/)) and search windows, app menus, clipboard history, OmniWM commands, applications, or files from one shared surface.
 
 ## Modes
 
@@ -22,7 +22,7 @@ The palette has six modes with these default shortcuts.
 
 ## Unified search
 
-Unified search runs one query across several modes at once, the way Alfred and Spotlight do. Turn on **Search everything at once** in **Settings > Palette**, or set `commandPalette.unifiedSearch = true` in `settings.luau`. Open Command Palette (`Control + Option + Space`) then shows unified search, with no mode tabs. The per-mode actions, **Command Palette: Windows** through **Command Palette: Files**, still open one mode with its previews, chips and pin and delete actions. That is true whether they come from a shortcut, IPC, an OmniShell launcher widget, or Commands mode.
+Unified search runs one query across several modes at once, the way Alfred and Spotlight do. Turn on **Search everything at once** in **Settings > Palette**, or set `commandPalette.unifiedSearch = true` in `settings.luau`. Open Command Palette (`Control + Option + P`) then shows unified search, with no mode tabs. The per-mode actions, **Command Palette: Windows** through **Command Palette: Files**, still open one mode with its previews, chips and pin and delete actions. That is true whether they come from a shortcut, IPC, an OmniShell launcher widget, or Commands mode.
 
 - **Searched modes** decide which modes unified search covers and the order of their groups. The defaults are Windows, Launcher, Commands, and Files. Menu reads the frontmost app's menus each time the palette opens. Clipboard needs clipboard history turned on.
 - Before you type, unified search lists windows in focus-history order, as Windows mode does. When Windows is not a searched mode, the palette stays collapsed until you type, even with **Show results right away** on.

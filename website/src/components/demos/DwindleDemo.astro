@@ -13,8 +13,8 @@ import Keycap from './Keycap.astro';
     <MockWindow class="dw dw-5" title="Music" variant="plain" />
     <MockWindow class="dw dw-6" title="Slack" variant="plain" />
   </MockDesktop>
-  <div class="keys"><Keycap id="dk" keys={['⌥', '⏎']} label="Fullscreen" /></div>
-  <p class="caption">Each window bisects the focused tile — ⌥⏎ takes any tile fullscreen and back.</p>
+  <div class="keys"><Keycap id="dk" keys={['⌃', '⌥', '⏎']} label="Fullscreen" /></div>
+  <p class="caption">Each new window splits the focused tile in two. Control + Option + Return toggles full screen.</p>
 </div>
 
 <style is:global>

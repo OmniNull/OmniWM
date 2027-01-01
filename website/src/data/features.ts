@@ -100,7 +100,7 @@ export const features: Feature[] = [
     title: 'Move edge',
     kicker: 'Across displays',
     blurb:
-      'Enable Move Window Across Monitor at Edge and your monitors become one big canvas. At the edge of a layout, the same Move keystroke carries the window onto the next display — layouts on both sides adapt, and focus travels with it.',
+      'Turn on “At the edge, windows move to the next display”. When you reach the edge, press the same Move shortcut again to take the window to the next display. Both layouts adjust and focus follows the window.',
     kbHref: '/guides/multi-monitor/#per-monitor-behavior',
   },
 ];
@@ -133,7 +133,7 @@ export interface ExtraFeature {
 
 export const extraFeatures: ExtraFeature[] = [
   { name: 'Live settings reload', detail: 'settings.luau re-applies the moment you save it', href: '/config/configuration/' },
-  { name: 'Hyper key', detail: 'One held key or mouse button becomes ⌃⌥⇧⌘', href: '/guides/keyboard-shortcuts/' },
+  { name: 'Hyper key', detail: 'Hold one key or mouse button for several modifiers', href: '/guides/keyboard-shortcuts/' },
   { name: 'Clipboard history', detail: 'Local, deduplicated history inside the palette', href: '/features/command-palette/' },
   { name: 'App rules', detail: 'Route apps to workspaces, float them, size them', href: '/features/app-rules/' },
   { name: 'Native tabs', detail: 'macOS window tabs, fully managed' },

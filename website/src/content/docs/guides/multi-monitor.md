@@ -90,5 +90,5 @@ Some displays aren't meant for your windows, such as a virtual display an automa
 Every workspace has a home monitor, shown as **Home display** in Settings, and every connected display needs at least one workspace assigned to it for cross-display window moves to have a destination. The `Move Workspace to Monitor on Left / Right / Above / Below` actions target the active workspace and intentionally use the same temporary runtime override as `omniwmctl workspace move-to-monitor --force` — they do not rewrite the workspace's home monitor or swap workspaces, and unsafe fullscreen, hidden-app, scratchpad, or focus states still block the move. See the [CLI reference](/reference/cli/overview/) for the scripted equivalent.
 
 :::note
-The monitor-related shortcuts (`Focus Next Monitor in Order`, `Focus Last Active Monitor`, and the move actions above) are listed with their defaults in [Keyboard Shortcuts](/guides/keyboard-shortcuts/).
+You can use Control + Option + 1 through 9 to reach workspaces on any display. To give **Focus Next Monitor in Order**, **Focus Last Active Monitor** or a [move command](/guides/keyboard-shortcuts/#monitor) its own key, open **Settings → Shortcuts**. Both sets leave these commands free.
 :::
