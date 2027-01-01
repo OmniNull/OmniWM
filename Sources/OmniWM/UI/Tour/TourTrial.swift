@@ -228,14 +228,14 @@ final class TourTrial: NSObject {
         }
     }
 
-    var shortcut: String? {
+    var shortcut: HotkeyTrigger? {
         if case .bring = step {
-            return controller.presentationShortcuts().chords(for: .paletteShortcut(.alternate)).first?
-                .humanReadableString
+            return controller.presentationShortcuts().chords(for: .paletteShortcut(.alternate)).first
+                .map(HotkeyTrigger.chord)
         }
         guard let command else { return nil }
-        return display
-            .shortcut(for: command) ?? (step == .openPalette ? display.shortcut(for: .openCommandPalette) : nil)
+        return display.trigger(for: command)
+            ?? (step == .openPalette ? display.trigger(for: .openCommandPalette) : nil)
     }
 
     func perform() {

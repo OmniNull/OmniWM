@@ -7,7 +7,7 @@ import Foundation
 struct TourLesson {
     struct Row: Equatable {
         var icon: String?
-        var keys: String?
+        var keys: [String]?
         let text: String
     }
 
@@ -45,14 +45,13 @@ struct TourCourse {
         runsAcross ? "column" : "row"
     }
 
-    func keys(_ command: HotkeyCommand) -> String? {
+    func keys(_ command: HotkeyCommand) -> [String]? {
         guard settings.hotkeysEnabled else { return nil }
-        return settings.hotkeyBindings.first { $0.command == command && !$0.binding.isUnassigned }?
-            .binding.humanReadableString.replacing("Grave", with: "`")
+        return settings.hotkeyBindings.first { $0.command == command && !$0.binding.isUnassigned }?.binding.caps
     }
 
-    func keys(inPalette shortcut: PaletteShortcut) -> String? {
-        controller.presentationShortcuts().chords(for: .paletteShortcut(shortcut)).first?.humanReadableString
+    func keys(inPalette shortcut: PaletteShortcut) -> [String]? {
+        controller.presentationShortcuts().chords(for: .paletteShortcut(shortcut)).first?.caps
     }
 
     func opening(_ columns: TourScene.Column..., focus: TourScene.Window) -> TourScene {

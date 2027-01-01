@@ -15,8 +15,8 @@ struct TourTrialCard: View {
                     Text(progress).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                     Text(title).font(.system(size: 18, weight: .bold)).lineLimit(2)
                         .accessibilityAddTraits(.isHeader)
-                    if let shortcut = trial.shortcut {
-                        TourKeys(shortcut: shortcut)
+                    if let caps = trial.shortcut?.caps {
+                        TourKeys(caps: caps)
                     } else if trial.command != nil {
                         detail(
                             trial.display.controller.settings.hotkeysEnabled

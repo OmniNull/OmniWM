@@ -86,9 +86,13 @@ struct SettingsLuauDocument {
         let active = HyperKeyModifiers(carbonMask: KeySymbolMapper.hyperModifiers) ?? .default
         defer { KeySymbolMapper.setHyperKeyModifiers(active) }
         let defaults = try defaultFields.get()
-        return try SettingsFileModel(from: SettingsLuauDecoder(
+        var export = try SettingsFileModel(from: SettingsLuauDecoder(
             value: tree, defaults: defaults, reportUnknown: reportUnknown
         )).toSettingsExport()
+        if tree["hotkeys"] == nil, let set = export.hotkeySet {
+            export.hotkeyBindings = HotkeyBindingRegistry.defaults(in: set)
+        }
+        return export
     }
 
     func hasLiteral(at path: [String]) -> Bool {

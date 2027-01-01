@@ -153,6 +153,12 @@ extension SettingsSearchIndex {
             ]
         ),
         setting(
+            "Shortcut set",
+            section: .hotkeys,
+            anchor: "Shortcut Set",
+            words: ["Arrow keys", "Vim keys", "HJKL", "Hold", "Control", "Option", "AeroSpace", "yabai", "main key"]
+        ),
+        setting(
             "Shortcuts back to the defaults",
             section: .hotkeys,
             anchor: "Reset to Defaults",

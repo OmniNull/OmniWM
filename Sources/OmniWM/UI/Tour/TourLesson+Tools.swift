@@ -48,7 +48,7 @@ extension TourCourse {
             rows: [
                 .init(keys: keys(.openCommandPalette), text: "Open it"),
                 .init(
-                    keys: Self.word.uppercased().map(String.init).joined(separator: "+"),
+                    keys: Self.word.uppercased().map(String.init),
                     text: "In Windows, type a few letters"
                 ),
                 .init(keys: keys(inPalette: .alternate), text: "Bring it beside your window")
@@ -74,8 +74,8 @@ extension TourCourse {
             )
         }
         let shortcuts = settings.windowSwitcher.export().shortcuts
-        let keys = shortcuts.optionTab != .disabled ? "Option+Tab" : shortcuts
-            .commandTab != .disabled ? "Command+Tab" : nil
+        let keys = shortcuts.optionTab != .disabled ? ["Option", "Tab"] : shortcuts
+            .commandTab != .disabled ? ["Command", "Tab"] : nil
         return TourLesson(
             text: keys == nil ? "Choose a shortcut to switch between windows, even two from the same app."
                 :

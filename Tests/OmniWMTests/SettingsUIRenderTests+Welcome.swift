@@ -15,7 +15,7 @@ import XCTest
             try await fixture.prepare()
             do {
                 let setup = WelcomeSetup(settings: fixture.settings)
-                let preset = WelcomePreset(.tiling, animations: true, replaceShortcuts: true)
+                let preset = WelcomePreset(.tiling, animations: true)
                 let monitor = try XCTUnwrap(fixture.controller.workspaceManager.monitors.first)
                 let desk = WelcomeDesk(
                     setup: setup, display: WelcomeDisplay(monitor, of: fixture.controller), adjust: { _ in }

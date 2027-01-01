@@ -47,6 +47,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationDidFinishLaunching(_: Notification) {
         AppPresence.shared.launched()
+        KeyboardLegends.followCurrentLayout()
         _ = OmniWMBuildInfo.executableSHA256
         bootstrapApplication()
     }
@@ -107,12 +108,14 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     private func beginWelcome(runtimeState: RuntimeStateStore, permissions: LaunchPermissionsModel) {
         let flow = WelcomeFlow(
             reason: runtimeState.welcomePresented ? .permissionsOnly : .firstRun, permissions: permissions,
-            plan: runtimeState.welcomePresented ? nil : runtimeState.welcomePlan
+            plan: runtimeState.welcomePresented ? nil : runtimeState.welcomePlan,
+            isNewSetup: !SettingsFilePersistence.hasSettings(in: OmniWMStoragePaths.live.configDirectory)
         )
         flow.remember = { runtimeState.welcomePlan = $0 }
         welcomeWindowController.begin(
             flow, runtimeState: runtimeState,
             start: { [weak self] in
+                KeyboardLegends.followCurrentLayout()
                 self?.finishBootstrap(runtimeState: runtimeState)
             },
             quit: { NSApplication.shared.terminate(nil) }
@@ -122,7 +125,6 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     func finishBootstrap(runtimeState: RuntimeStateStore) {
         guard !didFinishBootstrap else { return }
         didFinishBootstrap = true
-
         let storagePaths = OmniWMStoragePaths.live
         let settings = TOMLImportLaunch.loadSettings(
             configDirectory: storagePaths.configDirectory, runtimeState: runtimeState

@@ -172,7 +172,7 @@ private struct TourRow: View {
                 Image(systemName: icon).font(.system(size: 15, weight: .medium)).frame(width: 26)
                     .foregroundStyle(isPressed ? AnyShapeStyle(Color.tourAccent) : AnyShapeStyle(.primary))
             } else if let keys = row.keys {
-                TourKeys(shortcut: keys, isPressed: isPressed)
+                TourKeys(caps: keys, isPressed: isPressed)
             } else {
                 Text("No key yet").font(.system(size: 12)).foregroundStyle(.tertiary)
             }

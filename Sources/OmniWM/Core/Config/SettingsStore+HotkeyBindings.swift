@@ -2,6 +2,26 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 extension SettingsStore {
+    func forgetTriggersThatLeftHyper() {
+        guard !triggersFollowingHyper.isEmpty else { return }
+        for row in hotkeyBindings where triggersFollowingHyper[row.id] != row.binding {
+            triggersFollowingHyper[row.id] = nil
+        }
+    }
+
+    func applyHyperKeyModifiers(_ modifiers: HyperKeyModifiers) {
+        guard modifiers != hyperKeyModifiersStorage else { return }
+        let moved = HotkeyBindingRegistry.retargetingHyperChords(
+            hotkeyBindings, in: hotkeySet, following: triggersFollowingHyper, to: modifiers
+        )
+        for (old, new) in zip(hotkeyBindings, moved) where old.binding != new.binding {
+            triggersFollowingHyper[new.id] = new.binding
+        }
+        hyperKeyModifiersStorage = modifiers
+        hotkeyBindings = moved
+        scheduleSave()
+    }
+
     func isCommandFeatureEnabled(_ command: HotkeyCommand) -> Bool {
         switch command {
         case .presentation(.overview): overview.enabled
@@ -35,7 +55,8 @@ extension SettingsStore {
     }
 
     func resetBindings(for commandId: String) {
-        guard let defaultBinding = HotkeyBindingRegistry.defaultBinding(for: commandId),
+        triggersFollowingHyper[commandId] = nil
+        guard let defaultBinding = HotkeyBindingRegistry.defaultBinding(for: commandId, in: hotkeySet),
               let index = hotkeyBindings.firstIndex(where: { $0.id == commandId })
         else { return }
         hotkeyBindings[index] = defaultBinding
@@ -61,7 +82,9 @@ struct DynamicHotkeyInputs: Equatable {
 extension SettingsStore {
     func resetHotkeysToDefaults() {
         hyperKeyModifiers = SettingsStore.defaultExport.hyperKeyModifiers
-        hotkeyBindings = withDynamicHotkeys(HotkeyBindingRegistry.defaults())
+        hotkeySet = hotkeySet?.printed(on: .now)
+        hotkeyBindings = withDynamicHotkeys(HotkeyBindingRegistry.defaults(in: hotkeySet))
+        triggersFollowingHyper = [:]
         systemHyperTrigger = SettingsStore.defaultExport.systemHyperTrigger
     }
 

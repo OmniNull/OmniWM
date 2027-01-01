@@ -40,10 +40,14 @@ struct WelcomeDisplay {
     }
 
     func shortcut(for command: HotkeyCommand) -> String? {
+        trigger(for: command)?.printedNames
+    }
+
+    func trigger(for command: HotkeyCommand) -> HotkeyTrigger? {
         guard controller.settings.hotkeysEnabled else { return nil }
         return controller.hotkeys.configuration.bindings.first {
             $0.command == command && !$0.binding.isUnassigned
-        }?.binding.humanReadableString
+        }?.binding
     }
 
     private var hasOwnSplitGap: Bool {

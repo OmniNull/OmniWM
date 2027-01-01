@@ -33,6 +33,7 @@ struct WelcomePlan: Codable, Equatable {
 
     var preset: WelcomePreset?
     var practices: Bool
+    var shortcuts: WelcomeShortcuts?
     var isApplied: Bool?
     var hasPassedExtras: Bool?
 
@@ -54,6 +55,7 @@ final class WelcomeFlow {
     @ObservationIgnored private let permissions: LaunchPermissionsModel
     @ObservationIgnored private var hasPassedExtras: Bool
     @ObservationIgnored private let findObstacles: @MainActor () -> [WelcomeObstacle]
+    @ObservationIgnored private let isNewSetup: Bool
     @ObservationIgnored var offersExtras: @MainActor () -> Bool = { true }
     @ObservationIgnored var start: (@MainActor () -> Void)?
     @ObservationIgnored var remember: (@MainActor (WelcomePlan?) -> Void)?
@@ -62,12 +64,14 @@ final class WelcomeFlow {
 
     init(
         reason: WelcomeReason, permissions: LaunchPermissionsModel, plan: WelcomePlan? = nil,
-        setup: WelcomeSetup? = nil, obstacles: @escaping @MainActor () -> [WelcomeObstacle] = WelcomeObstacle.current
+        setup: WelcomeSetup? = nil, isNewSetup: Bool = false,
+        obstacles: @escaping @MainActor () -> [WelcomeObstacle] = WelcomeObstacle.current
     ) {
         self.reason = reason
         self.permissions = permissions
         self.plan = plan
         self.setup = setup
+        self.isNewSetup = isNewSetup
         findObstacles = obstacles
         stage = permissions.stage
         hasPassedExtras = plan?.hasPassedExtras == true
@@ -97,10 +101,29 @@ final class WelcomeFlow {
     }
 
     var quickPreset: WelcomePreset {
-        WelcomePreset(
-            .tiling, animations: setup?.settings.animationsEnabled ?? true,
-            replaceShortcuts: setup?.hasStandardShortcuts ?? true
-        )
+        WelcomePreset(.tiling, animations: setup?.settings.animationsEnabled ?? true)
+    }
+
+    var shortcuts: WelcomeShortcuts? {
+        get { plan?.isApplied == true ? nil : plan?.shortcuts }
+        set {
+            plan?.shortcuts = newValue
+            remember?(plan)
+            permissionsChanged()
+        }
+    }
+
+    private func startingShortcuts(for preset: WelcomePreset) -> WelcomeShortcuts? {
+        var shortcuts: WelcomeShortcuts
+        if let settings = setup?.settings {
+            guard let set = settings.hotkeySet else { return nil }
+            shortcuts = WelcomeShortcuts(isOn: settings.hotkeysEnabled, set: set)
+        } else {
+            guard isNewSetup else { return nil }
+            shortcuts = WelcomeShortcuts()
+        }
+        if preset.usesLetters { shortcuts.set.directions = .vim }
+        return shortcuts
     }
 
     func resume() {
@@ -165,7 +188,7 @@ final class WelcomeFlow {
         self.setup = setup
         setup.dismissError()
         guard let preset = plan?.preset else { return }
-        guard setup.apply(preset) else {
+        guard setup.apply(preset, shortcuts: plan?.shortcuts) else {
             plan = nil
             return
         }
@@ -240,13 +263,17 @@ final class WelcomeFlow {
     private func look() {
         permissions.refresh()
         stage = permissions.stage
-        obstacles = reason == .permissionsOnly ? [] : findObstacles()
+        obstacles = reason == .permissionsOnly ? [] : findObstacles().filter { obstacle in
+            guard case .sameKeys = obstacle else { return true }
+            return shortcuts.map { $0.isOn && $0.set.hold == .controlOption } == true
+        }
     }
 
     private func proceed(with plan: WelcomePlan) {
         guard !isStarting else { return }
         if step == .choose || step == .quick { origin = step }
         self.plan = plan
+        self.plan?.shortcuts = plan.preset.flatMap(startingShortcuts)
         if hasPassedExtras { self.plan?.hasPassedExtras = true }
         remember?(self.plan)
         look()

@@ -117,7 +117,7 @@ final class TourTrialTests: XCTestCase {
         let binding = try XCTUnwrap(controller.settings.hotkeyBindings.first {
             $0.command == .move(.left) && !$0.binding.isUnassigned
         })
-        XCTAssertEqual(trial.shortcut, binding.binding.humanReadableString)
+        XCTAssertEqual(trial.shortcut, binding.binding)
         controller.settings.hotkeysEnabled = false
         XCTAssertNil(trial.shortcut)
         controller.settings.hotkeysEnabled = true

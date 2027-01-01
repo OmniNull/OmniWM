@@ -100,7 +100,7 @@ final class WelcomeButtonsTests: XCTestCase {
     func testTheWindowFollowsWhenAnObstacleGoesAway() throws {
         let fixture = WelcomeFixture()
         defer { fixture.cleanup() }
-        fixture.obstacles = WelcomeObstacle.allCases
+        fixture.obstacles = [.sharedSpaces, .stageManager]
         let flow = fixture.begin()
         flow.choose(.tiling)
         XCTAssertEqual(flow.step, .ready)

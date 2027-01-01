@@ -1070,8 +1070,8 @@ OmniWM checks for new releases once a day and never installs anything on its own
 
 1. Turn on `Displays have separate Spaces` and log out and back in if it was off
 2. Open OmniWM and pick a layout. Use `Toggle Workspace Layout` to switch between Niri and Dwindle later.
-3. [Give OmniWM control of all apps](https://omniwm.app/guides/install/#first-launch-setup), then click **Arrange My Windows**. You can skip all the extras.
-4. `Option + 1-9` switches workspaces and `Option + Shift + 1-9` moves the focused window; the rest is in [Keyboard Shortcuts](https://omniwm.app/guides/keyboard-shortcuts/)
+3. [Give OmniWM control of all apps](https://omniwm.app/guides/install/#first-launch-setup). On **OmniWM is ready**, choose **Arrow keys** or **Vim keys**, then click **Arrange My Windows**.
+4. Hold **Control + Option** and press **1** through **9** to switch workspaces. Add **Shift** to send the focused window there. See [Keyboard Shortcuts](https://omniwm.app/guides/keyboard-shortcuts/) or [bring your keys from another app](https://omniwm.app/guides/coming-from-another-app/).
 
 Settings live in `~/.config/omniwm/settings.luau` and reload when you save it. More in the [full quick start](https://omniwm.app/guides/quick-start/).
 

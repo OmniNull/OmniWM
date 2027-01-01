@@ -42,15 +42,14 @@ struct WelcomeSetupUndo {
         [
             Field(\.defaultLayoutType), Field(\.gaps.size), Field(\.niri.centerFocusedColumn),
             Field(\.niri.singleWindowFit), Field(\.dwindle.singleWindowFit), Field(\.focus.followsMouse),
-            Field(\.animationsEnabled), Field(\.workspaceBar.enabled), Field(\.hotkeysEnabled),
+            Field(\.animationsEnabled), Field(\.workspaceBar.enabled), Field(\.hotkeysEnabled), Field(\.hotkeySet),
             Field(\.borders.enabled), Field(\.borders.width), Field(\.borders.color), Field(\.borders.darkColor),
             Field(\.borders.gradient), Field(\.borders.glow, \.enabled, standard: .default),
             Field(\.borders.glow, \.color, standard: .default), Field(\.borders.glow, \.darkColor, standard: .default),
             Field(\.borders.inactiveWindowDimming, \.enabled, standard: .default),
             Field(\.borders.inactiveWindowDimming, \.direction, standard: .default),
             Field(\.borders.inactiveWindowDimming, \.strength, standard: .default),
-            Field(\.workspaceConfigurations, restores: false), Field(\.hotkeyBindings, restores: false),
-            Field(\.hyperKeyModifiers, restores: false)
+            Field(\.workspaceConfigurations, restores: false), Field(\.hotkeyBindings, restores: false)
         ]
     }
 
@@ -105,17 +104,12 @@ struct WelcomeSetupUndo {
     }
 
     private func restoreShortcuts(in current: inout SettingsExport) {
-        let hyper = current.hyperKeyModifiers
-        func retargetedGlobals(
-            _ rows: [HotkeyBinding],
-            from composition: HyperKeyModifiers
-        ) -> [String: HotkeyTrigger] {
+        func triggers(_ rows: [HotkeyBinding]) -> [String: HotkeyTrigger] {
             Dictionary(uniqueKeysWithValues: rows.lazy.filter { !$0.command.isPresentationLocal }.map {
-                ($0.id, retargetHyper($0.binding, from: composition, to: hyper))
+                ($0.id, $0.binding)
             })
         }
-        let previous = retargetedGlobals(before.hotkeyBindings, from: before.hyperKeyModifiers)
-        let applied = retargetedGlobals(after.hotkeyBindings, from: after.hyperKeyModifiers)
+        let previous = triggers(before.hotkeyBindings), applied = triggers(after.hotkeyBindings)
         let globalIndices = current.hotkeyBindings.indices.filter {
             !current.hotkeyBindings[$0].command.isPresentationLocal
         }

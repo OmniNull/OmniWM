@@ -126,10 +126,12 @@ final class WelcomeFixture {
     }
 
     @discardableResult
-    func begin(_ reason: WelcomeReason = .firstRun) -> WelcomeFlow {
+    func begin(_ reason: WelcomeReason = .firstRun, isNewSetup: Bool = false) -> WelcomeFlow {
         let model = permissionsModel()
         let plan = runtimeState.welcomePresented ? nil : runtimeState.welcomePlan
-        let flow = WelcomeFlow(reason: reason, permissions: model, plan: plan) { [unowned self] in obstacles }
+        let flow = WelcomeFlow(
+            reason: reason, permissions: model, plan: plan, isNewSetup: isNewSetup
+        ) { [unowned self] in obstacles }
         flow.remember = { [runtimeState] in runtimeState.welcomePlan = $0 }
         welcome.begin(flow, runtimeState: runtimeState, start: { [unowned self] in
             starts += 1

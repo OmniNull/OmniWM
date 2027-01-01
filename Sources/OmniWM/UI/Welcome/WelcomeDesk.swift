@@ -2,7 +2,6 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 import AppKit
-import Carbon
 
 @MainActor
 struct WelcomeDesk {
@@ -57,7 +56,7 @@ struct WelcomeDesk {
         return [
             first,
             [.words("The one you’re in has"), .word(border, "."), .words("Everything moves"), .word(motion, ".")],
-            [.words("You go from window to window with"), .word(keys, ","), .words("and"), .word(bar, ".")]
+            [.words("You go from window to window with")] + keys + [.words("and"), .word(bar, ".")]
         ] + overview
     }
 
@@ -159,11 +158,17 @@ struct WelcomeDesk {
         ])
     }
 
-    private var keys: WelcomeWord {
-        let set = settings.hotkeysEnabled ? WelcomeKeys.current(in: settings.hotkeyBindings) : .none
-        return word("keys", set.title, [WelcomeKeys.arrows, .letters].map { keys in
-            choice(keys.name, isOn: set == keys) { keys.apply(to: &$0) }
-        })
+    private var keys: [WelcomePiece] {
+        let current = HotkeySet.steering(settings.hotkeyBindings, letters: settings.hotkeySet?.letters)
+        let title = if !settings.hotkeysEnabled { "a click" } else { current?.words ?? "your own shortcuts" }
+        guard let set = settings.hotkeySet else { return [.words(title + ",")] }
+        return [.word(word("keys", title, HotkeySet.Directions.allCases.map { directions in
+            let next = HotkeySet(directions: directions, hold: set.hold, letters: set.letters)
+            return choice(directions.title, isOn: settings.hotkeysEnabled && current == next) {
+                $0.hotkeysEnabled = true
+                $0.use(next.printed(on: .now))
+            }
+        }), ",")]
     }
 }
 
@@ -189,65 +194,6 @@ extension SettingsColor {
         case ..<288: "purple"
         case ..<345: "pink"
         default: "red"
-        }
-    }
-}
-
-enum WelcomeKeys: Equatable {
-    case arrows, letters, own, none
-
-    var name: String {
-        switch self {
-        case .arrows: "Option and the arrow keys"
-        case .letters: "Option and H, J, K, L"
-        case .own: "Your own shortcuts"
-        case .none: "Clicks only"
-        }
-    }
-
-    private static let focus: [(id: String, arrow: Int)] = [
-        ("focus.left", kVK_LeftArrow), ("focus.right", kVK_RightArrow), ("focus.up", kVK_UpArrow),
-        ("focus.down", kVK_DownArrow)
-    ]
-
-    private func trigger(for row: (id: String, arrow: Int)) -> HotkeyTrigger? {
-        switch self {
-        case .arrows: .chord(KeyBinding(keyCode: UInt32(row.arrow), modifiers: UInt32(optionKey)))
-        case .letters: WelcomePreset.tilingShortcuts[row.id]
-        case .own,
-             .none: nil
-        }
-    }
-
-    static func current(in bindings: [HotkeyBinding]) -> WelcomeKeys {
-        func binding(_ id: String) -> HotkeyTrigger {
-            bindings.first { $0.id == id }?.binding ?? .unassigned
-        }
-        if focus.allSatisfy({ binding($0.id).isUnassigned }) { return .none }
-        return [.arrows, .letters].first { keys in
-            focus.allSatisfy { binding($0.id) == keys.trigger(for: $0) }
-        } ?? .own
-    }
-
-    var title: String {
-        switch self {
-        case .arrows: "Option and the arrows"
-        case .letters: "Option and H, J, K, L"
-        case .own: "your own shortcuts"
-        case .none: "a click"
-        }
-    }
-
-    func apply(to settings: inout SettingsExport) {
-        settings.hotkeysEnabled = true
-        for row in Self.focus {
-            guard let trigger = trigger(for: row),
-                  let index = settings.hotkeyBindings.firstIndex(where: { $0.id == row.id }),
-                  !settings.hotkeyBindings.contains(where: { other in
-                      !Self.focus.contains { $0.id == other.id } && other.binding.conflicts(with: trigger)
-                  })
-            else { continue }
-            settings.hotkeyBindings[index].binding = trigger
         }
     }
 }

@@ -9,6 +9,7 @@ extension WMController {
     func configureInputRouting() {
         configureInputTapRecovery(hotkeys.tapRecovery)
         presentationShortcutCache.layoutObserver.observe { [weak self] in
+            KeyboardLegends.followCurrentLayout()
             self?.presentationShortcutLayoutDidChange(KeyboardLayoutKeyCode.charactersByKeyCode())
         }
         axManager.isWindowParked = { [workspaceManager] windowId in

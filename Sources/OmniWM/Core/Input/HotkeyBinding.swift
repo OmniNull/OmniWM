@@ -85,6 +85,15 @@ struct KeyBinding: Equatable, Hashable {
         return KeySymbolMapper.humanReadableString(keyCode: keyCode, modifiers: modifiers, sides: sidedModifiers)
     }
 
+    var caps: [String] {
+        let modifiers = KeySymbolMapper.modifierNames(modifiers, sides: sidedModifiers)
+        return modifiers.split(separator: "+").map(String.init) + [KeySymbolMapper.capName(keyCode)]
+    }
+
+    var printedNames: String {
+        isUnassigned ? "Unassigned" : KeySymbolMapper.printedNames(of: self)
+    }
+
     func conflicts(with other: KeyBinding) -> Bool {
         guard !isUnassigned, !other.isUnassigned else { return false }
         guard keyCode == other.keyCode, modifiers == other.modifiers else { return false }
@@ -260,6 +269,14 @@ enum HotkeyTrigger: Equatable, Hashable {
         case let .mouseButton(binding):
             return binding.humanReadableString
         }
+    }
+
+    var printedNames: String {
+        chordBinding?.printedNames ?? humanReadableString
+    }
+
+    var caps: [String] {
+        chordBinding?.caps ?? humanReadableString.split(separator: "+").map(String.init)
     }
 
     var chordBinding: KeyBinding? {

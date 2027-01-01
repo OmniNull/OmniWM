@@ -5,6 +5,15 @@ import SwiftUI
 
 extension SettingsControlKey {
     static let keyboard: [Self: Info] = [
+        .shortcuts: Info(
+            title: "Keyboard shortcuts",
+            icon: "keyboard",
+            undo: "Keyboard Shortcuts",
+            anchors: ["Keyboard Shortcuts"],
+            words: ["hotkeys", "turn off", "disable"],
+            section: .hotkeys,
+            tint: .blue
+        ),
         .hyperTrigger: Info(
             title: "Hyper key",
             icon: "keyboard",
@@ -55,6 +64,7 @@ extension SettingsControlKey {
 }
 
 struct HotkeyConfiguration: Equatable {
+    let set: HotkeySet?
     var trigger: SystemHyperTrigger
     let modifiers: HyperKeyModifiers
     let bindings: [HotkeyBinding]
@@ -64,6 +74,11 @@ struct HotkeyConfiguration: Equatable {
 extension SettingsControlContext {
     func keyboard(_ key: SettingsControlKey) -> SettingsControlValue {
         switch key {
+        case .shortcuts: return .toggle(everywhere(
+                settings,
+                \.hotkeysEnabled,
+                field: .init(.generalHotkeysEnabled)
+            ) { controller.setHotkeysEnabled(settings.hotkeysEnabled) })
         case .pausePaste: return .toggle(everywhere(
                 settings,
                 \.pausePalettePasteDuringSecureInput,
@@ -125,6 +140,7 @@ extension SettingsControlContext {
     ) -> SettingsField<HotkeyConfiguration> {
         everywhere(read: {
             HotkeyConfiguration(
+                set: settings.hotkeySet,
                 trigger: settings.systemHyperTrigger,
                 modifiers: settings.hyperKeyModifiers,
                 bindings: settings.hotkeyBindings,
@@ -138,6 +154,7 @@ extension SettingsControlContext {
             settings.edit {
                 if settings.hyperKeyModifiers != next.modifiers { settings.hyperKeyModifiers = next.modifiers }
                 if settings.hotkeyBindings != next.bindings { settings.hotkeyBindings = next.bindings }
+                if settings.hotkeySet != next.set { settings.hotkeySet = next.set }
                 if settings.systemHyperTrigger != next.trigger { settings.systemHyperTrigger = next.trigger }
             }
         }, field: mark, apply: { controller.updateHotkeyBindings(settings.hotkeyBindings, force: force) })
@@ -165,6 +182,7 @@ struct HotkeyOptions: View {
 
     var body: some View {
         switch pane {
+        case .set: HotkeySetCard(context: context)
         case .hyper: hyper
         case .modes: modes
         case .secure: secure
@@ -180,6 +198,13 @@ struct HotkeyOptions: View {
                 } label: { Image(systemName: "ellipsis.circle").font(.title3) }
                     .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             }
+            button(
+                .set,
+                "Shortcut set",
+                !settings.hotkeysEnabled ? "Off" :
+                    settings.hotkeySet.map { "\($0.directions.title), \($0.hold.title)" } ?? "Choose…"
+            )
+            Divider()
             button(
                 .hyper,
                 "Hyper key",
@@ -304,7 +329,7 @@ struct HotkeyOptions: View {
 
     private var reset: some View {
         SettingsCard(title: "Reset shortcuts", icon: "arrow.counterclockwise", tint: .orange) {
-            Text("Restore the original shortcuts, mode keys and Hyper settings.")
+            Text("Restore the standard shortcuts, mode keys and Hyper settings.")
             Button("Reset to Defaults…", role: .destructive) { confirming = true }
                 .settingsField(.hotkeys)
                 .confirmationDialog("Reset all shortcuts?", isPresented: $confirming) {

@@ -14,10 +14,7 @@ final class SettingsControlCoverageTests: XCTestCase {
         "Keep Awake and Move Mouse to Focused Window have status-menu controls.": [
             .generalPreventSleepEnabled, .focusMoveMouseToFocusedWindow
         ],
-        "The hotkey master switch and scratchpad labels are file preferences.": [
-            .generalHotkeysEnabled,
-            .scratchpadsLabels
-        ],
+        "Scratchpad labels are a file preference.": [.scratchpadsLabels],
         "The Hidden Bar page edits the active shell profile. Its base values can be set in the file.": [
             .hiddenBarEnabled, .hiddenBarRehideIntervalSeconds
         ],

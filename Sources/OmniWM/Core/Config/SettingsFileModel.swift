@@ -42,6 +42,9 @@ struct SettingsFileModel: Codable, Equatable {
 
     struct General: Codable, Equatable {
         var hotkeysEnabled: Bool
+        var hotkeySet: HotkeySet.Directions?
+        var hotkeySetModifiers: HotkeySet.Hold?
+        var hotkeySetLetters: KeyboardLetters?
         var systemHyperTrigger: SystemHyperTrigger
         var hyperKeyModifiers: HyperKeyModifiers
         var defaultLayoutType: LayoutType
@@ -94,6 +97,9 @@ extension SettingsFileModel.General {
     fileprivate init(export: SettingsExport) {
         self.init(
             hotkeysEnabled: export.hotkeysEnabled,
+            hotkeySet: export.hotkeySet?.directions,
+            hotkeySetModifiers: export.hotkeySet?.hold,
+            hotkeySetLetters: export.hotkeySet?.letters,
             systemHyperTrigger: export.systemHyperTrigger,
             hyperKeyModifiers: export.hyperKeyModifiers,
             defaultLayoutType: export.defaultLayoutType,
@@ -118,6 +124,9 @@ extension SettingsFileModel.General {
     }
 
     func applyWorkspaceBehavior(to export: inout SettingsExport) {
+        export.hotkeySet = hotkeySet.map {
+            HotkeySet(directions: $0, hold: hotkeySetModifiers ?? .controlOption, letters: hotkeySetLetters)
+        }
         export.tileSettingsWindow = tileSettingsWindow ?? false
         export.externalClaimsEnabled = externalClaimsEnabled ?? SettingsStore.defaultExport.externalClaimsEnabled
         export.slideWorkspaceSwitches = slideWorkspaceSwitches ?? false

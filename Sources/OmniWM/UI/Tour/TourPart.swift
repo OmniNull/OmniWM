@@ -34,13 +34,13 @@ enum TourPart: Int, CaseIterable, Identifiable {
 }
 
 struct TourKeys: View {
-    let shortcut: String
+    let caps: [String]
     var isPressed = false
     var size: CGFloat = 12
 
     var body: some View {
         HStack(spacing: 4) {
-            ForEach(Array(shortcut.split(separator: "+").enumerated()), id: \.offset) { _, key in
+            ForEach(Array(caps.enumerated()), id: \.offset) { _, key in
                 Text(key).font(.system(size: size, weight: .semibold))
                     .foregroundStyle(isPressed ? AnyShapeStyle(.black) : AnyShapeStyle(.primary))
                     .padding(.horizontal, size * 0.7).frame(height: size * 2)

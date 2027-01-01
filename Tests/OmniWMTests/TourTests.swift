@@ -99,10 +99,10 @@ final class TourTests: XCTestCase {
         let fixture = WelcomeFixture()
         defer { fixture.cleanup() }
         let palette = try XCTUnwrap(fixture.settings.hotkeyBindings.first { $0.command == .openCommandPalette })
-        XCTAssertEqual(course(fixture).lesson(.find).rows.first?.keys, palette.binding.humanReadableString)
+        XCTAssertEqual(course(fixture).lesson(.find).rows.first?.keys, palette.binding.caps)
         let own = KeyBinding(keyCode: UInt32(kVK_ANSI_P), modifiers: UInt32(cmdKey | controlKey))
         fixture.settings.updateBinding(for: palette.id, newBinding: own)
-        XCTAssertEqual(course(fixture).lesson(.find).rows.first?.keys, own.humanReadableString)
+        XCTAssertEqual(course(fixture).lesson(.find).rows.first?.keys, ["Control", "Command", "P"])
 
         fixture.settings.hotkeysEnabled = false
         for part in [TourPart.together, .columns] {
@@ -115,8 +115,8 @@ final class TourTests: XCTestCase {
         defer { fixture.cleanup() }
         let monitor = try XCTUnwrap(fixture.controller.monitorForInteraction())
         for (orientation, arrows, line) in [
-            (Monitor.Orientation.horizontal, ["Left Arrow", "Right Arrow"], "column"),
-            (.vertical, ["Down Arrow", "Up Arrow"], "row")
+            (Monitor.Orientation.horizontal, ["←", "→"], "column"),
+            (.vertical, ["↓", "↑"], "row")
         ] {
             fixture.settings.monitors.updateOrientationSettings(
                 MonitorOrientationSettings(
@@ -127,8 +127,8 @@ final class TourTests: XCTestCase {
                 fixture.settings.niri.moveWindowStacksIntoColumn = stacks
                 let lesson = course(fixture).lesson(.together)
                 XCTAssertTrue(lesson.text.contains(line), lesson.text)
-                XCTAssertEqual(lesson.rows.first?.keys?.hasSuffix(arrows[0]), stacks ? true : nil)
-                XCTAssertEqual(lesson.rows.last?.keys?.hasSuffix(arrows[1]), true)
+                XCTAssertEqual(lesson.rows.first?.keys?.last, stacks ? arrows[0] : nil)
+                XCTAssertEqual(lesson.rows.last?.keys?.last, arrows[1])
                 XCTAssertEqual(lesson.control, stacks ? nil : .settings(.stackMoved))
             }
         }
@@ -226,7 +226,7 @@ final class TourTests: XCTestCase {
             fixture.settings.windowSwitcher.commandTab = .disabled
             fixture.settings.windowSwitcher.optionTab = isOn ? .allWorkspaces : .disabled
             let lesson = course(fixture).lesson(.switcher)
-            XCTAssertEqual(lesson.rows.first?.keys, isOn ? "Option+Tab" : nil)
+            XCTAssertEqual(lesson.rows.first?.keys, isOn ? ["Option", "Tab"] : nil)
             XCTAssertEqual(lesson.control == .switcher, isOn)
         }
     }

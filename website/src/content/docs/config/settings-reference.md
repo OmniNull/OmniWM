@@ -31,7 +31,10 @@ Global switches: hotkeys, Hyper key, default layout, sleep, updates, IPC, animat
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `hotkeysEnabled` | boolean | `true` | Master switch for all global hotkeys. |
+| `hotkeysEnabled` | boolean | `true` | Turns global shortcuts on or off. |
+| `hotkeySet` *(optional)* | string | unset | `"arrows"` for Arrow keys or `"vim"` for H, J, K and L. A new setup starts with `"arrows"`. Files from before 0.9.8 omit this field. |
+| `hotkeySetModifiers` *(optional)* | string | `"Control+Option"` | The **Hold** choice for a named set. Use `"Control+Option"` or `"Option"`. |
+| `hotkeySetLetters` *(optional)* | string | unset | The US keys that carry the letters A to Z on the keyboard the set was made for, such as `"ABCDEFGHIJKLMNOPQRSTUVWXZY"` for German. OmniWM writes it when letters sit elsewhere. Choose the set again in Settings to match another keyboard. |
 | `systemHyperTrigger` | string | `"None"` | Physical trigger for Hyper: `None`, a key name (`CapsLock`, `F13`–`F20`, `LeftControl`/`RightControl`, `LeftOption`/`RightOption`, `LeftShift`/`RightShift`, `LeftCommand`/`RightCommand`; OmniWM writes these with a space, for example `"Left Control"` and `"Caps Lock"`, and accepts both spellings), or `MouseButton3`/`MouseButton4`/`MouseButton5`. |
 | `hyperKeyModifiers` | string | `"Control+Option+Shift+Command"` | Modifier set Hyper expands to: `+`-joined names, at least two of Control/Option/Shift/Command. |
 | `defaultLayoutType` | string | `"niri"` | Layout used by workspaces whose own `layoutType` is `default`: `niri` or `dwindle`. |
@@ -238,7 +241,7 @@ Options for the Dwindle (BSP) layout.
 | `moveToRootStable` | boolean | `true` | Keeps a window on the same screen side when moving it to the root. |
 | `resizeStepPercent` *(optional)* | integer | `5` | Increment for Dwindle grow/shrink actions in percentage points, clamped to 1–100. |
 
-Use **One key press resizes by** under **Splits** in **Settings → Windows** to change the step for axis, focused-window and directional resizing. `Option + Equal` and `Option + Minus` resize windows in both layouts. The other resize commands for splits have no keys at first. Assign them in **Settings → Shortcuts**.
+Use **One key press resizes by** under **Splits** in **Settings → Windows** to change the step for axis, focused-window and directional resizing. `Control + Option + Equal` and `Control + Option + Minus` resize windows in both layouts. The other resize commands for splits have no keys at first. Assign them in **Settings → Shortcuts**.
 
 ## borders
 
@@ -713,13 +716,23 @@ return {
 
 ## hotkeys
 
-Array of tables — one entry per assignable action, each with an `id` (the action identifier) and a `binding`:
+To start with a [shortcut set](/guides/keyboard-shortcuts/) in a short file, name it under `general` and leave out `hotkeys`.
+
+```lua
+return {
+    general = { hotkeySet = "vim", hotkeySetModifiers = "Control+Option" },
+}
+```
+
+If you omit both `hotkeys` and `general.hotkeySet`, you get the [earlier shortcuts](/guides/keyboard-shortcuts/#earlier-shortcuts). With a `hotkeys` list, the rows decide what you press. The set tells **Reset Shortcuts** what to restore. To switch sets and keep your own keys, use **Settings → Shortcuts → Keyboard → Shortcut set**.
+
+Each row has an `id` and a `binding`. Edit existing rows in place. The example below replaces the entire list. See [action IDs and key names](/guides/coming-from-another-app/#action-ids-and-key-names).
 
 ```lua
 return {
     hotkeys = {
         {
-            binding = "Option+1",
+            binding = "Control+Option+1",
             id = "switchWorkspace.0",
         },
         {
@@ -734,9 +747,10 @@ return {
 }
 ```
 
-- `binding` is a human-readable chord: `+`-joined modifiers (`Control`, `Option`, `Shift`, `Command`, or the `Hyper` shorthand for the full [`hyperKeyModifiers`](#general) set) followed by a key name — or `"Unassigned"`. A `Left `/`Right ` prefix pins a modifier to one side (e.g. `"Left Option+H"`). A binding can instead be an extra mouse button, `MouseButton2`–`MouseButton31`, alone or after modifiers without side prefixes (e.g. `"Option+MouseButton3"`); a button used by `systemHyperTrigger` or Overview cannot also be a hotkey.
-- The array is validated strictly. Each action may appear **only once**. Omitted Command Palette and Overview local actions keep their default. Omitted global actions are unassigned, except Undo and Redo keep their default when the chord is free. Workspace `10+` action IDs are optional and appear while those workspaces exist. An unknown, unassignable, or duplicate action ID rejects the whole file, so rebind by editing `binding` values in place.
-- The numeric suffix is zero-based for `switchWorkspace.N`, `moveToWorkspace.N`, `focusColumn.N`, and `moveColumnToWorkspace.N` — `switchWorkspace.0` is *Switch to Workspace 1* (`Option + 1` by default) — and one-based for `switchWorkspaceSlot.N`, `moveToWorkspaceSlot.N`, `focusWindowInColumn.N`, `moveColumnToIndex.N`, `toggleScratchpad.N`, and `assignFocusedWindowToScratchpad.N`.
+- Letter keys in a set follow the keyboard layout when you apply the set. The file uses US names for physical keys. For example, on a German keyboard the key marked Z is `Y` in the file.
+- Write a `binding` with `+`-joined modifiers (`Control`, `Option`, `Shift`, `Command`, or the `Hyper` shorthand for the full [`hyperKeyModifiers`](#general) set) followed by a key name — or `"Unassigned"`. A `Left `/`Right ` prefix pins a modifier to one side (e.g. `"Left Option+H"`). A binding can instead be an extra mouse button, `MouseButton2`–`MouseButton31`, alone or after modifiers without side prefixes (e.g. `"Option+MouseButton3"`); a button used by `systemHyperTrigger` or Overview cannot also be a hotkey.
+- The array is validated strictly. Each action may appear **only once**. Omitted Command Palette and Overview local actions keep their default. Omitted global actions have no shortcut, except Undo and Redo keep their earlier keys (Option + Command + Z and Option + Shift + Command + Z) when free. Two global actions with the same shortcut both stop working. Workspace `10+` action IDs are optional and appear while those workspaces exist. An unknown, unassignable, or duplicate action ID rejects the whole file, so rebind by editing `binding` values in place.
+- The numeric suffix is zero-based for `switchWorkspace.N`, `moveToWorkspace.N`, `focusColumn.N`, and `moveColumnToWorkspace.N` — `switchWorkspace.0` is *Switch to Workspace 1* — and one-based for `switchWorkspaceSlot.N`, `moveToWorkspaceSlot.N`, `focusWindowInColumn.N`, `moveColumnToIndex.N`, `toggleScratchpad.N`, and `assignFocusedWindowToScratchpad.N`.
 - `toggleShellWidget.<name>` toggles the shell drawer, widget popout or island root named `<name>`. Settings lists one for every drawer, every widget with a popout, and the island's root widget when it has a `trigger` hook; a bound one stays while its drawer or widget is missing.
 - `modeKey` *(optional)* is the key that runs the action inside [Prefix or Window mode](/guides/keyboard-shortcuts/#keyboard-modes): a key name, optionally with `Shift` (for example `"H"` or `"Shift+H"`), never `Escape`. It is separate from `binding`, so an action can have both, either, or neither. Two actions with the same mode key, a mode key that is also a shortcut, or a mode key with other modifiers are reported and ignored without rejecting the file.
 - `openCommandPalette.<mode>` opens the command palette in `windows`, `menu`, `clipboard`, `commands`, `applications`, or `files` mode, switches to that mode if the palette is open in another one, and closes it if it is already open in that mode. These actions are unassigned by default.
@@ -759,7 +773,7 @@ Array of workspace definitions.
 
 For `specificDisplay`, `displayUUID` takes precedence when present. Without it, `displayId` and `name` must match a monitor that has no display UUID. A name alone cannot identify the target monitor.
 
-Default: nine workspaces named `1`–`9`, all Niri — `1`–`5` and `8`–`9` on the main monitor, `6` and `7` on the secondary, matching the default `Option + 1`–`9` bindings.
+Default: nine workspaces named `1`–`9`, all Niri — `1`–`5` and `8`–`9` on the main monitor, `6` and `7` on the secondary, matching the workspace numbers in both shortcut sets.
 
 ```lua
 return {
