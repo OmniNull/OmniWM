@@ -12,7 +12,10 @@ final class AXFrameVerifiedStateTests: XCTestCase {
         let window = AXWindowRef(element: AXUIElementCreateApplication(getpid()), windowId: 467_501)
         let priorFrame = CGRect(x: 10, y: 20, width: 300, height: 200)
         let target = CGRect(x: 40, y: 50, width: 500, height: 400)
-        let composed = CGRect(x: 40, y: 50, width: 300, height: 200)
+        let writtenTop = target.maxY
+        let composed = CGRect(
+            x: target.minX, y: writtenTop - priorFrame.height, width: priorFrame.width, height: priorFrame.height
+        )
         ledger.confirmFrameWrite(for: window.windowId, frame: priorFrame)
         var events: [String] = []
         let request = try XCTUnwrap(ledger.prepareFrameApplication(
@@ -212,6 +215,7 @@ final class AXFrameVerifiedStateTests: XCTestCase {
         XCTAssertTrue(reads(moved))
         XCTAssertFalse(reads(moved, verify: true))
         XCTAssertFalse(reads(resized))
+        XCTAssertFalse(reads(target.insetBy(dx: FrameTolerance.frameWrite / 4, dy: 0)))
         XCTAssertFalse(reads(nil, .position))
         XCTAssertFalse(reads(moved, .size))
     }
@@ -225,13 +229,21 @@ final class AXFrameVerifiedStateTests: XCTestCase {
         _ = ledger.handleFrameApplyResults([
             success(for: request, writeOrder: .positionWithMatchingSize, matchedSize: live)
         ])
-        let applied = try XCTUnwrap(ledger.lastAppliedFrame(for: window.windowId))
-        XCTAssertEqual(applied, CGRect(x: 10, y: 20.5, width: 1506, height: 1248))
-        XCTAssertEqual(applied.maxY, target.maxY)
+        XCTAssertEqual(ledger.lastAppliedFrame(for: window.windowId), CGRect(
+            origin: CGPoint(x: target.minX, y: target.maxY - live.height), size: live
+        ))
 
-        let onePointLower = CGRect(x: 10, y: 19.5, width: 1506, height: 1248)
+        let moved = target.offsetBy(dx: 40, dy: 0)
+        let move = try assumedRequest(ledger, window: window, frame: moved, components: .position)
+        _ = ledger.handleFrameApplyResults([success(for: move)])
+        let applied = try XCTUnwrap(ledger.lastAppliedFrame(for: window.windowId))
+        XCTAssertEqual(applied, CGRect(origin: CGPoint(x: moved.minX, y: moved.maxY - live.height), size: live))
+
         XCTAssertNotNil(ledger.prepareFrameApplication(
-            .init(pid: getpid(), window: window, frame: onePointLower, components: .position),
+            .init(
+                pid: getpid(), window: window,
+                frame: applied.offsetBy(dx: 0, dy: -FrameTolerance.frameWrite), components: .position
+            ),
             isRetry: false, verify: false, terminalObserver: nil
         ).request)
     }

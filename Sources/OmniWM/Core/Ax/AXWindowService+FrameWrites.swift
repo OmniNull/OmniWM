@@ -43,7 +43,22 @@ extension AXWindowService {
     ) -> Bool {
         guard components == .all else { return false }
         guard let currentFrameHint else { return true }
-        return !verify && axFrameMatches(currentFrameHint, target: targetFrame, components: .size)
+        return !verify && currentFrameHint.size == targetFrame.size
+    }
+
+    private static func readFrameBeforeWriting(
+        _ window: AXWindowRef,
+        frame: CGRect,
+        options: FrameWriteOptions,
+        timing: UnsafeMutablePointer<AXFrameSetterTiming>?
+    ) -> CGRect? {
+        guard readsFrameBeforeWriting(
+            frame, currentFrameHint: options.currentFrameHint, components: options.components, verify: options.verify
+        ) else { return nil }
+        let start = timing == nil ? 0 : DispatchTime.now().uptimeNanoseconds
+        let liveFrame = try? self.frame(window)
+        if let timing { timing.pointee.preReadNs = elapsedNanoseconds(since: start) }
+        return liveFrame
     }
 
     static func setFrame(
@@ -71,14 +86,7 @@ extension AXWindowService {
         let components = options.components
         let verify = options.verify
         precondition(!components.isEmpty)
-        var liveFrame: CGRect?
-        if readsFrameBeforeWriting(
-            frame, currentFrameHint: currentFrameHint, components: components, verify: verify
-        ) {
-            let start = timing == nil ? 0 : DispatchTime.now().uptimeNanoseconds
-            liveFrame = try? self.frame(window)
-            if let timing { timing.pointee.preReadNs = elapsedNanoseconds(since: start) }
-        }
+        let liveFrame = readFrameBeforeWriting(window, frame: frame, options: options, timing: timing)
         let writeOrder = components == .all
             ? frameWriteOrder(
                 currentFrame: liveFrame ?? currentFrameHint,
