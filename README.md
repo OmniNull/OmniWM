@@ -42,6 +42,7 @@ Thank you to these creators for showing OmniWM in action.
 - [Goodbye AeroSpace... OmniWM Is My New macOS Tiling Window Manager](https://www.youtube.com/watch?v=KbRA6kLAexo) by [Seth Phaeno](https://www.youtube.com/@sethyedw) (English) · [@Sin-cy](https://github.com/Sin-cy)
 - [Tiling window manager en Mac: por qué me quedé con OmniWM](https://www.youtube.com/watch?v=1FFBG9pWlHg) by [Gentleman Programming](https://www.youtube.com/@gentlemanprogramming) (Spanish) · [@Gentleman-Programming](https://github.com/Gentleman-Programming)
 - [The MacBook Window Management Iceberg](https://youtu.be/q7lsxyZriuU?t=483) by [Wesley Power](https://www.youtube.com/@wespowa) (English) · OmniWM and AeroSpace at 8:03
+- [I Found The END GAME of MacOS Tiling](https://www.youtube.com/watch?v=35agVKBvpvg) by [DevOps Toolbox](https://www.youtube.com/@devopstoolbox) (English) · [@omerxx](https://github.com/omerxx)
 
 <!-- contributors:start -->
 ## Contributors
