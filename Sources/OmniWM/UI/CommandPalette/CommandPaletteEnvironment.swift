@@ -294,6 +294,16 @@ struct CommandPaletteEnvironment {
         return alert.runModal() == .alertFirstButtonReturn
     }
 
+    var confirmForceQuit: (String) -> Bool = { name in
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Force Quit \(name)?"
+        alert.informativeText = "\(name) stops right away, and its unsaved changes are lost."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Force Quit").keyEquivalent = ""
+        return CommandPaletteMarkModal.run(alert) == .alertSecondButtonReturn
+    }
+
     var postPasteShortcut: () -> Bool = {
         let pasteLetter: InlineArray = [KeyboardLayoutKeyCode.letter("v")]
         guard let keyCode = KeyboardLayoutKeyCode.keyCodes(typing: pasteLetter, modifiers: UInt32(cmdKey))[0] else {

@@ -24,8 +24,12 @@ final class CommandPaletteRunningActionTests: XCTestCase {
         var isTerminated = false
         var terminationAccepted = true
         var exitsDuringRequest = false
+        var forceTerminationAccepted = true
+        var forceQuitConfirmed = true
         var terminateCalls = 0
         var hideCalls = 0
+        var forceTerminateCalls = 0
+        var forceQuitConfirmations: [String] = []
         var opens: [URL] = []
         var failures: [String] = []
 
@@ -43,6 +47,11 @@ final class CommandPaletteRunningActionTests: XCTestCase {
             terminateCalls += 1
             if exitsDuringRequest { exitApplication() }
             return terminationAccepted
+        }
+
+        func forceTerminate() -> Bool {
+            forceTerminateCalls += 1
+            return forceTerminationAccepted
         }
 
         func observeTermination(_ onExit: @escaping @MainActor @Sendable () -> Void) -> () -> Void {
@@ -64,6 +73,10 @@ final class CommandPaletteRunningActionTests: XCTestCase {
                 completion(nil)
             }
             environment.presentCommandFailure = { self.failures.append($0) }
+            environment.confirmForceQuit = { name in
+                self.forceQuitConfirmations.append(name)
+                return self.forceQuitConfirmed
+            }
             return environment
         }
     }
@@ -75,7 +88,7 @@ final class CommandPaletteRunningActionTests: XCTestCase {
             CommandPaletteRunningAction.eligible(app, for: item, environment: environment)
         }
         XCTAssertTrue(eligible())
-        XCTAssertEqual(CommandPaletteRunningAction.allCases, [.hide, .quit, .restart])
+        XCTAssertEqual(CommandPaletteRunningAction.allCases, [.hide, .quit, .restart, .forceQuit])
         app.bundleURL = URL(fileURLWithPath: "/Other/Example.app")
         XCTAssertFalse(eligible())
         app.bundleURL = item.bundleURL
@@ -89,6 +102,8 @@ final class CommandPaletteRunningActionTests: XCTestCase {
         XCTAssertFalse(eligible())
         app.bundleIdentifier = item.bundleIdentifier
         app.activationPolicy = .accessory
+        XCTAssertTrue(eligible())
+        app.activationPolicy = .prohibited
         XCTAssertFalse(eligible())
         app.activationPolicy = .regular
         app.isTerminated = true
@@ -101,6 +116,65 @@ final class CommandPaletteRunningActionTests: XCTestCase {
         )
         app.bundleURL = system.bundleURL
         XCTAssertFalse(CommandPaletteRunningAction.eligible(app, for: system, environment: environment))
+    }
+
+    func testMenuBarAppsGetQuitRestartAndForceQuitWithoutHide() {
+        let app = Application(item)
+        app.activationPolicy = .accessory
+        XCTAssertEqual(CommandPaletteRunningAction.availableActions(for: app), [.quit, .restart, .forceQuit])
+        app.activationPolicy = .regular
+        XCTAssertEqual(CommandPaletteRunningAction.availableActions(for: app), [.hide, .quit, .restart, .forceQuit])
+        app.activationPolicy = .accessory
+        CommandPaletteRunningAction.hide.perform(on: item, app: app, environment: app.environment)
+        XCTAssertEqual(app.hideCalls, 0)
+        XCTAssertEqual(app.terminateCalls, 0)
+        XCTAssertEqual(app.failures, ["The application is no longer available for this action."])
+        CommandPaletteRunningAction.quit.perform(on: item, app: app, environment: app.environment)
+        XCTAssertEqual(app.terminateCalls, 1)
+        XCTAssertEqual(app.failures.count, 1)
+    }
+
+    func testForceQuitAsksFirstAndReportsFailure() {
+        let app = Application(item)
+        app.forceQuitConfirmed = false
+        CommandPaletteRunningAction.forceQuit.perform(on: item, app: app, environment: app.environment)
+        XCTAssertEqual(app.forceQuitConfirmations, ["Example"])
+        XCTAssertEqual(app.forceTerminateCalls, 0)
+        XCTAssertEqual(app.terminateCalls, 0)
+        XCTAssertTrue(app.failures.isEmpty)
+        app.forceQuitConfirmed = true
+        app.forceTerminationAccepted = false
+        CommandPaletteRunningAction.forceQuit.perform(on: item, app: app, environment: app.environment)
+        XCTAssertEqual(app.forceQuitConfirmations, ["Example", "Example"])
+        XCTAssertEqual(app.forceTerminateCalls, 1)
+        XCTAssertEqual(app.terminateCalls, 0)
+        XCTAssertEqual(app.failures, ["Could not force quit Example."])
+        app.forceTerminationAccepted = true
+        CommandPaletteRunningAction.forceQuit.perform(on: item, app: app, environment: app.environment)
+        XCTAssertEqual(app.forceTerminateCalls, 2)
+        XCTAssertEqual(app.failures.count, 1)
+        app.exitApplication()
+        XCTAssertTrue(app.opens.isEmpty)
+    }
+
+    func testForceQuitRefusesTargetThatChangesDuringConfirmation() {
+        for change in 0 ..< 3 {
+            let app = Application(item)
+            var environment = app.environment
+            environment.confirmForceQuit = { _ in
+                switch change {
+                case 0: app.isTerminated = true
+                case 1: app.bundleURL = URL(fileURLWithPath: "/Other/Example.app")
+                default: app.activationPolicy = .prohibited
+                }
+                return true
+            }
+
+            CommandPaletteRunningAction.forceQuit.perform(on: item, app: app, environment: environment)
+
+            XCTAssertEqual(app.forceTerminateCalls, 0)
+            XCTAssertEqual(app.failures, ["The application is no longer available for this action."])
+        }
     }
 
     func testExecutionRevalidatesAndDoesNotTargetReplacementByIdentifier() {
