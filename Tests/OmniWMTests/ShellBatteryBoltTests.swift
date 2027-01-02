@@ -47,6 +47,7 @@ final class ShellBatteryBoltTests: XCTestCase {
     private static let onBattery = ShellPower(source: "battery", remaining: 254)
     private static let lowPowerOnBattery = ShellPower(source: "battery", remaining: 254, lowPower: true)
     private static let lowPowerCharging = ShellPower(source: "ac", full: 40, lowPower: true)
+    private static let lowPowerPluggedIn = ShellPower(source: "ac", lowPower: true)
 
     func testBatteryDetailsShowsBoltOnACWhenFullyChargedButNotCharging() throws {
         let widget = try ShellRenderedWidget("battery-details")
@@ -160,12 +161,30 @@ final class ShellBatteryBoltTests: XCTestCase {
         XCTAssertTrue(name.contains("bolt"), name)
     }
 
-    func testBatteryGlyphTurnsYellowInLowPowerModeAboveTenPercent() throws {
-        let widget = try ShellRenderedWidget("battery")
-        for (level, tint) in [(76.0, ShellRole.yellow), (15, .yellow), (8, .error)] {
-            let tree = render(widget, level: level, charging: false, power: Self.lowPowerOnBattery, layout: .beside)
-            let glyph = try XCTUnwrap(batteryGlyph(in: tree, widget), "\(level)%")
-            XCTAssertEqual(role(glyph.content.color), tint, "\(level)% in Low Power Mode")
+    func testLowPowerModeTurnsBothBatteriesYellowAboveTheCriticalLevel() throws {
+        let details = try ShellRenderedWidget("battery-details")
+        let battery = try ShellRenderedWidget("battery")
+        let low = try Self.batteryNumber("lowLevel")
+        let critical = try Self.batteryNumber("criticalLevel")
+        let cases: [(level: Double, charging: Bool, power: ShellPower, fill: ShellRole, glyph: ShellRole)] = [
+            (critical, false, Self.lowPowerOnBattery, .error, .error),
+            (critical.nextUp, false, Self.lowPowerOnBattery, .yellow, .yellow),
+            (low, false, Self.lowPowerOnBattery, .yellow, .yellow),
+            (low.nextUp, false, Self.lowPowerPluggedIn, .yellow, .yellow),
+            (low, true, Self.lowPowerCharging, .success, .foreground),
+            (low, false, Self.onBattery, .warning, .error),
+            (low.nextUp, false, Self.onBattery, .foreground, .foreground)
+        ]
+        for test in cases {
+            let label = "\(test.level)% charging=\(test.charging) saving=\(test.power.lowPower)"
+            let cell = render(
+                details, level: test.level, charging: test.charging, power: test.power, layout: .beside
+            )
+            XCTAssertEqual(try role(opaqueLevelFill(in: cell, label).paint.fill), test.fill, label)
+            let bar = render(
+                battery, level: test.level, charging: test.charging, power: test.power, layout: .beside
+            )
+            XCTAssertEqual(try role(XCTUnwrap(batteryGlyph(in: bar, battery), label).content.color), test.glyph, label)
         }
     }
 
@@ -198,9 +217,11 @@ final class ShellBatteryBoltTests: XCTestCase {
     }
 
     private static func boltContrastLevel() throws -> Double {
-        try ShellRenderedWidget.bundledNumber(
-            "module.boltContrastLevel", requiring: "battery", from: "battery-details"
-        )
+        try batteryNumber("boltContrastLevel")
+    }
+
+    private static func batteryNumber(_ name: String) throws -> Double {
+        try ShellRenderedWidget.bundledNumber("module.\(name)", requiring: "battery", from: "battery-details")
     }
 
     private func bolt(in tree: [TreeNode], _ widget: ShellRenderedWidget) -> TreeNode? {

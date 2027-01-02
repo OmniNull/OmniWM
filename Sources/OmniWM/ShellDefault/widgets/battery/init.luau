@@ -15,7 +15,7 @@ function render(ctx)
     end
     local scale = look.scale(ctx)
     local glyph = look.barGlyph(ctx, { name = state.symbol, size = 14 * scale,
-        color = if state.lowPower and state.level > 10 then "yellow" elseif state.low then "error" else "foreground" })
+        color = if state.tint == "yellow" then "yellow" elseif state.low then "error" else "foreground" })
     if ctx.select("bar", "style", "vertical") then
         return look.bar(ctx, { gap = scale, pad = 2 * scale, glyph, look.text{ text = state.text, size = 10 * scale } })
     end

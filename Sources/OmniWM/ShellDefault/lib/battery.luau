@@ -4,19 +4,19 @@
 local look = require("./look")
 local actions = require("./actions")
 
-local battery = { boltContrastLevel = 55 }
+local battery = { boltContrastLevel = 55, lowLevel = 20, criticalLevel = 10 }
 
 local function tint(level: number, charging: boolean, lowPower: boolean): string
     if charging then
         return "success"
     end
-    if level <= 10 then
+    if level <= battery.criticalLevel then
         return "error"
     end
     if lowPower then
         return "yellow"
     end
-    return if level <= 20 then "warning" else "foreground"
+    return if level <= battery.lowLevel then "warning" else "foreground"
 end
 
 local function duration(minutes: number): string
@@ -31,9 +31,9 @@ function battery.state(ctx)
     local charging = ctx.data.charging == true
     local power = ctx.data.power
     local plugged = power ~= nil and power.source == "ac"
-    local lowPower = power ~= nil and power.lowPower == true and not charging
-    return { level = level, charging = charging, plugged = plugged, low = level <= 20 and not charging,
-        lowPower = lowPower, tint = tint(level, charging, lowPower),
+    return { level = level, charging = charging, plugged = plugged,
+        low = level <= battery.lowLevel and not charging,
+        tint = tint(level, charging, power ~= nil and power.lowPower == true),
         symbol = look.batterySymbol(level, charging or plugged), text = tostring(level),
         percent = ctx.format.percent(level / 100), reserve = ctx.format.percent(1),
         mode = (ctx.data.settings or {}).percent or "beside" }
