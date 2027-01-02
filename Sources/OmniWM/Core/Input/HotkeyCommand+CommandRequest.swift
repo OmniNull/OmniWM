@@ -20,6 +20,7 @@ extension HotkeyCommand {
         case let .inactiveDimming(command): self = .inactiveDimming(command)
         case let .media(command): self = .media(command)
         case let .keyboardMode(command): self = .keyboardMode(command)
+        case let .system(command): self = .system(command)
         case let .windowState(command): self = .windowState(command)
         case .openMenuAnywhere: self = .openMenuAnywhere
         case .openSettings: self = .openSettings

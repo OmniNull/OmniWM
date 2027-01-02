@@ -5,6 +5,7 @@ import Foundation
 
 enum ExternalCommandResult: Equatable, Sendable, Error {
     case executed
+    case pending(Task<ExternalCommandResult, Never>)
     case ignoredDisabled
     case ignoredOverview
     case ignoredLayoutMismatch

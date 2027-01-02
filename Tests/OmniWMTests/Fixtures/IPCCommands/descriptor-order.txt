@@ -112,3 +112,9 @@ toggle-window-mode
 exit-keyboard-mode
 app-open
 app-new-window
+empty-trash
+lock-screen
+sleep
+log-out
+restart
+shut-down

@@ -850,6 +850,7 @@ export type ConfigCommands = {
         & ((word2: "forward") -> ConfigAction),
     read cycleWindowSecondarySpan: ((word2: "backward") -> ConfigAction)
         & ((word2: "forward") -> ConfigAction),
+    read emptyTrash: () -> ConfigAction,
     read exitKeyboardMode: () -> ConfigAction,
     read expandContainerToAvailablePrimarySpan: () -> ConfigAction,
     read expelWindowFromColumn: () -> ConfigAction,
@@ -871,6 +872,8 @@ export type ConfigCommands = {
     read focusWindowOrWorkspaceDown: () -> ConfigAction,
     read focusWindowOrWorkspaceUp: () -> ConfigAction,
     read hiddenBar: (word2: "panel") -> ConfigAction,
+    read lockScreen: () -> ConfigAction,
+    read logOut: () -> ConfigAction,
     read mediaNext: () -> ConfigAction,
     read mediaPlayPause: () -> ConfigAction,
     read mediaPrevious: () -> ConfigAction,
@@ -905,6 +908,7 @@ export type ConfigCommands = {
     read resize: (resize_axis: "horizontal" | "vertical", resize_operation: "grow" | "shrink") -> ConfigAction,
     read resizeDirection: (direction: "left" | "right" | "up" | "down") -> ConfigAction,
     read resizeFocused: (resize_operation: "grow" | "shrink") -> ConfigAction,
+    read restart: () -> ConfigAction,
     read scratchpad: ((word2: "assign", scratchpad_index: "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | number) -> ConfigAction)
         & ((word2: "toggle", scratchpad_index: "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "10" | number) -> ConfigAction),
     read setCenterFocusedColumn: ((word2: "always") -> ConfigAction)
@@ -918,6 +922,8 @@ export type ConfigCommands = {
     read setWindowPrimarySpan: (size_change: string) -> ConfigAction,
     read setWindowSecondarySpan: (size_change: string) -> ConfigAction,
     read setWorkspaceLayout: (layout: "default" | "niri" | "dwindle") -> ConfigAction,
+    read shutDown: () -> ConfigAction,
+    read sleep: () -> ConfigAction,
     read swapSplit: () -> ConfigAction,
     read swapWorkspaceWithMonitor: (direction: "left" | "right" | "up" | "down") -> ConfigAction,
     read switchWorkspace: ((word2: "anywhere", workspace_number: string | number) -> ConfigAction)

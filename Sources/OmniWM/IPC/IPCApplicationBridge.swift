@@ -172,7 +172,7 @@ actor IPCApplicationBridge {
             )
             if !EventIntake.post(.ipcCommand(intake)) {
                 Task { @MainActor in
-                    continuation.resume(returning: perform(controller))
+                    intake.run(on: controller)
                 }
             }
         }
@@ -255,6 +255,8 @@ actor IPCApplicationBridge {
         switch result {
         case .executed:
             return .success(id: id, kind: kind, status: .executed)
+        case .pending:
+            preconditionFailure("Command intake must finish before encoding the response")
         case .ignoredDisabled:
             return .failure(id: id, kind: kind, status: .ignored, code: .disabled)
         case .ignoredOverview:

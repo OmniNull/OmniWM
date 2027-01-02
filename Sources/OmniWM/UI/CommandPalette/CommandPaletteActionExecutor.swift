@@ -59,7 +59,8 @@ final class CommandPaletteActionExecutor {
                 "Focus moved to another app."
             case let .execution(result):
                 switch result {
-                case .executed:
+                case .executed,
+                     .pending:
                     ""
                 case .ignoredDisabled:
                     "This feature is disabled."
@@ -463,9 +464,11 @@ extension CommandPaletteActionExecutor {
     private func reportCommandResult(_ result: ExternalCommandResult, for command: HotkeyCommand) {
         switch (result, command) {
         case (.executed, _),
+             (.pending, _),
              (.noChange, _),
              (.notFound, .workspace),
              (.notFound, .monitorFocus),
+             (.windowActionFailed, .system(.emptyTrash)),
              (.workspaceStateConflict, .workspace(.moveToSlot)):
             return
         case (.notFound, .configFunction):

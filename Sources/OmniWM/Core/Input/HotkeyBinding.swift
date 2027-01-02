@@ -462,6 +462,7 @@ enum HotkeyCategory: String, CaseIterable {
     case script = "Script Commands"
     case commandPalette = "Command Palette"
     case overview = "Overview"
+    case system = "System"
 
     var localizedDisplayName: String {
         Self.localizedNames[self] ?? rawValue
@@ -476,7 +477,8 @@ enum HotkeyCategory: String, CaseIterable {
         .column: "Columns and Stacks",
         .script: "Script Commands",
         .commandPalette: "Command Palette",
-        .overview: "Overview"
+        .overview: "Overview",
+        .system: "System"
     ]
 }
 

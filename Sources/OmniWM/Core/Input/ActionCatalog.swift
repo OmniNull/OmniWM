@@ -187,6 +187,7 @@ enum ActionCatalog {
         appendLayoutHistoryBindings(&specs)
         appendLocalShortcutBindings(&specs)
         appendPresentationBindings(&specs)
+        appendSystemBindings(&specs)
 
         return specs
     }
@@ -248,6 +249,7 @@ enum ActionCatalog {
              .shellToggle,
              .shellAppOpen,
              .shellAppNewWindow,
+             .system,
              .openApp:
             .shared
         case let .focusNavigation(action): action.compatibility
@@ -301,6 +303,7 @@ enum ActionCatalog {
         case let .inactiveDimming(command): command.actionDisplayName()
         case let .media(command): command.actionDisplayName()
         case let .keyboardMode(command): command.actionDisplayName()
+        case let .system(command): command.actionDisplayName()
         case let .shellToggle(name): "Toggle \(name)"
         case .shellAppOpen: shellAppExampleTitle
         case .shellAppNewWindow: shellAppNewWindowExampleTitle

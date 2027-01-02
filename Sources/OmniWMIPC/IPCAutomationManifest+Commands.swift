@@ -167,6 +167,12 @@ extension IPCAutomationManifest {
         .keyboardMode(.toggleWindowMode): "Enter or leave Window mode, where mode keys run OmniWM commands until Escape.",
         .keyboardMode(.exit): "Leave Pause, Prefix, or Window mode.",
         .shellAppOpen: "Open or focus a hosted OmniShell app window.",
-        .shellAppNewWindow: "Create a new hosted OmniShell app window."
+        .shellAppNewWindow: "Create a new hosted OmniShell app window.",
+        .system(.emptyTrash): "Empty the Home Trash after OmniWM asks you to confirm.",
+        .system(.lockScreen): "Lock the screen immediately.",
+        .system(.sleep): "Put the Mac to sleep.",
+        .system(.logOut): "Ask macOS to log out; macOS shows its usual confirmation.",
+        .system(.restart): "Ask macOS to restart; macOS shows its usual confirmation.",
+        .system(.shutDown): "Ask macOS to shut down; macOS shows its usual confirmation."
     ]
 }

@@ -180,6 +180,12 @@ final class IPCCommandWireShapeTests: XCTestCase {
         #"{"name":"open-menu-anywhere"}"#,
         #"{"name":"open-settings"}"#,
         #"{"arguments":{"appId":"example"},"name":"app-open"}"#,
-        #"{"arguments":{"appId":"example"},"name":"app-new-window"}"#
+        #"{"arguments":{"appId":"example"},"name":"app-new-window"}"#,
+        #"{"name":"empty-trash"}"#,
+        #"{"name":"lock-screen"}"#,
+        #"{"name":"sleep"}"#,
+        #"{"name":"log-out"}"#,
+        #"{"name":"restart"}"#,
+        #"{"name":"shut-down"}"#
     ]
 }

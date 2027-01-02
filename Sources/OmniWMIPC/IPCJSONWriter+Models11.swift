@@ -46,7 +46,8 @@ extension IPCJSONWriter {
              .keyboardMode,
              .windowState,
              .openMenuAnywhere,
-             .openSettings:
+             .openSettings,
+             .system:
             break
         }
         self.key("name", &first)
