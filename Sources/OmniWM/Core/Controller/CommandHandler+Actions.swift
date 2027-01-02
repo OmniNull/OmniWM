@@ -111,7 +111,8 @@ extension CommandHandler {
             )
         }
         guard let origin else { return .noChange }
-        return controller.activeWorkspace()?.id == origin.id ? .noChange : .executed
+        let current = controller.activeWorkspace()?.id
+        return current == origin.id ? .noChange : .executed
     }
 
     private func switchRelative(
