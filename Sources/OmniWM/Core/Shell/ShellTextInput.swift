@@ -28,6 +28,7 @@ final class ShellTextInput: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
     fileprivate var maximum = 65536
     fileprivate var lastChange: String?
     private var style: UInt32?
+    private var color: NSColor?
     private var editable = true
     private var wraps = true
     private var editorLayoutDirty = true
@@ -85,12 +86,17 @@ final class ShellTextInput: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
         view.layer?.masksToBounds = true
         if let field { field.owner = self
             field.delegate = self
+            view.addSubview(field.hint)
             view.addSubview(field)
         }
         if let editor, let scroll { editor.owner = self
             editor.delegate = self
             view.addSubview(scroll)
         }
+    }
+
+    var hint: NSTextField? {
+        field?.hint
     }
 
     var responder: NSResponder {
@@ -120,12 +126,20 @@ final class ShellTextInput: NSObject, NSTextFieldDelegate, NSTextViewDelegate {
             style = content.style
             let font = ShellTextStyle.font(for: content.style) as NSFont
             field?.font = font
+            hint?.font = font
             editor?.font = font
             editorLayoutDirty = true
         }
-        field?.textColor = color
+        if self.color != color {
+            self.color = color
+            field?.textColor = color
+            hint?.textColor = .placeholder(for: color)
+        }
         let placeholder = text.string(content.placeholder)
-        if field?.placeholderString != placeholder { field?.placeholderString = placeholder }
+        if let hint, hint.stringValue != placeholder {
+            hint.stringValue = placeholder
+            field?.setAccessibilityPlaceholderValue(placeholder)
+        }
         editor?.textColor = color
         editor?.placeholder = placeholder
         guard !isPinned else { return }
@@ -189,6 +203,7 @@ extension ShellTextInput {
             size: frame.size
         )
         field?.frame = inner
+        hint?.frame = inner
         if scroll?.frame != inner { editorLayoutDirty = true }
         scroll?.frame = inner
         if let editor, let scroll {
@@ -288,6 +303,7 @@ extension ShellTextInput {
         let selection = preserveSelection ? textEditor?.selectedRange() : nil
         field?.stringValue = text
         if let textEditor { textEditor.string = text }
+        updateHint()
         editorLayoutDirty = true
         if !editable, let scroll {
             editor?.setSelectedRange(NSRange(location: 0, length: 0))
@@ -300,6 +316,12 @@ extension ShellTextInput {
             textEditor.setSelectedRange(NSRange(location: location, length: min(selection.length, end - location)))
         }
         editor?.needsDisplay = true
+    }
+
+    func updateHint() {
+        guard let hint else { return }
+        let hasText = (textEditor?.textStorage?.length ?? field?.stringValue.utf16.count ?? 0) > 0
+        if hint.isHidden != hasText { hint.isHidden = hasText }
     }
 
     private func emit(_ action: UInt32, kind: ShellEvent.Kind, text: String? = nil, focused: Bool? = nil) {
@@ -356,6 +378,7 @@ extension ShellTextInput {
     }
 
     func controlTextDidChange(_: Notification) {
+        updateHint()
         changed()
     }
 
