@@ -64,6 +64,7 @@ struct WindowEligibilityPolicy {
     private static func pictureInPictureTitleRegex(for bundleId: String?) -> NSRegularExpression? {
         switch bundleId?.lowercased() {
         case "org.mozilla.firefox",
+             "org.mozilla.firefoxdeveloperedition",
              "org.mozilla.nightly",
              "app.zen-browser.zen",
              "net.librewolf.librewolf": mozillaPictureInPictureTitleRegex

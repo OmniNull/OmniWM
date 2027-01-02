@@ -96,6 +96,7 @@ final class WindowRuleTitleReevaluationTests: XCTestCase {
             "org.mozilla.firefox",
             "app.zen-browser.zen",
             "net.librewolf.librewolf",
+            "org.mozilla.firefoxdeveloperedition",
             "org.mozilla.nightly",
             "com.google.Chrome",
             "com.brave.Browser",
