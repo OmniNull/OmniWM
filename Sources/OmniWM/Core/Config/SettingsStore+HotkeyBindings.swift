@@ -86,7 +86,6 @@ extension SettingsStore {
         hotkeyBindings = withDynamicHotkeys(HotkeyBindingRegistry.defaults(in: hotkeySet))
         triggersFollowingHyper = [:]
         systemHyperTrigger = SettingsStore.defaultExport.systemHyperTrigger
-        capsLockTapEnabled = SettingsStore.defaultExport.capsLockTapEnabled
     }
 
     func withDynamicHotkeys(_ bindings: [HotkeyBinding]) -> [HotkeyBinding] {

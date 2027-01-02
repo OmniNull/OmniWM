@@ -69,6 +69,30 @@ final class WindowSwitcherInputTests: XCTestCase {
     }
 
     @MainActor
+    func testCapsLockPressedInTheOpenSwitcherBelongsToTheSwitcher() throws {
+        let center = shortcutCenter()
+        center.start()
+        defer { center.stop() }
+        center.hyperTrigger.configure(trigger: .key(UInt32(kVK_CapsLock)), capsLockRemapped: true)
+        func send(_ type: CGEventType, _ key: UInt32) throws -> Unmanaged<CGEvent>? {
+            let event = try XCTUnwrap(
+                CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(key), keyDown: type == .keyDown)
+            )
+            event.flags = .maskCommand
+            return center.handleHyperTriggerEvent(type: type, event: event)
+        }
+        XCTAssertNil(try send(.keyDown, UInt32(kVK_Tab)))
+        XCTAssertTrue(center.windowSwitcherInput.isActive)
+
+        let caps = CapsLockHyperMapping.f18KeyCode
+        for type in [CGEventType.keyDown, .keyDown, .keyUp] {
+            XCTAssertNil(try send(type, caps))
+            XCTAssertFalse(center.hyperTrigger.isActive)
+        }
+        XCTAssertTrue(center.windowSwitcherInput.isActive)
+    }
+
+    @MainActor
     func testRegisteredOptionShiftTabYieldsBeforeTheSwitcherOpens() throws {
         let center = shortcutCenter()
         let command = HotkeyCommand.focus(.left)

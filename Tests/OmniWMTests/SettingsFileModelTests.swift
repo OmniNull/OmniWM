@@ -43,9 +43,6 @@ final class SettingsFileModelTests: XCTestCase {
 
         settings.applyExport(try SettingsLuauDocument(Data("return {}".utf8)).export)
         XCTAssertTrue(settings.capsLockTapEnabled)
-        settings.capsLockTapEnabled = false
-        settings.resetHotkeysToDefaults()
-        XCTAssertTrue(settings.capsLockTapEnabled)
     }
 
     func testScrollModifierChoicesRoundTripWithOptionShiftDefault() throws {

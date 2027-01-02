@@ -48,7 +48,7 @@ In **Settings → Shortcuts → Keyboard → Shortcut set**, choose a set and wh
 
 To use one key for **Control + Option**, keep **Hold** on **Control + Option**. In **Settings → Shortcuts → Keyboard → Hyper key**, choose **Caps Lock**. Under **Hyper modifiers**, turn off **Shift** and **Command**. Leave **Control** and **Option** on.
 
-Now hold Caps Lock and press Right Arrow or, with Vim keys, L. Add Shift to move the window, or Command to swap places. A quick tap on Caps Lock alone still toggles capitals. Hyper can pause during [Secure Input](#secure-input).
+Now hold Caps Lock and press Right Arrow or, with Vim keys, L. Add Shift to move the window, or Command to swap places. A quick tap on Caps Lock alone still switches capitals. To stop that, turn off **Switch capitals with a tap** on the same page. Hyper can pause during [Secure Input](#secure-input).
 
 Hyper starts as Control + Option + Shift + Command. Changing **Hyper modifiers** also changes your own Hyper shortcuts. Check the list after changing them. You can use F13–F20, a left or right modifier, or an extra mouse button for Hyper. Choose **None** if another app already handles it.
 

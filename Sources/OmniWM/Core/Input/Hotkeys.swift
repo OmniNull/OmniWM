@@ -345,9 +345,9 @@ extension HotkeyCenter {
     }
 
     func handleHyperTriggerEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .keyDown || type == .keyUp, isRunning {
+        if type == .keyDown || type == .keyUp, isRunning, hyperTrigger.isActive || !heldTapKeys.isEmpty {
             let keyCode = UInt32(event.getIntegerValueField(.keyboardEventKeycode))
-            if heldTapKeys.contains(keyCode) || hyperTrigger.isRemappedCapsLockKey(keyCode) {
+            if heldTapKeys.contains(keyCode) || hyperTrigger.holdsCapsLock(as: keyCode) {
                 return handleHyperTriggerKeyEvent(type: type, event: event)
             }
         }

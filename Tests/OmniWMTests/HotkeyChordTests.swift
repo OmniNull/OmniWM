@@ -374,7 +374,8 @@ final class HotkeyChordTests: XCTestCase {
         trigger.capsLockTapEnabled = false
         trigger.configure(trigger: .key(UInt32(kVK_CapsLock)), capsLockRemapped: true)
 
-        for duration in [0.01, 0.1, 0.299, 0.3, 0.6] {
+        let limit = HyperTriggerStateMachine.capsLockTapTimeout
+        for duration in [0, limit.nextDown, limit, limit.nextUp] {
             XCTAssertEqual(trigger.handleKeyDown(key, timestamp: 0), .suppress)
             XCTAssertEqual(trigger.handleKeyUp(key, timestamp: duration), .suppress)
             XCTAssertEqual(trigger.handleKeyDown(UInt32(kVK_ANSI_A)), .passThrough)
@@ -382,7 +383,7 @@ final class HotkeyChordTests: XCTestCase {
         XCTAssertEqual(trigger.handleKeyDown(key), .suppress)
         XCTAssertEqual(trigger.handleMouseDown(4), .inject)
         XCTAssertEqual(trigger.handleMouseUp(4), .inject)
-        XCTAssertEqual(trigger.handleKeyUp(key, timestamp: 0.05), .suppress)
+        XCTAssertEqual(trigger.handleKeyUp(key), .suppress)
         XCTAssertEqual(trigger.handleMouseDown(4), .passThrough)
     }
 
@@ -392,10 +393,10 @@ final class HotkeyChordTests: XCTestCase {
         XCTAssertEqual(trigger.handleKeyDown(key), .suppress)
         trigger.capsLockTapEnabled = false
         trigger.capsLockTapEnabled = true
-        XCTAssertEqual(trigger.handleKeyDown(key, timestamp: 0.05), .suppress)
-        XCTAssertEqual(trigger.handleKeyUp(key, timestamp: 0.1), .suppress)
-        XCTAssertEqual(trigger.handleKeyDown(key, timestamp: 0.2), .suppress)
-        XCTAssertEqual(trigger.handleKeyUp(key, timestamp: 0.25), .toggleCapsLock)
+        XCTAssertEqual(trigger.handleKeyDown(key), .suppress)
+        XCTAssertEqual(trigger.handleKeyUp(key), .suppress)
+        XCTAssertEqual(trigger.handleKeyDown(key), .suppress)
+        XCTAssertEqual(trigger.handleKeyUp(key), .toggleCapsLock)
     }
 
     func testHyperTriggerStateMachineCapsLockWithKeyDoesNotToggleOnRelease() {

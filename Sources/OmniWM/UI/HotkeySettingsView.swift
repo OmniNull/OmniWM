@@ -45,7 +45,7 @@ enum HotkeyPane: Equatable {
         case "System Hyper Trigger",
              "Controls",
              "Hyper Key Modifiers",
-             "Toggle Caps Lock on Tap": return .hyper
+             "Caps Lock Tap": return .hyper
         case "Pause Timeout",
              "Keyboard Modes": return .modes
         case "Pause Palette Paste During Secure Input",

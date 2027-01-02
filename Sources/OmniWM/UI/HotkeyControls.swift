@@ -24,12 +24,12 @@ extension SettingsControlKey {
             tint: .mint
         ),
         .capsLockTap: Info(
-            title: "Toggle Caps Lock on Tap",
+            title: "Switch capitals with a tap",
             icon: "capslock",
-            undo: "Caps Lock on Tap",
-            anchors: ["Toggle Caps Lock on Tap"],
-            words: ["hyper", "capitalization"],
-            caption: "When Caps Lock is the Hyper key, turn this off to ignore solo taps. Hyper shortcuts still work immediately.",
+            undo: "Caps Lock Tap",
+            anchors: ["Caps Lock Tap"],
+            words: ["hyper", "uppercase"],
+            caption: "Turn this off to use Caps Lock only for Hyper.",
             section: .hotkeys,
             tint: .mint
         ),
