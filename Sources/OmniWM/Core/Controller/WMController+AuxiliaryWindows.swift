@@ -252,7 +252,7 @@ extension WMController {
         syncClipboardHistoryService()
     }
 
-    func copyClipboardItem(id: UUID, plainText: Bool = false) async -> Bool {
+    func copyClipboardItem(id: UUID, plainText: Bool = false) async -> Int? {
         await clipboardHistoryService.copyItemToPasteboard(id: id, plainText: plainText)
     }
 

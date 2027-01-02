@@ -25,7 +25,7 @@ enum SettingsControlKey: String, CaseIterable, Codable, Sendable {
     case overviewOn, overviewZoom, overviewInvert, overviewWheel, overviewButton
     case overviewBackdrop, overviewNormal, overviewHovered, overviewMatch, overviewSelected
     case switcherOn, switcherCommandTab, switcherOptionTab, switcherScope, switcherLook, switcherOrder, switcherFooter
-    case paletteExpanded, paletteUnified
+    case paletteExpanded, paletteUnified, palettePasteOnEnter
     case quakeOn, quakeProvider, quakePosition, quakeDisplay, quakeWidth, quakeHeight
     case quakeEffect, quakeOpacity, quakeBlur, quakeTime, quakeAutoHide
     case quakeOwnPlace, quakeOwnOpacity, quakeDim

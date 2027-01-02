@@ -36,6 +36,9 @@ enum SettingsTool: CaseIterable {
                 SettingsGroup(
                     title: "Searching", icon: "magnifyingglass", tint: .mint, keys: [.paletteUnified, .paletteExpanded]
                 ),
+                SettingsGroup(
+                    title: "Clipboard", icon: "doc.on.clipboard", tint: .mint, keys: [.palettePasteOnEnter]
+                ),
                 Self.kinds, Self.learning
             ]
         case .terminal: [

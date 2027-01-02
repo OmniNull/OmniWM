@@ -111,7 +111,7 @@ extension SettingsControlKey {
         .smartSplit, .stableRoot, .splitSharedSpace, .animations, .slidePictures, .slideWorkspaces, .tabRailIcons,
         .borderOn, .borderAbove, .borderFade, .glowOn, .dimOn, .mouseFocus, .mouseRaise, .mouseOnlyVisible, .mouseEdge,
         .edgeMasks, .naturalDirection, .overviewOn, .overviewInvert, .overviewMatch, .switcherOn, .switcherFooter,
-        .paletteExpanded, .paletteUnified,
+        .paletteExpanded, .paletteUnified, .palettePasteOnEnter,
         .quakeOn, .quakeOwnPlace, .quakeOwnOpacity, .tileSettings, .updateChecks, .weatherService,
         .lyricsService, .externalClaims, .automation, .statusItem, .statusAllDisplays, .statusBadges, .statusNumber,
         .statusAppName, .statusLayout, .statusIcon, .menuControls, .menuControlHelp, .menuItems, .workspaceWrap,

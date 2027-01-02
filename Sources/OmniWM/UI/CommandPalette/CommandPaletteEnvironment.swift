@@ -47,6 +47,10 @@ struct CommandPaletteEnvironment {
     }
 
     var frontmostApplication: () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication }
+    var captureFocusTarget: (NSRunningApplication) -> CommandPaletteFocusTarget = {
+        CommandPaletteFocusSession.captureFocusTarget(for: $0)
+    }
+
     var runningApplication: (pid_t) -> NSRunningApplication? = { NSRunningApplication(processIdentifier: $0) }
     var windowApplicationForPID: (pid_t) -> LauncherApplicationResult? = { pid in
         guard let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
@@ -248,11 +252,13 @@ struct CommandPaletteEnvironment {
         controller.setClipboardHistoryEnabled(isEnabled)
     }
 
-    var copyClipboardItem: (WMController, UUID) async -> Bool = { controller, id in
+    var pasteboardChangeCount: () -> Int = { NSPasteboard.general.changeCount }
+
+    var copyClipboardItem: (WMController, UUID) async -> Int? = { controller, id in
         await controller.copyClipboardItem(id: id)
     }
 
-    var copyClipboardItemPlainText: (WMController, UUID) async -> Bool = { controller, id in
+    var copyClipboardItemPlainText: (WMController, UUID) async -> Int? = { controller, id in
         await controller.copyClipboardItem(id: id, plainText: true)
     }
 

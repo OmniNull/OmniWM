@@ -11,6 +11,7 @@ final class CommandPaletteSettingsTests: XCTestCase {
 
         XCTAssertTrue(decoded.commandPalette.unifiedSearch)
         XCTAssertFalse(decoded.commandPalette.openExpanded)
+        XCTAssertFalse(decoded.commandPalette.clipboardPasteOnEnter)
         XCTAssertTrue(decoded.commandPalette.disabledModes.isEmpty)
         XCTAssertEqual(decoded.commandPalette.searchedModes, [.windows, .applications, .commands, .files])
     }
@@ -20,6 +21,7 @@ final class CommandPaletteSettingsTests: XCTestCase {
         settings.commandPalette.unifiedSearch = false
         settings.commandPalette.searchedModes = [.files, .clipboard, .windows]
         settings.commandPalette.openExpanded = true
+        settings.commandPalette.clipboardPasteOnEnter = true
         settings.commandPalette.disabledModes = [.applications, .clipboard]
 
         let decoded = try SettingsLuauFixture.decode(SettingsLuauDocument.initialSource(settings))
@@ -51,6 +53,7 @@ final class CommandPaletteSettingsTests: XCTestCase {
         export.commandPalette.unifiedSearch = false
         export.commandPalette.searchedModes = [.menu, .commands]
         export.commandPalette.openExpanded = true
+        export.commandPalette.clipboardPasteOnEnter = true
         export.commandPalette.disabledModes = [.commands, .files]
 
         settings.applyExport(export)

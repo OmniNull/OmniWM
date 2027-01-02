@@ -73,6 +73,12 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     private(set) var isMenuLoading = false
     var clipboardItems: [ClipboardPaletteItem] = [] {
         didSet {
+            if case let .current(trigger, true, nil)? = pendingUnifiedSelection,
+               unifiedSearchedModes.contains(.clipboard),
+               clipboardItems != oldValue
+            {
+                pendingUnifiedSelection = .current(trigger, fromKeyboard: true, priorClipboardItems: oldValue)
+            }
             shellClipboardRowCache.removeAll(keepingCapacity: true)
             filterInputDidChange()
         }

@@ -159,6 +159,8 @@ extension SettingsControlContext {
             .toggle(everywhere(palette, \.openExpanded, field: .init(.commandPaletteOpenExpanded)))
         case .paletteUnified:
             .toggle(everywhere(palette, \.unifiedSearch, field: .init(.commandPaletteUnifiedSearch)))
+        case .palettePasteOnEnter:
+            .toggle(everywhere(palette, \.clipboardPasteOnEnter, field: .init(.commandPaletteClipboardPasteOnEnter)))
         default: .nothing
         }
     }

@@ -12,6 +12,7 @@ extension SettingsExport {
         var unifiedSearch = true
         var searchedModes = CommandPalette.defaultSearchedModes
         var openExpanded = false
+        var clipboardPasteOnEnter = false
     }
 }
 
@@ -26,6 +27,7 @@ extension SettingsExport.CommandPalette {
         disabledModes = try modes(.disabledModes, default: [])
         searchedModes = try modes(.searchedModes, default: Self.defaultSearchedModes)
         openExpanded = try container.decodeIfPresent(Bool.self, forKey: .openExpanded) ?? false
+        clipboardPasteOnEnter = try container.decodeIfPresent(Bool.self, forKey: .clipboardPasteOnEnter) ?? false
     }
 
     static func firstOccurrenceOfEachMode(_ modes: [CommandPaletteMode]) -> [CommandPaletteMode] {
@@ -77,6 +79,10 @@ final class CommandPaletteSettings {
         didSet { onChange?() }
     }
 
+    var clipboardPasteOnEnter = CommandPaletteSettings.defaults.clipboardPasteOnEnter {
+        didSet { onChange?() }
+    }
+
     var unifiedModes: [CommandPaletteMode]? {
         guard unifiedSearch else { return nil }
         let modes = searchedModes.filter(isModeEnabled)
@@ -88,7 +94,8 @@ final class CommandPaletteSettings {
             disabledModes: disabledModes,
             unifiedSearch: unifiedSearch,
             searchedModes: searchedModes,
-            openExpanded: openExpanded
+            openExpanded: openExpanded,
+            clipboardPasteOnEnter: clipboardPasteOnEnter
         )
     }
 
@@ -97,6 +104,7 @@ final class CommandPaletteSettings {
         unifiedSearch = values.unifiedSearch
         searchedModes = SettingsExport.CommandPalette.firstOccurrenceOfEachMode(values.searchedModes)
         openExpanded = values.openExpanded
+        clipboardPasteOnEnter = values.clipboardPasteOnEnter
     }
 
     func setMode(_ mode: CommandPaletteMode, searched: Bool) {

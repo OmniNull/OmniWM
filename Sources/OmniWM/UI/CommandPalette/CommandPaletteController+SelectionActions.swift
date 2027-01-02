@@ -5,13 +5,18 @@ import AppKit
 
 @MainActor
 extension CommandPaletteController {
-    func selectCurrent(trigger: CommandPaletteSelectionTrigger = .primary) {
+    func selectCurrent(trigger: CommandPaletteSelectionTrigger = .primary, fromKeyboard: Bool = false) {
         guard sessionModesEnabled else { return }
-        if isUnifiedSearch, deferUntilUnifiedResultsArrive(.current(trigger)) || unifiedSelectionList.isEmpty { return }
+        if isUnifiedSearch,
+           deferUntilUnifiedResultsArrive(.current(trigger, fromKeyboard: fromKeyboard)) || unifiedSelectionList.isEmpty
+        {
+            return
+        }
         guard isExpanded else {
             expandResults()
             return
         }
+        let trigger = fromKeyboard ? keyboardSelectionTrigger(for: trigger) : trigger
         if isUnifiedSearch {
             selectUnifiedCurrent(trigger: trigger)
             return
@@ -44,6 +49,16 @@ extension CommandPaletteController {
             return
         }
         performSelected(action)
+    }
+
+    func keyboardSelectionTrigger(for trigger: CommandPaletteSelectionTrigger) -> CommandPaletteSelectionTrigger {
+        guard trigger != .reveal,
+              case .clipboard? = selectedItemID,
+              wmController?.settings.commandPalette.clipboardPasteOnEnter == true
+        else {
+            return trigger
+        }
+        return trigger == .primary ? .alternate : .primary
     }
 
     private func selectUnifiedCurrent(trigger: CommandPaletteSelectionTrigger) {

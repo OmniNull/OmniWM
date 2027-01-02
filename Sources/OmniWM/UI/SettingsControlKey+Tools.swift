@@ -155,6 +155,13 @@ extension SettingsControlKey {
             caption: "The best three results come first. A shortcut for one kind still opens only that.",
             section: .commandPalette, tint: .mint
         ),
+        .palettePasteOnEnter: Info(
+            title: "Paste clipboard results with Enter", short: "Paste on Enter", icon: "doc.on.clipboard",
+            undo: "Palette", anchors: ["Paste on Enter"],
+            words: ["clipboard", "copy", "paste", "shift enter"],
+            caption: "Enter pastes; the alternate shortcut (Shift + Enter by default) copies. Off swaps those actions. Clicking a row copies; its Paste button pastes.",
+            section: .commandPalette, tint: .mint
+        ),
         .tileSettings: Info(
             title: "Arrange this window like the others", short: "Tile Settings", icon: "gearshape",
             undo: "Settings Window",

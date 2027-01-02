@@ -120,7 +120,7 @@ extension CommandPaletteController {
         case .reveal:
             selectCurrent(trigger: .reveal)
         case .alternate:
-            selectCurrent(trigger: .alternate)
+            selectCurrent(trigger: .alternate, fromKeyboard: true)
         }
         return true
     }
@@ -158,7 +158,7 @@ extension CommandPaletteController {
             moveKeySelection(by: 1)
         case kVK_Return,
              kVK_ANSI_KeypadEnter:
-            selectCurrent(trigger: .primary)
+            selectCurrent(trigger: .primary, fromKeyboard: true)
         default:
             return false
         }

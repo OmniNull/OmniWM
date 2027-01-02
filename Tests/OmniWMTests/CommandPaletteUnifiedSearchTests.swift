@@ -427,6 +427,106 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         XCTAssertFalse(fixture.palette.isVisible)
     }
 
+    func testDeferredReturnPastesWhenTheFirstResultBecomesAClipboardEntry() async throws {
+        let app = NSRunningApplication.current
+        let windowID: CGWindowID = 42
+        let pasted = expectation(description: "Paste shortcut posted to the captured window")
+        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .clipboard]) { environment in
+            environment.frontmostApplication = { app }
+            environment.runningApplication = { $0 == app.processIdentifier ? app : nil }
+            environment.ownBundleIdentifier = { "org.example.deferred-clipboard-test" }
+            environment.captureFocusTarget = { app in
+                CommandPaletteFocusTarget(app: .init(app: app), focusedWindow: nil, focusedWindowID: windowID)
+            }
+            environment.focusedWindowID = { _ in windowID }
+            environment.focusedInputProcessIdentifier = { app.processIdentifier }
+            environment.isOwnWindowKey = { false }
+            environment.isAccessibilityTrusted = { true }
+            environment.isSecureInputActive = { false }
+            environment.isLockScreenActive = { _ in false }
+            environment.postPasteShortcut = {
+                pasted.fulfill()
+                return true
+            }
+        }
+        defer { fixture.cleanup() }
+        fixture.controller.settings.commandPalette.clipboardPasteOnEnter = true
+        _ = try fixture.show()
+
+        fixture.palette.searchText = "alp"
+        publishApplications(recorder, [("Alpha", "org.example.Alpha")])
+        fixture.palette.searchText = "alph"
+        XCTAssertEqual(fixture.palette.selectedItemID, .application(.results, "/Applications/Alpha.app"))
+        guard case let .clipboard(id)? = fixture.palette.unifiedSelectionList.first(where: { $0.mode == .clipboard })
+        else {
+            return XCTFail("Expected a clipboard result while the new application search was pending")
+        }
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+        XCTAssertTrue(recorder.copiedClipboardItems.isEmpty)
+        XCTAssertTrue(fixture.palette.isVisible)
+
+        fixture.palette.clipboardItems.append(clipboardItem("Unrelated"))
+        publishApplications(recorder, [])
+        await fulfillment(of: [pasted], timeout: failureBound)
+        XCTAssertEqual(recorder.copiedClipboardItems, [id])
+        XCTAssertTrue(recorder.openedApplications.isEmpty)
+        XCTAssertFalse(fixture.palette.isVisible)
+    }
+
+    func testDeferredReturnDoesNotPasteANewClipboardEntry() throws {
+        var observeClipboard: (@MainActor @Sendable ([ClipboardPaletteItem]) -> Void)?
+        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .clipboard]) { environment in
+            environment.observeClipboardItems = { _, callback in observeClipboard = callback }
+        }
+        defer { fixture.cleanup() }
+        fixture.controller.settings.commandPalette.clipboardPasteOnEnter = true
+        _ = try fixture.show()
+        fixture.palette.searchText = "alp"
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+        XCTAssertTrue(fixture.palette.isVisible)
+
+        let replacement = clipboardItem("Alphabet")
+        let updateClipboard = try XCTUnwrap(observeClipboard)
+        updateClipboard([replacement])
+        publishApplications(recorder, [])
+
+        XCTAssertEqual(fixture.palette.selectedItemID, .clipboard(replacement.id))
+        XCTAssertTrue(fixture.palette.isVisible, "A new clipboard entry must require a fresh selection")
+    }
+
+    func testClipboardChangeDoesNotCancelDeferredApplicationOpen() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .clipboard])
+        defer { fixture.cleanup() }
+        fixture.controller.settings.commandPalette.clipboardPasteOnEnter = true
+        _ = try fixture.show()
+        fixture.palette.searchText = "alp"
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+
+        fixture.palette.clipboardItems = [clipboardItem("Alphabet")]
+        publishApplications(recorder, [("Alpha", "org.example.Alpha")])
+
+        XCTAssertEqual(recorder.openedApplications, [URL(fileURLWithPath: "/Applications/Alpha.app")])
+        XCTAssertFalse(fixture.palette.isVisible)
+    }
+
+    func testDeferredReturnStillCopiesWhenPasteOnEnterIsOff() async throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .clipboard])
+        defer { fixture.cleanup() }
+        _ = try fixture.show()
+        fixture.palette.searchText = "alp"
+        XCTAssertTrue(fixture.palette.handleKeyDown(key(kVK_Return)))
+
+        let replacement = clipboardItem("Alphabet")
+        fixture.palette.clipboardItems = [replacement]
+        let copied = expectation(description: "Deferred Return copied the clipboard result")
+        recorder.onClipboardCopied = { copied.fulfill() }
+        publishApplications(recorder, [])
+
+        await fulfillment(of: [copied], timeout: failureBound)
+        XCTAssertEqual(recorder.copiedClipboardItems, [replacement.id])
+        XCTAssertFalse(fixture.palette.isVisible)
+    }
+
     func testMovingTheHighlightCancelsAWaitingTopHit() throws {
         let (fixture, recorder) = makeFixture(searchedModes: [.applications, .files])
         defer { fixture.cleanup() }
@@ -567,7 +667,8 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
     }
 
     private func makeFixture(
-        searchedModes: [CommandPaletteMode] = SettingsExport.CommandPalette.defaultSearchedModes
+        searchedModes: [CommandPaletteMode] = SettingsExport.CommandPalette.defaultSearchedModes,
+        configureEnvironment: ((inout CommandPaletteEnvironment) -> Void)? = nil
     ) -> (CommandPaletteFocusFixture, Recorder) {
         let recorder = Recorder()
         let fixture = CommandPaletteFocusFixture { environment in
@@ -597,12 +698,20 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
                     recorder.copiedClipboardItems.append(id)
                     recorder.onClipboardCopied?()
                 }
-                return true
+                return NSPasteboard.general.changeCount
             }
+            configureEnvironment?(&environment)
         }
         fixture.controller.settings.commandPalette.unifiedSearch = true
         fixture.controller.settings.commandPalette.searchedModes = searchedModes
         return (fixture, recorder)
+    }
+
+    private func clipboardItem(_ title: String) -> ClipboardPaletteItem {
+        ClipboardPaletteItem(
+            id: UUID(), title: title, subtitle: "", kind: .text, sourceBundleIdentifier: nil,
+            lastCopiedAt: .distantPast, numberOfCopies: 1, byteCount: title.utf8.count
+        )
     }
 
     private func publishFiles(_ recorder: Recorder, _ names: [String]) {
