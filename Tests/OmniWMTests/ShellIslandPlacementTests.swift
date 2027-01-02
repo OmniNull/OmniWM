@@ -326,6 +326,30 @@ final class ShellIslandPlacementTests: XCTestCase {
         XCTAssertEqual(host.islandData[island]?.workspaces, source.bars[key]?.workspaces)
     }
 
+    func testWindowPreviewsFollowTheBarSettingInBarsAndIslands() {
+        let source = BarSource()
+        let host = makeHost(bars: { source.bars })
+        let monitor = monitor(92113, notch: false)
+        let bar = ShellBarKey(monitor: monitor.id)
+        let island = ShellBarKey(monitor: monitor.id, placement: .island)
+        let root = state("lake")
+        host.widgets = [root.name: root]
+        host.config.island = ShellIslandConfig(root: root.name)
+        host.config.island?.displays = .all
+        host.config.leading = [root.name]
+        host.desiredIslands = [DesiredIslandSurface(monitor: monitor, fullscreen: false)]
+        for previews in [true, false, true] {
+            var data = self.bar(13, height: 32)
+            data.style.previews = previews
+            source.bars = [bar: data]
+            host.updateBars()
+            for key in [bar, island] {
+                XCTAssertNotNil(host.surfaceView(widget: root.name, key: key, scale: 1))
+                XCTAssertEqual(root.instances[key]?.surface?.showsPreviews, previews, "\(key.placement)")
+            }
+        }
+    }
+
     private func bar(_ id: Int, height: Double, compact: Bool = false) -> ShellBarData {
         var style = ShellBarStyle()
         style.height = height

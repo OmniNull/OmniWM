@@ -73,79 +73,22 @@ final class WorkspaceBarHoverPreviewTests: XCTestCase {
         let controller = makeController(driver: driver, scheduler: scheduler)
         let hovered = target([1])
 
-        XCTAssertFalse(controller.isActive)
         controller.hoverBegan(hovered)
-        XCTAssertTrue(controller.isActive)
         XCTAssertNil(controller.visibleTarget)
         XCTAssertEqual(scheduler.liveDelays, [WorkspaceBarHoverPreviewController.openDelay])
         XCTAssertTrue(driver.streams.isEmpty)
 
         scheduler.fireLatest()
-        XCTAssertTrue(controller.isActive)
         XCTAssertEqual(controller.visibleTarget, hovered)
         try await driver.waitForStarts(1)
         driver.completeAllStarts()
 
         controller.hoverEnded(hovered.key)
         XCTAssertEqual(scheduler.liveDelays, [WorkspaceBarHoverPreviewController.closeGrace])
-        XCTAssertTrue(controller.isActive)
         XCTAssertEqual(controller.visibleTarget, hovered)
         scheduler.fireLatest()
-        XCTAssertFalse(controller.isActive)
         XCTAssertNil(controller.visibleTarget)
         try await driver.waitForStops(1)
-    }
-
-    func testAnIconWithoutRoomForAPreviewLeavesThePreviewIdle() {
-        let driver = OverviewPreviewTestDriver()
-        let scheduler = ManualScheduler()
-        let controller = makeController(driver: driver, scheduler: scheduler)
-        let roomy = target([1])
-        let available = roomy.attachment.availableSize(in: roomy.visibleFrame)
-        let narrowest = CGFloat(roomy.windows.count + 2) * WorkspaceBarPreviewPanel.padding * 4 / 3
-        func shrunk(width: CGFloat = 0, height: CGFloat = 0) -> WorkspaceBarHoverTarget {
-            let frame = roomy.visibleFrame
-            return WorkspaceBarHoverTarget(
-                key: roomy.key,
-                windows: roomy.windows,
-                attachment: roomy.attachment,
-                visibleFrame: CGRect(
-                    x: frame.minX, y: frame.minY + height, width: frame.width - width, height: frame.height - height
-                ),
-                level: roomy.level
-            )
-        }
-        let tooLow = shrunk(height: available.height - WorkspaceBarPreviewPanel.minimumHeight + 1)
-        let tooNarrow = shrunk(width: available.width - narrowest)
-
-        for cramped in [tooLow, tooNarrow] {
-            controller.hoverBegan(cramped)
-            XCTAssertFalse(controller.isActive)
-            XCTAssertTrue(scheduler.liveDelays.isEmpty)
-
-            controller.hoverBegan(roomy)
-            controller.targetsDidChange { _ in cramped }
-            XCTAssertFalse(controller.isActive)
-            XCTAssertTrue(scheduler.liveDelays.isEmpty)
-
-            controller.hoverBegan(roomy)
-            scheduler.fireLatest()
-            XCTAssertEqual(controller.visibleTarget, roomy)
-            controller.targetsDidChange { _ in cramped }
-            XCTAssertFalse(controller.isActive)
-
-            controller.hoverBegan(roomy)
-            scheduler.fireLatest()
-            XCTAssertEqual(controller.visibleTarget, roomy)
-            controller.hoverBegan(cramped)
-            XCTAssertFalse(controller.isActive)
-        }
-
-        controller.hoverBegan(shrunk(
-            width: available.width - narrowest - 1,
-            height: available.height - WorkspaceBarPreviewPanel.minimumHeight
-        ))
-        XCTAssertTrue(controller.isActive)
     }
 
     func testLeavingBeforeTheDelayCancelsTheOpen() {

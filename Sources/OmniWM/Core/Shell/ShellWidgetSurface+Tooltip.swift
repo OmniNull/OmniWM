@@ -5,10 +5,7 @@ import AppKit
 
 extension ShellWidgetSurface {
     func updateTooltip(at point: CGPoint?) {
-        let point = point.flatMap { visibleBounds?.contains($0) == false ? nil : $0 }
-        let previewing = previewed.slot >= 0 && isPreviewing?() == true
-        let target = previewing ? .none : element(at: point) { $0.help != 0 }
-        defer { tooltipWithheld = previewing }
+        let target = previewed.slot >= 0 ? .none : element(at: point) { $0.help != 0 }
         guard target != tooltipTarget else { return }
         hideTooltip()
         tooltipTarget = target
@@ -24,7 +21,6 @@ extension ShellWidgetSurface {
     }
 
     func refreshTooltip(text: ShellTextStore) {
-        guard tooltipTarget.slot >= 0 || tooltipWithheld else { return }
         updateTooltip(at: pointer)
         guard let shown = shownTooltip else { return }
         let help = layout.core.content(of: tooltipTarget).help
@@ -43,7 +39,6 @@ extension ShellWidgetSurface {
     func hideTooltip() {
         tooltipTimer?.cancel()
         tooltipTimer = nil
-        tooltipWithheld = false
         shownTooltip = nil
         if tooltipTarget.slot >= 0 {
             tooltipTarget = .none

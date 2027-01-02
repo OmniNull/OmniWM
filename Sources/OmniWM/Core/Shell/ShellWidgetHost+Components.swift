@@ -57,7 +57,12 @@ extension ShellWidgetHost {
         dropFoundPictures()
     }
 
-    var surfaces: [ShellWidgetSurface] {
+    func syncPreviews() {
+        let shown = showsPreviews
+        for surface in surfaces { surface.showsPreviews = shown }
+    }
+
+    private var surfaces: [ShellWidgetSurface] {
         widgets.values.flatMap(surfaces(of:))
     }
 

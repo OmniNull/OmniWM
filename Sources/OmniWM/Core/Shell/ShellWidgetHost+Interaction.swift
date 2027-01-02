@@ -388,7 +388,7 @@ extension ShellWidgetHost {
                 tooltip.hide()
             }
         }
-        surface.isPreviewing = isPreviewing
+        surface.showsPreviews = showsPreviews
         surface.onPreview = { [weak self, weak state] event in
             guard let self, let state else { return }
             onPreview(ShellPreviewRequest(
@@ -396,12 +396,6 @@ extension ShellWidgetHost {
                 target: event.target == 0 ? nil : state.text.string(event.target),
                 anchor: event.anchor
             ))
-        }
-    }
-
-    func refreshWithheldTooltips() {
-        for surface in surfaces where surface.tooltipWithheld {
-            if let text = surface.text { surface.refreshTooltip(text: text) }
         }
     }
 

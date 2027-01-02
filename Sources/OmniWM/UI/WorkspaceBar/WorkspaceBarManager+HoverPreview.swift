@@ -20,10 +20,8 @@ extension WorkspaceBarManager {
 extension WorkspaceBarManager {
     func syncHoverPreview(controller: WMController, settings: SettingsStore) {
         guard settings.workspaceBar.enabled && settings.workspaceBar.resolvedHoverPreviewsEnabled else {
-            guard let preview = hoverPreview else { return }
-            preview.shutdown()
+            hoverPreview?.shutdown()
             hoverPreview = nil
-            shellHost?.refreshWithheldTooltips()
             return
         }
         guard hoverPreview == nil else { return }
@@ -41,14 +39,6 @@ extension WorkspaceBarManager {
         }
         preview.onVisibilityChanged = { [weak self] in self?.refreshAutoHide() }
         hoverPreview = preview
-    }
-
-    func refreshHoverPreview() {
-        guard let hoverPreview, hoverPreview.isActive else { return }
-        hoverPreview.targetsDidChange { [weak self] key in
-            self?.shellHoverTarget(for: key)
-        }
-        if !hoverPreview.isActive { shellHost?.refreshWithheldTooltips() }
     }
 
     func shellPreviewChanged(_ request: ShellPreviewRequest) {

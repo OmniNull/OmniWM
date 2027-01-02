@@ -3840,60 +3840,39 @@ final class ShellWidgetClickTests: XCTestCase {
         let width: CGFloat = 10
         let widget = try ShellRenderedWidget(name: "preview", source: """
         function render(ctx)
-            local label = ui.box{ key = "label", w = \(Int(width)), h = \(Int(width)) }
-            local icon = ui.box{ key = "icon", w = \(Int(width)), h = \(Int(width)),
-                target = "window ow_a", preview = true, menu = true, help = "Window" }
-            local empty = ui.box{ key = "empty", w = \(Int(width)), h = \(Int(width)) }
-            if ctx.data.closed then return ui.row{ help = "Workspace", label, empty } end
-            return ui.row{ help = "Workspace", label, icon }
+            return ui.row{ help = "Workspace",
+                ui.box{ key = "label", w = \(Int(width)), h = \(Int(width)) },
+                ui.box{ key = "icon", w = \(Int(width)), h = \(Int(width)),
+                    target = "window ow_a", preview = true, help = "Window" } }
         end
         """)
         let surface = widget.surface
-        surface.isPreviewing = { true }
         widget.render(ShellBarData())
         let label = CGPoint(x: width / 2, y: width / 2)
         let icon = CGPoint(x: width + width / 2, y: width / 2)
+        func help() -> String {
+            widget.text.string(surface.layout.core.content(of: surface.tooltipTarget).help)
+        }
 
         surface.hover(at: label)
+        XCTAssertEqual(help(), "Workspace")
         let timer = try XCTUnwrap(surface.tooltipTimer)
         surface.hover(at: icon)
+        XCTAssertNotEqual(surface.previewed, .none)
         XCTAssertTrue(timer.isCancelled)
         XCTAssertNil(surface.tooltipTimer)
-
         widget.render(ShellBarData())
         XCTAssertNil(surface.tooltipTimer)
-        surface.isPreviewing = { false }
-        widget.render(ShellBarData())
-        XCTAssertEqual(surface.tooltipTarget, surface.previewed)
+
+        surface.hover(at: label)
+        XCTAssertEqual(help(), "Workspace")
         XCTAssertNotNil(surface.tooltipTimer)
 
-        surface.isPreviewing = { true }
+        surface.showsPreviews = false
         surface.hover(at: icon)
-        XCTAssertNil(surface.tooltipTimer)
-        widget.set("closed") { $0.bool(true) }
-        widget.render(ShellBarData())
         XCTAssertEqual(surface.previewed, .none)
+        XCTAssertEqual(help(), "Window")
         XCTAssertNotNil(surface.tooltipTimer)
-
-        widget.set("closed") { $0.bool(false) }
-        widget.render(ShellBarData())
-        XCTAssertNil(surface.tooltipTimer)
-        surface.press(at: icon)
-        surface.isPreviewing = { false }
-        widget.set("closed") { $0.bool(true) }
-        widget.render(ShellBarData())
-        XCTAssertNil(surface.tooltipTimer)
-
-        widget.set("closed") { $0.bool(false) }
-        widget.render(ShellBarData())
-        surface.isPreviewing = { true }
-        surface.hover(at: nil)
-        surface.hover(at: icon)
-        XCTAssertTrue(surface.tooltipWithheld)
-        XCTAssertTrue(surface.openMenu(at: icon))
-        surface.isPreviewing = { false }
-        widget.render(ShellBarData())
-        XCTAssertNil(surface.tooltipTimer)
     }
 
     func testAPreviewReplacesTheTooltipWhenACutMovesItsIconUnderAStillPointer() throws {
@@ -3907,67 +3886,14 @@ final class ShellWidgetClickTests: XCTestCase {
         end
         """)
         let surface = widget.surface
-        surface.isPreviewing = { true }
-        widget.render(ShellBarData())
-        let point = CGPoint(x: side / 2, y: side + side / 2)
-
-        surface.hover(at: point)
-        XCTAssertEqual(surface.previewed, .none)
-        XCTAssertNotNil(surface.tooltipTimer)
-        surface.setRootLimit(CGSize(width: side, height: side * 2))
-        XCTAssertNotEqual(surface.previewed, .none)
-        XCTAssertNil(surface.tooltipTimer)
-
-        surface.isPreviewing = { false }
-        surface.hover(at: point)
-        XCTAssertNotNil(surface.tooltipTimer)
-        surface.setVisibleBounds(CGRect(x: 0, y: 0, width: side, height: side))
-        XCTAssertEqual(surface.previewed, .none)
-        XCTAssertNil(surface.tooltipTimer)
-
-        surface.setVisibleBounds(nil)
-        surface.isPreviewing = { true }
-        surface.hover(at: point)
-        XCTAssertTrue(surface.tooltipWithheld)
-        surface.setVisibleBounds(CGRect(x: 0, y: 0, width: side, height: side))
-        XCTAssertNil(surface.tooltipTimer)
-    }
-
-    func testATooltipFollowsAPreviewThatOpenedUnderAStillPointer() throws {
-        let side: CGFloat = 10
-        let widget = try ShellRenderedWidget(name: "preview", source: """
-        function render(ctx)
-            return ui.column{
-                ui.column{ scroll = true, ui.box{ w = \(Int(side)), h = \(Int(side * 2)) } },
-                ui.box{ w = \(Int(side)), h = \(Int(side)), target = "window ow_a", preview = true, help = "Window" },
-            }
-        end
-        """)
-        let surface = widget.surface
-        surface.isPreviewing = { true }
         widget.render(ShellBarData())
 
         surface.hover(at: CGPoint(x: side / 2, y: side + side / 2))
         XCTAssertEqual(surface.previewed, .none)
-        XCTAssertFalse(surface.tooltipWithheld)
+        XCTAssertNotNil(surface.tooltipTimer)
         surface.setRootLimit(CGSize(width: side, height: side * 2))
         XCTAssertNotEqual(surface.previewed, .none)
         XCTAssertNil(surface.tooltipTimer)
-        surface.isPreviewing = { false }
-        surface.refreshTooltip(text: widget.text)
-        XCTAssertEqual(surface.tooltipTarget, surface.previewed)
-        XCTAssertNotNil(surface.tooltipTimer)
-
-        surface.isPreviewing = { true }
-        surface.reset(text: widget.text)
-        XCTAssertEqual(surface.previewed, .none)
-        widget.render(ShellBarData())
-        XCTAssertNotEqual(surface.previewed, .none)
-        XCTAssertNil(surface.tooltipTimer)
-        surface.isPreviewing = { false }
-        surface.refreshTooltip(text: widget.text)
-        XCTAssertEqual(surface.tooltipTarget, surface.previewed)
-        XCTAssertNotNil(surface.tooltipTimer)
     }
 
     func testDragsStartPastTheThresholdAndSuppressTheClick() async throws {

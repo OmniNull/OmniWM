@@ -28,7 +28,6 @@ final class ShellWidgetSurface {
     var onLayoutMenu: (@MainActor (ShellAnchor) -> Void)?
     var onMenu: (@MainActor (ShellMenuEvent) -> Void)?
     var onPreview: (@MainActor (ShellPreviewEvent) -> Void)?
-    var isPreviewing: (@MainActor () -> Bool)?
     var onDrag: (@MainActor (ShellDragEvent) -> Void)?
     var onTooltip: (@MainActor (ShellTooltipEvent?) -> Void)?
     var onMove: (@MainActor () -> Void)?
@@ -109,8 +108,8 @@ final class ShellWidgetSurface {
     var declaredKeys: Set<String> = []
     var tooltipTarget = ElementHandle.none
     var tooltipTimer: DispatchWorkItem?
-    var tooltipWithheld = false
     var shownTooltip: (help: UInt32, location: CGPoint)?
+    var showsPreviews = true
     var previewed = ElementHandle.none
     var previewFrame: CGRect?
     var pressed = ElementHandle.none
@@ -273,7 +272,6 @@ extension ShellWidgetSurface {
         guard bounds != visibleBounds else { return }
         visibleBounds = bounds
         updatePreview()
-        if let text { refreshTooltip(text: text) }
         onVisibleBoundsChange?()
     }
 
@@ -336,7 +334,7 @@ extension ShellWidgetSurface {
         if let anchored { commands.append(anchored) }
         reconcileResourceDrop()
         updateHover(into: &commands, reapply: true)
-        refreshTooltip(text: text)
+        if tooltipTarget.slot >= 0 { refreshTooltip(text: text) }
         let receipt = finishManipulationLayout(through: gestureAcknowledgement, commands: &commands)
         appendFollow(into: &commands)
         appendGestureAcknowledgement(gestureAcknowledgement, into: &commands)
@@ -398,7 +396,6 @@ extension ShellWidgetSurface {
         reconcileResourceDrop()
         updatePreview()
         guard let text else { return }
-        refreshTooltip(text: text)
         var commands = commands(text: text)
         layoutTextInputs(into: &commands)
         appendFollow(into: &commands)

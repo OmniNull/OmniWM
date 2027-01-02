@@ -69,26 +69,8 @@ final class WorkspaceBarHoverPreviewController {
         }
     }
 
-    var isActive: Bool {
-        if case .idle = phase { return false }
-        return true
-    }
-
-    func isPreviewing(_ key: WorkspaceBarHitTarget) -> Bool {
-        switch phase {
-        case let .pending(target, _),
-             let .visible(target): target.key == key
-        case .idle,
-             .closing: false
-        }
-    }
-
     func hoverBegan(_ target: WorkspaceBarHoverTarget) {
         guard suppressedKey != target.key, !target.windows.isEmpty else { return }
-        guard hasRoom(for: target) else {
-            dismiss()
-            return
-        }
         switch phase {
         case .visible,
              .closing:
@@ -153,16 +135,14 @@ final class WorkspaceBarHoverPreviewController {
     func targetsDidChange(resolve: (WorkspaceBarHitTarget) -> WorkspaceBarHoverTarget?) {
         switch phase {
         case let .pending(target, cancel):
-            guard let current = resolve(target.key), hasRoom(for: current) else {
+            guard let current = resolve(target.key) else {
                 cancel()
                 phase = .idle
                 return
             }
             phase = .pending(current, cancel: cancel)
         case let .visible(target):
-            guard let current = resolve(target.key), current.attachment == target.attachment,
-                  hasRoom(for: current)
-            else {
+            guard let current = resolve(target.key), current.attachment == target.attachment else {
                 dismiss()
                 return
             }
@@ -176,13 +156,6 @@ final class WorkspaceBarHoverPreviewController {
         case .idle:
             break
         }
-    }
-
-    private func hasRoom(for target: WorkspaceBarHoverTarget) -> Bool {
-        WorkspaceBarPreviewPanel.fits(
-            target.attachment.availableSize(in: target.visibleFrame),
-            windowCount: min(target.windows.count, Self.maximumTiles)
-        )
     }
 
     private func schedule(_ target: WorkspaceBarHoverTarget) {

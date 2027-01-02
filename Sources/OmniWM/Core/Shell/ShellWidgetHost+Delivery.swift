@@ -107,6 +107,7 @@ extension ShellWidgetHost {
         bars = next
         syncFollowedTargets()
         syncBarPalettes()
+        syncPreviews()
         if darkBarKeys() != dark { refreshBarShaders() }
         refreshIslandData()
         if let popout, popout.key.placement == .bar, headless == nil, next[popout.key] == nil {

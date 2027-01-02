@@ -66,6 +66,10 @@ extension ShellWidgetHost {
         return keys
     }
 
+    var showsPreviews: Bool {
+        bars.values.contains { $0.style.previews }
+    }
+
     func syncBarPalettes(redraws: Bool = true) {
         let dark = darkBarKeys()
         for state in widgets.values {

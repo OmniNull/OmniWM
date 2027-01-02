@@ -262,10 +262,6 @@ extension WorkspaceBarManager {
 
     private func observeShellHost(_ host: ShellWidgetHost) {
         shellConfiguration.onLoad = { [weak host] in await host?.adopt($0) }
-        host.isPreviewing = { [weak self] in
-            guard let self, let key = shellPreview?.key else { return false }
-            return hoverPreview?.isPreviewing(key) == true
-        }
         host.onToggleNamesChange = { [weak self] in
             self?.controller?.settings.reconcileDynamicHotkeys()
         }

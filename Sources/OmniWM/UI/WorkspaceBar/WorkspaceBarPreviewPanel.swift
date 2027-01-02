@@ -7,9 +7,8 @@ import QuartzCore
 @MainActor
 final class WorkspaceBarPreviewPanel: NSPanel {
     private static let surfaceId = "workspace-bar-hover-preview"
-    static let padding: CGFloat = 8
+    private static let padding: CGFloat = 8
     private static let textHeight: CGFloat = 34
-    static let minimumHeight = textHeight + padding * 2
     private static let minimumThumbnailSide: CGFloat = 24
     private static let minimumTileWidth: CGFloat = 96
 
@@ -49,10 +48,6 @@ final class WorkspaceBarPreviewPanel: NSPanel {
 
     override var canBecomeMain: Bool {
         false
-    }
-
-    static func fits(_ size: CGSize, windowCount: Int) -> Bool {
-        size.height >= minimumHeight && size.width * 3 / 4 > CGFloat(windowCount + 2) * padding
     }
 
     static func tileSize(forWindowCount count: Int) -> CGSize {
@@ -115,7 +110,7 @@ final class WorkspaceBarPreviewPanel: NSPanel {
         maximumSize: CGSize,
         cachedPreview: (WindowHandle) -> OverviewPreviewFrame?
     ) -> CGSize? {
-        guard !windows.isEmpty, Self.fits(maximumSize, windowCount: windows.count) else { return nil }
+        guard !windows.isEmpty, maximumSize.height >= Self.textHeight + Self.padding * 2 else { return nil }
         let more: NSTextField? = overflowCount > 0
             ? NSTextField(labelWithString: "+\(overflowCount) more") : nil
         more?.font = .systemFont(ofSize: 11, weight: .medium)
@@ -132,6 +127,7 @@ final class WorkspaceBarPreviewPanel: NSPanel {
         }
         let widths = sizes.map { showsThumbnails ? max($0.width, Self.minimumTileWidth) : $0.width }
         let availableWidth = maximumSize.width - Self.padding - overflowWidth - CGFloat(windows.count) * Self.padding
+        guard availableWidth > 0 else { return nil }
         let rowHeight = sizes.map(\.height).max() ?? 0
         let availableHeight = maximumSize.height - Self.textHeight - Self.padding * 2
         let scale = min(
