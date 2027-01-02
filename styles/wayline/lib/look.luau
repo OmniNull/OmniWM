@@ -800,7 +800,7 @@ local function paletteRow(_, item, width)
     end
     body[#body + 1] = ui.column(labels)
     if trailing > 0 then
-        local tags = { w = trailing, gap = 3, center = false }
+        local tags = { gap = 4 }
         if item.hint then
             tags[#tags + 1] = ui.text{ text = (item.hintShortcut or "") .. " " .. item.hint,
                 size = 10, weight = "semibold", color = "secondaryForeground", maxWidth = trailing }
@@ -814,7 +814,7 @@ local function paletteRow(_, item, width)
         if item.pinned then
             tags[#tags + 1] = ui.symbol{ name = "pin.fill", size = 10, color = "accent" }
         end
-        body[#body + 1] = ui.column(tags)
+        body[#body + 1] = ui.row(tags)
     end
     return ui.row(body)
 end

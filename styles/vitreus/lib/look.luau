@@ -47,6 +47,7 @@ return require("./skin")({
     commandPaletteSearch = function(_, m, input, width)
         input.font = FONT
         input.size = 21
+        input.h = 28
         input.weight = "medium"
         local row = { w = width, h = 56, gap = 12, pad = 20,
             ui.symbol{ name = "magnifyingglass", size = 17, weight = "semibold", color = "accent" },

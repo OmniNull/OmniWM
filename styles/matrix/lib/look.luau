@@ -24,6 +24,13 @@ local function tag(badge, color)
         opacity = if badge.tone == "shortcutMuted" then 0.6 else nil }
 end
 
+local function shortcutKey(shortcut)
+    for _, modifier in { "Hyper%+", "⌃", "⌥", "⇧", "⌘" } do
+        shortcut = string.gsub(shortcut, modifier, "")
+    end
+    return if shortcut == "" then "·" else shortcut
+end
+
 return require("./skin")({
     base = 40,
     hover = legacy.hover,
@@ -108,14 +115,14 @@ return require("./skin")({
     end,
     commandPaletteTabs = function(_, m)
         local row = { gap = 4, h = 56 }
-        for index, mode in m.modes do
+        for _, mode in m.modes do
             row[#row + 1] = ui.stack{ key = "mode-" .. mode.id, w = 24, h = 24, radius = 2,
                 fill = if mode.selected then "accent" else nil, border = "border", borderWidth = 1,
                 opacity = if mode.enabled then 1 else 0.38,
                 hover = if mode.enabled then legacy.hover else nil,
                 onClick = if mode.enabled then "palette mode " .. mode.id else nil,
                 help = mode.title .. " (" .. mode.shortcut .. ")",
-                text{ text = tostring(index), size = 11,
+                text{ text = shortcutKey(mode.shortcut), size = 11, maxWidth = 20,
                     color = if mode.selected then "accentForeground" else "secondaryForeground" } }
         end
         return ui.row(row)
