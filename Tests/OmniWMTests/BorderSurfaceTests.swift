@@ -589,6 +589,74 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
+    func testUnfocusedWindowsGetInactiveBordersOnlyWhenEnabled() throws {
+        let (controller, focused) = try reconcileFixture()
+        let other = WindowToken(pid: 814_102, windowId: 814_104)
+        _ = WindowAdmissionTestSupport.track(other, in: focused.workspaceId, controller: controller)
+        let world = WorldView(controller: controller, liveBoundsProvider: { _ in self.frame })
+        XCTAssertEqual(inactiveBorders(world), [])
+
+        controller.settings.borders.inactiveEnabled = true
+        controller.settings.borders.gradient = .default
+        controller.settings.borders.gradient?.enabled = true
+
+        let inactive = inactiveBorders(world)
+        XCTAssertEqual(inactive.map(\.token), [other])
+        XCTAssertEqual(inactive.first?.config.color, BorderSettings.defaultInactiveColor)
+        XCTAssertNil(inactive.first?.config.gradient)
+        XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.token, focused.token)
+
+        XCTAssertTrue(controller.workspaceManager.setManagedFocus(other, in: focused.workspaceId))
+        XCTAssertEqual(inactiveBorders(world).map(\.token), [focused.token])
+
+        controller.settings.borders.enabled = false
+        XCTAssertEqual(inactiveBorders(world), [])
+    }
+
+    @MainActor
+    private func inactiveBorders(_ world: WorldView) -> [DesiredBorderSurface] {
+        var bounds: [WindowToken: InactiveBorderBounds] = [:]
+        return SurfaceDerivation.deriveInactiveBorders(world: world, bounds: &bounds)
+    }
+
+    @MainActor
+    func testInactiveBorderSurfacesKeepOneBorderPerWindow() {
+        let recorder = BorderOperationsRecorder()
+        var surfaceIDs: [String] = []
+        let surfaces = InactiveBorderSurfaces { id in
+            surfaceIDs.append(id)
+            return BorderSurfaceApplier(
+                surfaceID: id,
+                borderWindowOperations: recorder.operations(),
+                cornerSampleProvider: { _ in nil }
+            )
+        }
+        let first = token(windowId: 81)
+        let second = token(windowId: 82)
+        let both = [desired(configRed, token: first), desired(configRed, token: second)]
+
+        _ = surfaces.apply(both, isTracked: { _ in true }, forceOrdering: false, refreshCornerRadii: { _ in false })
+        XCTAssertEqual(Set(surfaces.applied.keys), [first, second])
+
+        _ = surfaces.apply(
+            [both[1]],
+            isTracked: { _ in true },
+            forceOrdering: false,
+            refreshCornerRadii: { _ in false }
+        )
+        XCTAssertEqual(Set(surfaces.applied.keys), [second])
+        _ = surfaces.apply(both, isTracked: { _ in true }, forceOrdering: false, refreshCornerRadii: { _ in false })
+        XCTAssertEqual(surfaceIDs.count, 2)
+
+        _ = surfaces.apply([both[1]], isTracked: { $0 == second }, forceOrdering: false) { _ in false }
+        _ = surfaces.apply(both, isTracked: { _ in true }, forceOrdering: false) { _ in false }
+        XCTAssertEqual(surfaceIDs.count, 3)
+
+        surfaces.removeAll()
+        XCTAssertTrue(surfaces.applied.isEmpty)
+    }
+
+    @MainActor
     func testFocusedFloatingWindowUsesTheFloatingBorderColor() throws {
         let (controller, entry) = try reconcileFixture()
         let tiledColor = SettingsColor(red: 0.1, green: 0.4, blue: 0.9, alpha: 1)

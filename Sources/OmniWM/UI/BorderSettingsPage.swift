@@ -25,6 +25,10 @@ struct BorderSettingsPage: View {
         ),
         SettingsGroup(title: "Floating windows", icon: "macwindow.on.rectangle", tint: .mint, keys: [.floatingColor]),
         SettingsGroup(
+            title: "Other windows", icon: "rectangle.dashed", tint: .blue, toggle: .inactiveBorderOn,
+            keys: [.inactiveBorderColor]
+        ),
+        SettingsGroup(
             title: "Glow", icon: "sun.max", tint: .yellow, toggle: .glowOn, keys: [
                 .glowRadius,
                 .glowStrength,
@@ -101,11 +105,13 @@ extension SettingsControlContext {
 struct SettingsDarkColors: Equatable {
     var border: SettingsColor?
     var floating: SettingsColor?
+    var inactive: SettingsColor?
     var glow: SettingsColor?
     var gradient: BorderGradientColors?
 
     var isEmpty: Bool {
-        border == nil && floating == nil && glow == nil && gradient?.start == nil && gradient?.end == nil
+        border == nil && floating == nil && inactive == nil && glow == nil
+            && gradient?.start == nil && gradient?.end == nil
     }
 }
 
@@ -113,12 +119,14 @@ extension BorderSettings {
     var darkColors: SettingsDarkColors {
         get {
             SettingsDarkColors(
-                border: darkColor, floating: floatingDarkColor, glow: glow?.darkColor, gradient: gradient?.dark
+                border: darkColor, floating: floatingDarkColor, inactive: inactiveDarkColor,
+                glow: glow?.darkColor, gradient: gradient?.dark
             )
         }
         set {
             darkColor = newValue.border
             floatingDarkColor = newValue.floating
+            inactiveDarkColor = newValue.inactive
             glow?.darkColor = newValue.glow
             gradient?.dark = newValue.gradient
         }
@@ -154,7 +162,8 @@ private struct SettingsBorderPane: View {
             if hasDark {
                 let field = context.withUndoName("Dark Colors").everywhere(
                     borders, \.darkColors, field: .init(
-                        .bordersDarkColor, .bordersFloatingDarkColor, .bordersGlowDarkColor,
+                        .bordersDarkColor, .bordersFloatingDarkColor, .bordersInactiveDarkColor,
+                        .bordersGlowDarkColor,
                         .bordersGradientDarkStart, .bordersGradientDarkEnd
                     )
                 ) { context.controller.borderSettingsChanged() }
@@ -193,6 +202,13 @@ struct SettingsLookPicture: View, Equatable {
             }
             context.drawBackdrop(ready ? .dusk : nil, in: CGRect(origin: .zero, size: size), radius: 0)
             let other = frame(0.56, 0.1, 0.36, 0.66)
+            if let color = border.inactiveColor {
+                var inactiveBorder = border
+                inactiveBorder.color = color
+                inactiveBorder.gradient = nil
+                inactiveBorder.glow?.color = color
+                context.drawBorder(inactiveBorder, frame: other, radius: 11)
+            }
             context.drawWindow(other, radius: 11, artwork: .reader, ready: ready)
             if dimming.enabled {
                 context.fill(

@@ -139,6 +139,96 @@ enum SurfaceDerivation {
     }
 
     @MainActor
+    static func deriveInactiveBorders(
+        world: borrowing WorldView,
+        bounds: inout [WindowToken: InactiveBorderBounds]
+    ) -> [DesiredBorderSurface] {
+        deriveInactiveBorders(world: world) { entry, world in
+            let model = world.cachedBorderFrame(for: entry)
+            if world.hasMotion(in: entry.workspaceId) {
+                bounds[entry.token] = nil
+                return model ?? world.borderFrame(for: entry)
+            }
+            let token = entry.token
+            let admission = entry.admission
+            if let known = bounds[token], known.admission == admission, known.model == model {
+                return known.frame
+            }
+            let frame = world.borderFrame(for: entry)
+            if let frame, world.reportsFrameChanges(for: entry) {
+                bounds[token] = InactiveBorderBounds(admission: admission, model: model, frame: frame)
+            }
+            return frame
+        }
+    }
+
+    @MainActor
+    static func deriveAnimationInactiveBorders(
+        world: borrowing WorldView,
+        previous: [WindowToken: DesiredBorderSurface]
+    ) -> [DesiredBorderSurface] {
+        deriveInactiveBorders(world: world) { entry, world in
+            world.cachedBorderFrame(for: entry) ?? previous[entry.token]?.frame
+        }
+    }
+
+    @MainActor
+    private static func deriveInactiveBorders(
+        world: borrowing WorldView,
+        frame: (borrowing WindowState, borrowing WorldView) -> CGRect?
+    ) -> [DesiredBorderSurface] {
+        let sharedConfig = world.borderConfig
+        guard sharedConfig.enabled, sharedConfig.inactiveColor != nil else { return [] }
+        let hiddenApps = world.hiddenAppPIDs
+        var surfaces: [DesiredBorderSurface] = []
+        for workspaceId in world.visibleWorkspaceIds {
+            for entry in world.entries(in: workspaceId) where entry.token != world.borderFocusToken {
+                let picture = world.edgePicturePresentation(for: entry)
+                guard picture != nil || entry.isModelVisible(
+                          workspaceShown: true, appHidden: hiddenApps.contains(entry.pid)
+                      ),
+                      canBorder(entry, world: world),
+                      let config = sharedConfig.inactive(entry.mode, entry.ruleEffects),
+                      let surface = borderSurface(
+                          for: entry, frame: picture?.frame ?? frame(entry, world), config: config,
+                          picture: picture, world: world
+                      )
+                else { continue }
+                surfaces.append(surface)
+            }
+        }
+        return surfaces
+    }
+
+    @MainActor
+    private static func canBorder(_ entry: borrowing WindowState, world: borrowing WorldView) -> Bool {
+        let token = entry.token
+        let isSheet = entry.target.hostedMetadata?.role.isSheet == true
+        let hidesBorder = entry.ruleEffects.hidesFocusBorder
+        guard !isSheet, !hidesBorder, !world.hasPendingNativeFullscreenTransition(for: token) else { return false }
+        let lifecycle = world.borderLifecycle
+        guard !lifecycle.hasPendingClose(for: entry) else { return false }
+        guard world.systemModalFocusToken != token, world.suppressedFocusToken != token else { return false }
+        let hasPicture = world.edgePicturePresentation(for: entry) != nil
+        return isShown(entry, world: world, lifecycle: lifecycle, hasPicture: hasPicture)
+    }
+
+    @MainActor
+    private static func borderSurface(
+        for entry: borrowing WindowState,
+        frame: CGRect?,
+        config: BorderConfig,
+        picture: NiriEdgePicturePresentation?,
+        world: borrowing WorldView
+    ) -> DesiredBorderSurface? {
+        guard let frame, frame.width > 0, frame.height > 0 else { return nil }
+        return DesiredBorderSurface(
+            token: entry.token, frame: frame, config: config,
+            presentation: picture.map(BorderPresentation.init), isMoving: world.hasMotion(in: entry.workspaceId)
+        )
+    }
+
+    @MainActor
     static func deriveRing(world: borrowing WorldView, around token: WindowToken, config: BorderConfig)
         -> DesiredBorderSurface?
     {

@@ -257,6 +257,9 @@ Border drawn around the focused window. Finder's Quick Look previews get no bord
 | `darkColor` | optional color table | absent | Border color used when macOS is in dark appearance. Falls back to `color` when absent. The glow also inherits it unless `glow.color` or `glow.darkColor` is set. |
 | `floatingColor` | optional color table | absent | Border color for the focused window when it floats. It replaces the border color, the gradient and the glow color for that window. Keyboard-mode colors still take precedence. Floating windows get the normal border when neither this nor `floatingDarkColor` applies to the current appearance. Settings > Border. |
 | `floatingDarkColor` | optional color table | absent | Floating window border color used in dark appearance. Falls back to `floatingColor` when absent. Settings > Border. |
+| `inactiveEnabled` | boolean | `false` | Also draw borders around visible windows that are not focused. Needs `enabled`. Settings > Border. |
+| `inactiveColor` | color table | `#4B4E53` | Inactive window border color. It replaces the border color, the gradient and the glow color. Settings > Border. |
+| `inactiveDarkColor` | optional color table | absent | Inactive border color used in dark appearance. Falls back to `inactiveColor` when absent. Settings > Border. |
 | `gradient` | optional table | absent | Enables a two-color linear gradient border when `enabled = true`. |
 | `gradient.enabled` | boolean | `false` | Uses the gradient instead of the solid border color. |
 | `gradient.direction` | string | `"topLeftToBottomRight"` | Either `topLeftToBottomRight` or `topRightToBottomLeft`, in the border surface's local coordinates. |

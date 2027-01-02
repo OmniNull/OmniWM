@@ -6,6 +6,9 @@ import Observation
 @MainActor @Observable
 final class BorderSettings {
     private nonisolated static let defaults = SettingsExport.Borders.defaults()
+    nonisolated static let defaultInactiveColor = SettingsColor(
+        red: 75.0 / 255, green: 78.0 / 255, blue: 83.0 / 255, alpha: 1
+    )
     @ObservationIgnored var onChange: (() -> Void)?
 
     var enabled = BorderSettings.defaults.enabled {
@@ -44,6 +47,18 @@ final class BorderSettings {
         didSet { onChange?() }
     }
 
+    var inactiveEnabled = BorderSettings.defaults.inactiveEnabled ?? false {
+        didSet { onChange?() }
+    }
+
+    var inactiveColor = BorderSettings.defaults.inactiveColor ?? BorderSettings.defaultInactiveColor {
+        didSet { onChange?() }
+    }
+
+    var inactiveDarkColor = BorderSettings.defaults.inactiveDarkColor {
+        didSet { onChange?() }
+    }
+
     var aboveWindows = BorderSettings.defaults.aboveWindows ?? false {
         didSet { onChange?() }
     }
@@ -77,6 +92,9 @@ final class BorderSettings {
             glow: glow,
             floatingColor: floatingColor,
             floatingDarkColor: floatingDarkColor,
+            inactiveEnabled: inactiveEnabled,
+            inactiveColor: inactiveColor,
+            inactiveDarkColor: inactiveDarkColor,
             aboveWindows: aboveWindows,
             inactiveWindowDimming: inactiveWindowDimming
         )
@@ -93,6 +111,11 @@ final class BorderSettings {
         glow = Self.validatedGlow(values.glow, fallback: glow)
         floatingColor = Self.validatedColor(values.floatingColor, keepingPrevious: floatingColor)
         floatingDarkColor = Self.validatedColor(values.floatingDarkColor, keepingPrevious: floatingDarkColor)
+        inactiveEnabled = values.inactiveEnabled ?? false
+        inactiveColor = Self.validatedColor(
+            values.inactiveColor ?? Self.defaultInactiveColor, keepingPrevious: inactiveColor
+        ) ?? Self.defaultInactiveColor
+        inactiveDarkColor = Self.validatedColor(values.inactiveDarkColor, keepingPrevious: inactiveDarkColor)
         aboveWindows = values.aboveWindows ?? false
         inactiveWindowDimming = (values.inactiveWindowDimming ?? .default)
             .validated(keepingStrength: inactiveWindowDimming.strength)

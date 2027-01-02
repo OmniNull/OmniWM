@@ -202,6 +202,9 @@ struct SettingsExport: Equatable {
         var glow: BorderGlow?
         var floatingColor: SettingsColor?
         var floatingDarkColor: SettingsColor?
+        var inactiveEnabled: Bool?
+        var inactiveColor: SettingsColor?
+        var inactiveDarkColor: SettingsColor?
         var aboveWindows: Bool?
         var inactiveWindowDimming: InactiveWindowDimming?
     }

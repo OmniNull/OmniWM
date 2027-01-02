@@ -63,16 +63,19 @@ extension SurfaceReconciler {
         if settledBorderBounds?.token.windowId == windowId {
             settledBorderBounds = nil
         }
+        inactiveBorders.invalidateBounds(for: windowId)
     }
 
     func invalidateBorderBounds() {
         settledBorderBounds = nil
+        inactiveBorders.invalidateBounds()
     }
 
     func handleVerifiedFrameApplySuccess(_ result: AXFrameApplyResult) {
         guard let controller else { return }
         let token = WindowToken(pid: result.pid, windowId: result.windowId)
-        guard controller.workspaceManager.borderFocusToken == token else { return }
+        guard controller.workspaceManager.borderFocusToken == token || inactiveBorders.applied[token] != nil
+        else { return }
         noteBorderChanged()
     }
 }

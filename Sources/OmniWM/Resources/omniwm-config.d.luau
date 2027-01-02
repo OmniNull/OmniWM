@@ -121,6 +121,19 @@ export type OmniWMSettings = {
                 red: number,
             },
         }?,
+        inactiveColor: {
+            alpha: number?,
+            blue: number?,
+            green: number?,
+            red: number?,
+        }?,
+        inactiveDarkColor: {
+            alpha: number,
+            blue: number,
+            green: number,
+            red: number,
+        }?,
+        inactiveEnabled: boolean?,
         inactiveWindowDimming: {
             direction: ("dark" | "light")?,
             enabled: boolean?,

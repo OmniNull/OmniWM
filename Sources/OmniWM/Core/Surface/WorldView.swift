@@ -32,6 +32,18 @@ struct WorldView {
         controller.workspaceManager.renderableFocusToken
     }
 
+    var visibleWorkspaceIds: Set<WorkspaceDescriptor.ID> {
+        controller.workspaceManager.visibleWorkspaceIds()
+    }
+
+    var hiddenAppPIDs: Set<pid_t> {
+        controller.workspaceManager.hiddenAppPIDs
+    }
+
+    func entries(in workspaceId: WorkspaceDescriptor.ID) -> [WindowState] {
+        controller.workspaceManager.entries(in: workspaceId)
+    }
+
     var borderFocusToken: WindowToken? {
         controller.workspaceManager.borderFocusToken
     }
@@ -215,6 +227,13 @@ struct WorldView {
 }
 
 extension WorldView {
+    func reportsFrameChanges(for entry: borrowing WindowState) -> Bool {
+        guard frameRegistrationsAvailableForTesting ?? CGSEventObserver.shared.hasFrameNotificationRegistrations,
+              let windowId = UInt32(exactly: entry.windowId)
+        else { return false }
+        return borderLifecycle.isSubscribed(windowId)
+    }
+
     func borderFrame(for entry: borrowing WindowState) -> CGRect? {
         if let observed = observedWindowBounds(windowId: entry.windowId) {
             return observed

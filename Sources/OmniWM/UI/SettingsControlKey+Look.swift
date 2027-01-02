@@ -110,6 +110,16 @@ extension SettingsControlKey {
             tab: "borders",
             tint: .mint
         ),
+        .inactiveBorderOn: Info(
+            title: "Border the other windows", short: "Inactive borders", icon: "rectangle.dashed",
+            undo: "Inactive Borders", anchors: ["Inactive Window Borders"], words: ["inactive", "unfocused"],
+            section: .appearance, tab: "borders", tint: .blue
+        ),
+        .inactiveBorderColor: Info(
+            title: "Color", short: "Inactive border color", icon: "paintpalette", undo: "Inactive Color",
+            anchors: ["Inactive Border Color", "Dark Mode Inactive Border Color"], section: .appearance,
+            tab: "borders", tint: .blue
+        ),
         .glowOn: Info(
             title: "Glow", icon: "sun.max", undo: "Glow", anchors: ["Glow"], words: ["light", "shine"],
             section: .appearance, tab: "borders",

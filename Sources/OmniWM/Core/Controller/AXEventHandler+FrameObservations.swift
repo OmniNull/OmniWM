@@ -130,10 +130,15 @@ extension AXEventHandler {
 
     private func noteOwnedBorderFrameChanged(windowId: UInt32, controller: WMController) {
         guard controller.settings.borders.enabledUntracked,
-              let token = controller.workspaceManager.borderFocusToken,
-              token.windowId == Int(windowId),
+              let token = controller.workspaceManager.borderFocusToken.flatMap({
+                  $0.windowId == Int(windowId) ? $0 : nil
+              }) ?? (controller.drawsInactiveBorders
+                  ? controller.surfaceReconciler.inactiveBorders.token(windowId: Int(windowId)) : nil),
               controller.workspaceManager.withEntry(token, { controller.isManagedWindowDisplayable($0) }) == true
         else { return }
+        if controller.drawsInactiveBorders {
+            controller.surfaceReconciler.inactiveBorders.invalidateBounds(for: Int(windowId))
+        }
         controller.surfaceReconciler.noteBorderChanged()
     }
 
@@ -232,7 +237,9 @@ extension AXEventHandler {
             }
             return
         }
-        if controller.workspaceManager.borderFocusToken == entry.token,
+        if controller.workspaceManager.borderFocusToken == entry.token
+            || controller.drawsInactiveBorders
+            && controller.surfaceReconciler.inactiveBorders.frameChanged(entry.token),
            isWindowDisplayable(token: entry.token)
         {
             controller.surfaceReconciler.noteBorderChanged()

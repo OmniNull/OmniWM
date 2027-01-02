@@ -90,7 +90,7 @@ final class SettingsPagesTests: XCTestCase {
             default: try XCTUnwrap(nil as [SettingsColorValue]?, "\(key) is not a color")
             }
         }
-        for key in [SettingsControlKey.borderColor, .floatingColor, .glowColor, .borderGradient] {
+        for key in [SettingsControlKey.borderColor, .floatingColor, .inactiveBorderColor, .glowColor, .borderGradient] {
             for index in try value(key, dark: false).indices {
                 try value(key, dark: false)[index].field.write(red)
                 XCTAssertEqual(try value(key, dark: true)[index].shown, red, "\(key)")
@@ -103,7 +103,7 @@ final class SettingsPagesTests: XCTestCase {
         }
         XCTAssertFalse(borders.darkColors.isEmpty)
         borders.darkColors = SettingsDarkColors()
-        for key in [SettingsControlKey.borderColor, .floatingColor, .glowColor, .borderGradient] {
+        for key in [SettingsControlKey.borderColor, .floatingColor, .inactiveBorderColor, .glowColor, .borderGradient] {
             for color in try value(key, dark: true) { XCTAssertEqual(color.shown, blue, "\(key)") }
         }
     }

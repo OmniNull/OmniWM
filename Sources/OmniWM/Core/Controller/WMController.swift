@@ -286,6 +286,7 @@ final class WMController {
     @ObservationIgnored var cachedMonitorLayout: MonitorLayoutCacheEntry?
     @ObservationIgnored var cachedInnerGap: InnerGapCacheEntry?
     @ObservationIgnored var cachedBorderConfig: BorderConfigCacheEntry?
+    @ObservationIgnored var drawsInactiveBorders = false
 
     init(
         settings: SettingsStore,
