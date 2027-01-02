@@ -279,6 +279,15 @@ let package = Package(
             ] + (liveChecks ? [.define("OMNIWM_LIVE_CHECKS")] : [])
         ),
         .testTarget(
+            name: "OmniWMHeadlessTests",
+            dependencies: ["OmniWMAutomation", "OmniWMIPC", "OmniWMShellCore"],
+            resources: [.copy("Fixtures")],
+            swiftSettings: [
+                .swiftLanguageMode(.v6),
+                .treatAllWarnings(as: .error)
+            ]
+        ),
+        .testTarget(
             name: "OmniWMCatalogTests",
             dependencies: ["OmniWM", "OmniWMCatalog", "OmniWMCatalogTool"],
             swiftSettings: [

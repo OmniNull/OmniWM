@@ -88,6 +88,8 @@ ghostty_library_dir="$(./Scripts/ghostty-preflight.sh print-library-dir)" &&
 
 `make verify` checks formatting, lint, and the build. The second command runs the serial Swift tests with the pinned toolchain, Fish, Nushell and the Ghostty library path. See [Verification](#verification) for concurrency, tooling and website checks.
 
+Some of these tests open windows or take the keyboard for a moment. `make test-safe` runs only `OmniWMHeadlessTests`, the IPC and shell layout tests that never do. It helps while you work on them, but it doesn’t replace the full suite. Put a new test there if it needs only Foundation, XCTest, OmniWMAutomation, OmniWMIPC or OmniWMShellCore.
+
 Commit your change, push your branch to your fork, and open a draft pull request targeting **`OmniNull/OmniWM:main`**. Explain the problem, the resulting behavior, and what you verified. Say what you could not check and why.
 
 If you open a PR as ready, GitHub Actions converts it to a draft shortly after you open it. When your changes are complete, click **Ready for review**.
@@ -204,7 +206,7 @@ In **OmniWM CI**, **Changes** selects the Swift test groups. **Tooling** checks 
 | Change | Swift test coverage |
 | --- | --- |
 | PR limited to Python files directly under `Scripts/`, files under `Tests/DevToolingTests/` and optional documentation | The Swift groups are skipped. The aggregate **Tests** check still runs and verifies the skip. |
-| PR whose remaining changes after those exclusions are Swift files directly in `Tests/OmniWMTests/` or `Tests/OmniWMCatalogTests/` | **Tests (selected N)** runs the affected suites. The planner falls back to the full suite if it cannot safely determine coverage or selects more than half the suites. |
+| PR whose remaining changes after those exclusions are Swift files directly in `Tests/OmniWMTests/`, `Tests/OmniWMHeadlessTests/` or `Tests/OmniWMCatalogTests/` | **Tests (selected N)** runs the affected suites. The planner falls back to the full suite if it cannot safely determine coverage or selects more than half the suites. |
 | Other PRs, pushes that trigger CI and manual runs | Four shards run the full suite on macOS 27. |
 
 When Swift tests are selected, **Verify** builds and uploads one shared test bundle and separately compiles the opt-in live checks. The shards reuse that bundle with `swift test --skip-build`. If the plan includes `StatusMenuPanelTests` or `ShellSurfaceDesktopTests`, **Tests (unlocked desktop)** repeats five focus-sensitive cases on a GitHub-hosted macOS 27 runner. A locked desktop or a missing pass fails that job. The aggregate **Tests** check requires **Changes**, **Verify**, **Script ARC audit** and all selected groups to pass.

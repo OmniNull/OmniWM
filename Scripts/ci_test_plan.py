@@ -15,7 +15,7 @@ from itertools import groupby
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-TEST_TARGETS = ("OmniWMTests", "OmniWMCatalogTests")
+TEST_TARGETS = ("OmniWMTests", "OmniWMCatalogTests", "OmniWMHeadlessTests")
 SHARDS = 4
 UNLOCKED_GROUP = "unlocked desktop"
 UNLOCKED_TESTS = (

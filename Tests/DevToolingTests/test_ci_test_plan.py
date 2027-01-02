@@ -63,6 +63,17 @@ class CITestPlanTests(unittest.TestCase):
         self.assertEqual(groups[0]["flag"], "--filter")
         return groups[0]["pattern"]
 
+    def test_headless_suite_is_selected_and_runs_in_exactly_one_full_shard(self):
+        path = "Tests/OmniWMHeadlessTests/ExampleTests.swift"
+        fixture = self.root / path
+        fixture.parent.mkdir()
+        fixture.write_text("final class ExampleTests: XCTestCase {}\n")
+        case = "OmniWMHeadlessTests.ExampleTests/testExample"
+        self.assertRegex(case, self.selected(path))
+        runs = [g for g in plan_module.full(self.root)
+                if bool(re.search(g["pattern"], case)) == (g["flag"] == "--filter")]
+        self.assertEqual(len(runs), 1)
+
     def test_tooling_and_docs_changes_skip_the_suite(self):
         self.assertEqual(self.plan("docs/a.md", "README.md", "Scripts/x.py", "Tests/DevToolingTests/test_x.py"), [])
 

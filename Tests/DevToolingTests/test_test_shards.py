@@ -26,6 +26,7 @@ ALPHA_SUITE = ALPHA_ONE.partition("/")[0]
 BETA_SUITE = BETA_SKIPPED.partition("/")[0]
 GAMMA_SUITE = GAMMA_NEVER.partition("/")[0]
 CATALOG_SUITE = "OmniWMCatalogTests.AlphaTests"
+HEADLESS_SUITE = "OmniWMHeadlessTests.AlphaTests"
 PROCESS_TIMEOUT_SECONDS = 10
 
 LOG = """Test Suite 'AlphaTests' started at 2026-11-29 15:00:00.000.
@@ -277,7 +278,9 @@ class TestShardsTests(unittest.TestCase):
             bundles["OmniWMTests"].mkdir()
             with self.assertRaises(SystemExit):
                 shards.test_bundles(bin_path)
-            bundles["OmniWMCatalogTests"].mkdir()
+            for name, path in bundles.items():
+                if name != "OmniWMTests":
+                    path.mkdir()
             self.assertEqual(shards.test_bundles(bin_path), bundles)
             (bin_path / "Other.xctest").mkdir()
             with self.assertRaises(SystemExit):
@@ -304,7 +307,7 @@ class TestShardsTests(unittest.TestCase):
     def test_a_mixed_batch_launches_each_targets_specs_with_its_bundle(self):
         with tempfile.TemporaryDirectory() as raw:
             work = Path(raw)
-            suite_exit_codes = {ALPHA_SUITE: 0, BETA_SUITE: 0, CATALOG_SUITE: 0}
+            suite_exit_codes = {ALPHA_SUITE: 0, BETA_SUITE: 0, CATALOG_SUITE: 0, HEADLESS_SUITE: 0}
             queue = shards.SuiteQueue(
                 [([suite], shards.MIN_BATCH_SECONDS / len(suite_exit_codes)) for suite in suite_exit_codes], 1,
             )
@@ -313,7 +316,7 @@ class TestShardsTests(unittest.TestCase):
                 bundles = {target: work / f"{target}.xctest" for target in shards.ci_test_plan.TEST_TARGETS}
                 runs = shards.run_shard(1, queue, command, bundles, dict(os.environ), work)
                 self.assertEqual(take_batch.call_count, 2)
-            self.assertEqual([run.specifiers for run in runs], [[CATALOG_SUITE], [ALPHA_SUITE, BETA_SUITE]])
+            self.assertEqual([run.specifiers for run in runs], [[CATALOG_SUITE], [HEADLESS_SUITE], [ALPHA_SUITE, BETA_SUITE]])
             self.assertEqual([run.exit_code for run in runs], [0] * len(bundles))
 
     def test_signalling_only_the_runner_ends_the_xctest_group_and_removes_its_fixture_root(self):

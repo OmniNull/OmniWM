@@ -48,6 +48,11 @@ OmniWMCatalogTool                  (omniwm-catalog CLI)
 ├── OmniWMCatalog
 └── OmniWMMetadata
 
+OmniWMHeadlessTests                (tests without a desktop)
+├── OmniWMAutomation
+├── OmniWMIPC
+└── OmniWMShellCore
+
 OmniWMCatalogTests                 (Community catalog tests)
 ├── OmniWM
 ├── OmniWMCatalog
@@ -85,6 +90,7 @@ OmniWMTests                        (test target)
 | `OmniWMCtl` | CLI tool (`omniwmctl`) | OmniWMAutomation, OmniWMIPC |
 | `OmniWMCatalog` | Community index, package formats and payload verification | None |
 | `OmniWMCatalogTool` | Builds, discovers and recovers Community catalogs (`omniwm-catalog`) | OmniWMCatalog, OmniWMMetadata |
+| `OmniWMHeadlessTests` | IPC and shell layout tests that never open a window | OmniWMAutomation, OmniWMIPC, OmniWMShellCore |
 | `OmniWMCatalogTests` | Catalog integration and tooling tests | OmniWM, OmniWMCatalog, OmniWMCatalogTool |
 | `LauncherCaptureFixture` | Executable fixture for launcher tests | None |
 | `OmniWM` | Core window manager library | OmniWMAutomation, OmniWMIPC, OmniWMLayerCorners, OmniWMLauncherSPI, OmniWMIndicatorSPI, OmniWMWiFiSPI, OmniWMAudioTap, OmniWMMaterialColor, OmniWMScriptHost, OmniWMShellCore, GhosttyKit, OmniWMCatalog, OmniWMMetadata, TOML (swift-toml), system frameworks |

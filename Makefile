@@ -1,4 +1,4 @@
-.PHONY: sponsors setup setup-tools doctor format format-check lint lint-fix build run dev-install use-dev use-release test-dev-tools test-shards energy-profile arc-audit script-arc-audit test-skylight-live release-check verify check check-tool-versions check-swiftformat-version check-swiftlint-version check-pins luau-check hooks
+.PHONY: sponsors setup setup-tools doctor format format-check lint lint-fix build run dev-install use-dev use-release test-dev-tools test-safe test-shards energy-profile arc-audit script-arc-audit test-skylight-live release-check verify check check-tool-versions check-swiftformat-version check-swiftlint-version check-pins luau-check hooks
 
 include Scripts/dev-tools.env
 
@@ -78,6 +78,9 @@ use-release:
 test-dev-tools:
 	python3 -m unittest discover -s Tests/DevToolingTests
 	python3 -m unittest discover -s Tests/KittyControlTests
+
+test-safe:
+	$(SWIFT_WITH_GHOSTTY) env -u OMNIWM_LIVE_CHECKS "$(SWIFT)" test --arch arm64 --filter '^OmniWMHeadlessTests\.'
 
 test-shards:
 	PATH="$(DEV_TOOLS)/bin:$$PATH" $(SWIFT_WITH_GHOSTTY) python3 Scripts/test_shards.py --swift "$(SWIFT)"$(if $(SHARDS), --shards $(SHARDS))

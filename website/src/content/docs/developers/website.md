@@ -71,7 +71,7 @@ The reference generator covers the OmniShell Luau API. Check these other pages a
 
 - **Settings** — Compare keys and types with `Sources/OmniWM/Resources/omniwm-config.d.luau`. Check defaults in `Sources/OmniWM/Core/Config/SettingsExport.swift` and its `SettingsExport+*.swift` extensions. Use the settings UI for the labels people see.
 - **Keyboard shortcuts** — Start with `Sources/OmniWM/Core/Input/ActionCatalog.swift` and its `ActionCatalog+*.swift` extensions.
-- **CLI** — Compare the command reference with `omniwmctl --help` from your build. For command arguments and layout compatibility, check `Tests/OmniWMTests/Fixtures/IPCCommands/capability-command-descriptors.ndjson`.
+- **CLI** — Compare the command reference with `omniwmctl --help` from your build. For command arguments and layout compatibility, check `Tests/OmniWMHeadlessTests/Fixtures/IPCCommands/capability-command-descriptors.ndjson`.
 
 ## Landing page
 
