@@ -1228,6 +1228,28 @@ final class FocusWithoutRaiseTests: XCTestCase {
         }
     }
 
+    func testHoverStillFocusesAPanelWithRaisingAndAnOrdinaryFloatOfTheSameApp() throws {
+        for isPanel in [true, false] {
+            let fixture = try makeFixture(raiseOnMouseFocus: isPanel)
+            let controller = fixture.controller
+            let workspace = fixture.workspaceId
+            let source = addWindow(pid: 820_014, windowId: 782, to: workspace, controller: controller, mode: .floating)
+            let float = addWindow(
+                pid: source.pid,
+                windowId: 791,
+                to: workspace,
+                controller: controller,
+                mode: .floating
+            )
+            if isPanel { setPanelSubrole(for: float, in: workspace, controller: controller) }
+            setFocused(source, in: workspace, controller: controller)
+
+            try moveOverFloatingTarget(float, in: workspace, controller: controller)
+
+            XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, float, "panel \(isPanel)")
+        }
+    }
+
     private func setPanelSubrole(
         for token: WindowToken, in workspaceId: WorkspaceDescriptor.ID, controller: WMController
     ) {
