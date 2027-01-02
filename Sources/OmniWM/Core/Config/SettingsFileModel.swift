@@ -263,8 +263,7 @@ extension SettingsFileModel {
 
     func toSettingsExport() -> SettingsExport {
         var export = SettingsExport(
-            hotkeysEnabled: general.hotkeysEnabled,
-            capsLockTapEnabled: general.capsLockTapEnabled ?? true,
+            hotkeysEnabled: general.hotkeysEnabled, capsLockTapEnabled: general.capsLockTapEnabled ?? true,
             focus: focus,
             mouseWarp: mouseWarp,
             routing: routing,

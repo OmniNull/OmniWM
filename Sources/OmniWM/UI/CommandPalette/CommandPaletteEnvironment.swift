@@ -135,11 +135,7 @@ struct CommandPaletteEnvironment {
         return applications.first(where: { $0.bundleIdentifier == bundleIdentifier })?.processIdentifier
     }
 
-    var runningApplicationPaths: () -> Set<String> = {
-        Set(NSWorkspace.shared.runningApplications.compactMap { app in
-            app.activationPolicy == .prohibited ? nil : app.bundleURL?.resolvingSymlinksInPath().path
-        })
-    }
+    var runningApplicationPaths: @MainActor @Sendable () -> Set<String> = CommandPaletteRunningApplications.currentPaths
 
     var mostRecentWindowForPID: (WMController, pid_t) -> WindowHandle? = { controller, pid in
         controller.workspaceManager.mostRecentlyFocusedHandle(forPid: pid)
@@ -287,29 +283,8 @@ struct CommandPaletteEnvironment {
         try await controller.clearClipboardHistory()
     }
 
-    var confirmClearClipboardHistory: () -> Bool = {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Clear Clipboard History?"
-        alert
-            .informativeText =
-            "This removes unpinned clipboard history. Pinned items and the current system clipboard are unchanged."
-        alert.addButton(withTitle: "Clear")
-        alert.addButton(withTitle: "Cancel")
-        NSApp.activate(ignoringOtherApps: true)
-        return alert.runModal() == .alertFirstButtonReturn
-    }
-
-    var confirmForceQuit: (String) -> Bool = { name in
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "Force Quit \(name)?"
-        alert.informativeText = "\(name) stops right away, and its unsaved changes are lost."
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Force Quit").keyEquivalent = ""
-        return CommandPaletteMarkModal.run(alert) == .alertSecondButtonReturn
-    }
-
+    var confirmClearClipboardHistory: () -> Bool = { Self.askToClearClipboardHistory() }
+    var confirmForceQuit: (String) -> Bool = { Self.askToForceQuit($0) }
     var postPasteShortcut: () -> Bool = {
         let pasteLetter: InlineArray = [KeyboardLayoutKeyCode.letter("v")]
         guard let keyCode = KeyboardLayoutKeyCode.keyCodes(typing: pasteLetter, modifiers: UInt32(cmdKey))[0] else {
@@ -430,5 +405,30 @@ extension CommandPaletteEnvironment {
         let service = ApplicationCatalogService.shared
         service.onCatalogChanged = nil
         service.cancelRanking()
+    }
+}
+
+extension CommandPaletteEnvironment {
+    private static func askToForceQuit(_ name: String) -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Force Quit \(name)?"
+        alert.informativeText = "\(name) stops right away, and its unsaved changes are lost."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Force Quit").keyEquivalent = ""
+        return CommandPaletteMarkModal.run(alert) == .alertSecondButtonReturn
+    }
+
+    private static func askToClearClipboardHistory() -> Bool {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Clear Clipboard History?"
+        alert
+            .informativeText =
+            "This removes unpinned clipboard history. Pinned items and the current system clipboard are unchanged."
+        alert.addButton(withTitle: "Clear")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn
     }
 }

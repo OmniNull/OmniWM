@@ -60,7 +60,6 @@ final class SettingsStore {
     }
 
     let borders = BorderSettings()
-
     let overview = OverviewSettings()
     let windowSwitcher = WindowSwitcherSettings()
     let keyboardModes = KeyboardModeSettings()

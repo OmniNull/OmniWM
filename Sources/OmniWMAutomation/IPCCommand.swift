@@ -131,8 +131,7 @@ public enum IPCCommand: Equatable, Sendable {
             self = try .media(arguments.requireNoArguments(name))
         case let .keyboardMode(name):
             self = try .keyboardMode(arguments.requireNoArguments(name))
-        case let .windowState(name):
-            self = try .windowState(arguments.requireNoArguments(name))
+        case let .windowState(name): self = try .windowState(arguments.requireNoArguments(name))
         case let .scratchpad(name):
             self = try .scratchpad(IPCScratchpadCommand(name: name, arguments: arguments))
         case .openMenuAnywhere: self = try arguments.requireNoArguments(.openMenuAnywhere)
@@ -141,8 +140,7 @@ public enum IPCCommand: Equatable, Sendable {
             self = try .shellAppOpen(appID: arguments.appID())
         case .shellAppNewWindow:
             self = try .shellAppNewWindow(appID: arguments.appID())
-        case let .system(name):
-            self = try .system(arguments.requireNoArguments(name))
+        case let .system(name): self = try .system(arguments.requireNoArguments(name))
         }
     }
 }

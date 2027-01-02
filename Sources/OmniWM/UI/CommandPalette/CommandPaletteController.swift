@@ -73,12 +73,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     private(set) var isMenuLoading = false
     var clipboardItems: [ClipboardPaletteItem] = [] {
         didSet {
-            if case let .current(trigger, true, nil)? = pendingUnifiedSelection,
-               unifiedSearchedModes.contains(.clipboard),
-               clipboardItems != oldValue
-            {
-                pendingUnifiedSelection = .current(trigger, fromKeyboard: true, priorClipboardItems: oldValue)
-            }
+            keepClipboardItemsForPendingSelection(oldValue)
             shellClipboardRowCache.removeAll(keepingCapacity: true)
             filterInputDidChange()
         }
@@ -106,7 +101,6 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
 
     var launcherFilter: LauncherFilter = .all
     var savedApplications: [UUID: LauncherApplicationResult] = [:]
-    private var runningApplicationPaths: Set<String> = []
     var fileSections: [LauncherSection<LauncherFileResult>] = [] {
         didSet { shellUnifiedRowCache.removeAll(keepingCapacity: true) }
     }
@@ -131,7 +125,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     let environment: CommandPaletteEnvironment
     let presentation: CommandPalettePanel
     private var eventMonitor: Any?
-    @ObservationIgnored private var runningApplicationsObservation: NSKeyValueObservation?
+    @ObservationIgnored var runningApplications: CommandPaletteRunningApplications?
     @ObservationIgnored private(set) var keyboardTakenAt: TimeInterval = 0
 
     weak var wmController: WMController?
@@ -378,8 +372,6 @@ extension CommandPaletteController {
         removeEventMonitor()
         invalidateLauncherSearch()
         isVisible = false
-        runningApplicationsObservation = nil
-        runningApplicationPaths = []
         closeLauncherQuickLook()
         clipboardPreviewGeneration &+= 1
         clipboardPreview = nil
@@ -426,12 +418,8 @@ extension CommandPaletteController {
         }
     }
 
-    private func claimPaletteInput(_ wmController: WMController) {
-        wmController.focusPolicyEngine.beginLease(owner: .commandPalette, reason: "command_palette", duration: nil)
-        updatePaletteShortcuts(for: wmController)
-    }
-
     private func releasePaletteSession(_ wmController: WMController) {
+        runningApplications = nil
         wmController.configScript?.onCommandsChanged = nil
         environment.observeClipboardItems(wmController, nil)
         wmController.focusPolicyEngine.endLease(owner: .commandPalette)
@@ -454,21 +442,6 @@ extension CommandPaletteController {
         if let source = deferredShellSource {
             prewarmShell(from: source)
         }
-    }
-
-    func isRunning(_ application: LauncherApplicationResult) -> Bool {
-        if runningApplicationsObservation == nil { observeRunningApplications() }
-        return runningApplicationPaths.contains(application.resolvedBundlePath)
-    }
-
-    private func observeRunningApplications() {
-        runningApplicationsObservation = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
-            Task { @MainActor [weak self] in
-                guard let self, isVisible else { return }
-                runningApplicationPaths = environment.runningApplicationPaths()
-            }
-        }
-        runningApplicationPaths = environment.runningApplicationPaths()
     }
 
     private func installEventMonitor() {

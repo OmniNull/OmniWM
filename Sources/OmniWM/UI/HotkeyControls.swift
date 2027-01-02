@@ -121,20 +121,7 @@ extension SettingsControlContext {
                 if case let .key(code) = trigger { return KeySymbolMapper.keyName(code) }
                 return trigger.humanReadableString
             }
-        case .capsLockTap:
-            let field = everywhere(
-                settings,
-                \.capsLockTapEnabled,
-                field: .init(.generalCapsLockTapEnabled)
-            ) { controller.updateHotkeyBindings(settings.hotkeyBindings) }
-            return .toggle(SettingsField(
-                read: field.read,
-                isShared: field.isShared,
-                isAvailable: settings.systemHyperTrigger.requiresCapsLockRemap,
-                mark: field.mark,
-                write: field.write,
-                capture: field.capture
-            ))
+        case .capsLockTap: return .toggle(capsLockTap)
         case .hyperModifiers:
             let choices = HyperKeyModifiers.allModifierFlags
                 .reduce([UInt32(0)]) { masks, flag in masks + masks.map { $0 | flag } }
@@ -142,6 +129,17 @@ extension SettingsControlContext {
             return .choices(hyperModifiers, choices) { $0.symbolsString }
         default: return .nothing
         }
+    }
+
+    private var capsLockTap: SettingsField<Bool> {
+        let field = everywhere(settings, \.capsLockTapEnabled, field: .init(.generalCapsLockTapEnabled)) {
+            controller.updateHotkeyBindings(settings.hotkeyBindings)
+        }
+        return SettingsField(
+            read: field.read, isShared: field.isShared,
+            isAvailable: settings.systemHyperTrigger.requiresCapsLockRemap, mark: field.mark, write: field.write,
+            capture: field.capture
+        )
     }
 
     var hyperModifiers: SettingsField<HyperKeyModifiers> {

@@ -187,6 +187,11 @@ extension CommandPaletteController {
         if updatePaletteShortcuts(for: wmController) { publishShellData() }
     }
 
+    func claimPaletteInput(_ wmController: WMController) {
+        wmController.focusPolicyEngine.beginLease(owner: .commandPalette, reason: "command_palette", duration: nil)
+        updatePaletteShortcuts(for: wmController)
+    }
+
     @discardableResult
     func updatePaletteShortcuts(for wmController: WMController) -> Bool {
         let next = environment.presentationShortcuts(wmController)

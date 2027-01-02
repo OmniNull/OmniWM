@@ -222,6 +222,13 @@ extension CommandPaletteController {
         }
     }
 
+    func keepClipboardItemsForPendingSelection(_ items: [ClipboardPaletteItem]) {
+        guard case let .current(trigger, true, nil)? = pendingUnifiedSelection,
+              unifiedSearchedModes.contains(.clipboard), clipboardItems != items
+        else { return }
+        pendingUnifiedSelection = .current(trigger, fromKeyboard: true, priorClipboardItems: items)
+    }
+
     private func clearLauncherResults() {
         applicationSections = []
         fileSections = []
