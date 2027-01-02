@@ -12,6 +12,7 @@ struct WindowClassificationObservation: Codable, Equatable, Sendable {
     var rulesRevision: UInt64
     var input: WindowClassificationInput
     var observedDecision: WindowClassificationDecisionDTO
+    var titleRules: [String: String]?
 
     func boundedForDiagnostics() -> WindowClassificationObservation {
         var copy = self
@@ -50,7 +51,8 @@ extension WindowClassificationObservation {
         token: WindowToken,
         bundleId: String?,
         rulesRevision: UInt64,
-        evaluation: WMController.WindowDecisionEvaluation
+        evaluation: WMController.WindowDecisionEvaluation,
+        titleRules: [String: String]?
     ) {
         self.init(
             tokenPid: token.pid,
@@ -67,7 +69,8 @@ extension WindowClassificationObservation {
                 appFullscreen: evaluation.appFullscreen,
                 manualOverride: evaluation.manualOverride
             ),
-            observedDecision: WindowClassificationDecisionDTO(from: evaluation.decision)
+            observedDecision: WindowClassificationDecisionDTO(from: evaluation.decision),
+            titleRules: titleRules
         )
     }
 }

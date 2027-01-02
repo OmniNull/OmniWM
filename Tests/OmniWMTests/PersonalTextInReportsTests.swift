@@ -6,11 +6,23 @@ import Carbon
 @testable import OmniWM
 import XCTest
 
+private struct ObservationLine: Decodable {
+    let observation: WindowClassificationObservation
+}
+
 @MainActor
 final class PersonalTextInReportsTests: XCTestCase {
     private let secret = "Contract with Anna"
     private let mail = "anna.example@mail.example.org"
     private let token = WindowToken(pid: 881_300, windowId: 881_301)
+    private let (regexRule, textRule, otherRule, brokenRule) = (UUID(), UUID(), UUID(), UUID())
+    private var titleRules: [String: String] {
+        [
+            regexRule.uuidString: "matched", textRule.uuidString: "matched",
+            otherRule.uuidString: "not_matched", brokenRule.uuidString: "invalid_pattern"
+        ]
+    }
+
     private var title: String {
         "\(secret) – \(mail)"
     }
@@ -50,7 +62,7 @@ final class PersonalTextInReportsTests: XCTestCase {
             automaticEvidenceProvider: { [mail] in "saved \(NSHomeDirectory()) for \(mail)" }
         ) else { return XCTFail("Expected the recording to start") }
         await waited.next()
-        recordClassification()
+        recordClassification(in: controller)
         DiagnosticsEventRecorder.shared.recordVerbose(name: "saved \(NSHomeDirectory()) for \(mail)")
         flush.yield()
         await waited.next()
@@ -69,13 +81,16 @@ final class PersonalTextInReportsTests: XCTestCase {
         let fullCrash = try String(contentsOf: crash, encoding: .utf8)
         let diagnostics = try String(contentsOf: controller.writeDiagnosticsReport(), encoding: .utf8)
 
+        let titleLine = "titleRules=" + titleRules.sorted { $0.key < $1.key }.map { "\($0):\($1)" }
+            .joined(separator: ",")
         for (name, text) in [
             ("partial trace", partial), ("trace", final), ("diagnostics", diagnostics), ("crash", fullCrash)
         ] {
             for personal in [secret, mail, NSHomeDirectory()] {
                 XCTAssertFalse(text.contains(personal), "\(name) holds \(personal)")
             }
-            XCTAssertTrue(text.contains("cachedTitle=\"\(PrivateText.hidden(title))\""), name)
+            XCTAssertTrue(text.contains("cachedTitle=\"\(PrivateText.hidden(title))\" \(titleLine)\n"), name)
+            XCTAssertTrue(text.contains("attributeFetchSucceeded=true\n\(titleLine)\n"), name)
             XCTAssertTrue(text.contains("\ntitle=\(PrivateText.hidden(title))\n"), name)
             XCTAssertTrue(text.contains("workspaceName=\(PrivateText.hidden(secret))"), name)
             XCTAssertTrue(text.contains("Widget notes: init.luau:12: hidden("), name)
@@ -97,6 +112,8 @@ final class PersonalTextInReportsTests: XCTestCase {
                 observation.components(separatedBy: PrivateText.hidden(title)).count - 1, 2,
                 "The Accessibility title and the window server's title must stay comparable"
             )
+            let record = try JSONDecoder().decode(ObservationLine.self, from: Data(observation.utf8))
+            XCTAssertEqual(record.observation.titleRules, titleRules, name)
         }
     }
 
@@ -132,7 +149,10 @@ final class PersonalTextInReportsTests: XCTestCase {
         }
         XCTAssertEqual(paths(holding: secret, in: tree.hidingPersonalText()), [])
         guard case let .list(rules)? = tree.hidingPersonalText()["appRules"] else { return XCTFail("Expected rules") }
-        XCTAssertEqual(rules.map { $0["assignToWorkspace"] }, [.string(PrivateText.hidden(secret)), .string("2")])
+        XCTAssertEqual(
+            rules.compactMap { $0["assignToWorkspace"] },
+            [.string(PrivateText.hidden(secret)), .string("2")]
+        )
     }
 
     func testWindowEvidenceKeepsTheRoleAndHidesTitleAndIdentifier() {
@@ -223,6 +243,7 @@ final class PersonalTextInReportsTests: XCTestCase {
 
     private func makeController(settings: SettingsStore, diagnosticsDirectory: URL) throws -> WMController {
         let controller = WMController(settings: settings, diagnosticsDirectory: diagnosticsDirectory)
+        controller.windowRuleEngine.rebuild(rules: settings.effectiveAppRules)
         let manager = controller.workspaceManager
         let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
         XCTAssertEqual(manager.addWindow(
@@ -266,9 +287,12 @@ final class PersonalTextInReportsTests: XCTestCase {
         )
     }
 
-    private func recordClassification() {
+    private func recordClassification(in controller: WMController) {
         let observation = WindowClassificationObservation(
-            token: token, bundleId: nil, rulesRevision: 1, evaluation: evaluation
+            token: token, bundleId: nil, rulesRevision: 1, evaluation: evaluation,
+            titleRules: controller.windowRuleEngine.titleComparisons(
+                bundleId: "com.example.app", appName: "Example", title: title
+            )
         )
         WindowAdmissionTrace.shared.record(.init(
             action: .classificationObserved, pid: token.pid, windowId: token.windowId, observation: observation,
@@ -294,8 +318,17 @@ final class PersonalTextInReportsTests: XCTestCase {
         )
         var export = settings.toExport()
         export.appRules = [
-            AppRule(bundleId: "com.example.app", titleRegex: title, layout: .float, assignToWorkspace: secret),
-            AppRule(bundleId: "com.example.app", titleSubstring: title, layout: .float, assignToWorkspace: "2")
+            AppRule(
+                id: regexRule, bundleId: "com.example.app", titleRegex: title, layout: .float, assignToWorkspace: secret
+            ),
+            AppRule(
+                id: textRule, bundleId: "com.example.app", titleSubstring: title.uppercased(), layout: .float,
+                assignToWorkspace: "2"
+            ),
+            AppRule(id: otherRule, bundleId: "com.example.app", titleSubstring: title + secret, layout: .float),
+            AppRule(id: brokenRule, bundleId: "com.example.app", titleRegex: "(" + secret, layout: .float),
+            AppRule(bundleId: "com.example.app", titleSubstring: title),
+            AppRule(bundleId: "com.example.other", titleSubstring: title, layout: .float)
         ]
         var entry = LauncherEntry()
         entry.name = title

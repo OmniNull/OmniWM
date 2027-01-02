@@ -282,7 +282,7 @@ For an open, mergeable PR, use **Actions → OmniWM CI → Run workflow** and en
 
 Include a trace file when useful, especially for bug reports. Open **Settings → Troubleshooting**, click **Start Recording**, reproduce the bug, then click **Stop and Save** and attach the saved `.log` file.
 
-Before attaching a diagnostic, review it: the file holds your OmniWM settings and the names of your apps, widgets and displays. Versions after 0.9.8 leave out window titles and the labels, paths, commands and title matchers in your settings, and replace mail addresses and the path of your home folder. Version 0.9.8 and older include them.
+Before attaching a diagnostic, review it: the file holds your OmniWM settings and the names of your apps, widgets and displays. Versions after 0.9.8 leave out window titles and the labels, paths, commands and title matchers in your settings, and replace mail addresses and the path of your home folder. For each title condition that applies to a window’s app, the file says whether it matched, was invalid, or had no title to check. Other conditions can still keep the rule from applying. Version 0.9.8 and older include everything.
 
 With IPC enabled, captures can also be scripted using the CLI: `capture start trace`, `capture stop`, and `capture status`.
 

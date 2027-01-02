@@ -18,6 +18,7 @@ final class WindowRuleEngine {
 
     private(set) var compiledUserRules: [CompiledWindowRule] = []
     private(set) var shortcutMatchers: [CompiledWindowRule] = []
+    private(set) var invalidTitleRules: [CompiledWindowRule] = []
     private(set) var rebuildCount: UInt64 = 0
     private let builtInRules: [CompiledWindowRule]
     private var titleRules: [CompiledWindowRule] = []
@@ -92,6 +93,7 @@ final class WindowRuleEngine {
         rebuildCount &+= 1
         var invalidRegexMessagesByRuleId: [UUID: String] = [:]
         var shortcutMatchers: [CompiledWindowRule] = []
+        var invalidTitleRules: [CompiledWindowRule] = []
         compiledUserRules = rules.enumerated().compactMap { index, rule in
             guard rule.hasIdentifyingMatcher, rule.hasEffect else { return nil }
             guard let compiled = CompiledWindowRule.compile(
@@ -99,7 +101,10 @@ final class WindowRuleEngine {
                 source: .user,
                 order: index,
                 invalidRegexMessagesByRuleId: &invalidRegexMessagesByRuleId
-            ) else { return nil }
+            ) else {
+                invalidTitleRules.append(CompiledWindowRule(rule: rule, source: .user, titleRegex: nil, order: index))
+                return nil
+            }
             guard !rule.passThrough.isEmpty else { return compiled }
             shortcutMatchers.append(compiled)
             guard rule.hasWindowManagementEffect else { return nil }
@@ -108,6 +113,7 @@ final class WindowRuleEngine {
             return CompiledWindowRule(rule: management, source: .user, titleRegex: compiled.titleRegex, order: index)
         }
         self.shortcutMatchers = shortcutMatchers
+        self.invalidTitleRules = invalidTitleRules
         self.invalidRegexMessagesByRuleId = invalidRegexMessagesByRuleId
 
         titleRules = (builtInRules + compiledUserRules).filter(\.requiresTitle)

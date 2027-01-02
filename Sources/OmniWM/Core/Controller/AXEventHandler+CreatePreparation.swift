@@ -227,7 +227,11 @@ extension AXEventHandler {
                     token: token,
                     bundleId: bundleId,
                     rulesRevision: controller.settings.appRulesRevision,
-                    evaluation: evaluation
+                    evaluation: evaluation,
+                    titleRules: controller.windowRuleEngine.titleComparisons(
+                        bundleId: evaluation.facts.ax.bundleId, appName: evaluation.facts.appName,
+                        title: evaluation.facts.ax.title
+                    )
                 ),
                 classificationRulesSnapshot: controller.settings.appRulesDiagnosticSnapshot,
                 axRef: axRef

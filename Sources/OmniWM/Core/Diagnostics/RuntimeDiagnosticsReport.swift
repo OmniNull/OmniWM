@@ -103,11 +103,15 @@ enum RuntimeDiagnosticsReport {
                 + " sync=\(sync)"
                 + " bundleId=\(cachedIdentityText(bundleId))"
         ]
-        lines.append(contentsOf: snapshot.windows.map {
-            formatAppVisibilityWindow(
-                $0,
-                metadata: controller.workspaceManager.managedReplacementMetadata(for: $0.token)
-            )
+        let appName = controller.resolvedAppInfo(for: snapshot.pid)?.name
+        lines.append(contentsOf: snapshot.windows.map { window in
+            let metadata = controller.workspaceManager.managedReplacementMetadata(for: window.token)
+            let titleRules = metadata.flatMap {
+                controller.windowRuleEngine.titleComparisonLine(
+                    bundleId: $0.bundleId, appName: appName, title: $0.title
+                )
+            }
+            return formatAppVisibilityWindow(window, metadata: metadata) + (titleRules.map { " " + $0 } ?? "")
         })
         return lines
     }
@@ -282,10 +286,13 @@ enum RuntimeDiagnosticsReport {
     }
 
     private static func focusedWindowSection(_ controller: WMController) -> String {
-        section(
-            "Focused Window Decision",
-            controller.focusedWindowDecisionDebugSnapshot()?.formattedDump(hidesPersonalText: true) ?? "none"
-        )
+        let decision = controller.focusedWindowDecisionDebugSnapshot().map { snapshot in
+            let titleRules = controller.windowRuleEngine.titleComparisonLine(
+                bundleId: snapshot.bundleId, appName: snapshot.appName, title: snapshot.title
+            )
+            return snapshot.formattedDump(hidesPersonalText: true) + "\n" + (titleRules ?? "titleRules=none")
+        }
+        return section("Focused Window Decision", decision ?? "none")
     }
 
     private static func settingsSection(_ controller: WMController) -> String {

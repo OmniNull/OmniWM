@@ -58,7 +58,7 @@ If you find OmniWM useful, consider supporting development through [GitHub Spons
 Report bugs with the [GitHub issue form](https://github.com/OmniNull/OmniWM/issues/new/choose) and include your OmniWM and macOS versions. A trace helps most: open **Settings → Troubleshooting**, click **Start Recording**, reproduce the bug, then click **Stop and Save** and attach the saved `.log`.
 
 :::caution[Review before you attach]
-Review the `.log` before attaching it to a public issue. It holds your settings and the names of your apps, widgets and displays. Versions after 0.9.8 leave out window titles and the labels, paths, commands and title matchers in your settings, and replace mail addresses and the path of your home folder. Version 0.9.8 and older include them.
+Review the `.log` before attaching it to a public issue. It holds your settings and the names of your apps, widgets and displays. Versions after 0.9.8 leave out window titles and the labels, paths, commands and title matchers in your settings, and replace mail addresses and the path of your home folder. For each title condition that applies to a window’s app, the file says whether it matched, was invalid, or had no title to check. Other conditions can still keep the rule from applying. Version 0.9.8 and older include everything.
 :::
 
 ## Contributing
