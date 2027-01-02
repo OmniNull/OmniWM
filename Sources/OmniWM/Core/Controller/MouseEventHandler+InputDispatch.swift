@@ -102,7 +102,7 @@ extension MouseEventHandler {
             )
         }
         if blocked {
-            if controller?.ownedWindowRegistry.contains(point: location, excluding: [.parkingEdgeMask]) == false {
+            if isParkingEdgePress(at: location, windowId: windowIdUnderPointer) {
                 state.parkingEdgePressButton = button
             }
             return false

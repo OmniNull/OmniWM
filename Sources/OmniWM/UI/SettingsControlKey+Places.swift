@@ -34,7 +34,7 @@ extension SettingsControlKey {
             tint: .orange
         ),
         .scratchpadBlur: Info(
-            title: "Blur what's behind an open scratchpad", short: "Scratchpad blur", icon: "drop.halffull",
+            title: "Blur what’s behind an open scratchpad", short: "Scratchpad blur", icon: "drop.halffull",
             undo: "Scratchpads", anchors: ["Scratchpad Backdrop"], words: ["backdrop", "dim", "special workspace"],
             caption: "Click the blurred area to put the scratchpad away.", section: .workspaces, tint: .orange
         ),

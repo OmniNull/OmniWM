@@ -34,7 +34,7 @@ macOS does not always report who moved focus, so an app that brings one of its o
 
 ## Blurring what's behind
 
-**Unreleased** (available when building from `main`). Turn on **Settings > Workspaces > Blur what's behind an open scratchpad** to blur and dim the display under the revealed scratchpad, so it reads as a layer above your workspace. It is off by default. Click the blurred area to put the scratchpad away.
+**Unreleased** (available when building from `main`). Turn on **Settings > Workspaces > Blur what’s behind an open scratchpad** to blur and dim the display under the revealed scratchpad, so it reads as a layer above your workspace. It is off by default. Click the blurred area to put the scratchpad away.
 
 ```lua
 return {

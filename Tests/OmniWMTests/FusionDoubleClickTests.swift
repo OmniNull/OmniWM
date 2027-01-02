@@ -1164,17 +1164,8 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
         let column = try fixture.column(token)
         let width = column.width
         let edge = try fixture.rightEdge(token)
-        let registry = fixture.controller.ownedWindowRegistry
-        let area = fixture.monitor.frame
-        registry.registerWindowNumber(
-            surfaceId: "double-click-backdrop-test",
-            policy: SurfacePolicy(
-                kind: .scratchpadBackdrop, hitTestPolicy: .interactive, capturePolicy: .excluded,
-                suppressesManagedFocusRecovery: false
-            ),
-            windowNumber: 941_999, frameProvider: { area }, visibilityProvider: { true }
-        )
-        defer { registry.unregister(surfaceId: "double-click-backdrop-test") }
+        let removeBackdrop = addBackdrop(numbered: 941_999, over: fixture.monitor.frame, to: fixture.controller)
+        defer { removeBackdrop() }
 
         fixture.handler.mouseWindowIdProvider = { _ in 941_999 }
         XCTAssertFalse(fixture.doubleClick(at: edge))

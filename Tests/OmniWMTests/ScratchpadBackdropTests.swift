@@ -6,44 +6,33 @@ import CoreGraphics
 import XCTest
 
 final class ScratchpadBackdropTests: XCTestCase {
-    func testLowestMemberHasNoOtherMemberBelowIt() {
-        let stack: [CGWindowID] = [5, 1, 7, 2, 9]
-        let below: (CGWindowID) -> [CGWindowID]? = { window in
-            stack.firstIndex(of: window).map { Array(stack[($0 + 1)...]) }
-        }
-
-        XCTAssertEqual(ScratchpadBackdropOrder.lowest(of: [1, 2], windowsBelow: below), 2)
-        XCTAssertEqual(ScratchpadBackdropOrder.lowest(of: [2, 5], windowsBelow: below), 2)
-        XCTAssertNil(ScratchpadBackdropOrder.lowest(of: [42], windowsBelow: below))
-    }
-
-    func testAnchorKeepsOwnedSurfacesAboveTheBackdropAndSkipsNeedlessReorders() {
-        let isOwned: (CGWindowID) -> Bool = { $0 == 50 }
-        func anchor(_ below: [CGWindowID]) -> CGWindowID? {
-            ScratchpadBackdropOrder.anchor(below: 1, backdrop: 99, windowsBelow: below, isOwned: isOwned)
-        }
-
-        XCTAssertNil(anchor([99, 7]))
-        XCTAssertNil(anchor([50, 99, 7]))
-        XCTAssertEqual(anchor([99, 50, 7]), 50)
-        XCTAssertEqual(anchor([7, 99]), 1)
-        XCTAssertEqual(anchor([50, 7, 99]), 50)
-        XCTAssertEqual(anchor([]), 1)
-    }
-
-    func testRegionLeavesOutTheMembers() {
-        let display = CGRect(x: 0, y: 0, width: 1000, height: 800)
-        let holes = [
-            CGRect(x: 100, y: 100, width: 300, height: 300), CGRect(x: 300, y: 300, width: 900, height: 200)
+    func testTheBackdropBelongsRightAboveTheFirstWindowBehindTheScratchpad() {
+        let (front, back, backdrop, overlay, other): (CGWindowID, CGWindowID, CGWindowID, CGWindowID, CGWindowID)
+            = (1, 2, 3, 4, 5)
+        let cases: [(stack: [CGWindowID], expected: ScratchpadBackdropPlacement)] = [
+            ([], .unknown),
+            ([other, backdrop, overlay], .unknown),
+            ([front], .above(nil)),
+            ([front, overlay], .above(nil)),
+            ([front, backdrop], .settled),
+            ([front, other, backdrop], .above(other)),
+            ([front, backdrop, other], .settled),
+            ([other, front, other, back, backdrop, other], .settled),
+            ([front, backdrop, back, other], .above(other)),
+            ([front, back, other, backdrop], .above(other)),
+            ([front, overlay, backdrop, other], .settled),
+            ([front, overlay, other, backdrop], .above(other)),
+            ([front, backdrop, overlay, other], .above(other)),
+            ([front, other, overlay, backdrop], .above(other))
         ]
-        let rects = ScratchpadBackdropRegion.rects(of: display, excluding: holes)
-
-        for x in stride(from: 5.0, to: 1000, by: 10) {
-            for y in stride(from: 5.0, to: 800, by: 10) {
-                let point = CGPoint(x: x, y: y)
-                let covered = holes.contains { $0.contains(point) }
-                XCTAssertEqual(rects.count(where: { $0.contains(point) }), covered ? 0 : 1, "\(point)")
-            }
+        let members = [back, front].map { WindowToken(pid: 1, windowId: Int($0)) }
+        for test in cases {
+            XCTAssertEqual(
+                ScratchpadBackdropPlacement(
+                    of: backdrop, members: members, frontToBack: test.stack, isOverlay: { $0 == overlay }
+                ),
+                test.expected, "\(test.stack)"
+            )
         }
     }
 
@@ -61,8 +50,20 @@ final class ScratchpadBackdropTests: XCTestCase {
         )
     }
 
-    func testValidationClampsValues() {
-        let value = ScratchpadBackdropSettings(enabled: true, blur: 900, dim: -1).validated
-        XCTAssertEqual(value, ScratchpadBackdropSettings(enabled: true, blur: 100, dim: 0))
+    func testValidationKeepsValuesInRangeAndReplacesUnusableOnes() {
+        let (blur, dim) = (ScratchpadBackdropSettings.blurRange, ScratchpadBackdropSettings.dimRange)
+        let defaults = ScratchpadBackdropSettings.default
+        let cases: [(ScratchpadBackdropSettings, ScratchpadBackdropSettings)] = [
+            (
+                .init(enabled: true, blur: blur.upperBound.nextUp, dim: dim.lowerBound.nextDown),
+                .init(enabled: true, blur: blur.upperBound, dim: dim.lowerBound)
+            ),
+            (
+                .init(blur: blur.lowerBound.nextDown, dim: dim.upperBound.nextUp),
+                .init(blur: blur.lowerBound, dim: dim.upperBound)
+            ),
+            (.init(blur: .nan, dim: .infinity), .init(blur: defaults.blur, dim: defaults.dim))
+        ]
+        for (value, expected) in cases { XCTAssertEqual(value.validated, expected) }
     }
 }

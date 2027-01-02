@@ -12,47 +12,35 @@ struct DesiredScratchpadBackdrop: Equatable {
     let dim: Double
 }
 
-enum ScratchpadBackdropOrder {
-    static func lowest(of members: [CGWindowID], windowsBelow: (CGWindowID) -> [CGWindowID]?) -> CGWindowID? {
-        let ids = Set(members)
-        return members.first { member in
-            windowsBelow(member).map { ids.isDisjoint(with: $0) } ?? false
-        }
-    }
-
-    static func anchor(
-        below lowest: CGWindowID, backdrop: CGWindowID, windowsBelow: [CGWindowID], isOwned: (CGWindowID) -> Bool
-    ) -> CGWindowID? {
-        var anchor = lowest
-        var isPlaced = false
-        for window in windowsBelow {
-            if window == backdrop {
-                isPlaced = true
-            } else if isOwned(window) {
-                anchor = window
-                isPlaced = false
-            } else {
-                break
-            }
-        }
-        return isPlaced ? nil : anchor
-    }
+struct ScratchpadBackdropArea {
+    let frame: CGRect
+    let windowNumber: Int
 }
 
-enum ScratchpadBackdropRegion {
-    static func rects(of frame: CGRect, excluding holes: [CGRect]) -> [CGRect] {
-        holes.reduce([frame]) { rects, hole in rects.flatMap { subtract(hole, from: $0) } }
-    }
+enum ScratchpadBackdropPlacement: Equatable {
+    case unknown
+    case settled
+    case above(CGWindowID?)
 
-    private static func subtract(_ hole: CGRect, from rect: CGRect) -> [CGRect] {
-        let overlap = rect.intersection(hole)
-        guard !overlap.isNull, !overlap.isEmpty else { return [rect] }
-        return [
-            CGRect(x: rect.minX, y: overlap.maxY, width: rect.width, height: rect.maxY - overlap.maxY),
-            CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: overlap.minY - rect.minY),
-            CGRect(x: rect.minX, y: overlap.minY, width: overlap.minX - rect.minX, height: overlap.height),
-            CGRect(x: overlap.maxX, y: overlap.minY, width: rect.maxX - overlap.maxX, height: overlap.height)
-        ].filter { !$0.isEmpty }
+    init(
+        of backdrop: CGWindowID, members: [WindowToken], frontToBack stack: some Sequence<CGWindowID>,
+        isOverlay: (CGWindowID) -> Bool
+    ) {
+        self = .unknown
+        var followsMember = false
+        for window in stack {
+            if members.contains(where: { $0.windowId == Int(window) }) {
+                self = .above(nil)
+                followsMember = true
+            } else if followsMember, window == backdrop {
+                self = .settled
+            } else if followsMember, isOverlay(window) {
+                self = .above(nil)
+            } else if followsMember {
+                if self != .settled { self = .above(window) }
+                followsMember = false
+            }
+        }
     }
 }
 
@@ -60,45 +48,47 @@ enum ScratchpadBackdropRegion {
 final class ScratchpadBackdropManager {
     private var panels: [Monitor.ID: ScratchpadBackdropPanel] = [:]
     private var applied: [DesiredScratchpadBackdrop] = []
-    var animationsEnabled: @MainActor () -> Bool = { true }
-    var memberFrames: @MainActor ([WindowToken]) -> [CGRect] = { _ in [] }
-    var onPress: @MainActor (Monitor.ID) -> Void = { _ in }
+    private let onPress: @MainActor (Monitor.ID) -> Void
+
+    init(onPress: @escaping @MainActor (Monitor.ID) -> Void) {
+        self.onPress = onPress
+    }
 
     isolated deinit {
         removeAll()
     }
 
-    func apply(_ backdrops: [DesiredScratchpadBackdrop], forceOrdering: Bool) {
+    func apply(
+        _ backdrops: [DesiredScratchpadBackdrop], animated: Bool, forceOrdering: Bool
+    ) -> [ScratchpadBackdropArea] {
         applied = backdrops
         for (id, panel) in panels where !backdrops.contains(where: { $0.monitorId == id }) {
-            panel.leave(animated: animationsEnabled())
+            panel.leave(animated: animated)
         }
-        for backdrop in backdrops {
-            panel(for: backdrop.monitorId).show(
-                backdrop, animated: animationsEnabled(), forceOrdering: forceOrdering
-            )
+        return backdrops.map { backdrop in
+            let panel = panel(for: backdrop.monitorId)
+            panel.show(backdrop, animated: animated, forceOrdering: forceOrdering)
+            return ScratchpadBackdropArea(frame: backdrop.frame, windowNumber: panel.windowNumber)
         }
     }
 
-    func reorder() {
-        apply(applied, forceOrdering: true)
+    func reorder(animated: Bool) {
+        for backdrop in applied {
+            panels[backdrop.monitorId]?.show(backdrop, animated: animated, forceOrdering: true)
+        }
     }
 
     func removeAll() {
         applied = []
-        for panel in panels.values {
-            panel.destroy()
-        }
+        for panel in panels.values { panel.destroy() }
         panels.removeAll()
     }
 
     private func panel(for id: Monitor.ID) -> ScratchpadBackdropPanel {
         if let panel = panels[id] { return panel }
-        let panel = ScratchpadBackdropPanel(
-            surfaceId: "scratchpad-backdrop-\(id.displayId)",
-            memberFrames: { [weak self] in self?.memberFrames($0) ?? [] },
-            onPress: { [weak self] in self?.onPress(id) }
-        )
+        let panel = ScratchpadBackdropPanel(surfaceId: "scratchpad-backdrop-\(id.displayId)") { [onPress] in
+            onPress(id)
+        }
         panels[id] = panel
         return panel
     }
@@ -106,18 +96,15 @@ final class ScratchpadBackdropManager {
 
 @MainActor
 final class ScratchpadBackdropPanel: NSPanel {
-    static let fadeTime: TimeInterval = 0.18
-    private static let minimumAlpha = 0.01
+    private static let fadeTime: TimeInterval = 0.18
+    private static let leastVisibleAlpha = 0.01
 
     private let surfaceId: String
     private var applied: DesiredScratchpadBackdrop?
+    private var isShown = false
     private var fadeGeneration = 0
-    private var orderCheck: Task<Void, Never>?
 
-    init(
-        surfaceId: String, memberFrames: @escaping @MainActor ([WindowToken]) -> [CGRect],
-        onPress: @escaping @MainActor () -> Void
-    ) {
+    init(surfaceId: String, onPress: @escaping @MainActor () -> Void) {
         self.surfaceId = surfaceId
         omniwm_window_manager_begin_coordinator_capture()
         super.init(
@@ -130,31 +117,21 @@ final class ScratchpadBackdropPanel: NSPanel {
         alphaValue = 0
         hasShadow = false
         hidesOnDeactivate = false
+        ignoresMouseEvents = true
         collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
         isMovableByWindowBackground = false
         isReleasedWhenClosed = false
         isRestorable = false
         animationBehavior = .none
         omniwm_window_manager_end_coordinator_capture()
-
-        let view = ScratchpadBackdropView(frame: .zero)
-        view.onPress = { [weak self] in
-            guard self?.applied != nil else { return }
-            onPress()
-        }
-        contentView = view
+        contentView = ScratchpadBackdropView(onPress: onPress)
         SurfaceCoordinator.shared.register(
             window: self,
             id: surfaceId,
             policy: SurfacePolicy(
-                kind: .scratchpadBackdrop, hitTestPolicy: .interactive, capturePolicy: .excluded,
+                kind: .scratchpadBackdrop, hitTestPolicy: .passthrough, capturePolicy: .excluded,
                 suppressesManagedFocusRecovery: false
-            ),
-            regionProvider: { [weak self] in
-                guard let self, let applied else { return [] }
-                return ScratchpadBackdropRegion.rects(of: frame, excluding: memberFrames(applied.members))
-            },
-            visibilityProvider: { [weak self] in self?.applied != nil }
+            )
         )
     }
 
@@ -172,60 +149,59 @@ final class ScratchpadBackdropPanel: NSPanel {
 
     func show(_ backdrop: DesiredScratchpadBackdrop, animated: Bool, forceOrdering: Bool) {
         let previous = applied
-        guard previous != backdrop || forceOrdering else { return }
+        guard previous != backdrop || forceOrdering || !isShown else { return }
         applied = backdrop
         if frame != backdrop.frame { setFrame(backdrop.frame, display: false) }
         if previous?.dim != backdrop.dim {
-            backgroundColor = NSColor.black.withAlphaComponent(max(backdrop.dim, Self.minimumAlpha))
+            backgroundColor = .black.withAlphaComponent(max(backdrop.dim, Self.leastVisibleAlpha))
         }
-        ignoresMouseEvents = false
-        if !isVisible { orderFrontRegardless() }
-        order(below: backdrop.members)
-        scheduleOrderCheck()
         if previous?.blurRadius != backdrop.blurRadius {
             SkyLight.shared.setWindowBackgroundBlurRadius(UInt32(windowNumber), radius: backdrop.blurRadius)
         }
-        if previous == nil { fade(to: 1, animated: animated) }
+        switch placement(below: backdrop.members) {
+        case .unknown:
+            isShown = false
+            ignoresMouseEvents = true
+            fade(to: 0, animated: false)
+            return
+        case .settled: break
+        case let .above(window):
+            if !isVisible { orderFrontRegardless() }
+            if let window { order(.above, directlyRelativeTo: window) } else { orderBack(nil) }
+        }
+        guard !isShown else { return }
+        isShown = true
+        ignoresMouseEvents = false
+        fade(to: 1, animated: animated)
     }
 
     func leave(animated: Bool) {
         guard applied != nil else { return }
         applied = nil
-        orderCheck?.cancel()
+        isShown = false
         ignoresMouseEvents = true
         fade(to: 0, animated: animated)
     }
 
     func destroy() {
-        applied = nil
-        orderCheck?.cancel()
         fadeGeneration += 1
         SurfaceCoordinator.shared.unregister(id: surfaceId)
         orderOut(nil)
         close()
     }
 
-    private func scheduleOrderCheck() {
-        orderCheck?.cancel()
-        orderCheck = Task { [weak self] in
-            for delay in [Duration.milliseconds(40), .milliseconds(100), .milliseconds(400)] {
-                try? await Task.sleep(for: delay)
-                guard !Task.isCancelled, let self, let applied else { return }
-                order(below: applied.members)
+    private func placement(below members: [WindowToken]) -> ScratchpadBackdropPlacement {
+        guard let windows = omniwm_copy_on_screen_window_ids() else { return .unknown }
+        return ScratchpadBackdropPlacement(
+            of: CGWindowID(windowNumber), members: members,
+            frontToBack: (0 ..< CFArrayGetCount(windows)).lazy.map {
+                CGWindowID(truncatingIfNeeded: UInt(bitPattern: CFArrayGetValueAtIndex(windows, $0)))
+            },
+            isOverlay: {
+                SurfaceCoordinator.shared.contains(windowNumber: Int($0))
+                    && NSApp.window(withWindowNumber: Int($0))?.styleMask.contains(.titled) != true
             }
-        }
-    }
-
-    private func order(below members: [WindowToken]) {
-        let ids = members.compactMap { CGWindowID(exactly: $0.windowId) }
-        let backdrop = CGWindowID(windowNumber)
-        guard let lowest = ScratchpadBackdropOrder.lowest(of: ids, windowsBelow: Self.windowsBelow),
-              let anchor = ScratchpadBackdropOrder.anchor(
-                  below: lowest, backdrop: backdrop, windowsBelow: Self.windowsBelow(lowest) ?? [],
-                  isOwned: Self.isOverlay
-              )
-        else { return }
-        order(.below, directlyRelativeTo: anchor)
+        )
     }
 
     private func fade(to alpha: CGFloat, animated: Bool) {
@@ -236,34 +212,31 @@ final class ScratchpadBackdropPanel: NSPanel {
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             animator().alphaValue = alpha
         } completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.fadeGeneration == generation, alpha == 0 else { return }
-                self.orderOut(nil)
+            Task { @MainActor [weak self] in
+                guard let self, fadeGeneration == generation, !isShown else { return }
+                orderOut(nil)
             }
-        }
-    }
-
-    private static func isOverlay(_ window: CGWindowID) -> Bool {
-        SurfaceCoordinator.shared.contains(windowNumber: Int(window))
-            && NSApp.window(withWindowNumber: Int(window))?.styleMask.contains(.titled) != true
-    }
-
-    private static func windowsBelow(_ window: CGWindowID) -> [CGWindowID]? {
-        guard let windows = omniwm_copy_window_ids_below(window) else { return nil }
-        return (0 ..< CFArrayGetCount(windows)).compactMap {
-            CGWindowID(exactly: UInt(bitPattern: CFArrayGetValueAtIndex(windows, $0)))
         }
     }
 }
 
 private final class ScratchpadBackdropView: NSView {
-    var onPress: (@MainActor () -> Void)?
+    private let onPress: @MainActor () -> Void
+
+    init(onPress: @escaping @MainActor () -> Void) {
+        self.onPress = onPress
+        super.init(frame: .zero)
+    }
+
+    required init?(coder _: NSCoder) {
+        nil
+    }
 
     override func acceptsFirstMouse(for _: NSEvent?) -> Bool {
         true
     }
 
     override func mouseDown(with _: NSEvent) {
-        onPress?()
+        onPress()
     }
 }

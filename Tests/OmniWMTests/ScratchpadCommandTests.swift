@@ -116,19 +116,19 @@ final class ScratchpadCommandTests: XCTestCase {
     func testAutoHideFollowsAppliedSettingsAndIsExported() {
         let settings = makeSettingsStore()
         XCTAssertFalse(settings.scratchpadAutoHide)
-        XCTAssertFalse(settings.scratchpadAutoHideUntracked)
+        XCTAssertFalse(settings.scratchpadsUntracked.autoHide)
 
         var export = SettingsExport.defaults()
         export.scratchpads.autoHide = true
         settings.applyExport(export)
 
         XCTAssertTrue(settings.scratchpadAutoHide)
-        XCTAssertTrue(settings.scratchpadAutoHideUntracked)
+        XCTAssertTrue(settings.scratchpadsUntracked.autoHide)
         XCTAssertTrue(settings.toExport().scratchpads.autoHide)
 
         settings.scratchpadAutoHide = false
 
-        XCTAssertFalse(settings.scratchpadAutoHideUntracked)
+        XCTAssertFalse(settings.scratchpadsUntracked.autoHide)
         XCTAssertFalse(settings.toExport().scratchpads.autoHide)
     }
 

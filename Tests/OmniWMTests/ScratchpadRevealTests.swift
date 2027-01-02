@@ -2348,10 +2348,11 @@ final class ScratchpadRevealTests: XCTestCase {
 
         controller.settings.scratchpadBackdrop.enabled = true
 
+        let look = ScratchpadBackdropSettings.default
         XCTAssertEqual(world.scratchpadBackdrops(), [
             DesiredScratchpadBackdrop(
                 monitorId: fixture.monitor.id, frame: fixture.monitor.frame, members: [token],
-                blurRadius: 30, dim: 0.25
+                blurRadius: Int(look.blur), dim: look.dim
             )
         ])
 
@@ -2395,18 +2396,10 @@ final class ScratchpadRevealTests: XCTestCase {
         let fixture = try makeFixture()
         let controller = fixture.controller
         let registry = controller.ownedWindowRegistry
-        let surfaceId = "scratchpad-backdrop-input-test"
         let backdropNumber = 971_960
         let area = fixture.monitor.frame
-        registry.registerWindowNumber(
-            surfaceId: surfaceId,
-            policy: SurfacePolicy(
-                kind: .scratchpadBackdrop, hitTestPolicy: .interactive, capturePolicy: .excluded,
-                suppressesManagedFocusRecovery: false
-            ),
-            windowNumber: backdropNumber, frameProvider: { area }, visibilityProvider: { true }
-        )
-        defer { registry.unregister(surfaceId: surfaceId) }
+        let removeBackdrop = addBackdrop(numbered: backdropNumber, over: area, to: controller)
+        defer { removeBackdrop() }
         let above = addTilingWindow(pid: 971_909, windowId: 971_961, to: fixture)
         let point = CGPoint(x: area.midX, y: area.midY)
         let handler = controller.mouseEventHandler
@@ -2414,10 +2407,25 @@ final class ScratchpadRevealTests: XCTestCase {
         XCTAssertFalse(handler.shouldBlockOwnWindowInput(at: point, windowIdUnderPointer: above.windowId))
         XCTAssertTrue(handler.shouldBlockOwnWindowInput(at: point, windowIdUnderPointer: backdropNumber))
 
-        for (windowOnTop, blocks) in [(backdropNumber, true), (0, true), (above.windowId, false)] {
+        let (pictureId, pictureNumber) = ("picture-over-backdrop-test", 971_963)
+        registry.registerWindowNumber(
+            surfaceId: pictureId,
+            policy: SurfacePolicy(
+                kind: .niriEdgePicture, hitTestPolicy: .passthrough, capturePolicy: .excluded,
+                suppressesManagedFocusRecovery: false
+            ),
+            windowNumber: pictureNumber, frameProvider: { area }, visibilityProvider: { true }
+        )
+        defer { registry.unregister(surfaceId: pictureId) }
+        let onTop = [(backdropNumber, true), (0, true), (above.windowId, false), (pictureNumber, false)]
+        for (windowOnTop, blocks) in onTop {
             handler.mouseWindowIdProvider = { _ in windowOnTop }
             XCTAssertEqual(handler.shouldBlockOwnWindowInput(at: point), blocks, "\(windowOnTop)")
             XCTAssertEqual(handler.shouldBlockOwnWindowGestureInput(at: point), blocks, "\(windowOnTop)")
+            XCTAssertFalse(handler.isParkingEdgePress(at: point, windowId: nil) && blocks, "\(windowOnTop)")
+            let elsewhere = CGPoint(x: area.maxX + area.width, y: area.midY)
+            XCTAssertFalse(handler.shouldBlockOwnWindowInput(at: elsewhere), "\(windowOnTop)")
+            XCTAssertFalse(handler.shouldBlockOwnWindowGestureInput(at: elsewhere), "\(windowOnTop)")
         }
 
         let panelId = "scratchpad-backdrop-panel-test"
@@ -2712,5 +2720,23 @@ final class ScratchpadRevealTests: XCTestCase {
             }
             try confirmScratchpadFrontingStage(request.token, in: fixture)
         }
+    }
+}
+
+@MainActor
+func addBackdrop(numbered number: Int, over area: CGRect, to controller: WMController) -> () -> Void {
+    let surfaceId = "scratchpad-backdrop-test"
+    controller.ownedWindowRegistry.registerWindowNumber(
+        surfaceId: surfaceId,
+        policy: SurfacePolicy(
+            kind: .scratchpadBackdrop, hitTestPolicy: .passthrough, capturePolicy: .excluded,
+            suppressesManagedFocusRecovery: false
+        ),
+        windowNumber: number, frameProvider: { area }, visibilityProvider: { true }
+    )
+    controller.surfaceReconciler.scratchpadBackdropAreas = [.init(frame: area, windowNumber: number)]
+    return {
+        controller.ownedWindowRegistry.unregister(surfaceId: surfaceId)
+        controller.surfaceReconciler.scratchpadBackdropAreas = []
     }
 }

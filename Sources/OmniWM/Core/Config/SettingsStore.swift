@@ -99,8 +99,8 @@ final class SettingsStore {
         didSet { scheduleSave() }
     }
 
-    var scratchpadAutoHideUntracked: Bool {
-        _scratchpadAutoHide
+    var scratchpadsUntracked: (autoHide: Bool, backdrop: ScratchpadBackdropSettings) {
+        (_scratchpadAutoHide, _scratchpadBackdrop)
     }
 
     var scratchpadBackdrop = ScratchpadBackdropSettings.default {
@@ -452,7 +452,6 @@ extension SettingsStore {
         monitors.unmanaged = MonitorRanking.normalized(export.unmanagedMonitors)
         monitors.arrangesAutomatically = export.arrangesMonitorsAutomatically
         gaps.apply(export.gaps)
-
         niri.apply(export.niri, baseline: SettingsStore.defaultExport.niri)
 
         workspaces.configurations = WorkspaceSettings.normalizedConfigurations(export.workspaceConfigurations)
@@ -460,11 +459,9 @@ extension SettingsStore {
         workspaces.applyBehavior(from: export)
 
         borders.apply(export.borders)
-
         overview.apply(export.overview, baseline: SettingsStore.defaultExport.overview)
         windowSwitcher.apply(export.windowSwitcher)
         keyboardModes.apply(export.keyboardModes)
-
         hyperKeyModifiersStorage = export.hyperKeyModifiers
         KeySymbolMapper.setHyperKeyModifiers(export.hyperKeyModifiers)
         hotkeySet = export.hotkeySet
@@ -481,12 +478,10 @@ extension SettingsStore {
         appRules = export.appRules
         monitors.orientationOverrides = export.monitorOrientationSettings
         niri.monitorOverrides = export.monitorNiriSettings
-
         dwindle.apply(export.dwindle)
         dwindle.monitorOverrides = export.monitorDwindleSettings
         gaps.monitorOverrides = export.monitorGapSettings.filter(\.hasOverrides)
         borders.monitorOverrides = export.monitorBorderSettings.filter(\.hasOverrides)
-
         applyServiceSettings(export)
     }
 

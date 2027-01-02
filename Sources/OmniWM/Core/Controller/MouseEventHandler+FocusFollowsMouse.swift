@@ -105,18 +105,17 @@ extension MouseEventHandler {
         at location: CGPoint, windowIdUnderPointer: Int? = nil, excludingWindow: NSWindow? = nil
     ) -> Bool {
         guard let controller, controller.isPointInOwnWindow(location, excludingWindow: excludingWindow)
-        else { return false }
+        else { return excludingWindow == nil && isScratchpadBackdrop(at: location, windowId: windowIdUnderPointer) }
         if excludingWindow == nil, let settings = controller.shellAppWindowManager.tiledSettingsWindow,
            holdsNativeTitleBarDrag(windowId: settings.windowNumber)
            || TitleBarHitTest.isTitleBar(of: settings, at: location)
            && (windowIdUnderPointer ?? mouseWindowIdProvider(location)) == settings.windowNumber
         { return false }
-        guard let windowIdUnderPointer, windowIdUnderPointer > 0 else {
-            return !isWindowAboveScratchpadBackdrop(at: location, excludingWindow: excludingWindow)
-        }
-        if excludingWindow != nil || !controller.isOwnedWindow(windowNumber: windowIdUnderPointer) {
+        if let windowIdUnderPointer, windowIdUnderPointer > 0,
+           excludingWindow != nil || !controller.isOwnedWindow(windowNumber: windowIdUnderPointer)
+        {
             return controller.ownedWindowRegistry.contains(
-                point: location, excluding: [.niriEdgePicture, .scratchpadBackdrop], excludingWindow: excludingWindow
+                point: location, excluding: [.niriEdgePicture], excludingWindow: excludingWindow
             )
         }
         return true
@@ -133,19 +132,20 @@ extension MouseEventHandler {
 
     func shouldBlockOwnWindowGestureInput(at location: CGPoint) -> Bool {
         controller?.ownedWindowRegistry.contains(point: location, excluding: SurfaceKind.gestureTransparent) == true
-            && !isWindowAboveScratchpadBackdrop(at: location, excluding: SurfaceKind.gestureTransparent)
+            || isScratchpadBackdrop(at: location)
     }
 
-    private func isWindowAboveScratchpadBackdrop(
-        at location: CGPoint, excluding kinds: [SurfaceKind] = [], excludingWindow: NSWindow? = nil
-    ) -> Bool {
-        guard let controller,
-              !controller.ownedWindowRegistry.contains(
-                  point: location, excluding: kinds + [.scratchpadBackdrop], excludingWindow: excludingWindow
-              )
+    func isParkingEdgePress(at location: CGPoint, windowId: Int?) -> Bool {
+        !isScratchpadBackdrop(at: location, windowId: windowId)
+            && controller?.ownedWindowRegistry.contains(point: location, excluding: [.parkingEdgeMask]) == false
+    }
+
+    private func isScratchpadBackdrop(at location: CGPoint, windowId: Int? = nil) -> Bool {
+        guard let areas = controller?.surfaceReconciler.scratchpadBackdropAreas,
+              let area = areas.first(where: { $0.frame.contains(location) })
         else { return false }
-        let windowId = mouseWindowIdProvider(location)
-        return windowId > 0 && !controller.isOwnedWindow(windowNumber: windowId)
+        let windowId = windowId ?? mouseWindowIdProvider(location)
+        return windowId <= 0 || windowId == area.windowNumber
     }
 
     private func handleFocusFollowsMouse(at location: CGPoint, windowIdUnderPointer: Int?) {

@@ -188,7 +188,7 @@ extension AXEventHandler {
             trace: trace
         )
         confirmedRequest = confirmManagedActivationRequest(observation, controller: controller)
-        if changed, controller.settings.scratchpadAutoHideUntracked {
+        if changed, controller.settings.scratchpadsUntracked.autoHide {
             autoHideScratchpad(after: observation, controller: controller)
         }
         recordNiriCreateFocusTrace(

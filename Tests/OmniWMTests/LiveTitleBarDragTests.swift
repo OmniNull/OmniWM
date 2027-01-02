@@ -783,17 +783,8 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         let fixture = try makeFixture(pid: 938_014)
         let token = fixture.tokens[1]
         let handler = fixture.handler
-        let registry = fixture.controller.ownedWindowRegistry
-        let area = fixture.monitor.frame
-        registry.registerWindowNumber(
-            surfaceId: "title-bar-backdrop-test",
-            policy: SurfacePolicy(
-                kind: .scratchpadBackdrop, hitTestPolicy: .interactive, capturePolicy: .excluded,
-                suppressesManagedFocusRecovery: false
-            ),
-            windowNumber: 938_999, frameProvider: { area }, visibilityProvider: { true }
-        )
-        defer { registry.unregister(surfaceId: "title-bar-backdrop-test") }
+        let removeBackdrop = addBackdrop(numbered: 938_999, over: fixture.monitor.frame, to: fixture.controller)
+        defer { removeBackdrop() }
         handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
         let start = try fixture.frame(token)
         fixture.reported.frame = start

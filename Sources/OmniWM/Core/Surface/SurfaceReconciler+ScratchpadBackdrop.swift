@@ -8,17 +8,14 @@ extension WorldView {
         let backdrop = controller.settings.scratchpadBackdrop
         let manager = controller.workspaceManager
         guard backdrop.enabled, let index = manager.revealedScratchpadIndex() else { return [] }
-        var members: [Monitor.ID: [WindowToken]] = [:]
-        for token in manager.scratchpadMembers(in: index) {
-            guard let entry = manager.entry(for: token), entry.hiddenState == nil,
-                  isWorkspaceVisible(entry.workspaceId), isManagedWindowDisplayable(entry),
-                  let monitor = manager.monitor(for: entry.workspaceId)
-            else { continue }
-            members[monitor.id, default: []].append(token)
-        }
+        let members = manager.scratchpadMembers(in: index)
         return monitors.compactMap { monitor in
-            guard let tokens = members[monitor.id],
-                  spaceTopology.isDisplayShowingFullscreenSpace(on: monitor) != true
+            let tokens = members.filter { token in
+                guard let entry = manager.entry(for: token) else { return false }
+                return entry.hiddenState == nil && isWorkspaceVisible(entry.workspaceId)
+                    && isManagedWindowDisplayable(entry) && manager.monitor(for: entry.workspaceId)?.id == monitor.id
+            }
+            guard !tokens.isEmpty, spaceTopology.isDisplayShowingFullscreenSpace(on: monitor) != true
             else { return nil }
             return DesiredScratchpadBackdrop(
                 monitorId: monitor.id, frame: monitor.frame, members: tokens,
@@ -29,23 +26,13 @@ extension WorldView {
 }
 
 extension SurfaceReconciler {
-    func configureScratchpadBackdrop(_ manager: ScratchpadBackdropManager) {
-        manager.animationsEnabled = { [weak self] in self?.controller?.motionPolicy.animationsEnabled == true }
-        manager.memberFrames = { [weak self] tokens in
-            guard let controller = self?.controller else { return [] }
-            let world = WorldView(controller: controller)
-            return tokens.compactMap { token in
-                world.entry(for: token).flatMap { world.cachedBorderFrame(for: $0) }
-            }
-        }
-        manager.onPress = { [weak self] in self?.controller?.dismissScratchpad(on: $0) }
-    }
-
     func reconcileScratchpadBackdrops(on controller: WMController, forceOrdering: Bool) {
+        guard settings.scratchpadsUntracked.backdrop.enabled || !scratchpadBackdropAreas.isEmpty else { return }
         let world = WorldView(controller: controller)
         let backdrops = world.hasStartedServices ? world.scratchpadBackdrops() : []
-        showsScratchpadBackdrops = !backdrops.isEmpty
-        scratchpadBackdropManager.apply(backdrops, forceOrdering: forceOrdering)
+        scratchpadBackdropAreas = scratchpadBackdrops.apply(
+            backdrops, animated: controller.motionPolicy.animationsEnabled, forceOrdering: forceOrdering
+        )
     }
 }
 

@@ -30,8 +30,12 @@ final class SurfaceReconciler {
     var frameRegistrationsAvailableForTesting: Bool?
     fileprivate let borderApplier: BorderSurfaceApplier
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
-    let scratchpadBackdropManager = ScratchpadBackdropManager()
-    var showsScratchpadBackdrops = false
+    private(set) lazy var scratchpadBackdrops = ScratchpadBackdropManager { [weak self] in
+        self?.controller?.dismissScratchpad(on: $0)
+    }
+
+    var scratchpadBackdropAreas: [ScratchpadBackdropArea] = []
+    let settings: SettingsStore
     private let statusBarSettings: StatusBarSettings
     private let applyTabRails: TabRailApply
     private let applyNativeFullscreenPlaceholders: NativeFullscreenPlaceholderApply
@@ -69,6 +73,7 @@ final class SurfaceReconciler {
     ) {
         self.controller = controller
         self.borderApplier = borderApplier
+        settings = controller.settings
         statusBarSettings = controller.settings.statusBar
         self.applyTabRails = applyTabRails
         self.applyNativeFullscreenPlaceholders = applyNativeFullscreenPlaceholders
@@ -86,7 +91,6 @@ final class SurfaceReconciler {
             self?.noteBorderChanged()
         }
         configureParkingEdgeCallbacks(parkingEdgeMaskManager)
-        configureScratchpadBackdrop(scratchpadBackdropManager)
     }
 
     func noteBorderChanged() {
@@ -277,7 +281,9 @@ extension SurfaceReconciler {
         if forceOrdering {
             applyTabRails(controller, appliedScene.tabRails, true)
             applyNativeFullscreenPlaceholders(controller, appliedScene.placeholders, true)
-            if showsScratchpadBackdrops { scratchpadBackdropManager.reorder() }
+            if !scratchpadBackdropAreas.isEmpty {
+                scratchpadBackdrops.reorder(animated: controller.motionPolicy.animationsEnabled)
+            }
         }
         appliedScene.border = outcome.didApply ? desiredBorder : nil
         if outcome.needsWindowLevelRetry {
@@ -324,9 +330,7 @@ extension SurfaceReconciler {
             applyNativeFullscreenPlaceholders(controller, desired.placeholders, forceOrdering)
         }
         parkingEdgeMaskManager.apply(desired.parkingEdgeMasks)
-        if showsScratchpadBackdrops || controller.workspaceManager.revealedScratchpadIndex() != nil {
-            reconcileScratchpadBackdrops(on: controller, forceOrdering: forceOrdering)
-        }
+        reconcileScratchpadBackdrops(on: controller, forceOrdering: forceOrdering)
         if showsDragSign { controller.mouseEventHandler.refreshDragLanding() }
         appliedScene = desired
         controller.publishPointerEdgeTopology()
@@ -454,8 +458,8 @@ extension SurfaceReconciler {
         restoreInactiveDimming()
         cleanupBorder()
         parkingEdgeMaskManager.removeAll()
-        scratchpadBackdropManager.removeAll()
-        showsScratchpadBackdrops = false
+        scratchpadBackdrops.removeAll()
+        scratchpadBackdropAreas = []
         nativeFullscreenState.cleanup()
         appliedScene = .empty
         controller?.scriptLayoutObserver?.layoutBaseline = .waitingForServices
