@@ -192,6 +192,44 @@ final class ShellBarShaderTests: XCTestCase {
         background.stop()
     }
 
+    func testBackgroundStaysInABarThatWasJustMade() throws {
+        let screen = CGRect(x: 0, y: 0, width: 1000, height: 700)
+        let displayId: CGDirectDisplayID = 92107
+        let monitor = Monitor(
+            id: .init(displayId: displayId), displayId: displayId, frame: screen, visibleFrame: screen,
+            hasNotch: false, name: "Test"
+        )
+        let frame = CGRect(x: 0, y: 0, width: screen.width, height: 32)
+        let model = WorkspaceBarModel(snapshot: WorkspaceBarSnapshot(
+            projection: WorkspaceBarProjection(items: [], scratchpads: []),
+            backgroundOpacity: 1, barHeight: frame.height,
+            barShader: ShellBarShader(source: "still.metal")
+        ))
+        let background = ShellBarShaderView()
+        background.update(program: try program(), input: input, paused: false)
+        let panel = WorkspaceBarPanel.defaultPanel()
+        defer { panel.close() }
+        let island = autoreleasepool {
+            let island = WorkspaceBarIslandPanel(
+                panel: panel,
+                rootView: WorkspaceBarView(
+                    model: model, motionPolicy: MotionPolicy(animationsEnabled: false),
+                    shaderBackground: { background }
+                ),
+                resolved: WorkspaceBarSettings().resolved(for: monitor),
+                monitor: monitor,
+                appearance: NSAppearance(named: .darkAqua)
+            )
+            model.zones = WorkspaceBarZones(notch: nil, mode: .off)
+            island.applyFrame(frame) { $0.setFrame($1, display: true) }
+            return island
+        }
+        island.hostingView.layoutSubtreeIfNeeded()
+        XCTAssertTrue(background.window === panel)
+        XCTAssertEqual(background.frame.size, frame.size)
+        background.stop()
+    }
+
     func testBackgroundReplacementUpdatesTheHostedView() {
         let model = WorkspaceBarModel(snapshot: WorkspaceBarSnapshot(
             projection: WorkspaceBarProjection(items: [], scratchpads: []),

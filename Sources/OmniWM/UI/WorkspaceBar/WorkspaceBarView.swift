@@ -192,9 +192,38 @@ private struct WorkspaceBarContentView: View {
 private struct WorkspaceBarShaderBackground: NSViewRepresentable {
     let view: NSView
 
-    func makeNSView(context _: Context) -> NSView {
-        view
+    func makeNSView(context _: Context) -> WorkspaceBarShaderHost {
+        WorkspaceBarShaderHost(content: view)
     }
 
-    func updateNSView(_: NSView, context _: Context) {}
+    func updateNSView(_: WorkspaceBarShaderHost, context _: Context) {}
+}
+
+private final class WorkspaceBarShaderHost: NSView {
+    private let content: NSView
+
+    init(content: NSView) {
+        self.content = content
+        super.init(frame: .zero)
+        if content.superview == nil { adopt() }
+    }
+
+    required init?(coder _: NSCoder) {
+        nil
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil, content.superview !== self { adopt() }
+    }
+
+    override func hitTest(_: NSPoint) -> NSView? {
+        nil
+    }
+
+    private func adopt() {
+        content.frame = bounds
+        content.autoresizingMask = [.width, .height]
+        addSubview(content)
+    }
 }
