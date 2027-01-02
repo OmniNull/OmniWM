@@ -122,19 +122,14 @@ extension LayoutRefreshController {
         )
     }
 
-    func requestWindowRemoval(
-        _ payload: WindowRemovalPayload,
-        postLayout: PostLayoutAction? = nil,
-        suppressWindowActivation: Bool = false
-    ) {
+    func requestWindowRemoval(_ payload: WindowRemovalPayload, postLayout: PostLayoutAction? = nil) {
         assert(RefreshReason.windowDestroyed.requestRoute == .windowRemoval, "Invalid window-removal reason")
         enqueueRefresh(
             .init(
                 kind: .windowRemoval,
                 reason: .windowDestroyed,
                 postLayout: makePostLayoutAction(postLayout, workspaceIds: [payload.workspaceId]),
-                windowRemovalPayload: payload,
-                suppressesWindowActivation: suppressWindowActivation
+                windowRemovalPayload: payload
             )
         )
     }

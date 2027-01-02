@@ -28,28 +28,40 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
         let recorder: OperationRecorder
     }
 
-    func testFocusPolicyKeepsAppActiveWithOnlyIneligibleWindows() async throws {
-        let fixture = try makeFixture(suffix: 41)
-        defer { stop(fixture) }
-        let controller = fixture.controller
-        controller.scriptFocusPolicies = [ConfigFocusPolicy(keepAppActiveAfterLastWindow: true)]
-        controller.axEventHandler.applicationIsTerminatedProvider = { _ in false }
-        let departingPID = fixture.departingToken.pid
-        controller.axEventHandler.frontmostApplicationPIDProvider = { departingPID }
-        let minimized = WindowToken(pid: departingPID, windowId: fixture.departingToken.windowId + 1)
-        _ = addWindow(minimized, mode: .floating, workspaceId: fixture.workspaceId, controller: controller)
-        XCTAssertTrue(controller.workspaceManager.setWindowMinimized(true, token: minimized))
+    func testFocusPolicyKeepsAnAppActiveOnlyAfterItsLastVisibleWindow() async throws {
+        let keep = ConfigFocusPolicy(keepsAppActiveAfterLastWindow: true)
+        let leave = ConfigFocusPolicy(keepsAppActiveAfterLastWindow: false)
+        let otherApp = ConfigFocusPolicy(bundleId: "test.Other", keepsAppActiveAfterLastWindow: false)
+        let cases: [(name: String, policies: [ConfigFocusPolicy], minimizes: Bool, hasEnded: Bool, keeps: Bool)] = [
+            ("a minimized window is left", [keep], true, false, true),
+            ("a visible window is left", [keep], false, false, false),
+            ("the app has ended", [keep], true, true, false),
+            ("another app is the exception", [otherApp, keep], true, false, true),
+            ("the first policy counts", [leave, keep], true, false, false),
+            ("no policy", [], true, false, false)
+        ]
+        for (index, test) in cases.enumerated() {
+            let fixture = try makeFixture(suffix: 41 + index)
+            defer { stop(fixture) }
+            let controller = fixture.controller
+            let pid = fixture.departingToken.pid
+            controller.scriptFocusPolicies = test.policies
+            controller.axEventHandler.applicationIsTerminatedProvider = { _ in test.hasEnded }
+            controller.axEventHandler.frontmostApplicationPIDProvider = { pid }
+            let sibling = WindowToken(pid: pid, windowId: fixture.departingToken.windowId + 1)
+            _ = addWindow(sibling, mode: .floating, workspaceId: fixture.workspaceId, controller: controller)
+            if test.minimizes { XCTAssertTrue(controller.workspaceManager.setWindowMinimized(true, token: sibling)) }
 
-        controller.axEventHandler.handleRemoved(token: fixture.departingToken, evidence: .windowClosed)
-        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+            controller.axEventHandler.handleRemoved(token: fixture.departingToken, evidence: .windowClosed)
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
 
-        XCTAssertNil(controller.workspaceManager.entry(for: fixture.departingToken))
-        XCTAssertEqual(
-            controller.workspaceManager.nativeFocusOwner,
-            .external(pid: fixture.departingToken.pid, windowId: nil, verifiedManagedParentToken: nil)
-        )
-        XCTAssertNil(controller.intentLedger.activeManagedRequest)
-        XCTAssertTrue(fixture.recorder.operations.isEmpty)
+            XCTAssertNil(controller.workspaceManager.entry(for: fixture.departingToken), test.name)
+            let appStays = controller.workspaceManager.nativeFocusOwner
+                == .external(pid: pid, windowId: nil, verifiedManagedParentToken: nil)
+            XCTAssertEqual(appStays, test.keeps, test.name)
+            XCTAssertEqual(controller.intentLedger.activeManagedRequest == nil, test.keeps, test.name)
+            XCTAssertEqual(fixture.recorder.operations.isEmpty, test.keeps, test.name)
+        }
     }
 
     func testTerminationFirstSuppressesNativeFallbackAndPreservesNiriViewport() throws {

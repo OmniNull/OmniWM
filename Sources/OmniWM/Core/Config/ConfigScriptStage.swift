@@ -233,8 +233,7 @@ extension ConfigScriptStage {
                     return failure.write(to: error, capacity: capacity)
                 }
             },
-            store: storeCallbacks,
-            launch_capture: launchCaptureCallback,
+            store: storeCallbacks, launch_capture: launchCaptureCallback,
             batch: batchCallback, placement: placementCallback, focus: focusCallback
         )
     }

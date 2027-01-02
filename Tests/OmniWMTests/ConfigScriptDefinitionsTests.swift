@@ -171,7 +171,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         { kind: "default" } | { kind: "own-column", tabbed: boolean? } | { kind: "focused-tab" }
     export type ConfigFocusPolicy = {
         read match: { read bundleId: string }?,
-        read keepAppActiveAfterLastWindow: boolean?,
+        read keepAppActiveAfterLastWindow: boolean,
     }
 
     export type ConfigPlacementPolicy = {

@@ -79,6 +79,10 @@ extension WorkspaceManager {
         windowQueries.hasEntries(forPid: pid)
     }
 
+    func containsEntry(forPid pid: pid_t, where matches: (borrowing WindowState) -> Bool) -> Bool {
+        windowQueries.containsEntry(forPid: pid, where: matches)
+    }
+
     func entry(forWindowId windowId: Int) -> WindowState? {
         windowQueries.entry(forWindowId: windowId)
     }

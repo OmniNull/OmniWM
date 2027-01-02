@@ -18,8 +18,7 @@ final class ConfigScriptPlacementDeclarationTests: XCTestCase {
         ])
         XCTAssertEqual(evaluation.focusPolicies.count, 2)
         XCTAssertEqual(evaluation.focusPolicies.first?.bundleId, "test.Editor")
-        XCTAssertEqual(evaluation.focusPolicies.first?.keepAppActiveAfterLastWindow, false)
-        XCTAssertEqual(evaluation.focusPolicies.last?.keepAppActiveAfterLastWindow, true)
+        XCTAssertEqual(evaluation.focusPolicies.map(\.keepsAppActiveAfterLastWindow), [false, true])
         try await assertRejected(
             "omniwm.focusPolicy { match = { bundleId = '' }, keepAppActiveAfterLastWindow = true }",
             reason: "focusPolicy bundle IDs"

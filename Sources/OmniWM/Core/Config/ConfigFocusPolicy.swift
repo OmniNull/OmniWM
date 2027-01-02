@@ -6,7 +6,7 @@ import OmniWMScriptHost
 
 struct ConfigFocusPolicy: Sendable {
     var bundleId: String?
-    var keepAppActiveAfterLastWindow: Bool?
+    let keepsAppActiveAfterLastWindow: Bool
 }
 
 extension ConfigScriptStage {
@@ -20,7 +20,7 @@ extension ConfigScriptStage {
                 bundleId: bundle.data.map {
                     String(decoding: UnsafeRawBufferPointer(start: $0, count: bundle.length), as: UTF8.self)
                 },
-                keepAppActiveAfterLastWindow: policy.has_keep ? policy.keep : nil
+                keepsAppActiveAfterLastWindow: policy.keep
             ))
             return true
         }
@@ -28,15 +28,10 @@ extension ConfigScriptStage {
 }
 
 extension AXEventHandler {
-    func focusPolicy(for pid: pid_t, controller: WMController) -> ConfigFocusPolicy {
-        var result = ConfigFocusPolicy()
-        guard !controller.scriptFocusPolicies.isEmpty else { return result }
+    func keepsAppActiveAfterLastWindow(_ pid: pid_t, policies: [ConfigFocusPolicy]) -> Bool {
+        guard let first = policies.first else { return false }
+        guard first.bundleId != nil else { return first.keepsAppActiveAfterLastWindow }
         let bundleId = resolveBundleId(pid)
-        for policy in controller.scriptFocusPolicies where policy.bundleId == nil || policy.bundleId == bundleId {
-            if result.keepAppActiveAfterLastWindow == nil {
-                result.keepAppActiveAfterLastWindow = policy.keepAppActiveAfterLastWindow
-            }
-        }
-        return result
+        return policies.first { $0.bundleId == nil || $0.bundleId == bundleId }?.keepsAppActiveAfterLastWindow == true
     }
 }

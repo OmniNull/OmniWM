@@ -28,7 +28,7 @@ final class WindowModel {
     private var observedSizeEvidenceByToken: [WindowToken: ObservedSizeEvidence] = [:]
     private var workspaceIndex = WindowTokenIndex<WorkspaceDescriptor.ID>()
     private var workspaceModeIndex = WindowTokenIndex<WorkspaceModeKey>()
-    private var pidIndex = WindowTokenIndex<pid_t>()
+    private(set) var pidIndex = WindowTokenIndex<pid_t>()
 
     private func appendIndexes(for token: WindowToken, workspaceId: WorkspaceDescriptor.ID, mode: TrackedWindowMode) {
         windowIdToToken[token.windowId] = token

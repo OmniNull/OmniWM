@@ -149,8 +149,7 @@ extension AXEventHandler {
             reason: .destroyed(
                 shouldRecoverFocus: recovery.shouldRecoverFocus,
                 allowsPreferredRecoveryToken: recovery.prefersLayoutFocus
-            ),
-            suppressWindowActivation: preserve
+            )
         )
         if preserve {
             controller.workspaceManager.recordExternalFocus(pid: entry.pid)
@@ -168,10 +167,12 @@ extension AXEventHandler {
               controller.intentLedger.activeManagedRequest == nil,
               isWorkspaceActive(entry.workspaceId),
               !manager.hasPendingNativeFullscreenTransition(in: entry.workspaceId),
-              focusPolicy(for: entry.pid, controller: controller).keepAppActiveAfterLastWindow == true
+              keepsAppActiveAfterLastWindow(entry.pid, policies: controller.scriptFocusPolicies),
+              !applicationIsTerminatedProvider(entry.pid)
         else { return false }
-        return !manager.entries(forPid: entry.pid).contains {
-            $0.token != entry.token && isWorkspaceActive($0.workspaceId) && controller.isManagedWindowDisplayable($0)
+        return !manager.containsEntry(forPid: entry.pid) {
+            $0.token != entry.token && controller.isManagedWindowDisplayable($0)
+                && manager.monitorIdShowingWorkspace($0.workspaceId) != nil
         }
     }
 

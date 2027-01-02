@@ -292,9 +292,7 @@ Each list holds up to 256 rows and 128 KiB of base fields. `truncated.<list>` is
 
 ## Focus after closing a window
 
-Declare `omniwm.focusPolicy` at load time. Omit `match` for all apps or supply an exact bundle ID.
-For each option the first matching declaration that specifies it wins. Your script runs before recipes.
-Omitted options keep OmniWM's normal behavior.
+**Unreleased** (available when building from `main`). When you close an app's last window, OmniWM goes on to a window of another app, and ⌘Q then reaches that one. Keep the app in front instead:
 
 ```luau
 omniwm.focusPolicy {
@@ -303,7 +301,7 @@ omniwm.focusPolicy {
 }
 ```
 
-With `keepAppActiveAfterLastWindow = true`, a frontmost app that stays running after its last visible managed window closes keeps keyboard focus, so ⌘Q quits that app. Set it to `false` to opt out.
+Leave out `match` for every app. The first declaration that fits an app counts, so put exceptions with `false` above a rule for every app. Your script comes before recipes. A visible window of the same app on another display still counts as open. Minimized windows and windows on inactive workspaces don't. When you then quit the app, macOS chooses what comes next.
 
 ## Events
 

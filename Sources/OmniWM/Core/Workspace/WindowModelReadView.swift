@@ -108,6 +108,10 @@ extension WindowModel {
             return nil
         }
 
+        func containsEntry(forPid pid: pid_t, where predicate: (borrowing WindowState) -> Bool) -> Bool {
+            model.pidIndex.tokensByKey[pid]?.contains { model.withEntry($0, predicate) == true } == true
+        }
+
         func allEntries() -> [WindowState] {
             model.allEntries()
         }
