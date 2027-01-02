@@ -11,6 +11,7 @@ import XCTest
 final class WindowRuleEngineTests: XCTestCase {
     private let pictureInPictureBrowsers: [(bundleId: String, title: String)] = [
         ("org.mozilla.firefox", "Picture-in-Picture"),
+        ("org.mozilla.nightly", "Picture-in-Picture"),
         ("app.zen-browser.zen", "Picture-in-Picture"),
         ("net.librewolf.librewolf", "Picture-in-Picture"),
         ("com.google.Chrome", "Picture-in-picture"),
