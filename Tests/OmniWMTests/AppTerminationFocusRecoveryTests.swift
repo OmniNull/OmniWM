@@ -51,6 +51,7 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
             let sibling = WindowToken(pid: pid, windowId: fixture.departingToken.windowId + 1)
             _ = addWindow(sibling, mode: .floating, workspaceId: fixture.workspaceId, controller: controller)
             if test.minimizes { XCTAssertTrue(controller.workspaceManager.setWindowMinimized(true, token: sibling)) }
+            let issued = controller.intentLedger.focusIssuanceGeneration
 
             controller.axEventHandler.handleRemoved(token: fixture.departingToken, evidence: .windowClosed)
             await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
@@ -59,7 +60,7 @@ final class AppTerminationFocusRecoveryTests: XCTestCase {
             let appStays = controller.workspaceManager.nativeFocusOwner
                 == .external(pid: pid, windowId: nil, verifiedManagedParentToken: nil)
             XCTAssertEqual(appStays, test.keeps, test.name)
-            XCTAssertEqual(controller.intentLedger.activeManagedRequest == nil, test.keeps, test.name)
+            XCTAssertEqual(controller.intentLedger.focusIssuanceGeneration == issued, test.keeps, test.name)
             XCTAssertEqual(fixture.recorder.operations.isEmpty, test.keeps, test.name)
         }
     }
