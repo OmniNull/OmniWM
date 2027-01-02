@@ -6,6 +6,7 @@ import AppKit
 @MainActor
 protocol PaletteRunningApplication: AnyObject {
     var processIdentifier: pid_t { get }
+    var localizedName: String? { get }
     var bundleURL: URL? { get }
     var bundleIdentifier: String? { get }
     var activationPolicy: NSApplication.ActivationPolicy { get }
@@ -66,10 +67,6 @@ enum CommandPaletteRunningAction: CaseIterable {
         self != .hide || app.activationPolicy == .regular
     }
 
-    static func availableActions(for app: some PaletteRunningApplication) -> [Self] {
-        allCases.filter { $0.isAvailable(for: app) }
-    }
-
     @discardableResult
     func perform(
         on item: LauncherApplicationResult, app: some PaletteRunningApplication, environment: CommandPaletteEnvironment
@@ -100,12 +97,14 @@ enum CommandPaletteRunningAction: CaseIterable {
             restart.waitForExit(alreadyExited: app.isTerminated)
             return restart
         case .forceQuit:
-            guard environment.confirmForceQuit(item.displayName) else { return nil }
+            let name = app.localizedName.flatMap { $0.isEmpty ? nil : $0 }
+                ?? item.bundleURL.deletingPathExtension().lastPathComponent
+            guard environment.confirmForceQuit(name) else { return nil }
             guard Self.eligible(app, for: item, environment: environment), isAvailable(for: app) else {
                 failure("The application is no longer available for this action.")
                 return nil
             }
-            if !app.forceTerminate() { failure("Could not force quit \(item.displayName).") }
+            if !app.forceTerminate() { failure("Could not force quit \(name).") }
         }
         return nil
     }

@@ -80,8 +80,9 @@ struct CommandPaletteApplicationActions {
         var actions: [Action] = [.open, .reveal, .copy, .copyPath, .copyName]
         if item.bundleIdentifier?.isEmpty == false { actions.append(.copyIdentifier) }
         if let runningApplication {
-            let running = CommandPaletteRunningAction.availableActions(for: runningApplication)
-            actions.append(contentsOf: running.map(Action.running))
+            for action in CommandPaletteRunningAction.allCases where action.isAvailable(for: runningApplication) {
+                actions.append(.running(action))
+            }
         }
         self.actions = actions
         filtered.reserveCapacity(actions.count)

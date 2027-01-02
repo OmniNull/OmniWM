@@ -18,6 +18,7 @@ final class CommandPaletteRunningActionTests: XCTestCase {
         let ownPID: pid_t = 1
         let ownIdentifier = "example.omniwm"
         var processIdentifier: pid_t = 42
+        var localizedName: String?
         var bundleURL: URL?
         var bundleIdentifier: String?
         var activationPolicy: NSApplication.ActivationPolicy = .regular
@@ -36,6 +37,7 @@ final class CommandPaletteRunningActionTests: XCTestCase {
         init(_ item: LauncherApplicationResult) {
             bundleURL = item.bundleURL
             bundleIdentifier = item.bundleIdentifier
+            localizedName = item.displayName
         }
 
         func hide() -> Bool {
@@ -120,11 +122,12 @@ final class CommandPaletteRunningActionTests: XCTestCase {
 
     func testMenuBarAppsGetQuitRestartAndForceQuitWithoutHide() {
         let app = Application(item)
+        func available() -> [CommandPaletteRunningAction] {
+            CommandPaletteRunningAction.allCases.filter { $0.isAvailable(for: app) }
+        }
+        XCTAssertEqual(available(), [.hide, .quit, .restart, .forceQuit])
         app.activationPolicy = .accessory
-        XCTAssertEqual(CommandPaletteRunningAction.availableActions(for: app), [.quit, .restart, .forceQuit])
-        app.activationPolicy = .regular
-        XCTAssertEqual(CommandPaletteRunningAction.availableActions(for: app), [.hide, .quit, .restart, .forceQuit])
-        app.activationPolicy = .accessory
+        XCTAssertEqual(available(), [.quit, .restart, .forceQuit])
         CommandPaletteRunningAction.hide.perform(on: item, app: app, environment: app.environment)
         XCTAssertEqual(app.hideCalls, 0)
         XCTAssertEqual(app.terminateCalls, 0)
@@ -149,31 +152,42 @@ final class CommandPaletteRunningActionTests: XCTestCase {
         XCTAssertEqual(app.forceTerminateCalls, 1)
         XCTAssertEqual(app.terminateCalls, 0)
         XCTAssertEqual(app.failures, ["Could not force quit Example."])
+        let saved = LauncherApplicationResult(
+            bundleURL: item.bundleURL, bundleIdentifier: item.bundleIdentifier, displayName: "Another App"
+        )
+        for (localized, expected) in [("Real Name", "Real Name"), ("", "Example"), (nil, "Example")] {
+            app.localizedName = localized
+            CommandPaletteRunningAction.forceQuit.perform(on: saved, app: app, environment: app.environment)
+            XCTAssertEqual(app.forceQuitConfirmations.last, expected)
+            XCTAssertEqual(app.failures.last, "Could not force quit \(expected).")
+        }
+        let (calls, failures) = (app.forceTerminateCalls, app.failures)
         app.forceTerminationAccepted = true
         CommandPaletteRunningAction.forceQuit.perform(on: item, app: app, environment: app.environment)
-        XCTAssertEqual(app.forceTerminateCalls, 2)
-        XCTAssertEqual(app.failures.count, 1)
+        XCTAssertEqual(app.forceTerminateCalls, calls + 1)
+        XCTAssertEqual(app.failures, failures)
         app.exitApplication()
         XCTAssertTrue(app.opens.isEmpty)
     }
 
     func testForceQuitRefusesTargetThatChangesDuringConfirmation() {
-        for change in 0 ..< 3 {
+        let changes: [(name: String, apply: (Application) -> Void)] = [
+            ("it quit", { $0.isTerminated = true }),
+            ("another copy took its place", { $0.bundleURL = URL(fileURLWithPath: "/Other/Example.app") }),
+            ("it became a background process", { $0.activationPolicy = .prohibited })
+        ]
+        for change in changes {
             let app = Application(item)
             var environment = app.environment
             environment.confirmForceQuit = { _ in
-                switch change {
-                case 0: app.isTerminated = true
-                case 1: app.bundleURL = URL(fileURLWithPath: "/Other/Example.app")
-                default: app.activationPolicy = .prohibited
-                }
+                change.apply(app)
                 return true
             }
 
             CommandPaletteRunningAction.forceQuit.perform(on: item, app: app, environment: environment)
 
-            XCTAssertEqual(app.forceTerminateCalls, 0)
-            XCTAssertEqual(app.failures, ["The application is no longer available for this action."])
+            XCTAssertEqual(app.forceTerminateCalls, 0, change.name)
+            XCTAssertEqual(app.failures, ["The application is no longer available for this action."], change.name)
         }
     }
 
