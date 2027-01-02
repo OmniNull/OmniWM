@@ -1221,6 +1221,29 @@ final class WindowRuleEngineTests: XCTestCase {
         }
     }
 
+    func testAFloatingWindowWithoutFullScreenButtonIsPictureInPictureInEveryLanguage() {
+        let engine = WindowRuleEngine()
+        let token = WindowToken(pid: 84_070, windowId: 84_073)
+        func outcome(
+            _ bundleId: String, _ title: String?, at level: CGWindowLevelKey = .floatingWindow, fullScreen: Bool = false
+        ) -> WindowDecisionDisposition {
+            evaluate(engine, facts(
+                appName: "Browser", bundleId: bundleId, title: title, hasFullscreenButton: fullScreen,
+                windowServer: transientWindowServerInfo(
+                    token: token, level: CGWindowLevelForKey(level), tags: 1, parentId: 0
+                )
+            ), token: token).disposition
+        }
+        for browser in pictureInPictureBrowsers {
+            for title in ["Bild-im-Bild", "画中画", nil] {
+                XCTAssertEqual(outcome(browser.bundleId, title), .unmanaged)
+            }
+            XCTAssertEqual(outcome(browser.bundleId, "Developer Tools", fullScreen: true), .managed)
+            XCTAssertNotEqual(outcome(browser.bundleId, "Bild-im-Bild", at: .normalWindow), .unmanaged)
+        }
+        XCTAssertNotEqual(outcome("org.example.browser", "Bild-im-Bild"), .unmanaged)
+    }
+
     func testPictureInPictureExclusionLeavesOtherWindowsManaged() {
         let engine = WindowRuleEngine()
         for browser in pictureInPictureBrowsers {

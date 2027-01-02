@@ -17,6 +17,7 @@ enum WindowStructuralEligibility {
 struct WindowEligibilityPolicy {
     private static let nativeFullscreenSubrole = "AXFullScreenWindow"
     private static let systemSurfaceLevelFloor = CGWindowLevelForKey(.statusWindow)
+    private static let floatingLevel = CGWindowLevelForKey(.floatingWindow)
     private static let mozillaPictureInPictureTitleRegex = compilePictureInPictureTitle("^Picture-in-Picture$")
     private static let chromePictureInPictureTitleRegex = compilePictureInPictureTitle(
         "^(?:Picture-in-picture|Picture in Picture)$"
@@ -44,18 +45,17 @@ struct WindowEligibilityPolicy {
         {
             return true
         }
-        if facts.ax.attributeFetchSucceeded,
-           facts.ax.role == (kAXWindowRole as String),
-           let titleRegex = Self.pictureInPictureTitleRegex(for: facts.ax.bundleId),
-           let title = facts.ax.title,
-           titleRegex.firstMatch(
-               in: title,
-               range: NSRange(title.startIndex..., in: title)
-           ) != nil
-        {
-            return true
-        }
-        return false
+        return isPictureInPicture(facts)
+    }
+
+    private func isPictureInPicture(_ facts: WindowRuleFacts) -> Bool {
+        guard facts.ax.attributeFetchSucceeded,
+              facts.ax.role == (kAXWindowRole as String),
+              let titleRegex = Self.pictureInPictureTitleRegex(for: facts.ax.bundleId)
+        else { return false }
+        if facts.windowServer?.level == Self.floatingLevel, !facts.ax.hasFullscreenButton { return true }
+        guard let title = facts.ax.title else { return false }
+        return titleRegex.firstMatch(in: title, range: NSRange(title.startIndex..., in: title)) != nil
     }
 
     func requiresPictureInPictureTitle(for bundleId: String?) -> Bool {
