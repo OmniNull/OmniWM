@@ -321,6 +321,69 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
         ])
     }
 
+    func testIconBadgesStayInsideTheWorkspaceOutlineAtEveryBarHeight() throws {
+        for height in [24.0, 28, 32, 40] {
+            let widget = try ShellRenderedWidget("workspaces")
+            widget.render(bar([ShellBarWorkspace(id: "1", name: "1", focused: true, windows: [
+                item("mail", name: "Mail", count: 2, minimized: [1], focused: true)
+            ])]) { $0.height = height })
+            let tree = widget.tree()
+            func index(_ matches: (TreeNode) -> Bool) throws -> Int {
+                try XCTUnwrap(tree.firstIndex(where: matches), "height \(height)")
+            }
+            func parent(of child: Int) throws -> TreeNode {
+                try XCTUnwrap(tree.prefix(child).last { Int($0.subtreeEnd) > child }, "height \(height)")
+            }
+            let pill = tree[try index { widget.text.string($0.content.target) == "workspace 1" }]
+            let slot = tree[try index { widget.text.string($0.content.target) == "window mail" }]
+            let arrow = try parent(of: index { widget.text.string($0.content.text) == "arrow.down" })
+            let count = try parent(of: index { widget.text.string($0.content.text) == "2" })
+            let room = pill.layout.height / 2 - pill.paint.strokeWidth
+            let (countBottom, arrowTop) = (
+                count.layout.dy + count.layout.height, slot.layout.height + arrow.layout.dy - arrow.layout.height
+            )
+            XCTAssertTrue(arrowTop >= countBottom || arrow.layout.dx == -count.layout.dx, "height \(height)")
+            XCTAssertLessThanOrEqual(
+                (slot.layout.height / 2 + arrow.layout.dy) * slot.paint.scale,
+                room,
+                "height \(height)"
+            )
+            XCTAssertLessThanOrEqual(
+                (slot.layout.height / 2 - count.layout.dy) * slot.paint.scale,
+                room,
+                "height \(height)"
+            )
+        }
+    }
+
+    func testTheMinimizedArrowNeverSharesACornerWithTheWindowCount() throws {
+        let shell = FileManager.default.temporaryDirectory
+            .appendingPathComponent("WorkspaceBarBadges-\(UUID().uuidString)", isDirectory: true)
+        XCTAssertEqual(try ShellStyleFixture.prepare(into: shell), [])
+        defer { XCTAssertNoThrow(try FileManager.default.removeItem(at: shell)) }
+        for style in [ShellDefaults.profile] + (try ShellStyleFixture.names()) {
+            var problems: [String] = []
+            let config = try XCTUnwrap(ShellConfig.load(profile: style, shellDirectory: shell, problems: &problems))
+            let widget = try ShellRenderedWidget(source: ShellWidgetSourceLoader.build(.init(
+                name: "workspaces", shellDirectory: shell,
+                sourceURL: XCTUnwrap(config.widget("workspaces") ?? ShellConfig.bundledWidget("workspaces")),
+                directories: config.directories, profile: config.profile
+            )))
+            widget.render(bar([ShellBarWorkspace(id: "1", name: "1", focused: true, windows: [
+                item("mail", name: "Mail", count: 2, minimized: [1], focused: true)
+            ])]))
+            let tree = widget.tree()
+            func corner(of text: String) throws -> UInt8 {
+                let label = try XCTUnwrap(
+                    tree.firstIndex { widget.text.string($0.content.text) == text },
+                    "\(style) \(text)"
+                )
+                return try XCTUnwrap(tree.prefix(label).last { Int($0.subtreeEnd) > label }, style).layout.align
+            }
+            XCTAssertNotEqual(try corner(of: "arrow.down"), try corner(of: "2"), style)
+        }
+    }
+
     func testThePickerWrapsFullTitlesScrollsToItsLastRowAndClosesWithItsGroup() throws {
         let widget = try ShellRenderedWidget("workspaces")
         let titles = (1 ... 20).map { "Window \($0) with a title long enough to need a second line" }

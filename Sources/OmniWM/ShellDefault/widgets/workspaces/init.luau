@@ -28,6 +28,10 @@ type Metrics = {
 }
 
 local INDICATORS = { pills = true, underline = true, dots = true, numbers = true, minimal = true }
+local FOCUS_SCALE = 1.1
+local PILL_BORDER = 1
+local COUNT_SIZE = 12
+local MARK_SIZE = 8
 
 local function metrics(ctx: Context, style: BarStyle, settings: { [string]: any }): Metrics
     local capsule = style.transparent and style.backgrounds
@@ -94,6 +98,14 @@ local function extent(node, vertical: boolean): number?
     return if vertical then node.h else node.w
 end
 
+local function badgeRoom(m: Metrics): number
+    return if m.vertical then math.huge else (m.item - 2 * PILL_BORDER) / FOCUS_SCALE
+end
+
+local function badgeOverhang(m: Metrics): number
+    return math.clamp((badgeRoom(m) - m.icon) / 2, 0, math.max(5, m.icon * 0.1))
+end
+
 local function countBadge(text: string, m: Metrics)
     if look.countBadge then
         local custom = look.countBadge(text, m)
@@ -101,8 +113,8 @@ local function countBadge(text: string, m: Metrics)
             return custom
         end
     end
-    local size = math.max(12, m.icon * 0.55)
-    return ui.row{ align = "topTrailing", dx = math.min(0, m.icon * 0.2 - m.margin), dy = m.margin - math.max(5, m.icon * 0.1),
+    local size = math.max(COUNT_SIZE, m.icon * 0.55)
+    return ui.row{ align = "topTrailing", dx = math.min(0, m.icon * 0.2 - m.margin), dy = m.margin - badgeOverhang(m),
         h = size, radius = size / 2, fill = "surface",
         ui.box{ w = 3, h = 1 },
         look.text{ text = text, style = "mono", size = 10, weight = "semibold", color = "foreground" },
@@ -121,23 +133,28 @@ local function windowStateIndicator(item: BarItem, m: Metrics)
     if not minimized and item.hidden == 0 then
         return nil
     end
-    if not minimized and look.hiddenIndicator then
-        local custom = look.hiddenIndicator(item, m)
-        if custom then
-            return custom
-        end
+    local custom = if look.hiddenIndicator then look.hiddenIndicator(item, m) else nil
+    if custom and not minimized then
+        return custom
     end
     local full = if minimized then item.minimized == item.count else appHidden(item)
     local symbol = if minimized then "arrow.down" elseif full then "eye.slash.fill" else "eye.slash"
     local tone = if minimized then "secondaryForeground" else "badge"
-    local size = math.max(8, m.icon * 0.48)
-    local glyph = math.max(6, m.icon * 0.3)
-    return ui.stack{ align = "bottomTrailing", dx = math.min(0, m.icon * 0.2 - m.margin),
-        dy = math.max(5, m.icon * 0.1) - m.margin, w = size, h = size, radius = size / 2,
+    local size = if custom and custom.w then custom.w else math.max(MARK_SIZE, m.icon * 0.48)
+    local mark = look.glyph{ name = symbol, size = math.max(6, size * 0.62), weight = full and "bold" or "semibold",
+        color = if not full then tone elseif minimized then "background" else WHITE }
+    local align, dx, dy
+    if custom then
+        align, dx, dy = custom.align, custom.dx, custom.dy
+    else
+        local crowded = item.count > 1 and badgeRoom(m) < math.max(COUNT_SIZE, m.icon * 0.55) + size
+        local inset = math.min(0, m.icon * 0.2 - m.margin)
+        align = if crowded then "bottomLeading" else "bottomTrailing"
+        dx, dy = if crowded then -inset else inset, badgeOverhang(m) - m.margin
+    end
+    return ui.stack{ align = align, dx = dx, dy = dy, w = size, h = size, radius = size / 2,
         fill = full and tone or nil, material = (not full) and "regular" or nil,
-        border = (not full) and tone .. "/0.72" or nil, borderWidth = 0.75,
-        look.glyph{ name = symbol, size = glyph, weight = full and "bold" or "semibold",
-            color = if not full then tone elseif minimized then "background" else WHITE } }
+        border = (not full) and tone .. "/0.72" or nil, borderWidth = 0.75, mark }
 end
 
 local function windowHelp(item: BarItem, bar: Bar): string
@@ -167,7 +184,7 @@ local function windowIcon(item: BarItem, workspace: BarWorkspace, bar: Bar, m: M
     if look.windowIcon then
         look.windowIcon(icon, glyph, item, style, m)
     end
-    local focusScale = item.focused and 1.1 or 1
+    local focusScale = item.focused and FOCUS_SCALE or 1
     local slot = { key = item.id, w = icon.w, h = icon.h, radius = icon.radius, animate = icon.animate,
         hoverAnimate = icon.hoverAnimate, scale = focusScale, hoverScale = math.max(icon.hoverScale or 1, focusScale),
         target = "window " .. item.id, menu = true, preview = true, drag = true, help = windowHelp(item, bar) }
