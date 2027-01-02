@@ -6,33 +6,6 @@ import XCTest
 
 @MainActor
 final class LauncherApplicationTests: XCTestCase {
-    func testRunningIndicatorResolvesSymlinksOnceAndMatchesExactBundle() throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("launcher-running-\(UUID())")
-        let first = root.appendingPathComponent("store/first/Example.app")
-        let second = root.appendingPathComponent("store/second/Example.app")
-        let link = root.appendingPathComponent("Applications/Example.app")
-        try FileManager.default.createDirectory(at: first, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: second, withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(at: link.deletingLastPathComponent(), withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: first)
-
-        let application = LauncherApplicationResult(
-            bundleURL: link, bundleIdentifier: "org.example.app", displayName: "Example", categoryName: nil
-        )
-        let firstPath = first.resolvingSymlinksInPath().standardizedFileURL.path
-        XCTAssertEqual(application.bundleURL, link)
-        XCTAssertEqual(application.resolvedBundlePath, firstPath)
-
-        try FileManager.default.removeItem(at: link)
-        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: second)
-        let refreshed = LauncherApplicationResult(
-            bundleURL: link, bundleIdentifier: "org.example.app", displayName: "Example"
-        )
-        XCTAssertEqual(application.resolvedBundlePath, firstPath)
-        XCTAssertEqual(refreshed.resolvedBundlePath, second.resolvingSymlinksInPath().standardizedFileURL.path)
-    }
-
     #if OMNIWM_LIVE_CHECKS
         func testRealNixBundleLayoutsAliasesAndCatalogRefresh() async throws {
             guard let appPath = ProcessInfo.processInfo.environment["OMNIWM_TEST_NIX_APP"] else {

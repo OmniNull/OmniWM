@@ -221,7 +221,6 @@ local function paletteControl(name, command, help)
 end
 
 local function paletteRow(_, item, width, launcherIcon)
-    launcherIcon = launcherIcon or function(_, icon) return icon end
     local primary = if item.selected then "secondaryContainerForeground" else "foreground"
     local secondary = if item.selected then "secondaryContainerForeground" else "secondaryForeground"
     local tags = { gap = tokens.spacing.extraSmall }
@@ -374,7 +373,6 @@ return require("./skin")({
             paletteText{ text = item.title, size = 12, weight = "medium", color = color } }
     end,
     commandPaletteCell = function(_, item, width, height, launcherIcon)
-        launcherIcon = launcherIcon or function(_, icon) return icon end
         local color = if item.selected then "secondaryContainerForeground" else "foreground"
         return ui.column{ w = width, h = height, pad = 6, gap = 7, radius = tokens.rounding.large,
             fill = if item.selected then "secondaryContainer" else "surface",

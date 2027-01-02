@@ -205,7 +205,10 @@ extension CommandPaletteController {
         switch selection {
         case let .application(section, id):
             guard let item = applicationResult(section, id) else { return }
+            row.running = isRunning(item)
             shellApplicationIcon(item, selection: selection, points: Self.shellIconPoints, scale: scale, into: &row)
+        case let .launcherEntry(id):
+            row.running = savedApplications[id].map(isRunning) == true
         case let .file(section, id):
             guard let item = fileResult(section, id) else { return }
             shellFileIcon(item, selection: selection, points: Self.shellIconPoints, scale: scale, into: &row)

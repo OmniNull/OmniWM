@@ -42,6 +42,7 @@ extension CommandPaletteController {
             refreshMetadata: true, extraFolders: wmController.settings.launcher.appFolders
         )
         LauncherExecutableCatalog.shared.refresh(configuration: wmController.settings.launcher, force: true)
+        refreshSavedApplications(settings: wmController.settings)
         startLauncherSearch()
     }
 

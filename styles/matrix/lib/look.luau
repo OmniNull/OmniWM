@@ -136,7 +136,6 @@ return require("./skin")({
             text{ text = action.shortcut, size = 10, color = "secondaryForeground" } }
     end,
     commandPaletteRow = function(_, item, width, launcherIcon)
-        launcherIcon = launcherIcon or function(_, icon) return icon end
         local selected = item.selected
         local primary = if selected then "accentForeground" else "foreground"
         local secondary = if selected then "accentForeground" else "secondaryForeground"
@@ -213,7 +212,6 @@ return require("./skin")({
         return ui.row(props)
     end,
     commandPaletteCell = function(_, item, width, height, launcherIcon)
-        launcherIcon = launcherIcon or function(_, icon) return icon end
         local selected = item.selected
         local tile = if item.icon.bitmap then ui.image{ image = item.icon.bitmap, w = 64, h = 64 }
             else ui.symbol{ name = item.icon.symbol or "app.dashed", size = 30,

@@ -199,13 +199,11 @@ local function toolbar(ctx, m, width)
 end
 
 local function launcherIcon(item, icon, color)
-    if item.running == nil then
+    if not item.running then
         return icon
     end
-    return ui.column{ gap = RUNNING_GAP, icon,
-        ui.box{ w = RUNNING_DOT, h = RUNNING_DOT, radius = RUNNING_DOT / 2,
-            key = if item.running then item.id .. "-running" else nil,
-            fill = if item.running then color or "foreground" else nil } }
+    return ui.stack{ icon, ui.box{ key = item.id .. "-running", align = "bottom", dy = RUNNING_GAP + RUNNING_DOT,
+        w = RUNNING_DOT, h = RUNNING_DOT, radius = RUNNING_DOT / 2, fill = color or "foreground" } }
 end
 
 local function row(ctx, item, width)
@@ -289,8 +287,7 @@ end
 local function gridRow(ctx, m, item, width)
     local columns = math.max(m.launcher.columns, 1)
     local lines = if item.cells[1].kind == "file" then 2 else 1
-    local indicator = if item.cells[1].running ~= nil then RUNNING_DOT + RUNNING_GAP else 0
-    local height = 2 * CELL_PAD + TILE + CELL_GAP + lines * CELL_LINE + indicator
+    local height = 2 * CELL_PAD + TILE + CELL_GAP + lines * CELL_LINE
     local cellWidth = math.max((width - 2 * GRID_PAD - (columns - 1) * GRID_GAP) / columns, 1)
     local row = { key = item.id, w = width, gap = GRID_GAP, pad = GRID_PAD, center = false }
     for _, entry in item.cells do

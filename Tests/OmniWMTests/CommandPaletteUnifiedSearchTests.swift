@@ -29,6 +29,8 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         var openedApplications: [URL] = []
         var copiedClipboardItems: [UUID] = []
         var onClipboardCopied: (() -> Void)?
+        var runningPaths: Set<String> = []
+        var runningReads = 0
     }
 
     func testDisabledModesStayOutOfUnifiedSearchAndPreserveItsConfiguredOrder() throws {
@@ -195,6 +197,30 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
         XCTAssertTrue(recorder.openedFiles.isEmpty)
         await fulfillment(of: [closed], timeout: failureBound)
         XCTAssertFalse(fixture.palette.isVisible)
+    }
+
+    func testAppsThatRunHaveTheirDotInTheOneSearchToo() throws {
+        let (fixture, recorder) = makeFixture(searchedModes: [.applications, .files])
+        defer { fixture.cleanup() }
+        _ = try fixture.show()
+        func rows() -> [ShellCommandPaletteData.Row] {
+            fixture.palette.shellData(size: CGSize(
+                width: CommandPalettePanel.width, height: CommandPalettePanel.expandedHeight
+            )).rows
+        }
+        recorder.runningPaths = ["/Applications/Reporter.app"]
+        fixture.palette.searchText = "rep"
+        publishFiles(recorder, ["Report.pdf"])
+        XCTAssertFalse(rows().isEmpty)
+        XCTAssertEqual(recorder.runningReads, 0)
+
+        publishApplications(
+            recorder, [("Reporter", "com.example.Reporter"), ("Repeater", "com.example.Repeater")]
+        )
+        let drawn = rows()
+        XCTAssertEqual(drawn.filter(\.running).map(\.title), ["Reporter"])
+        XCTAssertTrue(drawn.contains { $0.title == "Repeater" })
+        XCTAssertEqual(recorder.runningReads, 1)
     }
 
     func testEnterRunsTheSelectedRowsOwnActionAndTeachesTopHits() throws {
@@ -554,6 +580,10 @@ final class CommandPaletteUnifiedSearchTests: XCTestCase {
             environment.stopFileSearch = {}
             environment.stopApplicationSearch = {}
             environment.runningApplicationForResult = { _ in nil }
+            environment.runningApplicationPaths = {
+                recorder.runningReads += 1
+                return recorder.runningPaths
+            }
             environment.openFile = { url, completion in
                 recorder.openedFiles.append(url)
                 MainActor.assumeIsolated { completion(nil) }

@@ -86,7 +86,6 @@ return require("./skin")({
         return ui.row(node)
     end,
     commandPaletteRow = function(_, item, width, launcherIcon)
-        launcherIcon = launcherIcon or function(_, icon) return icon end
         local trailing = { gap = 6 }
         if item.hint then
             trailing[#trailing + 1] = ui.text{ text = item.hint, size = 11, weight = "medium", color = "accent" }
@@ -165,7 +164,6 @@ return require("./skin")({
                 color = if item.selected then "accentForeground" else "foreground" } }
     end,
     commandPaletteCell = function(_, item, width, height, launcherIcon)
-        launcherIcon = launcherIcon or function(_, icon) return icon end
         return ui.column{ w = width, h = height, gap = 7, pad = 6, radius = 16,
             fill = if item.selected then "accent/0.12" else nil,
             border = if item.selected then "accent/0.35" else nil,

@@ -60,7 +60,7 @@ struct ShellCommandPaletteData: Equatable, Sendable, ShellValueWritable {
         var selected: Bool
         var enabled: Bool
         var pinned = false
-        var running: Bool?
+        var running = false
         var actions: [Action] = []
         var cells: [Row] = []
     }
@@ -296,7 +296,7 @@ extension ShellCommandPaletteData.Icon: ShellValueWritable {
 
 extension ShellCommandPaletteData.Row: ShellValueWritable {
     func write(into writer: inout ShellValueWriter) {
-        writer.map(running == nil ? 14 : 15)
+        writer.map(15)
         writer.key("id")
         writer.string(id)
         writer.key("kind")
@@ -327,10 +327,8 @@ extension ShellCommandPaletteData.Row: ShellValueWritable {
         writer.bool(enabled)
         writer.key("pinned")
         writer.bool(pinned)
-        if let running {
-            writer.key("running")
-            writer.bool(running)
-        }
+        writer.key("running")
+        writer.bool(running)
         writer.key("actions")
         writer.array(actions.count)
         for action in actions { action.write(into: &writer) }

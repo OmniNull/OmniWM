@@ -88,7 +88,7 @@ struct LauncherApplicationResult: Identifiable, Sendable {
     ) {
         self.id = id ?? bundleURL.path
         self.bundleURL = bundleURL
-        self.resolvedBundlePath = resolvedBundlePath ?? bundleURL.resolvingSymlinksInPath().standardizedFileURL.path
+        self.resolvedBundlePath = resolvedBundlePath ?? bundleURL.path
         self.bundleIdentifier = bundleIdentifier
         self.displayName = displayName
         self.categoryName = categoryName

@@ -74,6 +74,72 @@ extension CommandPaletteLauncherTests {
         XCTAssertEqual(wholeList(fixture.palette).selected, grids[2].id)
     }
 
+    func testTheRunningDotIsLookedUpOnceAndOnlyForApps() throws {
+        let recorder = Recorder()
+        let fixture = makeFixture(mode: .windows, recorder: recorder)
+        defer { fixture.cleanup() }
+        let apps = [application("Calculator"), application("Chess")]
+        func dots() throws -> [Bool] {
+            try publishApplications(recorder, fixture.palette, [LauncherSection(id: .all, title: "", items: apps)])
+            return wholeList(fixture.palette).rows.flatMap { $0.kind == .gridRow ? $0.cells : [$0] }.map(\.running)
+        }
+        recorder.runningPaths = [apps[0].resolvedBundlePath]
+        _ = try fixture.show()
+        _ = wholeList(fixture.palette)
+        XCTAssertEqual(recorder.runningReads, 0)
+
+        fixture.palette.selectMode(.applications)
+        XCTAssertEqual(try dots(), [true, false])
+        fixture.palette.performShellCommand("filter apps")
+        XCTAssertEqual(try dots(), [true, false])
+        XCTAssertEqual(recorder.runningReads, 1)
+
+        fixture.palette.toggle(wmController: fixture.controller)
+        recorder.runningPaths = [apps[1].resolvedBundlePath]
+        _ = try fixture.show(mode: .applications)
+        XCTAssertEqual(try dots(), [false, true])
+        XCTAssertEqual(recorder.runningReads, 2)
+    }
+
+    func testASavedAppShowsTheRunningDotOfTheAppItsLinkPointsTo() throws {
+        let recorder = Recorder()
+        let fixture = makeFixture(mode: .applications, recorder: recorder)
+        defer { fixture.cleanup() }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            .resolvingSymlinksInPath()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let targets = try ["first", "second"].map { name in
+            let app = root.appendingPathComponent("\(name)/Example.app")
+            let contents = app.appendingPathComponent("Contents")
+            try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+            let info = ["CFBundleIdentifier": "org.example.app", "CFBundlePackageType": "APPL"]
+            try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
+                .write(to: contents.appendingPathComponent("Info.plist"))
+            return app
+        }
+        let link = root.appendingPathComponent("Example.app")
+        var saved = LauncherEntry()
+        saved.kind = .application
+        saved.path = link.path
+        saved.name = "Example"
+        var command = LauncherEntry()
+        command.name = "Other"
+        command.command = "true"
+        fixture.controller.settings.launcher.entries = [saved, command]
+        recorder.runningPaths = [targets[0].path]
+
+        for (target, isRunning) in zip(targets, [true, false]) {
+            try? FileManager.default.removeItem(at: link)
+            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+            _ = try fixture.show(mode: .applications)
+            try publishApplications(recorder, fixture.palette, [])
+            let rows = wholeList(fixture.palette).rows.filter { $0.kind == .saved }
+            XCTAssertEqual(rows.map(\.title), [saved.name, command.name])
+            XCTAssertEqual(rows.map(\.running), [isRunning, false], target.path)
+            fixture.palette.toggle(wmController: fixture.controller)
+        }
+    }
+
     func testShellCellActivationWaitsForTheCurrentGenerationAndUsesThePublishedIndex() throws {
         let recorder = Recorder()
         let fixture = makeFixture(mode: .applications, recorder: recorder)

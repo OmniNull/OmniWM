@@ -27,6 +27,8 @@ final class CommandPaletteLauncherTests: XCTestCase {
         var failures: [String] = []
         var removalRequests: [LauncherEntry] = []
         var removalReplies: [@MainActor (Bool) -> Void] = []
+        var runningPaths: Set<String> = []
+        var runningReads = 0
     }
 
     func makeFixture(
@@ -53,6 +55,10 @@ final class CommandPaletteLauncherTests: XCTestCase {
                 recorder.completions.append(completion)
             }
             environment.runningApplicationForResult = { _ in nil }
+            environment.runningApplicationPaths = {
+                recorder.runningReads += 1
+                return recorder.runningPaths
+            }
             environment.revealInFinder = { recorder.revealed.append($0) }
             environment.recordLauncherLaunch = { _, targetID, _, _ in recorder.recorded.append(targetID) }
             environment.presentCommandFailure = { recorder.failures.append($0) }

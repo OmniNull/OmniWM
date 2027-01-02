@@ -8,7 +8,8 @@ extension LauncherEntry {
         guard kind == .application,
               let url = ApplicationCatalogFilter.resolvedBundleURL(LauncherPaths.expanded(path)) else { return nil }
         return LauncherApplicationResult(
-            bundleURL: url, bundleIdentifier: Bundle(url: url)?.bundleIdentifier, displayName: name
+            bundleURL: url, resolvedBundlePath: url.path, bundleIdentifier: Bundle(url: url)?.bundleIdentifier,
+            displayName: name
         )
     }
 }

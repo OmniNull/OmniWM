@@ -131,6 +131,12 @@ struct CommandPaletteEnvironment {
         return applications.first(where: { $0.bundleIdentifier == bundleIdentifier })?.processIdentifier
     }
 
+    var runningApplicationPaths: () -> Set<String> = {
+        Set(NSWorkspace.shared.runningApplications.compactMap { app in
+            app.activationPolicy == .prohibited ? nil : app.bundleURL?.resolvingSymlinksInPath().path
+        })
+    }
+
     var mostRecentWindowForPID: (WMController, pid_t) -> WindowHandle? = { controller, pid in
         controller.workspaceManager.mostRecentlyFocusedHandle(forPid: pid)
     }

@@ -778,7 +778,6 @@ local function paletteIcon(item, size)
 end
 
 local function paletteRow(_, item, width, launcherIcon)
-    launcherIcon = launcherIcon or function(_, icon) return icon end
     local hasIcon = item.kind ~= "menu"
     local hasTags = item.hint ~= nil or #item.badges > 0 or #item.marks > 0
     local trailing = if hasTags then math.min(200, width * 0.38) elseif item.pinned then 12 else 0
@@ -822,7 +821,6 @@ local function paletteRow(_, item, width, launcherIcon)
 end
 
 local function paletteCell(_, item, width, height, launcherIcon)
-    launcherIcon = launcherIcon or function(_, icon) return icon end
     return ui.column{ w = width, h = height, pad = 6, gap = 7, radius = 9,
         fill = if item.selected then "accent/0.14" else "elevatedSurface",
         border = if item.selected then "accent" else "border", borderWidth = 1,

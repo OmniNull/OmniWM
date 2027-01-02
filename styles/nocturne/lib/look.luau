@@ -913,7 +913,6 @@ local function paletteIcon(item, size)
 end
 
 local function paletteRow(ctx, item, width, launcherIcon)
-    launcherIcon = launcherIcon or function(_, icon) return icon end
     local right = { gap = 4, center = false }
     local badges = { gap = 5 }
     if item.hint then
@@ -1030,7 +1029,6 @@ local function paletteChip(_, item, kind)
 end
 
 local function paletteCell(_, item, width, height, launcherIcon)
-    launcherIcon = launcherIcon or function(_, icon) return icon end
     local tile = if item.icon.bitmap then ui.image{ image = item.icon.bitmap, w = 64, h = 64 }
         else ui.symbol{ name = item.icon.symbol or "app.fill", size = 36, weight = "light", color = "accent" }
     return ui.column{ w = width, h = height, gap = 7, pad = 6, radius = 14,
