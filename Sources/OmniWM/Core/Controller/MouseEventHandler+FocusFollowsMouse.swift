@@ -141,8 +141,8 @@ extension MouseEventHandler {
     }
 
     private func isScratchpadBackdrop(at location: CGPoint, windowId: Int? = nil) -> Bool {
-        guard let areas = controller?.surfaceReconciler.scratchpadBackdropAreas,
-              let area = areas.first(where: { $0.frame.contains(location) })
+        guard !scratchpadBackdropAreas.isEmpty,
+              let area = scratchpadBackdropAreas.first(where: { $0.frame.contains(location) })
         else { return false }
         let windowId = windowId ?? mouseWindowIdProvider(location)
         return windowId <= 0 || windowId == area.windowNumber

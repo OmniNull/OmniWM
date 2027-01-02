@@ -22,6 +22,7 @@ final class MouseEventHandler {
     var liveCrossDisplayMove: LiveCrossDisplayMove?
     var existingDragSign: DragSign?
     var state = MouseInputState()
+    var scratchpadBackdropAreas: [ScratchpadBackdropArea] = []
     var tapInputs = TapFilterInputs() {
         didSet {
             if tapInputs != oldValue {

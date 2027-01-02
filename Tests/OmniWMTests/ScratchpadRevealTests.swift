@@ -2734,9 +2734,9 @@ func addBackdrop(numbered number: Int, over area: CGRect, to controller: WMContr
         ),
         windowNumber: number, frameProvider: { area }, visibilityProvider: { true }
     )
-    controller.surfaceReconciler.scratchpadBackdropAreas = [.init(frame: area, windowNumber: number)]
+    controller.mouseEventHandler.scratchpadBackdropAreas = [.init(frame: area, windowNumber: number)]
     return {
         controller.ownedWindowRegistry.unregister(surfaceId: surfaceId)
-        controller.surfaceReconciler.scratchpadBackdropAreas = []
+        controller.mouseEventHandler.scratchpadBackdropAreas = []
     }
 }

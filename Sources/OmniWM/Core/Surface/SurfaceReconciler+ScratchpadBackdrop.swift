@@ -27,10 +27,10 @@ extension WorldView {
 
 extension SurfaceReconciler {
     func reconcileScratchpadBackdrops(on controller: WMController, forceOrdering: Bool) {
-        guard settings.scratchpadsUntracked.backdrop.enabled || !scratchpadBackdropAreas.isEmpty else { return }
+        guard settings.scratchpadsUntracked.backdrop.enabled || scratchpadBackdrops.isShown else { return }
         let world = WorldView(controller: controller)
         let backdrops = world.hasStartedServices ? world.scratchpadBackdrops() : []
-        scratchpadBackdropAreas = scratchpadBackdrops.apply(
+        controller.mouseEventHandler.scratchpadBackdropAreas = scratchpadBackdrops.apply(
             backdrops, animated: controller.motionPolicy.animationsEnabled, forceOrdering: forceOrdering
         )
     }

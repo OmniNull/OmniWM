@@ -48,10 +48,10 @@ enum ScratchpadBackdropPlacement: Equatable {
 final class ScratchpadBackdropManager {
     private var panels: [Monitor.ID: ScratchpadBackdropPanel] = [:]
     private var applied: [DesiredScratchpadBackdrop] = []
-    private let onPress: @MainActor (Monitor.ID) -> Void
+    var onPress: (@MainActor (Monitor.ID) -> Void)?
 
-    init(onPress: @escaping @MainActor (Monitor.ID) -> Void) {
-        self.onPress = onPress
+    var isShown: Bool {
+        !applied.isEmpty
     }
 
     isolated deinit {
@@ -86,8 +86,8 @@ final class ScratchpadBackdropManager {
 
     private func panel(for id: Monitor.ID) -> ScratchpadBackdropPanel {
         if let panel = panels[id] { return panel }
-        let panel = ScratchpadBackdropPanel(surfaceId: "scratchpad-backdrop-\(id.displayId)") { [onPress] in
-            onPress(id)
+        let panel = ScratchpadBackdropPanel(surfaceId: "scratchpad-backdrop-\(id.displayId)") { [weak self] in
+            self?.onPress?(id)
         }
         panels[id] = panel
         return panel
