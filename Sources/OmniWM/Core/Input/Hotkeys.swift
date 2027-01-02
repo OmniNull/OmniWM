@@ -135,10 +135,12 @@ final class HotkeyCenter {
     func updateBindings(
         _ newBindings: [HotkeyBinding],
         systemHyperTrigger newSystemHyperTrigger: SystemHyperTrigger = .default,
+        capsLockTapEnabled: Bool = true,
         namedModes: NamedKeyModes? = nil,
         force: Bool = false,
         preservingRegistrations: Bool = false
     ) {
+        hyperTrigger.capsLockTapEnabled = capsLockTapEnabled
         let nextConfiguration = HotkeyRuntimeConfiguration(
             bindings: newBindings,
             systemHyperTrigger: newSystemHyperTrigger
@@ -166,7 +168,7 @@ final class HotkeyCenter {
         tearDownHyperTriggerTap()
         capsLockHyperRemapper.restore()
         systemHyperTriggerFailure = nil
-        hyperTrigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
+        hyperTrigger.configure(trigger: .none, capsLockRemapped: false)
 
         let hyperEnabled = configuration.systemHyperTrigger.isEnabled
         guard needsSidedTap || keyboardTapRequiredOutsideModes || !keyboardModeTable.isEmpty || !namedKeyModes.isEmpty
@@ -187,7 +189,7 @@ final class HotkeyCenter {
 
         if hyperEnabled {
             if !configuration.systemHyperTrigger.requiresCapsLockRemap || capsLockHyperRemapper.apply() {
-                hyperTrigger = HyperTriggerStateMachine(
+                hyperTrigger.configure(
                     trigger: configuration.systemHyperTrigger,
                     capsLockRemapped: capsLockHyperRemapActive
                 )
@@ -343,10 +345,11 @@ extension HotkeyCenter {
     }
 
     func handleHyperTriggerEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
-        if type == .keyDown || type == .keyUp, isRunning, !heldTapKeys.isEmpty,
-           heldTapKeys.contains(UInt32(event.getIntegerValueField(.keyboardEventKeycode)))
-        {
-            return handleHyperTriggerKeyEvent(type: type, event: event)
+        if type == .keyDown || type == .keyUp, isRunning {
+            let keyCode = UInt32(event.getIntegerValueField(.keyboardEventKeycode))
+            if heldTapKeys.contains(keyCode) || hyperTrigger.isRemappedCapsLockKey(keyCode) {
+                return handleHyperTriggerKeyEvent(type: type, event: event)
+            }
         }
         if handleWindowSwitcherEvent(type: type, event: event, source: .shortcut) { return nil }
         if type == .keyUp,

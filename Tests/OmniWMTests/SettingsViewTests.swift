@@ -10,6 +10,31 @@ import XCTest
 
 @MainActor
 final class SettingsViewTests: XCTestCase {
+    func testCapsLockTapControlChangesThePolicyWithoutReplacingHyper() throws {
+        let controller = InputControllerTestSupport.controller(for: self)
+        let settings = controller.settings
+        settings.hotkeyBindings = []
+        settings.systemHyperTrigger = .key(UInt32(kVK_CapsLock))
+        controller.updateHotkeyBindings([])
+        let context = SettingsControlContext(settings: settings, controller: controller, undo: SettingsUndo())
+            .control(.capsLockTap)
+        guard case let .toggle(field) = context.value(of: .capsLockTap) else {
+            return XCTFail("Caps Lock tap setting is not a toggle")
+        }
+        XCTAssertTrue(field.isAvailable)
+        controller.hotkeys.hyperTrigger.configure(trigger: settings.systemHyperTrigger, capsLockRemapped: true)
+        let key = CapsLockHyperMapping.f18KeyCode
+        for enabled in [false, true, false] {
+            context.choose(enabled, in: field)
+            XCTAssertEqual(controller.hotkeys.hyperTrigger.handleKeyDown(key), .suppress)
+            XCTAssertEqual(
+                controller.hotkeys.hyperTrigger.handleKeyUp(key, timestamp: 0.1),
+                enabled ? .toggleCapsLock : .suppress
+            )
+            XCTAssertEqual(settings.systemHyperTrigger, .key(UInt32(kVK_CapsLock)))
+        }
+    }
+
     func testAppReactivationRefreshesDiagnosticsFromGeneralSection() async {
         let root = TestTemporaryDirectory.makeProcessScoped(prefix: "SettingsViewTests")
         let settings = SettingsStore(

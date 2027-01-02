@@ -45,6 +45,7 @@ struct SettingsFileModel: Codable, Equatable {
         var hotkeySet: HotkeySet.Directions?
         var hotkeySetModifiers: HotkeySet.Hold?
         var hotkeySetLetters: KeyboardLetters?
+        var capsLockTapEnabled: Bool?
         var systemHyperTrigger: SystemHyperTrigger
         var hyperKeyModifiers: HyperKeyModifiers
         var defaultLayoutType: LayoutType
@@ -100,6 +101,7 @@ extension SettingsFileModel.General {
             hotkeySet: export.hotkeySet?.directions,
             hotkeySetModifiers: export.hotkeySet?.hold,
             hotkeySetLetters: export.hotkeySet?.letters,
+            capsLockTapEnabled: export.capsLockTapEnabled,
             systemHyperTrigger: export.systemHyperTrigger,
             hyperKeyModifiers: export.hyperKeyModifiers,
             defaultLayoutType: export.defaultLayoutType,
@@ -262,6 +264,7 @@ extension SettingsFileModel {
     func toSettingsExport() -> SettingsExport {
         var export = SettingsExport(
             hotkeysEnabled: general.hotkeysEnabled,
+            capsLockTapEnabled: general.capsLockTapEnabled ?? true,
             focus: focus,
             mouseWarp: mouseWarp,
             routing: routing,

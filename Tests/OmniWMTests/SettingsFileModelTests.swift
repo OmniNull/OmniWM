@@ -28,6 +28,26 @@ final class SettingsFileModelTests: XCTestCase {
         XCTAssertEqual(try SettingsLuauFixture.decode(data), export)
     }
 
+    @MainActor
+    func testCapsLockTapDefaultsOnAndImportedFalseRoundTripsThroughStore() throws {
+        let settings = makeSettingsStore()
+        XCTAssertTrue(settings.capsLockTapEnabled)
+
+        let imported = try SettingsLuauDocument(Data("return { general = { capsLockTapEnabled = false } }".utf8))
+        settings.applyExport(imported.export)
+        XCTAssertFalse(settings.capsLockTapEnabled)
+
+        let saved = try SettingsLuauDocument.initialSource(settings.toExport())
+        XCTAssertTrue(String(decoding: saved, as: UTF8.self).contains("capsLockTapEnabled = false"))
+        XCTAssertFalse(try SettingsLuauDocument(saved).export.capsLockTapEnabled)
+
+        settings.applyExport(try SettingsLuauDocument(Data("return {}".utf8)).export)
+        XCTAssertTrue(settings.capsLockTapEnabled)
+        settings.capsLockTapEnabled = false
+        settings.resetHotkeysToDefaults()
+        XCTAssertTrue(settings.capsLockTapEnabled)
+    }
+
     func testScrollModifierChoicesRoundTripWithOptionShiftDefault() throws {
         var export = SettingsExport.defaults()
         XCTAssertEqual(export.gestures.scrollModifierKey, .optionShift)

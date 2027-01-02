@@ -24,13 +24,22 @@ struct HyperTriggerStateMachine: Equatable {
 
     static let capsLockTapTimeout: TimeInterval = 0.3
 
-    private let trigger: Trigger
+    private var trigger: Trigger = .none
     private(set) var isActive = false
-    private var capsAlone = false
     private var capsDownTimestamp: TimeInterval?
     private var forwardedModifiers: CGEventFlags = []
+    var capsLockTapEnabled = true {
+        didSet {
+            if !capsLockTapEnabled { capsDownTimestamp = nil }
+        }
+    }
 
     init(trigger: SystemHyperTrigger, capsLockRemapped: Bool) {
+        configure(trigger: trigger, capsLockRemapped: capsLockRemapped)
+    }
+
+    mutating func configure(trigger: SystemHyperTrigger, capsLockRemapped: Bool) {
+        reset()
         guard trigger.isSupported else {
             self.trigger = .none
             return
@@ -77,9 +86,16 @@ struct HyperTriggerStateMachine: Equatable {
 
     mutating func reset() {
         isActive = false
-        capsAlone = false
         capsDownTimestamp = nil
         forwardedModifiers = []
+    }
+
+    mutating func cancelCapsLockTap() {
+        capsDownTimestamp = nil
+    }
+
+    func isRemappedCapsLockKey(_ keyCode: UInt32) -> Bool {
+        trigger == .capsLockF18 && keyCode == CapsLockHyperMapping.f18KeyCode
     }
 
     mutating func addingModifiers(_ mask: UInt64, to flags: CGEventFlags) -> CGEventFlags {
@@ -105,23 +121,19 @@ struct HyperTriggerStateMachine: Equatable {
             return .suppress
         case .capsLockF18 where keyCode == CapsLockHyperMapping.f18KeyCode:
             if isDown {
-                if !isActive {
-                    capsAlone = true
+                if !isActive, capsLockTapEnabled {
                     capsDownTimestamp = timestamp
                 }
                 isActive = true
                 return .suppress
             }
-            let shouldToggle = isActive
-                && capsAlone
-                && timestamp - (capsDownTimestamp ?? timestamp) < Self.capsLockTapTimeout
+            let shouldToggle = capsDownTimestamp.map { timestamp - $0 < Self.capsLockTapTimeout } ?? false
             isActive = false
-            capsAlone = false
             capsDownTimestamp = nil
             return shouldToggle ? .toggleCapsLock : .suppress
         default:
             if isActive, isDown {
-                capsAlone = false
+                capsDownTimestamp = nil
             }
             return isActive ? .inject : .passThrough
         }
@@ -134,7 +146,7 @@ struct HyperTriggerStateMachine: Equatable {
         }
         if case .capsLockF18 = trigger, isActive {
             if isDown {
-                capsAlone = false
+                capsDownTimestamp = nil
             }
             return .inject
         }

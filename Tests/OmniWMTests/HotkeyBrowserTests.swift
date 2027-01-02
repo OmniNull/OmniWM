@@ -19,6 +19,7 @@ final class HotkeyBrowserTests: XCTestCase {
         ] {
             XCTAssertNotNil(HotkeyPane.destination(key.route(), index: index))
         }
+        XCTAssertEqual(HotkeyPane.destination(SettingsControlKey.capsLockTap.route(), index: index), .hyper)
     }
 
     func testFindingKeysLeavesBindingsAloneAndIncludesLocalAliases() throws {

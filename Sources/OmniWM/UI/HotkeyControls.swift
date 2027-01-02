@@ -23,6 +23,16 @@ extension SettingsControlKey {
             section: .hotkeys,
             tint: .mint
         ),
+        .capsLockTap: Info(
+            title: "Toggle Caps Lock on Tap",
+            icon: "capslock",
+            undo: "Caps Lock on Tap",
+            anchors: ["Toggle Caps Lock on Tap"],
+            words: ["hyper", "capitalization"],
+            caption: "When Caps Lock is the Hyper key, turn this off to ignore solo taps. Hyper shortcuts still work immediately.",
+            section: .hotkeys,
+            tint: .mint
+        ),
         .hyperModifiers: Info(
             title: "Hyper modifiers",
             icon: "command",
@@ -111,6 +121,20 @@ extension SettingsControlContext {
                 if case let .key(code) = trigger { return KeySymbolMapper.keyName(code) }
                 return trigger.humanReadableString
             }
+        case .capsLockTap:
+            let field = everywhere(
+                settings,
+                \.capsLockTapEnabled,
+                field: .init(.generalCapsLockTapEnabled)
+            ) { controller.updateHotkeyBindings(settings.hotkeyBindings) }
+            return .toggle(SettingsField(
+                read: field.read,
+                isShared: field.isShared,
+                isAvailable: settings.systemHyperTrigger.requiresCapsLockRemap,
+                mark: field.mark,
+                write: field.write,
+                capture: field.capture
+            ))
         case .hyperModifiers:
             let choices = HyperKeyModifiers.allModifierFlags
                 .reduce([UInt32(0)]) { masks, flag in masks + masks.map { $0 | flag } }
@@ -247,6 +271,8 @@ struct HotkeyOptions: View {
                         "Caps Lock remapping failed."
                 ).foregroundStyle(.orange)
             }
+            Divider()
+            option(.capsLockTap)
             Divider()
             Text("Hyper modifiers").fontWeight(.medium)
             let field = context.hyperModifiers

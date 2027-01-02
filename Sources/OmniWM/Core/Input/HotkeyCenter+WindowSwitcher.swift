@@ -58,6 +58,7 @@ extension HotkeyCenter {
                 && keyboardModeInput.kind == .normal && !hasRegisteredReverseSwitcherBinding(flags),
             source: source
         )
+        if decision.consumed, type == .keyDown { hyperTrigger.cancelCapsLockTap() }
         if let action = decision.action { onWindowSwitcherAction?(action, windowSwitcherInput.generation) }
         return decision.consumed
     }

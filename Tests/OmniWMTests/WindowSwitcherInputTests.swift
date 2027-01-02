@@ -44,6 +44,31 @@ final class WindowSwitcherInputTests: XCTestCase {
     }
 
     @MainActor
+    func testConsumedSwitcherKeyCancelsTheCapsLockTapButKeepsHyperHeld() throws {
+        let center = shortcutCenter()
+        center.start()
+        defer { center.stop() }
+        center.hyperTrigger.configure(trigger: .key(UInt32(kVK_CapsLock)), capsLockRemapped: true)
+        let caps = CapsLockHyperMapping.f18KeyCode
+        XCTAssertEqual(center.hyperTrigger.handleKeyDown(caps, timestamp: 1), .suppress)
+
+        let tab = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Tab), keyDown: true))
+        tab.flags = .maskCommand
+        XCTAssertNil(center.handleHyperTriggerEvent(type: .keyDown, event: tab))
+        XCTAssertTrue(center.windowSwitcherInput.isActive)
+        XCTAssertTrue(center.hyperTrigger.isActive)
+        var pendingTap = center.hyperTrigger
+        XCTAssertEqual(pendingTap.handleKeyUp(caps, timestamp: 1.1), .suppress)
+
+        let release = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(caps), keyDown: false))
+        XCTAssertNil(center.handleHyperTriggerEvent(type: .keyUp, event: release))
+        XCTAssertFalse(center.hyperTrigger.isActive)
+
+        XCTAssertEqual(center.hyperTrigger.handleKeyDown(caps, timestamp: 2), .suppress)
+        XCTAssertEqual(center.hyperTrigger.handleKeyUp(caps, timestamp: 2.1), .toggleCapsLock)
+    }
+
+    @MainActor
     func testRegisteredOptionShiftTabYieldsBeforeTheSwitcherOpens() throws {
         let center = shortcutCenter()
         let command = HotkeyCommand.focus(.left)

@@ -8,7 +8,7 @@ import XCTest
 final class SettingsPagesTests: XCTestCase {
     private static let besideThePicture: [SettingsControlKey] = [.feel, .speed]
     private static let besideTheShortcuts: [SettingsControlKey] = [
-        .shortcuts, .hyperTrigger, .hyperModifiers, .pauseTimeout, .pausePaste, .explainSecure
+        .shortcuts, .hyperTrigger, .hyperModifiers, .capsLockTap, .pauseTimeout, .pausePaste, .explainSecure
     ]
 
     static var pages: [(SettingsRoute, [SettingsGroup])] {

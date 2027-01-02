@@ -368,6 +368,36 @@ final class HotkeyChordTests: XCTestCase {
         XCTAssertEqual(trigger.handleKeyDown(UInt32(kVK_ANSI_A), timestamp: 1.2), .passThrough)
     }
 
+    func testDisabledCapsLockTapSurvivesReconfigurationAndKeepsMouseChords() {
+        let key = CapsLockHyperMapping.f18KeyCode
+        var trigger = HyperTriggerStateMachine(trigger: .none, capsLockRemapped: false)
+        trigger.capsLockTapEnabled = false
+        trigger.configure(trigger: .key(UInt32(kVK_CapsLock)), capsLockRemapped: true)
+
+        for duration in [0.01, 0.1, 0.299, 0.3, 0.6] {
+            XCTAssertEqual(trigger.handleKeyDown(key, timestamp: 0), .suppress)
+            XCTAssertEqual(trigger.handleKeyUp(key, timestamp: duration), .suppress)
+            XCTAssertEqual(trigger.handleKeyDown(UInt32(kVK_ANSI_A)), .passThrough)
+        }
+        XCTAssertEqual(trigger.handleKeyDown(key), .suppress)
+        XCTAssertEqual(trigger.handleMouseDown(4), .inject)
+        XCTAssertEqual(trigger.handleMouseUp(4), .inject)
+        XCTAssertEqual(trigger.handleKeyUp(key, timestamp: 0.05), .suppress)
+        XCTAssertEqual(trigger.handleMouseDown(4), .passThrough)
+    }
+
+    func testChangingCapsLockTapWhileHeldCannotArmTheCurrentPress() {
+        let key = CapsLockHyperMapping.f18KeyCode
+        var trigger = HyperTriggerStateMachine(trigger: .key(UInt32(kVK_CapsLock)), capsLockRemapped: true)
+        XCTAssertEqual(trigger.handleKeyDown(key), .suppress)
+        trigger.capsLockTapEnabled = false
+        trigger.capsLockTapEnabled = true
+        XCTAssertEqual(trigger.handleKeyDown(key, timestamp: 0.05), .suppress)
+        XCTAssertEqual(trigger.handleKeyUp(key, timestamp: 0.1), .suppress)
+        XCTAssertEqual(trigger.handleKeyDown(key, timestamp: 0.2), .suppress)
+        XCTAssertEqual(trigger.handleKeyUp(key, timestamp: 0.25), .toggleCapsLock)
+    }
+
     func testHyperTriggerStateMachineCapsLockWithKeyDoesNotToggleOnRelease() {
         var trigger = HyperTriggerStateMachine(trigger: .key(UInt32(kVK_CapsLock)), capsLockRemapped: true)
 
