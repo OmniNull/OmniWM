@@ -338,6 +338,7 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_RULE_PASS_THROUGH_LIMIT 64u
 #define OMNI_CONFIG_RULE_CHORD_BYTE_LIMIT 256u
 #define OMNI_CONFIG_PLACEMENT_LIMIT 32u
+#define OMNI_CONFIG_FOCUS_POLICY_LIMIT 32u
 #define OMNI_CONFIG_PLACEMENT_NAME_BYTE_LIMIT 255u
 #define OMNI_CONFIG_PLACEMENT_COLUMN_COUNT_LIMIT 2147483647
 #define OMNI_CONFIG_ARG_BYTE_LIMIT 4096u
@@ -683,6 +684,14 @@ typedef struct omni_config_placement_policy {
     omni_config_niri_placement at_count_action;
 } omni_config_placement_policy;
 
+typedef struct omni_config_focus_policy {
+    omni_config_span bundle_id;
+    bool has_keep;
+    bool keep;
+} omni_config_focus_policy;
+
+typedef bool (*omni_config_focus_callback)(void *context, const omni_config_focus_policy *policy);
+
 typedef bool (*omni_config_placement_callback)(void *context, const omni_config_placement_policy *policy);
 
 typedef struct omni_config_callbacks {
@@ -719,6 +728,7 @@ typedef struct omni_config_callbacks {
     omni_config_launch_capture_callback launch_capture;
     omni_config_batch_callback batch;
     omni_config_placement_callback placement;
+    omni_config_focus_callback focus;
 } omni_config_callbacks;
 
 typedef struct omni_config_stats {

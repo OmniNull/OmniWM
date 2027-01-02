@@ -169,6 +169,11 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
 
     export type ConfigInitialNiriPlacement =
         { kind: "default" } | { kind: "own-column", tabbed: boolean? } | { kind: "focused-tab" }
+    export type ConfigFocusPolicy = {
+        read match: { read bundleId: string }?,
+        read keepAppActiveAfterLastWindow: boolean?,
+    }
+
     export type ConfigPlacementPolicy = {
         match: { bundleId: string?, workspace: string?, display: string? }?,
         workspace: string?,
@@ -195,6 +200,7 @@ final class ConfigScriptDefinitionsTests: XCTestCase {
         read log: (...any) -> (),
         read rule: (rule: ConfigRule) -> (),
         read placement: (policy: ConfigPlacementPolicy) -> (),
+        read focusPolicy: (policy: ConfigFocusPolicy) -> (),
         read store: ConfigStore,
     }
     """

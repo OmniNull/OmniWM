@@ -290,6 +290,21 @@ A window `id` is text such as `"9b2f6c0e4d1a7b3c5e8f0a2d4c6e8b1f.48213.912345"`.
 
 Each list holds up to 256 rows and 128 KiB of base fields. `truncated.<list>` is `true` when a list was cut. Frames and column numbers have separate allowances. Each list declared with `details` has a separate 16 KiB allowance for them. When it fills, the remaining rows still have their base fields and any requested frames and column numbers, and `truncated.details.<list>` is `true`.
 
+## Focus after closing a window
+
+Declare `omniwm.focusPolicy` at load time. Omit `match` for all apps or supply an exact bundle ID.
+For each option the first matching declaration that specifies it wins. Your script runs before recipes.
+Omitted options keep OmniWM's normal behavior.
+
+```luau
+omniwm.focusPolicy {
+    match = { bundleId = "com.example.Editor" },
+    keepAppActiveAfterLastWindow = true,
+}
+```
+
+With `keepAppActiveAfterLastWindow = true`, a frontmost app that stays running after its last visible managed window closes keeps keyboard focus, so ⌘Q quits that app. Set it to `false` to opt out.
+
 ## Events
 
 `omniwm.on(name, function(e) … end, opts?)`. Use `opts.reads` to include the lists you declare. Use `opts.filter` to select events by name or bundle ID.

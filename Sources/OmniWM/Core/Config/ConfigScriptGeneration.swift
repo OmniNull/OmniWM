@@ -188,6 +188,7 @@ actor ConfigScriptGeneration {
             bindings: declarations.bindings, peakBytes: stats.peak_bytes, rules: declarations.rules,
             namedCommands: declarations.namedCommands, namedModes: declarations.namedModes,
             events: declarations.events, timers: timers, placements: declarations.placements,
+            focusPolicies: declarations.focusPolicies,
             moduleReads: declarations.sources.moduleCount, moduleExecutions: Int(stats.module_executions),
             generation: resident == nil ? nil : self
         )

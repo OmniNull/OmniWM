@@ -11,6 +11,23 @@ final class ConfigScriptPlacementDeclarationTests: XCTestCase {
     private let loader = ConfigScriptLoader()
     private let countLimit = Int(OMNI_CONFIG_PLACEMENT_COLUMN_COUNT_LIMIT)
 
+    func testKeepAppActivePolicy() async throws {
+        let evaluation = try await load([
+            "omniwm.focusPolicy { match = { bundleId = 'test.Editor' }, keepAppActiveAfterLastWindow = false }",
+            "omniwm.focusPolicy { keepAppActiveAfterLastWindow = true }"
+        ])
+        XCTAssertEqual(evaluation.focusPolicies.count, 2)
+        XCTAssertEqual(evaluation.focusPolicies.first?.bundleId, "test.Editor")
+        XCTAssertEqual(evaluation.focusPolicies.first?.keepAppActiveAfterLastWindow, false)
+        XCTAssertEqual(evaluation.focusPolicies.last?.keepAppActiveAfterLastWindow, true)
+        try await assertRejected(
+            "omniwm.focusPolicy { match = { bundleId = '' }, keepAppActiveAfterLastWindow = true }",
+            reason: "focusPolicy bundle IDs"
+        )
+        try await assertRejected("omniwm.focusPolicy {}", reason: "requires an action")
+        try await assertRejected("omniwm.focusPolicy { keepAppActiveAfterLastWindow = 1 }", reason: "boolean")
+    }
+
     func testPolicyOrderAndExactSelectors() async throws {
         let bundle = "test.Editor"
         let source = "Café"

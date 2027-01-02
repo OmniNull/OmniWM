@@ -8,6 +8,7 @@ struct ConfigScriptRecipePublication {
     var rules: [ConfigScriptRule]
     var commands: [ConfigScriptNamedCommand]
     var placements: [ConfigPlacementPolicy]
+    var focusPolicies: [ConfigFocusPolicy] = []
     var bindings: [ConfigScriptBinding]
     var userMasked: Set<KeyBinding> = []
     var userError: ConfigScriptError?
@@ -21,6 +22,7 @@ struct ConfigScriptRecipePublication {
         rules = user?.rules ?? []
         commands = user?.namedCommands ?? []
         placements = user?.placements ?? []
+        focusPolicies = user?.focusPolicies ?? []
         bindings = user?.bindings ?? []
         modeNames = Set(user?.namedModes.map(\.name) ?? [])
     }
@@ -49,6 +51,7 @@ struct ConfigScriptRecipePublication {
         rules += evaluation.rules
         commands += evaluation.namedCommands
         placements += evaluation.placements
+        focusPolicies += evaluation.focusPolicies
         bindings += evaluation.bindings
         modeNames.formUnion(evaluation.namedModes.map(\.name))
     }
@@ -60,6 +63,7 @@ struct ConfigScriptRecipePublication {
               rules.count + evaluation.rules.count <= limit,
               commands.count + evaluation.namedCommands.count <= limit,
               placements.count + evaluation.placements.count <= Int(OMNI_CONFIG_PLACEMENT_LIMIT),
+              focusPolicies.count + evaluation.focusPolicies.count <= Int(OMNI_CONFIG_FOCUS_POLICY_LIMIT),
               modeNames.count + evaluation.namedModes.count <= NamedKeyModes.modeLimit
         else { throw recipe.failure("The joined OmniFlex config exceeds a declaration limit.") }
     }

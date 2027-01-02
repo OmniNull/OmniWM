@@ -146,6 +146,7 @@ final class ConfigScriptController {
         launchJobs.retire()
         acceptedNamedModes = []
         wmController?.initialPlacementPolicies = ConfigPlacementPolicies()
+        wmController?.scriptFocusPolicies = []
         if let hotkeys = wmController?.hotkeys {
             hotkeys.retireHeldBindings()
             hotkeys.updateNamedKeyModes(NamedKeyModes())
@@ -383,6 +384,7 @@ extension ConfigScriptController {
         (acceptedBindings, acceptedNamedModes) = (declarations, evaluation?.namedModes ?? [])
         acceptedRules = rules
         wmController?.initialPlacementPolicies = ConfigPlacementPolicies(evaluation?.placements ?? [])
+        wmController?.scriptFocusPolicies = evaluation?.focusPolicies ?? []
         let commandsChanged = commands != acceptedCommands
         if commandsChanged { acceptedCommands = commands }
         let rulesChanged = settings.setScriptAppRules(rules.map(\.rule))
@@ -471,6 +473,7 @@ extension ConfigScriptController {
         shortcutInputs = ShortcutInputs(base: base ?? settings.hotkeyBindings, settings: settings)
         shortcutResolution = resolved
         wmController?.initialPlacementPolicies = ConfigPlacementPolicies(publication.placements)
+        wmController?.scriptFocusPolicies = publication.focusPolicies
         recipeSettingsRuleIDs = settings.appRules.map(\.id)
         if let recipeStore {
             ConfigScriptEventObservers.orderRecipes(

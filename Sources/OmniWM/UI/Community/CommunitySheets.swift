@@ -142,6 +142,8 @@ extension CommunityQuestion {
             preview
                 .placementCount > 0 ? "\(preview.placementCount) placement\(preview.placementCount == 1 ? "" : "s")" :
                 nil,
+            preview.focusPolicyCount > 0 ? "\(preview.focusPolicyCount) focus " +
+                (preview.focusPolicyCount == 1 ? "policy" : "policies") : nil,
             preview.timerCount > 0 ? "\(preview.timerCount) timer\(preview.timerCount == 1 ? "" : "s")" : nil
         ]
         self.init(

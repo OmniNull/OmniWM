@@ -194,6 +194,7 @@ struct ConfigVM : ModuleRuntime {
     unsigned bindings = 0;
     unsigned rules = 0;
     unsigned placements = 0;
+    unsigned focusPolicies = 0;
 
     ConfigVM(const omni_config_callbacks &callbacks, void *context)
         : ModuleRuntime(callbacks.read_module, context, trackConfigMetrics ? &vmEntries : nullptr), callbacks(callbacks) {}
@@ -905,7 +906,7 @@ int addRule(lua_State *L) {
     return 0;
 }
 
-struct PlacementParser {
+struct PolicyParser {
     lua_State *L;
     ConfigVM &vm;
     omni_config_location site;
@@ -924,23 +925,26 @@ struct PlacementParser {
         }
     }
 
-    omni_config_span name() {
+    omni_config_span name(const char *label = "placement names") {
         const auto value = token(L, vm, -1, site);
         if (!value.length || value.length > OMNI_CONFIG_PLACEMENT_NAME_BYTE_LIMIT) {
-            std::snprintf(vm.failure, sizeof vm.failure, "placement names need 1 to %u UTF-8 bytes",
+            std::snprintf(vm.failure, sizeof vm.failure, "%s need 1 to %u UTF-8 bytes", label,
                 OMNI_CONFIG_PLACEMENT_NAME_BYTE_LIMIT);
             reject(L, vm, site, vm.failure);
         }
         for (size_t offset = 0; offset < value.length;) {
             const size_t width = utf8Width(value.data + offset, value.length - offset);
             if (!width) {
-                reject(L, vm, site, "placement names must be valid UTF-8");
+                std::snprintf(vm.failure, sizeof vm.failure, "%s must be valid UTF-8", label);
+                reject(L, vm, site, vm.failure);
             }
             offset += width;
         }
         return value;
     }
+};
 
+struct PlacementParser : PolicyParser {
     void readMatch(omni_config_placement_policy &policy) {
         fields(-1, "placement match expects a table", [&](std::string_view key) {
             if (key == "bundleId") {
@@ -1062,6 +1066,51 @@ struct PlacementParser {
     }
 };
 
+int addFocusPolicy(lua_State *L) {
+    ConfigVM &vm = declarations(L);
+    const auto site = declarationSite(L, vm);
+    if (vm.invoking) {
+        reject(L, vm, site, "omniwm.focusPolicy is only available while loading the config");
+    }
+    if (!vm.callbacks.focus || lua_gettop(L) != 1) {
+        reject(L, vm, site, "omniwm.focusPolicy expects one policy table");
+    }
+    if (vm.focusPolicies >= OMNI_CONFIG_FOCUS_POLICY_LIMIT) {
+        reject(L, vm, site, "config focus policy limit exceeded");
+    }
+    PolicyParser parser{L, vm, site};
+    omni_config_focus_policy policy{};
+    parser.fields(1, "focusPolicy expects a table", [&](std::string_view key) {
+        if (key == "match") {
+            parser.fields(-1, "focusPolicy match expects a table", [&](std::string_view field) {
+                if (field != "bundleId") {
+                    reject(L, vm, site, "unknown focusPolicy match field");
+                }
+                policy.bundle_id = parser.name("focusPolicy bundle IDs");
+            });
+            if (!policy.bundle_id.data) {
+                reject(L, vm, site, "focusPolicy match requires bundleId");
+            }
+        } else if (key == "keepAppActiveAfterLastWindow") {
+            if (!lua_isboolean(L, -1)) {
+                reject(L, vm, site, "keepAppActiveAfterLastWindow expects a boolean");
+            }
+            policy.has_keep = true;
+            policy.keep = lua_toboolean(L, -1);
+        } else {
+            reject(L, vm, site, "unknown focusPolicy field");
+        }
+    });
+    if (!policy.has_keep) {
+        reject(L, vm, site, "focusPolicy requires an action");
+    }
+    if (!vm.callbacks.focus(vm.context, &policy)) {
+        reject(L, vm, site, "invalid focus policy");
+    }
+    ++vm.focusPolicies;
+    return 0;
+}
+
 int addPlacement(lua_State *L) {
     ConfigVM &vm = declarations(L);
     const auto site = declarationSite(L, vm);
@@ -1074,7 +1123,7 @@ int addPlacement(lua_State *L) {
     if (vm.placements == OMNI_CONFIG_PLACEMENT_LIMIT) {
         reject(L, vm, site, "config placement limit exceeded");
     }
-    const auto policy = PlacementParser{L, vm, site}.read();
+    const auto policy = PlacementParser{{L, vm, site}}.read();
     if (!vm.callbacks.placement(vm.context, &policy)) {
         reject(L, vm, site, "invalid placement declaration");
     }
@@ -2081,6 +2130,8 @@ void installConfig(lua_State *L) {
     lua_setfield(L, -2, "rule");
     lua_pushcfunction(L, addPlacement, "placement");
     lua_setfield(L, -2, "placement");
+    lua_pushcfunction(L, addFocusPolicy, "focusPolicy");
+    lua_setfield(L, -2, "focusPolicy");
     lua_pushcfunction(L, dispatchAction, "dispatch");
     lua_setfield(L, -2, "dispatch");
     lua_pushcfunction(L, writeConfigLog, "log");
