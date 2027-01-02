@@ -36,7 +36,7 @@ Global switches: hotkeys, Hyper key, default layout, sleep, updates, IPC, animat
 | `hotkeySetModifiers` *(optional)* | string | `"Control+Option"` | The **Hold** choice for a named set. Use `"Control+Option"` or `"Option"`. |
 | `hotkeySetLetters` *(optional)* | string | unset | The US keys that carry the letters A to Z on the keyboard the set was made for, such as `"ABCDEFGHIJKLMNOPQRSTUVWXZY"` for German. OmniWM writes it when letters sit elsewhere. Choose the set again in Settings to match another keyboard. |
 | `systemHyperTrigger` | string | `"None"` | Physical trigger for Hyper: `None`, a key name (`CapsLock`, `F13`–`F20`, `LeftControl`/`RightControl`, `LeftOption`/`RightOption`, `LeftShift`/`RightShift`, `LeftCommand`/`RightCommand`; OmniWM writes these with a space, for example `"Left Control"` and `"Caps Lock"`, and accepts both spellings), or `MouseButton3`/`MouseButton4`/`MouseButton5`. |
-| `capsLockTapEnabled` | boolean | `true` | With Caps Lock as the Hyper key, a tap on it alone switches capitals. Set this to `false` to use Caps Lock only for Hyper. |
+| `capsLockTapEnabled` | boolean | `true` | **Unreleased** (available when building from `main`). With Caps Lock as the Hyper key, a tap on it alone switches capitals. Set this to `false` to use Caps Lock only for Hyper. |
 | `hyperKeyModifiers` | string | `"Control+Option+Shift+Command"` | Modifier set Hyper expands to: `+`-joined names, at least two of Control/Option/Shift/Command. |
 | `defaultLayoutType` | string | `"niri"` | Layout used by workspaces whose own `layoutType` is `default`: `niri` or `dwindle`. |
 | `preventSleepEnabled` | boolean | `false` | Prevents idle display sleep while your user session is active. |
@@ -585,7 +585,7 @@ Settings for the [command palette](/features/command-palette/#one-search-for-eve
 | `openExpanded` | boolean | `false` | The palette opens with its results showing in every mode and in unified search, instead of only the search field. Unified search without Windows among its searched modes still opens collapsed until you type. Launcher and Files already open with their results showing. Settings > Palette > Show results right away. |
 | `disabledModes` | string array | `{}` | Modes hidden from the picker, mode menu, Tab cycle and unified search. Their shortcuts and CLI commands do nothing. Enabling a mode again restores its unified-search preference. |
 | `searchedModes` | string array | `{ "windows", "applications", "commands", "files" }` | Palette modes unified search covers, in the order their groups appear: `windows`, `menu`, `clipboard`, `commands`, `applications` (Launcher), `files`. Unknown and repeated names are ignored. |
-| `clipboardPasteOnEnter` | boolean | `false` | `Enter` pastes a clipboard result into the previous app, and the **Alternate action** shortcut (`Shift + Enter` by default) copies it. Clicks stay the same. |
+| `clipboardPasteOnEnter` | boolean | `false` | **Unreleased** (available when building from `main`). `Enter` pastes a clipboard result into the previous app, and the **Alternate action** shortcut (`Shift + Enter` by default) copies it. Clicks stay the same. |
 
 What unified search learns from your picks is stored in the state directory, not in the config file.
 

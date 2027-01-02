@@ -273,6 +273,8 @@ These are also available as hotkey actions in Settings.
 
 ### System
 
+**Unreleased** (available when building from `main`).
+
 | Command | Arguments | Layout | Description |
 |---------|-----------|--------|-------------|
 | `command empty-trash` | — | shared | Ask, then empty your Trash. Returns once that’s done: `executed`, `no_change` after **Cancel**, or `window_action_failed` if something couldn’t be deleted. The Trash of other drives stays as it is |
