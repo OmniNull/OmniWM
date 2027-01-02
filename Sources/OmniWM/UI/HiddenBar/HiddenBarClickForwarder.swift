@@ -7,7 +7,7 @@ import ApplicationServices
 struct SyntheticPointer {
     let location: @MainActor () -> CGPoint?
     let motion: @MainActor () -> [UInt32]
-    let buttonsUp: @MainActor () -> Bool
+    let buttonsUp: @MainActor (_ released: CGMouseButton?) -> Bool
     let warp: @MainActor (CGPoint) -> Void
     let settle: @MainActor () async -> Void
     let deliver: @MainActor (Int64, () -> Void) async -> Bool
@@ -24,20 +24,22 @@ struct SyntheticPointer {
         }
         dispatched?.send()
         guard await deliver(tag, post) else { return false }
-        restore(previous, from: point, since: moves)
+        restore(previous, from: point, since: moves, released: .left)
         return true
     }
 
     @MainActor
-    func restore(_ previous: CGPoint?, from point: CGPoint, since moves: [UInt32]) {
-        guard let previous, isUntouched(at: point, since: moves) else { return }
+    func restore(
+        _ previous: CGPoint?, from point: CGPoint, since moves: [UInt32], released: CGMouseButton? = nil
+    ) {
+        guard let previous, isUntouched(at: point, since: moves, released: released) else { return }
         warp(previous)
     }
 
     @MainActor
-    private func isUntouched(at point: CGPoint, since moves: [UInt32]) -> Bool {
+    private func isUntouched(at point: CGPoint, since moves: [UInt32], released: CGMouseButton? = nil) -> Bool {
         guard let cursor = location() else { return false }
-        return cursor.distanceSquared(to: point) <= 2 && motion() == moves && buttonsUp()
+        return cursor.distanceSquared(to: point) <= 2 && motion() == moves && buttonsUp(released)
     }
 }
 
@@ -157,6 +159,15 @@ final class HiddenBarClickForwarder {
         [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged].map(readCounter)
     }
 
+    static func buttonsAreUp(
+        released: CGMouseButton?,
+        pressed: Int = NSEvent.pressedMouseButtons,
+        isHeld: (CGMouseButton) -> Bool = { CGEventSource.buttonState(.hidSystemState, button: $0) }
+    ) -> Bool {
+        guard let released else { return pressed == 0 }
+        return pressed & ~(1 << released.rawValue) == 0 && !isHeld(released)
+    }
+
     private func postClick(at frame: CGRect, dispatched: MenuBarItemDispatch?) async -> Bool {
         guard let source = CGEventSource(stateID: .hidSystemState) else {
             FallbackFiringRecorder.shared.note(.input, "hiddenBarClickSourceFailed")
@@ -192,7 +203,7 @@ final class HiddenBarClickForwarder {
     private lazy var pointer = SyntheticPointer(
         location: { CGEvent(source: nil)?.location },
         motion: { HiddenBarClickForwarder.pointerMotionCounts() },
-        buttonsUp: { NSEvent.pressedMouseButtons == 0 },
+        buttonsUp: { HiddenBarClickForwarder.buttonsAreUp(released: $0) },
         warp: { [weak self] point in
             CGWarpMouseCursorPosition(point)
             self?.onCursorWarp?(ScreenCoordinateSpace.toAppKit(point: point))
@@ -256,7 +267,7 @@ final class HiddenBarClickForwarder {
         }
         MouseTrace.record("menu.right ack=\(delivered) pid=\(target.pid)")
         guard delivered else { return false }
-        pointer.restore(previous, from: point, since: motionCounts)
+        pointer.restore(previous, from: point, since: motionCounts, released: .right)
         return true
     }
 

@@ -34,13 +34,16 @@ final class HiddenBarDrawerTests: XCTestCase {
         case movedAndBack
         case warpedAway
         case buttonHeld
+        case sideButtonHeld
+        case ownClickStillCounted
     }
 
     @MainActor
     private final class FakePointer {
         var cursor: CGPoint?
         var moves: UInt32 = 0
-        var buttonsUp = true
+        var pressed = 0
+        var held: CGMouseButton?
         var warps: [CGPoint] = []
         var posts: [Bool] = []
         var tags: [Int64] = []
@@ -69,7 +72,9 @@ final class HiddenBarDrawerTests: XCTestCase {
             SyntheticPointer(
                 location: { self.cursor },
                 motion: { [self.moves] },
-                buttonsUp: { self.buttonsUp },
+                buttonsUp: { released in
+                    HiddenBarClickForwarder.buttonsAreUp(released: released, pressed: self.pressed) { $0 == self.held }
+                },
                 warp: {
                     self.cursor = $0
                     self.warps.append($0)
@@ -119,7 +124,33 @@ final class HiddenBarDrawerTests: XCTestCase {
             case .warpedAway:
                 cursor = away
             case .buttonHeld:
-                buttonsUp = false
+                pressed = 1 << CGMouseButton.left.rawValue
+                held = .left
+            case .sideButtonHeld:
+                pressed = 1 << 3
+            case .ownClickStillCounted:
+                pressed = 1 << CGMouseButton.left.rawValue
+            }
+        }
+    }
+
+    func testOnlyTheButtonOfAConfirmedClickMayStillCountAsPressed() {
+        for button in [CGMouseButton.left, .right] {
+            let (own, side) = (1 << Int(button.rawValue), 1 << 3)
+            let cases: [(name: String, released: CGMouseButton?, pressed: Int, isHeld: Bool, areUp: Bool)] = [
+                ("before the click, nothing pressed", nil, 0, false, true),
+                ("before the click, pressed", nil, own, false, false),
+                ("after the click, still counted", button, own, false, true),
+                ("after the click, really held", button, own, true, false),
+                ("after the click, held but not counted", button, 0, true, false),
+                ("after the click, a side button too", button, own | side, false, false)
+            ]
+            for test in cases {
+                let areUp = HiddenBarClickForwarder.buttonsAreUp(released: test.released, pressed: test.pressed) {
+                    XCTAssertEqual($0, button, test.name)
+                    return test.isHeld
+                }
+                XCTAssertEqual(areUp, test.areUp, "button \(button.rawValue): \(test.name)")
             }
         }
     }
@@ -158,7 +189,9 @@ final class HiddenBarDrawerTests: XCTestCase {
                             fake.finishDelivery()
                         }
                         await fake.changes.wait("the click finishes: \(label)") { fake.result != nil }
-                        let restored = interference == .none && (!posted || acknowledged)
+                        let untouched = interference == .none
+                            || (interference == .ownClickStillCounted && phase == .delivering)
+                        let restored = untouched && (!posted || acknowledged)
                         XCTAssertEqual(fake.result, posted && acknowledged, label)
                         XCTAssertEqual(fake.posts, posted ? [true] : [], label)
                         XCTAssertEqual(fake.tags, posted ? [tag] : [], label)
