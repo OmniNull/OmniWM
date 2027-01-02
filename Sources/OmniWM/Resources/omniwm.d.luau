@@ -219,6 +219,7 @@ export type CommandPaletteRow = {
     selected: boolean,
     enabled: boolean,
     pinned: boolean,
+    running: boolean?,
     actions: { CommandPaletteAction },
     cells: { CommandPaletteRow },
 }

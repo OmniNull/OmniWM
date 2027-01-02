@@ -777,7 +777,8 @@ local function paletteIcon(item, size)
     return ui.icon{ app = item.icon.app, pid = item.icon.pid, w = size, h = size, placeholder = "app.fill" }
 end
 
-local function paletteRow(_, item, width)
+local function paletteRow(_, item, width, launcherIcon)
+    launcherIcon = launcherIcon or function(_, icon) return icon end
     local hasIcon = item.kind ~= "menu"
     local hasTags = item.hint ~= nil or #item.badges > 0 or #item.marks > 0
     local trailing = if hasTags then math.min(200, width * 0.38) elseif item.pinned then 12 else 0
@@ -796,7 +797,8 @@ local function paletteRow(_, item, width)
         opacity = if item.enabled then nil else 0.55,
         ui.box{ w = 3, h = 28, radius = 1.5, fill = if item.selected then "accent" else "border" } }
     if hasIcon then
-        body[#body + 1] = ui.stack{ w = 28, h = 28, radius = 7, fill = "elevatedSurface", paletteIcon(item, 22) }
+        body[#body + 1] = launcherIcon(item,
+            ui.stack{ w = 28, h = 28, radius = 7, fill = "elevatedSurface", paletteIcon(item, 22) })
     end
     body[#body + 1] = ui.column(labels)
     if trailing > 0 then
@@ -819,12 +821,13 @@ local function paletteRow(_, item, width)
     return ui.row(body)
 end
 
-local function paletteCell(_, item, width, height)
+local function paletteCell(_, item, width, height, launcherIcon)
+    launcherIcon = launcherIcon or function(_, icon) return icon end
     return ui.column{ w = width, h = height, pad = 6, gap = 7, radius = 9,
         fill = if item.selected then "accent/0.14" else "elevatedSurface",
         border = if item.selected then "accent" else "border", borderWidth = 1,
         hover = if not item.selected then HOVER else nil,
-        ui.stack{ w = 75, h = 75, radius = 12, paletteIcon(item, 64) },
+        launcherIcon(item, ui.stack{ w = 75, h = 75, radius = 12, paletteIcon(item, 64) }),
         ui.text{ text = item.title, size = 12, weight = "semibold", maxWidth = math.max(width - 12, 1),
             lines = if item.kind == "file" then 2 else 1 } }
 end

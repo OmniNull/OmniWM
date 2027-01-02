@@ -85,7 +85,8 @@ return require("./skin")({
         end
         return ui.row(node)
     end,
-    commandPaletteRow = function(_, item, width)
+    commandPaletteRow = function(_, item, width, launcherIcon)
+        launcherIcon = launcherIcon or function(_, icon) return icon end
         local trailing = { gap = 6 }
         if item.hint then
             trailing[#trailing + 1] = ui.text{ text = item.hint, size = 11, weight = "medium", color = "accent" }
@@ -116,7 +117,8 @@ return require("./skin")({
             hover = if item.enabled and not item.selected then legacy.hover else nil,
             opacity = if item.enabled then nil else 0.55 }
         if hasIcon then
-            body[#body + 1] = icon(item, ICON, ROW_SYMBOL, if item.selected then "accent" else "secondaryForeground")
+            body[#body + 1] = launcherIcon(item, icon(item, ICON, ROW_SYMBOL,
+                if item.selected then "accent" else "secondaryForeground"))
         end
         body[#body + 1] = ui.column(label)
         if #trailing > 0 then
@@ -162,14 +164,16 @@ return require("./skin")({
             ui.text{ text = item.title, size = 11.5, weight = "medium",
                 color = if item.selected then "accentForeground" else "foreground" } }
     end,
-    commandPaletteCell = function(_, item, width, height)
+    commandPaletteCell = function(_, item, width, height, launcherIcon)
+        launcherIcon = launcherIcon or function(_, icon) return icon end
         return ui.column{ w = width, h = height, gap = 7, pad = 6, radius = 16,
             fill = if item.selected then "accent/0.12" else nil,
             border = if item.selected then "accent/0.35" else nil,
             borderWidth = if item.selected then 1 else nil,
             hover = if item.selected then nil else legacy.hover,
-            ui.stack{ w = TILE, h = TILE, radius = 18, fill = "surface/0.72", border = "border/0.45", borderWidth = 1,
-                icon(item, TILE, TILE_SYMBOL, if item.selected then "accent" else "secondaryForeground") },
+            launcherIcon(item, ui.stack{ w = TILE, h = TILE, radius = 18, fill = "surface/0.72",
+                border = "border/0.45", borderWidth = 1,
+                icon(item, TILE, TILE_SYMBOL, if item.selected then "accent" else "secondaryForeground") }),
             ui.text{ text = item.title, size = 12, weight = "medium", maxWidth = width - 12,
                 lines = if item.kind == "file" then 2 else 1 } }
     end,

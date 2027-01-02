@@ -220,7 +220,8 @@ local function paletteControl(name, command, help)
         surface.icon(name, { size = tokens.icon.small, color = "secondaryForeground" }) }
 end
 
-local function paletteRow(_, item, width)
+local function paletteRow(_, item, width, launcherIcon)
+    launcherIcon = launcherIcon or function(_, icon) return icon end
     local primary = if item.selected then "secondaryContainerForeground" else "foreground"
     local secondary = if item.selected then "secondaryContainerForeground" else "secondaryForeground"
     local tags = { gap = tokens.spacing.extraSmall }
@@ -255,9 +256,9 @@ local function paletteRow(_, item, width)
         hover = if item.enabled and not item.selected then "foreground/0.06" else nil,
         opacity = if item.enabled then nil else 0.55 }
     if hasIcon then
-        content[#content + 1] = ui.stack{ w = 32, h = 32, radius = tokens.rounding.large,
+        content[#content + 1] = launcherIcon(item, ui.stack{ w = 32, h = 32, radius = tokens.rounding.large,
             fill = if item.selected then "secondaryContainerForeground/0.08" else "surface",
-            paletteImage(item.icon, 24, secondary) }
+            paletteImage(item.icon, 24, secondary) }, primary)
     end
     content[#content + 1] = ui.column(labels)
     if #right > 0 then
@@ -372,14 +373,15 @@ return require("./skin")({
             hover = if item.selected then nil else "foreground/0.08",
             paletteText{ text = item.title, size = 12, weight = "medium", color = color } }
     end,
-    commandPaletteCell = function(_, item, width, height)
+    commandPaletteCell = function(_, item, width, height, launcherIcon)
+        launcherIcon = launcherIcon or function(_, icon) return icon end
         local color = if item.selected then "secondaryContainerForeground" else "foreground"
         return ui.column{ w = width, h = height, pad = 6, gap = 7, radius = tokens.rounding.large,
             fill = if item.selected then "secondaryContainer" else "surface",
             hover = if item.selected then nil else "foreground/0.06",
-            ui.stack{ w = 75, h = 75, radius = tokens.rounding.extraLarge,
+            launcherIcon(item, ui.stack{ w = 75, h = 75, radius = tokens.rounding.extraLarge,
                 fill = if item.selected then "secondaryContainerForeground/0.08" else "highestSurface",
-                paletteImage(item.icon, 64, color) },
+                paletteImage(item.icon, 64, color) }, color),
             paletteText{ text = item.title, size = 12, weight = "medium", color = color,
                 maxWidth = math.max(width - 12, 1), lines = if item.kind == "file" then 2 else 1 } }
     end,

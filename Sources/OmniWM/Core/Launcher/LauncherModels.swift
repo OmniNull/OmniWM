@@ -71,6 +71,7 @@ struct LauncherSelection: Hashable, Sendable {
 struct LauncherApplicationResult: Identifiable, Sendable {
     let id: String
     let bundleURL: URL
+    let resolvedBundlePath: String
     let bundleIdentifier: String?
     let displayName: String
     let categoryName: String?
@@ -78,6 +79,7 @@ struct LauncherApplicationResult: Identifiable, Sendable {
 
     init(
         bundleURL: URL,
+        resolvedBundlePath: String? = nil,
         bundleIdentifier: String?,
         displayName: String,
         categoryName: String? = nil,
@@ -86,6 +88,7 @@ struct LauncherApplicationResult: Identifiable, Sendable {
     ) {
         self.id = id ?? bundleURL.path
         self.bundleURL = bundleURL
+        self.resolvedBundlePath = resolvedBundlePath ?? bundleURL.resolvingSymlinksInPath().standardizedFileURL.path
         self.bundleIdentifier = bundleIdentifier
         self.displayName = displayName
         self.categoryName = categoryName

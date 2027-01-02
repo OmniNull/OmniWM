@@ -262,6 +262,7 @@ extension ApplicationCatalogService {
             let identifier = source.bundleIdentifier.split(separator: ".").last.map(String.init)?.lowercased()
             let result = LauncherApplicationResult(
                 bundleURL: url,
+                resolvedBundlePath: source.resolvedPath,
                 bundleIdentifier: source.bundleIdentifier,
                 displayName: source.displayName,
                 categoryName: source.categoryName,

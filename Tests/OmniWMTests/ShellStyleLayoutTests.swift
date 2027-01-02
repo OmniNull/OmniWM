@@ -4049,7 +4049,6 @@ final class ShellStyleLayoutTests: XCTestCase {
                 return {
                     profiles = { default = { widgets = { scratchpads = { shownWindows = \(value) } } } },
                 }
-
                 """.utf8
             )
             .write(to: shell.appendingPathComponent("shell.luau"))
@@ -4816,8 +4815,45 @@ final class ShellStyleLayoutTests: XCTestCase {
             let config = ShellConfig.resolve(shellDirectory: shell)
             let resources = ShellResources(motion: MotionPolicy(animationsEnabled: false))
             resources.palette.refresh(theme: config.theme, appearance: try XCTUnwrap(NSAppearance(named: .darkAqua)))
-            for palette in [launcherPaletteFixture(grid: true), launcherPaletteFixture(grid: false)] {
+            let palettes = [
+                launcherPaletteFixture(grid: true, mode: .files),
+                launcherPaletteFixture(grid: true, mode: .applications),
+                launcherPaletteFixture(grid: false, mode: .applications)
+            ]
+            for palette in palettes {
                 try assertLauncherPalette(palette, profile: profile, config: config, shell: shell, resources: resources)
+            }
+        }
+    }
+
+    func testCommandPaletteStylesAcceptLegacyHostHooks() throws {
+        let shell = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: shell) }
+        XCTAssertEqual(try ShellStyleFixture.prepare(into: shell), [])
+        let defaultWidget = shell.appendingPathComponent("default/widgets/command-palette/init.luau")
+        let current = try String(contentsOf: defaultWidget, encoding: .utf8)
+        let legacyRow = current.replacingOccurrences(
+            of: "hook(\"commandPaletteRow\", ctx, item, width, launcherIcon)",
+            with: "hook(\"commandPaletteRow\", ctx, item, width)"
+        )
+        let legacy = legacyRow.replacingOccurrences(
+            of: "hook(\"commandPaletteCell\", ctx, item, width, height, launcherIcon)",
+            with: "hook(\"commandPaletteCell\", ctx, item, width, height)"
+        )
+        XCTAssertNotEqual(current, legacyRow)
+        XCTAssertNotEqual(legacyRow, legacy)
+        let legacySource = shell.appendingPathComponent("default/widgets/legacy-command-palette.luau")
+        try legacy.write(to: legacySource, atomically: true, encoding: .utf8)
+        for profile in try ShellStyleFixture.names().sorted() {
+            XCTAssertTrue(try ShellProfiles.select(profile, in: shell))
+            let config = ShellConfig.resolve(shellDirectory: shell)
+            let resources = ShellResources(motion: MotionPolicy(animationsEnabled: false))
+            resources.palette.refresh(theme: config.theme, appearance: try XCTUnwrap(NSAppearance(named: .darkAqua)))
+            for grid in [false, true] {
+                try assertLauncherPalette(
+                    launcherPaletteFixture(grid: grid, mode: .applications, includeRunningState: false),
+                    profile: profile, config: config, shell: shell, resources: resources, legacySource: legacySource
+                )
             }
         }
     }
@@ -4827,11 +4863,14 @@ final class ShellStyleLayoutTests: XCTestCase {
         profile: String,
         config: ShellConfig,
         shell: URL,
-        resources: ShellResources
+        resources: ShellResources,
+        legacySource: URL? = nil
     ) throws {
-        let profile = "\(profile) \(palette.mode)"
+        let style = palette.launcher?.grid == true ? "grid" : "list"
+        let profile = "\(profile) \(palette.mode) \(style)"
         let widget = try makeWidget(
-            ShellWidgetHost.commandPaletteWidget, config: config, shell: shell, resources: resources
+            ShellWidgetHost.commandPaletteWidget, config: config, shell: shell, resources: resources,
+            source: legacySource
         )
         widget.render(fixture(config, height: 32, vertical: false))
         widget.set("commandPalette") { palette.write(into: &$0) }
@@ -4868,6 +4907,15 @@ final class ShellStyleLayoutTests: XCTestCase {
                 "\(profile): \(item.title)"
             )
             let frame = CGRect(layout.core.absoluteFrame(of: handle))
+            let indicator = layout.handle(forKey: item.id + "-running")
+            if item.running == true {
+                let dot = CGRect(layout.core.absoluteFrame(of: try XCTUnwrap(indicator, profile)))
+                XCTAssertEqual(dot.size, CGSize(width: 4, height: 4), profile)
+                XCTAssertTrue(frame.contains(dot), profile)
+                if launcher.grid { XCTAssertEqual(dot.midX, frame.midX, accuracy: 1, profile) }
+            } else {
+                XCTAssertNil(indicator, profile)
+            }
             let before = widget.clicks.count
             widget.surface.press(at: CGPoint(x: frame.midX, y: frame.midY))
             widget.surface.release(at: CGPoint(x: frame.midX, y: frame.midY))
@@ -4918,16 +4966,19 @@ final class ShellStyleLayoutTests: XCTestCase {
         XCTAssertTrue(widget.strings(OMNI_VIEW_POPOUT).contains(empty.emptyText), profile)
     }
 
-    private func launcherPaletteFixture(grid: Bool) -> ShellCommandPaletteData {
+    private func launcherPaletteFixture(
+        grid: Bool,
+        mode: CommandPaletteMode,
+        includeRunningState: Bool = true
+    ) -> ShellCommandPaletteData {
         var palette = commandPaletteFixture()
-        let mode: CommandPaletteMode = grid ? .files : .applications
         palette.mode = mode.rawValue
         for index in palette.modes.indices {
             palette.modes[index].selected = palette.modes[index].id == palette.mode
         }
         palette.placeholder = CommandPalettePresentation.searchPlaceholder(for: mode)
         palette.actions = []
-        let listWidth = grid
+        let listWidth = mode == .files
             ? (CGFloat(palette.width) * CommandPaletteController.shellPreviewSplit).rounded(.down)
             : CGFloat(palette.width)
         let columns = CommandPaletteController.launcherColumnCount(
@@ -4974,25 +5025,43 @@ final class ShellStyleLayoutTests: XCTestCase {
             selected: false, enabled: false
         )
         if grid {
-            let files = (0 ..< columns + 1).map { item("file-\($0)", .file, "Document \($0).txt", "doc.fill") }
-            palette.rows = [heading] + stride(from: 0, to: files.count, by: columns).map { start in
+            let entries = (0 ..< columns + 1).map { index in
+                if mode == .files { return item("file-\(index)", .file, "Document \(index).txt", "doc.fill") }
+                var app = item("app-\(index)", .application, "App \(index)", "app.fill")
+                if includeRunningState { app.running = index == 0 }
+                return app
+            }
+            palette.rows = [heading] + stride(from: 0, to: entries.count, by: columns).map { start in
                 var row = item("grid-\(start)", .gridRow, "", "")
-                row.cells = Array(files[start ..< min(start + columns, files.count)])
+                row.cells = Array(entries[start ..< min(start + columns, entries.count)])
                 return row
             }
             palette.rows[1].cells[0].selected = true
             palette.rows[1].selected = true
             palette.selected = palette.rows[1].id
-            palette.preview = .init(
-                id: files[0].id, state: "file", text: nil, image: nil, title: files[0].title, symbol: "doc.fill",
-                details: [.init(label: "Kind", value: "Plain Text"), .init(label: "Size", value: "2 KB")]
-            )
+            if mode == .files {
+                palette.preview = .init(
+                    id: entries[0].id,
+                    state: "file",
+                    text: nil,
+                    image: nil,
+                    title: entries[0].title,
+                    symbol: "doc.fill",
+                    details: [.init(label: "Kind", value: "Plain Text"), .init(label: "Size", value: "2 KB")]
+                )
+            }
         } else {
             var saved = item("saved-0", .saved, "Deploy", "terminal")
             saved.badges = [.init(text: "Terminal", tone: .neutral, symbol: nil)]
             var tool = item("tool-0", .executable, "git", "terminal")
             tool.badges = [.init(text: "CLI", tone: .neutral, symbol: nil)]
-            palette.rows = [heading, saved, tool, item("app-0", .application, "Calculator", "app.fill")]
+            var savedApp = item("saved-app", .saved, "Calculator", "app.fill")
+            var closedApp = item("app-0", .application, "Chess", "app.fill")
+            if includeRunningState {
+                savedApp.running = true
+                closedApp.running = false
+            }
+            palette.rows = [heading, saved, tool, savedApp, closedApp]
             palette.rows[1].selected = true
             palette.selected = palette.rows[1].id
         }

@@ -99,7 +99,8 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     }
 
     var launcherFilter: LauncherFilter = .all
-    var savedApplicationIdentifiers: [UUID: String] = [:]
+    var savedApplications: [UUID: LauncherApplicationResult] = [:]
+    private(set) var runningLauncherApplicationPaths: Set<String> = []
     var fileSections: [LauncherSection<LauncherFileResult>] = [] {
         didSet { shellUnifiedRowCache.removeAll(keepingCapacity: true) }
     }
@@ -124,6 +125,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
     let environment: CommandPaletteEnvironment
     let presentation: CommandPalettePanel
     private var eventMonitor: Any?
+    @ObservationIgnored private var runningApplicationsObservation: NSKeyValueObservation?
     @ObservationIgnored private(set) var keyboardTakenAt: TimeInterval = 0
 
     weak var wmController: WMController?
@@ -237,6 +239,7 @@ final class CommandPaletteController: NSObject, NSWindowDelegate {
         syncLauncherPaths()
 
         isVisible = true
+        observeRunningApplications()
         claimPaletteInput(wmController)
         environment.observeClipboardItems(wmController) { [weak self] items in
             guard let self, self.isVisible else { return }
@@ -370,6 +373,8 @@ extension CommandPaletteController {
         removeEventMonitor()
         invalidateLauncherSearch()
         isVisible = false
+        runningApplicationsObservation = nil
+        runningLauncherApplicationPaths = []
         closeLauncherQuickLook()
         clipboardPreviewGeneration &+= 1
         clipboardPreview = nil
@@ -444,6 +449,24 @@ extension CommandPaletteController {
         if let source = deferredShellSource {
             prewarmShell(from: source)
         }
+    }
+
+    private func observeRunningApplications() {
+        let workspace = NSWorkspace.shared
+        runningApplicationsObservation = workspace.observe(\.runningApplications) { [weak self] _, _ in
+            Task { @MainActor [weak self] in
+                guard let self, isVisible else { return }
+                refreshRunningApplicationPaths()
+            }
+        }
+        refreshRunningApplicationPaths()
+    }
+
+    private func refreshRunningApplicationPaths() {
+        let paths = Set(NSWorkspace.shared.runningApplications.compactMap { app in
+            app.isTerminated ? nil : app.bundleURL?.resolvingSymlinksInPath().standardizedFileURL.path
+        })
+        if paths != runningLauncherApplicationPaths { runningLauncherApplicationPaths = paths }
     }
 
     private func installEventMonitor() {

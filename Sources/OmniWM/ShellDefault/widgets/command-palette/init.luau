@@ -32,6 +32,8 @@ local TILE_SYMBOL = 36
 local CELL_PAD = 6
 local CELL_GAP = 7
 local CELL_LINE = 15
+local RUNNING_DOT = 4
+local RUNNING_GAP = 1
 local DETAIL_LABEL = 80
 local DETAIL_LINE = 16
 local TITLE_LINES = 2
@@ -196,8 +198,18 @@ local function toolbar(ctx, m, width)
     return hook("commandPaletteToolbar", ctx, m, props) or ui.row(props)
 end
 
+local function launcherIcon(item, icon, color)
+    if item.running == nil then
+        return icon
+    end
+    return ui.column{ gap = RUNNING_GAP, icon,
+        ui.box{ w = RUNNING_DOT, h = RUNNING_DOT, radius = RUNNING_DOT / 2,
+            key = if item.running then item.id .. "-running" else nil,
+            fill = if item.running then color or "foreground" else nil } }
+end
+
 local function row(ctx, item, width)
-    local custom = hook("commandPaletteRow", ctx, item, width)
+    local custom = hook("commandPaletteRow", ctx, item, width, launcherIcon)
     if custom then
         return custom
     end
@@ -232,10 +244,11 @@ local function row(ctx, item, width)
         hover = if item.enabled then look.hover else nil,
         opacity = if item.enabled then nil else DISABLED }
     if hasIcon then
-        body[#body + 1] = if item.icon.bitmap then ui.image{ image = item.icon.bitmap, w = ICON, h = ICON }
+        local icon = if item.icon.bitmap then ui.image{ image = item.icon.bitmap, w = ICON, h = ICON }
             elseif item.icon.symbol then look.glyph{ name = item.icon.symbol, w = ICON, h = ICON, size = 20,
                 color = "secondaryForeground" }
             else ui.icon{ app = item.icon.app, pid = item.icon.pid, w = ICON, h = ICON, placeholder = "app.fill" }
+        body[#body + 1] = launcherIcon(item, icon)
     end
     body[#body + 1] = ui.column(label)
     if hasTrailing then
@@ -259,7 +272,7 @@ local function section(ctx, item, width)
 end
 
 local function cell(ctx, item, width, height)
-    local custom = hook("commandPaletteCell", ctx, item, width, height)
+    local custom = hook("commandPaletteCell", ctx, item, width, height, launcherIcon)
     if custom then
         return custom
     end
@@ -268,7 +281,7 @@ local function cell(ctx, item, width, height)
             color = "secondaryForeground" }
     return ui.column{ w = width, h = height, gap = CELL_GAP, pad = CELL_PAD, radius = look.radius(10),
         fill = if item.selected then "foreground/0.10" else nil, hover = look.hover,
-        ui.stack{ w = TILE, h = TILE, radius = look.radius(16), fill = "secondaryForeground/0.12", tile },
+        launcherIcon(item, ui.stack{ w = TILE, h = TILE, radius = look.radius(16), fill = "secondaryForeground/0.12", tile }),
         look.text{ text = item.title, size = 12, weight = "medium", maxWidth = width - 2 * CELL_PAD,
             lines = if item.kind == "file" then 2 else 1 } }
 end
@@ -276,7 +289,8 @@ end
 local function gridRow(ctx, m, item, width)
     local columns = math.max(m.launcher.columns, 1)
     local lines = if item.cells[1].kind == "file" then 2 else 1
-    local height = 2 * CELL_PAD + TILE + CELL_GAP + lines * CELL_LINE
+    local indicator = if item.cells[1].running ~= nil then RUNNING_DOT + RUNNING_GAP else 0
+    local height = 2 * CELL_PAD + TILE + CELL_GAP + lines * CELL_LINE + indicator
     local cellWidth = math.max((width - 2 * GRID_PAD - (columns - 1) * GRID_GAP) / columns, 1)
     local row = { key = item.id, w = width, gap = GRID_GAP, pad = GRID_PAD, center = false }
     for _, entry in item.cells do
