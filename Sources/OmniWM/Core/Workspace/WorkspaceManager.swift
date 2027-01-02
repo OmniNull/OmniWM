@@ -128,7 +128,7 @@ final class WorkspaceManager {
     }
 
     var scratchpadState: ScratchpadState {
-        world.scratchpads
+        _read { yield world.scratchpads }
     }
 
     var focusSessionSnapshot: FocusSessionSnapshot {

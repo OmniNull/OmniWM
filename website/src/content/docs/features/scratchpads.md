@@ -32,6 +32,20 @@ Turn on **Settings > Workspaces > Put scratchpads away when you go elsewhere**, 
 
 macOS does not always report who moved focus, so an app that brings one of its own windows forward hides the scratchpad too. An app that becomes active without one of its windows taking focus does not.
 
+## Blurring what's behind
+
+**Unreleased** (available when building from `main`). Turn on **Settings > Workspaces > Blur what's behind an open scratchpad** to blur and dim the display under the revealed scratchpad, so it reads as a layer above your workspace. It is off by default. Click the blurred area to put the scratchpad away.
+
+```lua
+return {
+    scratchpads = {
+        backdrop = { enabled = true, blur = 30, dim = 0.25 },
+    },
+}
+```
+
+Scratchpad windows keep their own size and position. See the [settings reference](/config/settings-reference/#scratchpads).
+
 ## When something asks for a hidden window
 
 When an app comes forward and its window sits in a hidden slot, OmniWM reveals that slot on the workspace you're looking at, with that window in front, as if you had clicked its icon in the slot's pill. That covers clicking a notification or a Dock icon, opening the app from Spotlight, Command-Tab and a link another app opens.

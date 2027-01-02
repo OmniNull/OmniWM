@@ -103,6 +103,10 @@ final class SettingsStore {
         _scratchpadAutoHide
     }
 
+    var scratchpadBackdrop = ScratchpadBackdropSettings.default {
+        didSet { scheduleSave() }
+    }
+
     private static let defaultRuleSet = EffectiveAppRules(configured: SettingsStore.defaultExport.appRules)
     @ObservationIgnored private(set) var ruleSet = SettingsStore.defaultRuleSet
 
@@ -471,6 +475,7 @@ extension SettingsStore {
         island.apply(export.island)
         scratchpadLabels = SettingsStore.normalizedScratchpadLabels(export.scratchpads.labels)
         scratchpadAutoHide = export.scratchpads.autoHide
+        scratchpadBackdrop = (export.scratchpads.backdrop ?? .default).validated
         workspaceBar.applyAppearance(export.workspaceBar, monitorOverrides: export.monitorBarSettings)
 
         appRules = export.appRules

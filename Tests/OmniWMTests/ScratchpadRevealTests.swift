@@ -2335,6 +2335,105 @@ final class ScratchpadRevealTests: XCTestCase {
         XCTAssertEqual(controller.toggleScratchpad(1), .notFound)
     }
 
+    func testBackdropFollowsTheRevealedSlotAndAClickPutsItAway() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let world = WorldView(controller: controller)
+        let token = addFloatingWindow(pid: 971_901, windowId: 971_951, to: fixture)
+        XCTAssertEqual(assign(token, to: 1, in: fixture), .executed)
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+        XCTAssertTrue(world.scratchpadBackdrops().isEmpty)
+        try completeReveal(token, in: fixture)
+        XCTAssertTrue(world.scratchpadBackdrops().isEmpty)
+
+        controller.settings.scratchpadBackdrop.enabled = true
+
+        XCTAssertEqual(world.scratchpadBackdrops(), [
+            DesiredScratchpadBackdrop(
+                monitorId: fixture.monitor.id, frame: fixture.monitor.frame, members: [token],
+                blurRadius: 30, dim: 0.25
+            )
+        ])
+
+        controller.dismissScratchpad(on: fixture.monitor.id)
+
+        XCTAssertNil(controller.workspaceManager.revealedScratchpadIndex())
+        XCTAssertEqual(controller.workspaceManager.hiddenState(for: token)?.isScratchpad, true)
+        XCTAssertTrue(world.scratchpadBackdrops().isEmpty)
+    }
+
+    func testWindowJoiningAnOpenSlotComesForwardOverTheBackdropWithoutFocus() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let recorder = fixture.focusRecorder
+        let tokens = (0 ..< 4).map {
+            addFloatingWindow(pid: 971_905 + pid_t($0), windowId: 971_955 + $0, to: fixture)
+        }
+        XCTAssertEqual(assign(tokens[0], to: 1, in: fixture), .executed)
+        XCTAssertEqual(controller.toggleScratchpad(1), .executed)
+        try completeReveal(tokens[0], in: fixture)
+        recorder.reset()
+
+        func join(_ token: WindowToken) {
+            XCTAssertEqual(
+                controller.assignWindowToScratchpad(token, to: 1, preferredMonitor: fixture.monitor), .executed
+            )
+        }
+        join(tokens[1])
+        XCTAssertEqual(recorder.raisedPIDs, [])
+
+        controller.settings.scratchpadBackdrop.enabled = true
+        join(tokens[2])
+        XCTAssertTrue(controller.ensureScratchpadMembership(tokens[3], in: 1))
+
+        XCTAssertEqual(recorder.raisedPIDs, tokens[2...].map(\.pid))
+        XCTAssertEqual(recorder.focusedWindowIds, [])
+        XCTAssertEqual(controller.workspaceManager.selectedManagedToken, tokens[0])
+    }
+
+    func testBackdropBlocksPointerInputOnlyWhereItIsOnTop() throws {
+        let fixture = try makeFixture()
+        let controller = fixture.controller
+        let registry = controller.ownedWindowRegistry
+        let surfaceId = "scratchpad-backdrop-input-test"
+        let backdropNumber = 971_960
+        let area = fixture.monitor.frame
+        registry.registerWindowNumber(
+            surfaceId: surfaceId,
+            policy: SurfacePolicy(
+                kind: .scratchpadBackdrop, hitTestPolicy: .interactive, capturePolicy: .excluded,
+                suppressesManagedFocusRecovery: false
+            ),
+            windowNumber: backdropNumber, frameProvider: { area }, visibilityProvider: { true }
+        )
+        defer { registry.unregister(surfaceId: surfaceId) }
+        let above = addTilingWindow(pid: 971_909, windowId: 971_961, to: fixture)
+        let point = CGPoint(x: area.midX, y: area.midY)
+        let handler = controller.mouseEventHandler
+
+        XCTAssertFalse(handler.shouldBlockOwnWindowInput(at: point, windowIdUnderPointer: above.windowId))
+        XCTAssertTrue(handler.shouldBlockOwnWindowInput(at: point, windowIdUnderPointer: backdropNumber))
+
+        for (windowOnTop, blocks) in [(backdropNumber, true), (0, true), (above.windowId, false)] {
+            handler.mouseWindowIdProvider = { _ in windowOnTop }
+            XCTAssertEqual(handler.shouldBlockOwnWindowInput(at: point), blocks, "\(windowOnTop)")
+            XCTAssertEqual(handler.shouldBlockOwnWindowGestureInput(at: point), blocks, "\(windowOnTop)")
+        }
+
+        let panelId = "scratchpad-backdrop-panel-test"
+        registry.registerWindowNumber(
+            surfaceId: panelId,
+            policy: SurfacePolicy(
+                kind: .utility, hitTestPolicy: .interactive, capturePolicy: .excluded,
+                suppressesManagedFocusRecovery: false
+            ),
+            windowNumber: 971_962, frameProvider: { area }, visibilityProvider: { true }
+        )
+        defer { registry.unregister(surfaceId: panelId) }
+        XCTAssertTrue(handler.shouldBlockOwnWindowInput(at: point))
+        XCTAssertTrue(handler.shouldBlockOwnWindowGestureInput(at: point))
+    }
+
     private struct Fixture {
         let controller: WMController
         let monitor: Monitor
@@ -2345,6 +2444,7 @@ final class ScratchpadRevealTests: XCTestCase {
     private final class FocusRecorder {
         var focusedWindowIds: [UInt32] = []
         var orderedWindowIds: [UInt32] = []
+        var raisedPIDs: [pid_t] = []
         var omniWMActivations = 0
         var frontmostPID: pid_t?
         var focusedTokenByPID: [pid_t: WindowToken] = [:]
@@ -2354,6 +2454,7 @@ final class ScratchpadRevealTests: XCTestCase {
         func reset() {
             focusedWindowIds.removeAll()
             orderedWindowIds.removeAll()
+            raisedPIDs.removeAll()
         }
     }
 
@@ -2383,7 +2484,10 @@ final class ScratchpadRevealTests: XCTestCase {
                     focusRecorder.frontmostPID = pid
                     focusRecorder.focusedWindowIds.append(windowId)
                 },
-                raiseWindow: { _ in },
+                raiseWindow: { element in
+                    var pid: pid_t = 0
+                    if AXUIElementGetPid(element, &pid) == .success { focusRecorder.raisedPIDs.append(pid) }
+                },
                 orderWindow: { windowId in
                     focusRecorder.orderedWindowIds.append(windowId)
                 }

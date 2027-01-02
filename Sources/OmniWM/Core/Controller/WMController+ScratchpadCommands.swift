@@ -61,6 +61,8 @@ extension WMController {
                 captureGeometry: false,
                 focusOrigin: focusOrigin
             )
+        } else {
+            bringForwardOverScratchpadBackdrop(token)
         }
 
         if transitionedFromTiling {

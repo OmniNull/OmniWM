@@ -1158,6 +1158,33 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
         XCTAssertNotEqual(column.width, width)
     }
 
+    func testAnEdgeDoubleClickReachesAWindowAboveTheScratchpadBackdrop() throws {
+        let fixture = try makeFixture(pid: 941_033)
+        let token = fixture.tokens[1]
+        let column = try fixture.column(token)
+        let width = column.width
+        let edge = try fixture.rightEdge(token)
+        let registry = fixture.controller.ownedWindowRegistry
+        let area = fixture.monitor.frame
+        registry.registerWindowNumber(
+            surfaceId: "double-click-backdrop-test",
+            policy: SurfacePolicy(
+                kind: .scratchpadBackdrop, hitTestPolicy: .interactive, capturePolicy: .excluded,
+                suppressesManagedFocusRecovery: false
+            ),
+            windowNumber: 941_999, frameProvider: { area }, visibilityProvider: { true }
+        )
+        defer { registry.unregister(surfaceId: "double-click-backdrop-test") }
+
+        fixture.handler.mouseWindowIdProvider = { _ in 941_999 }
+        XCTAssertFalse(fixture.doubleClick(at: edge))
+        XCTAssertEqual(column.width, width)
+
+        fixture.handler.mouseWindowIdProvider = { _ in token.windowId }
+        XCTAssertTrue(fixture.doubleClick(at: edge))
+        XCTAssertNotEqual(column.width, width)
+    }
+
     func testAFloatingPanelOverAnEdgeIsTheWindowOnTopButTheDockAndMenuBarAreNot() {
         func window(
             _ id: Int,

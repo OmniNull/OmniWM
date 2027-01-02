@@ -680,6 +680,9 @@ Scratchpad behavior and optional labels for the ten scratchpad slots. A label re
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `autoHide` *(optional)* | boolean | `false` | Parks the revealed scratchpad when a window outside it takes focus, and leaves that window focused. See [Hiding when you focus another window](/features/scratchpads/#hiding-when-you-focus-another-window). |
+| `backdrop.enabled` *(optional)* | boolean | `false` | **Unreleased** (available when building from `main`). Blurs and dims the display behind the revealed scratchpad. See [Blurring what's behind](/features/scratchpads/#blurring-whats-behind). |
+| `backdrop.blur` *(optional)* | float | `30` | **Unreleased**. Blur radius behind the scratchpad, from `0` to `100`. |
+| `backdrop.dim` *(optional)* | float | `0.25` | **Unreleased**. How far the background moves toward black, from `0` to `1`. |
 | `labels` | table | `{}` | Slot number (`1`–`10`) → label string. |
 
 ```lua

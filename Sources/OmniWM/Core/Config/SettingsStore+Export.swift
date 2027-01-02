@@ -2,6 +2,13 @@
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
 extension SettingsStore {
+    private var exportedScratchpads: SettingsExport.Scratchpads {
+        .init(
+            labels: scratchpadLabels, autoHide: scratchpadAutoHide,
+            backdrop: scratchpadBackdrop == .default ? nil : scratchpadBackdrop
+        )
+    }
+
     func toExport() -> SettingsExport {
         var export = SettingsExport(
             hotkeysEnabled: hotkeysEnabled, capsLockTapEnabled: capsLockTapEnabled,
@@ -21,7 +28,7 @@ extension SettingsStore {
             hyperKeyModifiers: hyperKeyModifiers,
             workspaceBar: workspaceBar.export(),
             island: island.export(),
-            scratchpads: SettingsExport.Scratchpads(labels: scratchpadLabels, autoHide: scratchpadAutoHide),
+            scratchpads: exportedScratchpads,
             monitorBarSettings: workspaceBar.monitorOverrides,
             appRules: appRules,
             monitorOrientationSettings: monitors.orientationOverrides,

@@ -779,6 +779,38 @@ final class LiveTitleBarDragTests: NiriInteractionTestCase {
         XCTAssertNotEqual(fixture.landingOrder(), [0, 1, 2, 3].map { fixture.tokens[$0] })
     }
 
+    func testATitleBarPressReachesAWindowAboveTheScratchpadBackdrop() throws {
+        let fixture = try makeFixture(pid: 938_014)
+        let token = fixture.tokens[1]
+        let handler = fixture.handler
+        let registry = fixture.controller.ownedWindowRegistry
+        let area = fixture.monitor.frame
+        registry.registerWindowNumber(
+            surfaceId: "title-bar-backdrop-test",
+            policy: SurfacePolicy(
+                kind: .scratchpadBackdrop, hitTestPolicy: .interactive, capturePolicy: .excluded,
+                suppressesManagedFocusRecovery: false
+            ),
+            windowNumber: 938_999, frameProvider: { area }, visibilityProvider: { true }
+        )
+        defer { registry.unregister(surfaceId: "title-bar-backdrop-test") }
+        handler.pressedMouseButtonsProvider = { MouseEventHandler.MouseButton.left.pressedMask }
+        let start = try fixture.frame(token)
+        fixture.reported.frame = start
+        handler.nativeWindowFrameProvider = { _ in start }
+        let press = CGPoint(x: start.midX, y: start.maxY - Fixture.titleBarInset)
+        let dragged = CGPoint(x: press.x + 5, y: press.y)
+
+        for (windowOnTop, tracksDrag) in [(938_999, false), (token.windowId, true)] {
+            handler.mouseWindowIdProvider = { _ in windowOnTop }
+            XCTAssertFalse(handler.receiveTapMouseDown(at: press, modifiers: []))
+            XCTAssertEqual(handler.state.nativeTitleBarDragFallbackToken == token, tracksDrag, "\(windowOnTop)")
+            handler.dispatchMouseDragged(at: dragged)
+            handler.dispatchAnnotatedLeftMouseDragged(at: dragged, windowIdUnderPointer: windowOnTop)
+            XCTAssertEqual(handler.state.nativeTitleBarDrag?.token == token, tracksDrag, "\(windowOnTop)")
+        }
+    }
+
     func testTheHoverDelayTimerMovesTheColumnWhileThePointerKeepsMovingOverTheTarget() throws {
         let fixture = try makeFixture(pid: 938_013, hoverDelay: 0.12)
         let clock = DragClock()

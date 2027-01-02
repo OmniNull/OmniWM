@@ -228,7 +228,10 @@ extension WMController {
         if wasParked {
             return !isRevealed || showJoinedScratchpadWindow(entry, in: index)
         }
-        guard !isRevealed else { return true }
+        guard !isRevealed else {
+            bringForwardOverScratchpadBackdrop(entry.token)
+            return true
+        }
         if arrival == .intoRevealedSlot,
            workspaceManager.revealedScratchpadIndex() == nil,
            workspaceManager.setRevealedScratchpad(index)
