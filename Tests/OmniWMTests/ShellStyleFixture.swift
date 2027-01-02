@@ -41,11 +41,15 @@ enum ShellStyleFixture {
         return directory.appendingPathComponent(name, isDirectory: true)
     }
 
+    static func keepFonts(of source: URL) throws {
+        _ = try ShellFontFixture.fonts()
+        _ = ShellFontLibrary.shared.fonts(in: ShellFontLibrary.folders([source]))
+    }
+
     @discardableResult
     static func install(_ name: String, into shell: URL, from directory: URL = directory) throws -> URL {
         let source = try source(name, in: directory)
-        _ = try ShellFontFixture.fonts()
-        _ = ShellFontLibrary.shared.fonts(in: ShellFontLibrary.folders([source]))
+        try keepFonts(of: source)
         let target = shell.appendingPathComponent(name, isDirectory: true)
         try FileManager.default.createDirectory(at: shell, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: source, to: target)

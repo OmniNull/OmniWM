@@ -20,6 +20,11 @@ extension CommunityCatalogTests {
         flexRecipes: FlexRecipeStore? = nil, session: URLSession = .shared,
         openPage: @escaping (URL) -> Void = { _ in }
     ) async throws -> CommunityStore {
+        if official != nil {
+            for style in try ShellStyleFixture.names() {
+                try ShellStyleFixture.keepFonts(of: ShellStyleFixture.source(style))
+            }
+        }
         _ = ShellDefaults.sync(into: context.shell)
         try await context.configuration.refresh()
         try writeIndex(packages, in: context)
