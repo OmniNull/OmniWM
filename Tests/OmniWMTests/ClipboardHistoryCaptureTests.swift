@@ -102,6 +102,51 @@ final class ClipboardHistoryCaptureTests: XCTestCase {
         XCTAssertEqual(capture.contents.map(\.kind), [.text])
     }
 
+    @MainActor
+    func testAWriteIsKnownByItsCountUntilSomeoneElseWrites() throws {
+        let name = NSPasteboard.Name(UUID().uuidString)
+        let board = NSPasteboard(name: name)
+        defer { board.releaseGlobally() }
+        let files = ["/tmp/first.txt", "/tmp/second.txt"].map { URL(fileURLWithPath: $0) }
+        let texts = ["first", "second"]
+        let type = NSPasteboard.PasteboardType.self
+        let items = [
+            item(texts.map { Data($0.utf8) }, kind: .text, type: type.string),
+            item(files.map(\.dataRepresentation), kind: .fileURL, type: type.fileURL)
+        ]
+
+        for item in items {
+            let count = try XCTUnwrap(ClipboardHistoryPasteboard.write(item, to: board))
+            XCTAssertEqual(board.changeCount, count)
+            XCTAssertEqual(board.pasteboardItems?.count, item.contents.count)
+            XCTAssertNotNil(board.string(forType: ClipboardHistoryPasteboard.markerType))
+            let other = NSPasteboard(name: name)
+            other.clearContents()
+            XCTAssertNotEqual(board.changeCount, count)
+        }
+        XCTAssertEqual(ClipboardHistoryPasteboard.write(item([], kind: .text, type: type.string), to: board), nil)
+
+        let count = try XCTUnwrap(ClipboardHistoryPasteboard.write(items[1], to: board))
+        XCTAssertEqual(board.readObjects(forClasses: [NSURL.self]) as? [URL], files)
+        XCTAssertEqual(board.changeCount, count)
+        let plain = try XCTUnwrap(ClipboardHistoryPasteboard.writePlainText(texts[0], from: items[0], to: board))
+        XCTAssertEqual(board.changeCount, plain)
+        XCTAssertEqual(board.string(forType: .string), texts[0])
+    }
+
+    private func item(
+        _ parts: [Data], kind: ClipboardContentKind, type: NSPasteboard.PasteboardType
+    ) -> ClipboardHistoryItem {
+        ClipboardHistoryItem(
+            id: UUID(),
+            contents: parts.enumerated().map { index, data in
+                ClipboardHistoryContent(itemIndex: index, type: type.rawValue, kind: kind, data: data)
+            },
+            title: "", sourceBundleIdentifier: "org.example.source", firstCopiedAt: .distantPast,
+            lastCopiedAt: .distantPast, numberOfCopies: 1, digest: "", byteCount: 0, kind: kind
+        )
+    }
+
     private func configuration(
         maxItemBytes: Int = 1_024,
         ignoredTypes: Set<String> = []

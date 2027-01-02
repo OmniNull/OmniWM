@@ -449,10 +449,10 @@ extension CommandPaletteActionExecutor {
         case let .command(controller, command):
             reportCommandResult(environment.performCommand(controller, command), for: command)
         case let .paste(controller, changeCount):
-            guard environment.pasteboardChangeCount() == changeCount,
-                  !environment.isLockScreenActive(controller),
+            guard !environment.isLockScreenActive(controller),
                   environment.isAccessibilityTrusted(),
-                  !(environment.isSecureInputActive() && controller.settings.pausePalettePasteDuringSecureInput)
+                  !(environment.isSecureInputActive() && controller.settings.pausePalettePasteDuringSecureInput),
+                  environment.pasteboardChangeCount() == changeCount
             else {
                 return
             }

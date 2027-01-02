@@ -210,7 +210,6 @@ extension CommandPaletteController {
                case let .clipboard(id)? = selectedItemID,
                keyboardSelectionTrigger(for: trigger) == .alternate
             {
-                // A paste queued before search completed must not use new clipboard content.
                 guard let original = priorClipboardItems.first(where: { $0.id == id }),
                       clipboardItems.contains(original)
                 else {

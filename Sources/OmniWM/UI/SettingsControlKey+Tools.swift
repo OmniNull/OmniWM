@@ -156,10 +156,9 @@ extension SettingsControlKey {
             section: .commandPalette, tint: .mint
         ),
         .palettePasteOnEnter: Info(
-            title: "Paste clipboard results with Enter", short: "Paste on Enter", icon: "doc.on.clipboard",
-            undo: "Palette", anchors: ["Paste on Enter"],
-            words: ["clipboard", "copy", "paste", "shift enter"],
-            caption: "Enter pastes; the alternate shortcut (Shift + Enter by default) copies. Off swaps those actions. Clicking a row copies; its Paste button pastes.",
+            title: "Paste with Enter", icon: "doc.on.clipboard", undo: "Palette", anchors: ["Paste with Enter"],
+            words: ["clipboard history", "copy", "return"],
+            caption: "Enter pastes into the app you came from, and Shift + Enter copies. A click still copies.",
             section: .commandPalette, tint: .mint
         ),
         .tileSettings: Info(
