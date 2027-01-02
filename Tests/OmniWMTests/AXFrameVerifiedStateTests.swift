@@ -128,17 +128,112 @@ final class AXFrameVerifiedStateTests: XCTestCase {
         ).request).verify)
     }
 
-    func testSkippingSizeRequiresAnExactLiveMatch() {
-        let target = CGRect(x: 10, y: 20, width: 640, height: 480)
+    func testSkippingSizeRequiresALiveMatchWithinTolerance() {
+        let target = CGRect(x: 10, y: 20, width: 1506.5, height: 1248)
+        let rounded = CGRect(x: 90, y: 20, width: 1506, height: 1248)
         let smaller = target.insetBy(dx: target.width / 4, dy: 0)
         let larger = target.insetBy(dx: 0, dy: -target.height / 4)
-        let almost = target.insetBy(dx: FrameTolerance.frameWrite / 4, dy: 0)
+        let onePointOff = target.insetBy(dx: FrameTolerance.frameWrite / 2, dy: 0)
         XCTAssertEqual(AXWindowService.frameWriteOrder(currentFrame: target, targetFrame: target), .sizeThenPosition)
-        for current in [nil, smaller, larger, almost] {
+        for current in [target, rounded] {
+            XCTAssertEqual(AXWindowService.frameWriteOrder(
+                currentFrame: current, targetFrame: target, canSkipMatchingSize: true
+            ), .positionWithMatchingSize)
+        }
+        for current in [nil, smaller, larger, onePointOff] {
             XCTAssertNotEqual(AXWindowService.frameWriteOrder(
                 currentFrame: current, targetFrame: target, canSkipMatchingSize: true
             ), .positionWithMatchingSize)
         }
+    }
+
+    func testUnverifiedSizeWriteIsCheckedOnTheNextFrameInsteadOfRepeated() throws {
+        let manager = AXManager()
+        let ledger = manager.frameLedger
+        let window = AXWindowRef(element: AXUIElementCreateApplication(getpid()), windowId: 467_508)
+        let id = window.windowId
+        let first = CGRect(x: 10, y: 20, width: 1506.5, height: 1248)
+        let reveal = try assumedRequest(ledger, window: window, frame: first, components: .all)
+        _ = ledger.handleFrameApplyResults([success(for: reveal)])
+        XCTAssertNil(ledger.trustedVerifiedSize(for: id))
+
+        let second = first.offsetBy(dx: 40, dy: 0)
+        let parts = manager.animationFrameComponents(for: id, targetFrame: second)
+        XCTAssertEqual(parts, .all)
+        let request = try assumedRequest(ledger, window: window, frame: second, components: parts)
+        XCTAssertEqual(request.currentFrameHint, first)
+        XCTAssertTrue(AXWindowService.readsFrameBeforeWriting(
+            second, currentFrameHint: request.currentFrameHint, components: parts, verify: request.verify
+        ))
+        let live = CGRect(x: 10, y: 20, width: 1506, height: 1248)
+        let order = AXWindowService.frameWriteOrder(
+            currentFrame: live, targetFrame: second, canSkipMatchingSize: true
+        )
+        _ = ledger.handleFrameApplyResults([success(for: request, writeOrder: order, matchedSize: live.size)])
+        XCTAssertEqual(
+            manager.animationFrameComponents(for: id, targetFrame: second.offsetBy(dx: 40, dy: 0)), .position
+        )
+    }
+
+    func testMatchingSizeRecordsTheLiveSizeInsteadOfTheTarget() throws {
+        let manager = AXManager()
+        let ledger = manager.frameLedger
+        let window = AXWindowRef(element: AXUIElementCreateApplication(getpid()), windowId: 467_509)
+        let id = window.windowId
+        let target = CGRect(x: 10, y: 20, width: 1506.5, height: 1248)
+        let live = CGSize(width: 1506, height: 1248)
+        let request = try assumedRequest(ledger, window: window, frame: target, components: .all)
+        _ = ledger.handleFrameApplyResults([
+            success(for: request, writeOrder: .positionWithMatchingSize, matchedSize: live)
+        ])
+        XCTAssertEqual(ledger.trustedVerifiedSize(for: id), live)
+        XCTAssertEqual(ledger.lastAppliedFrame(for: id), CGRect(origin: target.origin, size: live))
+
+        let moved = target.offsetBy(dx: 40, dy: 0)
+        let move = try assumedRequest(ledger, window: window, frame: moved, components: .position)
+        _ = ledger.handleFrameApplyResults([success(for: move)])
+        XCTAssertEqual(ledger.trustedVerifiedSize(for: id), live)
+
+        let onePointWider = CGRect(x: 50, y: 20, width: 1507, height: 1248)
+        XCTAssertEqual(manager.animationFrameComponents(for: id, targetFrame: onePointWider), .all)
+    }
+
+    func testFrameIsReadBeforeWritingOnlyWhenTheReadCanHelp() {
+        let target = CGRect(x: 10, y: 20, width: 1506.5, height: 1248)
+        let moved = target.offsetBy(dx: 40, dy: 0)
+        let resized = target.insetBy(dx: 40, dy: 0)
+        func reads(_ hint: CGRect?, _ components: AXFrameComponents = .all, verify: Bool = false) -> Bool {
+            AXWindowService.readsFrameBeforeWriting(
+                target, currentFrameHint: hint, components: components, verify: verify
+            )
+        }
+        XCTAssertTrue(reads(nil))
+        XCTAssertTrue(reads(nil, verify: true))
+        XCTAssertTrue(reads(moved))
+        XCTAssertFalse(reads(moved, verify: true))
+        XCTAssertFalse(reads(resized))
+        XCTAssertFalse(reads(nil, .position))
+        XCTAssertFalse(reads(moved, .size))
+    }
+
+    func testMatchingHeightKeepsTheWrittenTopEdge() throws {
+        let ledger = AXFrameApplicationLedger()
+        let window = AXWindowRef(element: AXUIElementCreateApplication(getpid()), windowId: 467_510)
+        let target = CGRect(x: 10, y: 20, width: 1506, height: 1248.5)
+        let live = CGSize(width: 1506, height: 1248)
+        let request = try assumedRequest(ledger, window: window, frame: target, components: .all)
+        _ = ledger.handleFrameApplyResults([
+            success(for: request, writeOrder: .positionWithMatchingSize, matchedSize: live)
+        ])
+        let applied = try XCTUnwrap(ledger.lastAppliedFrame(for: window.windowId))
+        XCTAssertEqual(applied, CGRect(x: 10, y: 20.5, width: 1506, height: 1248))
+        XCTAssertEqual(applied.maxY, target.maxY)
+
+        let onePointLower = CGRect(x: 10, y: 19.5, width: 1506, height: 1248)
+        XCTAssertNotNil(ledger.prepareFrameApplication(
+            .init(pid: getpid(), window: window, frame: onePointLower, components: .position),
+            isRetry: false, verify: false, terminalObserver: nil
+        ).request)
     }
 
     func testSuppressionDiscardsAnInFlightMatchingSize() throws {
@@ -305,7 +400,8 @@ final class AXFrameVerifiedStateTests: XCTestCase {
     private func success(
         for request: AXFrameApplicationRequest,
         observedFrame: CGRect? = nil,
-        writeOrder: AXFrameWriteOrder = .sizeThenPosition
+        writeOrder: AXFrameWriteOrder = .sizeThenPosition,
+        matchedSize: CGSize? = nil
     ) -> AXFrameApplyResult {
         AXFrameApplyResult(
             requestId: request.requestId,
@@ -320,7 +416,8 @@ final class AXFrameVerifiedStateTests: XCTestCase {
                 sizeError: .success,
                 positionError: .success,
                 failureReason: nil,
-                components: request.components
+                components: request.components,
+                matchedSize: matchedSize
             ),
             traceRequestId: request.traceRequestId
         )

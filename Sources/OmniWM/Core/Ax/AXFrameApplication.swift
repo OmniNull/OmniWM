@@ -72,6 +72,7 @@ struct AXFrameWriteResult: Equatable, Sendable {
     let positionError: AXError
     let failureReason: AXFrameWriteFailureReason?
     let components: AXFrameComponents
+    let matchedSize: CGSize?
 
     init(
         observedFrame: CGRect?,
@@ -79,7 +80,8 @@ struct AXFrameWriteResult: Equatable, Sendable {
         sizeError: AXError,
         positionError: AXError,
         failureReason: AXFrameWriteFailureReason?,
-        components: AXFrameComponents = .all
+        components: AXFrameComponents = .all,
+        matchedSize: CGSize? = nil
     ) {
         self.observedFrame = observedFrame
         self.writeOrder = writeOrder
@@ -87,6 +89,7 @@ struct AXFrameWriteResult: Equatable, Sendable {
         self.positionError = positionError
         self.failureReason = failureReason
         self.components = components
+        self.matchedSize = matchedSize
     }
 
     var isVerifiedSuccess: Bool {

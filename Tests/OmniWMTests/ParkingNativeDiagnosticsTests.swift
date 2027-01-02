@@ -48,11 +48,17 @@ final class ParkingNativeDiagnosticsTests: XCTestCase {
         }
     }
 
-    func testPreWriteReadTimingOnlyCoversAnUnhintedWholeFrameWrite() {
+    func testPreWriteReadTimingOnlyCoversWholeFrameWritesWithoutATrustedSize() {
         let window = AXWindowRef(element: AXUIElementCreateApplication(999_991), windowId: 999_992)
         let frame = CGRect(x: 0, y: 0, width: 800, height: 600)
-        let hinted = AXWindowService.setFrameTraced(window, frame: frame, currentFrameHint: frame, verify: false)
+        let resized = frame.insetBy(dx: 40, dy: 0)
+        let hinted = AXWindowService.setFrameTraced(window, frame: frame, currentFrameHint: resized, verify: false)
         XCTAssertEqual(hinted.timing.preReadNs, 0)
+        let verified = AXWindowService.setFrameTraced(window, frame: frame, currentFrameHint: frame)
+        XCTAssertEqual(verified.timing.preReadNs, 0)
+        let repeated = AXWindowService.setFrameTraced(window, frame: frame, currentFrameHint: frame, verify: false)
+        XCTAssertGreaterThan(repeated.timing.preReadNs, 0)
+        XCTAssertEqual(repeated.result.writeOrder, .sizeThenPosition)
         for component: AXFrameComponents in [.position, .size] {
             let partial = AXWindowService.setFrameTraced(window, frame: frame, components: component, verify: false)
             XCTAssertEqual(partial.timing.preReadNs, 0)

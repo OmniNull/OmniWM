@@ -65,6 +65,10 @@ struct AXAppliedFrameState {
             if !writeResult.components.contains(.size), let priorState {
                 composedFrame.size = priorState.frame.size
             }
+            if let matchedSize = writeResult.matchedSize {
+                composedFrame.origin.y = confirmedFrame.maxY - matchedSize.height
+                composedFrame.size = matchedSize
+            }
             appliedFrame = composedFrame
         }
         return Self(
