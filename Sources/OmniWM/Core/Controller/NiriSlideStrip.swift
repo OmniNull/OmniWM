@@ -28,7 +28,7 @@ struct NiriSlideStrip {
     }
 
     nonisolated static let sizeTolerance: CGFloat = 1.5
-    static let parkedReveal: CGFloat = 2
+    nonisolated static let parkedReveal: CGFloat = 2
 
     let area: CGRect
     let scale: CGFloat

@@ -130,6 +130,169 @@ final class StopWindowRecoveryTests: XCTestCase {
         }
     }
 
+    func testAnIgnoredParkedWindowIsPutBackAndKeptUntilThatWorked() async throws {
+        let fixture = try Fixture()
+        let lifecycle = fixture.controller.serviceLifecycleManager
+        defer { lifecycle.stop() }
+        let app = fixture.releasedApp()
+        let (visible, parked, rejected) = (fixture.track(0), fixture.track(1), fixture.track(2))
+        for token in [parked, rejected] { fixture.hide(token, reason: .workspaceInactive) }
+        let current = CGRect(x: 2000, y: -100, width: 300, height: 200)
+        let expected = lifecycle.stopWindowTargets().first { $0.token == parked }?.destination(for: current)
+        for token in [visible, rejected] { try fixture.retire(token, ignored: token == visible) }
+        XCTAssertTrue(fixture.releases.isEmpty)
+
+        try fixture.retire(parked, ignored: true)
+        await app.waitForAttempt()
+        lifecycle.putBackReleasedWindow(parked)
+        app.finish(failure: StopRestorationError.positionRefused.rawValue)
+        await app.waitForAnswer()
+        XCTAssertEqual(app.attempts.count, 1, "one try at a time")
+
+        lifecycle.putBackReleasedWindow(parked)
+        await app.waitForAttempt()
+        app.finish(failure: nil)
+        await app.waitForAnswer()
+        lifecycle.putBackReleasedWindow(parked)
+        XCTAssertTrue(lifecycle.stopWindowTargets().isEmpty)
+        XCTAssertEqual(app.attempts.map(\.token), [parked, parked])
+        XCTAssertEqual(app.attempts.map { $0.destination(for: current) }, [expected, expected])
+        XCTAssertTrue(app.attempts.allSatisfy { $0.release != nil })
+    }
+
+    func testAReturnEndsOnceItsWindowIsManagedAgain() async throws {
+        let fixture = try Fixture()
+        let lifecycle = fixture.controller.serviceLifecycleManager
+        defer { lifecycle.stop() }
+        let app = fixture.releasedApp()
+        let token = fixture.track(0)
+        fixture.hide(token, reason: .workspaceInactive)
+        try fixture.retire(token, ignored: true)
+        let waiting = try XCTUnwrap(fixture.releases[token]?.attempt)
+        fixture.readmit(0)
+        app.answersAtOnce = true
+        await waiting.value
+        XCTAssertTrue(app.attempts.isEmpty)
+        app.answersAtOnce = false
+
+        fixture.hide(token, reason: .workspaceInactive)
+        try fixture.retire(token, ignored: true)
+        await app.waitForAttempt()
+        app.finish(failure: StopRestorationError.positionRefused.rawValue)
+        await app.waitForAnswer()
+        fixture.readmit(0)
+        try fixture.retire(token, ignored: false)
+        XCTAssertTrue(lifecycle.stopWindowTargets().isEmpty)
+    }
+
+    func testALateAnswerDoesNotEndANewerReturn() async throws {
+        let fixture = try Fixture()
+        let lifecycle = fixture.controller.serviceLifecycleManager
+        defer { lifecycle.stop() }
+        let app = fixture.releasedApp()
+        let token = fixture.track(0)
+        fixture.hide(token, reason: .workspaceInactive)
+        try fixture.retire(token, ignored: true)
+        await app.waitForAttempt()
+        fixture.readmit(0)
+        fixture.hide(token, reason: .workspaceInactive)
+        try fixture.retire(token, ignored: true)
+        await app.waitForAttempt()
+
+        app.finish(failure: nil)
+        await app.waitForAnswer()
+        XCTAssertNotNil(fixture.releases[token])
+        app.finish(failure: nil)
+        await app.waitForAnswer()
+        XCTAssertNil(fixture.releases[token])
+        XCTAssertEqual(app.cancellations, [true, false])
+    }
+
+    func testAReturnAimsAtTheDisplaysConnectedWhenItIsSent() async throws {
+        let fixture = try Fixture()
+        let lifecycle = fixture.controller.serviceLifecycleManager
+        defer { lifecycle.stop() }
+        let app = fixture.releasedApp()
+        let token = fixture.track(0)
+        fixture.hide(token, reason: .workspaceInactive)
+        try fixture.retire(token, ignored: true)
+        let other = Monitor(
+            id: .init(displayId: 697), displayId: 697,
+            frame: CGRect(x: 0, y: 0, width: 600, height: 500),
+            visibleFrame: CGRect(x: 0, y: 0, width: 600, height: 480), hasNotch: false, name: "Other"
+        )
+        fixture.manager.applyMonitorConfigurationChange([other])
+        await app.waitForAttempt()
+        XCTAssertEqual(app.attempts.map(\.visibleFrame), [other.visibleFrame])
+        XCTAssertEqual(app.attempts.first?.release?.displays, [other])
+        app.finish(failure: nil)
+    }
+
+    func testQuittingTakesOverAReturnThatIsStillWaiting() async throws {
+        let fixture = try Fixture()
+        let lifecycle = fixture.controller.serviceLifecycleManager
+        defer { lifecycle.stop() }
+        let app = fixture.releasedApp()
+        let (sent, unsent) = (fixture.track(0), fixture.track(1))
+        for token in [sent, unsent] { fixture.hide(token, reason: .workspaceInactive) }
+        try fixture.retire(sent, ignored: true)
+        await app.waitForAttempt()
+        try fixture.retire(unsent, ignored: true)
+        let waiting = try XCTUnwrap(fixture.releases[unsent]?.attempt)
+        XCTAssertEqual(Set(lifecycle.stopWindowTargets().map(\.token)), [sent, unsent])
+        app.answersAtOnce = true
+        await waiting.value
+        app.finish(failure: StopRestorationError.positionRefused.rawValue)
+        await app.waitForAnswer()
+        XCTAssertEqual(app.attempts.map(\.token), [sent])
+        XCTAssertEqual(app.cancellations, [true])
+    }
+
+    func testARememberedParkTargetCountsEvenBeforeItIsVerified() throws {
+        let fixture = try Fixture()
+        defer { fixture.controller.serviceLifecycleManager.stop() }
+        let token = fixture.track(0)
+        fixture.hide(token, reason: .workspaceInactive)
+        let entry = try XCTUnwrap(fixture.manager.entry(for: token))
+        let parked = CGRect(x: 999, y: 300, width: 300, height: 200)
+        fixture.controller.axManager.markParkPending(AXFrameApplicationTarget(
+            pid: token.pid, window: try XCTUnwrap(entry.axRef), frame: parked
+        ))
+        XCTAssertNil(fixture.controller.axManager.verifiedParkFrame(for: token.windowId))
+        XCTAssertEqual(fixture.controller.serviceLifecycleManager.parkedWindow(entry)?.parkedFrame, parked)
+    }
+
+    func testQuittingUnhidesAnAppOnlyForWindowsOmniWMStillManages() async throws {
+        for managesOne in [false, true] {
+            let fixture = try Fixture()
+            let lifecycle = fixture.controller.serviceLifecycleManager
+            defer { lifecycle.stop() }
+            let (ignored, managed) = (fixture.track(0), fixture.track(1))
+            fixture.hide(ignored, reason: .workspaceInactive)
+            if managesOne { fixture.hide(managed, reason: .workspaceInactive) }
+            try fixture.retire(ignored, ignored: true)
+            var reveals = 0
+            var restores: Set<WindowToken> = []
+            await lifecycle.recoverStopWindows(
+                lifecycle.stopWindowTargets(), deadline: 100,
+                operations: StopRecoveryOperations(
+                    hasContext: { _ in true },
+                    reveal: { _, _ in
+                        reveals += 1
+                        return true
+                    },
+                    restore: { target, _ in
+                        restores.insert(target.token)
+                        return StopWindowOutcome(target: target)
+                    }
+                )
+            )
+            XCTAssertEqual(reveals, managesOne ? 1 : 0)
+            XCTAssertEqual(restores, managesOne ? [ignored, managed] : [ignored])
+            XCTAssertTrue(fixture.releases.isEmpty)
+        }
+    }
+
     func testMissingContextOrRefusedAppLeavesParkingStateIntact() async throws {
         for hasContext in [false, true] {
             let fixture = try Fixture()
@@ -150,6 +313,45 @@ final class StopWindowRecoveryTests: XCTestCase {
             await lifecycle.recoverStopWindows(lifecycle.stopWindowTargets(), deadline: 100, operations: operations)
             XCTAssertNotNil(fixture.manager.entry(for: token)?.hiddenState)
             XCTAssertEqual(revealCount, 1)
+        }
+    }
+
+    @MainActor
+    private final class ReleasedApp {
+        var answersAtOnce = false
+        private(set) var attempts: [StopWindowTarget] = []
+        private(set) var cancellations: [Bool] = []
+        private var answers: [CheckedContinuation<String?, Never>] = []
+        private var attempt = XCTestExpectation(description: "a window is sent back")
+        private var answer = XCTestExpectation(description: "the app has answered")
+
+        func putBack(_ target: StopWindowTarget) async -> StopWindowOutcome {
+            attempts.append(target)
+            attempt.fulfill()
+            let failure = answersAtOnce ? nil : await withCheckedContinuation { answers.append($0) }
+            cancellations.append(Task.isCancelled)
+            answer.fulfill()
+            return StopWindowOutcome(target: target, failure: failure)
+        }
+
+        func finish(failure: String?) {
+            guard !answers.isEmpty else { return XCTFail("no window was sent back") }
+            answers.removeFirst().resume(returning: failure)
+        }
+
+        func waitForAttempt() async {
+            await wait(for: attempt)
+            attempt = XCTestExpectation(description: attempt.expectationDescription)
+        }
+
+        func waitForAnswer() async {
+            await wait(for: answer)
+            answer = XCTestExpectation(description: answer.expectationDescription)
+        }
+
+        private func wait(for event: XCTestExpectation) async {
+            let result = await XCTWaiter.fulfillment(of: [event], timeout: failureBound)
+            XCTAssertEqual(result, .completed, event.expectationDescription)
         }
     }
 
@@ -201,6 +403,27 @@ final class StopWindowRecoveryTests: XCTestCase {
 
         func hide(_ token: WindowToken, reason: HiddenReason) {
             manager.setHiddenState(hidden(reason), for: token)
+        }
+
+        var releases: [WindowToken: ReleasedWindows.Release] {
+            controller.axManager.releasedWindows.releases
+        }
+
+        func releasedApp() -> ReleasedApp {
+            let app = ReleasedApp()
+            controller.axManager.releasedWindows.putBack = { await app.putBack($0) }
+            return app
+        }
+
+        func readmit(_ index: Int) {
+            controller.axEventHandler.finishAdmissionRetryAfterTracking(windowId: UInt32(track(index).windowId))
+        }
+
+        func retire(_ token: WindowToken, ignored: Bool) throws {
+            controller.axEventHandler.retireManagedWindowAfterDecisionRejection(
+                try XCTUnwrap(manager.entry(for: token)), ignored: ignored
+            )
+            XCTAssertNil(manager.entry(for: token))
         }
     }
 }

@@ -202,25 +202,21 @@ private struct RuleActions: View {
                 .pickerStyle(.segmented).labelsHidden().frame(maxWidth: 320)
             }
             .settingsField(.appRules, row: row, leaf: "layout")
-            Divider()
-            destination
-            if draft.assignToWorkspaceEnabled {
-                HStack {
-                    Text("Apply to every new matching window")
-                    Spacer()
-                    Toggle("Every new matching window", isOn: $draft.assignToWorkspaceForAllWindows)
-                        .settingsSwitch()
-                }
-                .settingsField(.appRules, row: row, leaf: "assignToWorkspaceForAllWindows")
+            if ignores {
+                SettingsCaption(
+                    "Let the app manage these windows. OmniWM won’t move, resize or hide them "
+                        + "when you switch workspaces or change displays."
+                )
             }
-            if draft.scratchpadEnabled { SettingsCaption("Scratchpad windows float.") }
-            if let error = draft.scratchpadError { Text(error).foregroundStyle(.red) }
+            Divider()
+            placement.disabled(ignores)
             Divider()
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) { buttons }
                 VStack(spacing: 8) { buttons }
             }
-            switch detail {
+            .disabled(ignores)
+            switch ignores ? nil : detail {
             case .size:
                 RuleSize(draft: $draft, row: row)
             case .border:
@@ -234,6 +230,25 @@ private struct RuleActions: View {
         .padding(SettingsPanel.padding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .settingsPanel(tint: .mint)
+    }
+
+    private var ignores: Bool {
+        draft.layoutAction == .ignore
+    }
+
+    @ViewBuilder private var placement: some View {
+        destination
+        if draft.assignToWorkspaceEnabled {
+            HStack {
+                Text("Apply to every new matching window")
+                Spacer()
+                Toggle("Every new matching window", isOn: $draft.assignToWorkspaceForAllWindows)
+                    .settingsSwitch()
+            }
+            .settingsField(.appRules, row: row, leaf: "assignToWorkspaceForAllWindows")
+        }
+        if draft.scratchpadEnabled, !ignores { SettingsCaption("Scratchpad windows float.") }
+        if let error = draft.scratchpadError { Text(error).foregroundStyle(.red) }
     }
 
     private var destination: some View {

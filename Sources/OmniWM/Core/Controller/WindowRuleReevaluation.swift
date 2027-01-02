@@ -177,7 +177,9 @@ struct WindowRuleReevaluation {
         controller.axEventHandler.cancelTrackedTilingPromotionRetry(windowId: token.windowId)
         if let existingEntry {
             affectedWorkspaceIds.insert(existingEntry.workspaceId)
-            controller.axEventHandler.retireManagedWindowAfterDecisionRejection(existingEntry)
+            controller.axEventHandler.retireManagedWindowAfterDecisionRejection(
+                existingEntry, ignored: evaluation.decision.isIgnored
+            )
             relayoutNeeded = true
         } else if evaluation.decision.disposition != .undecided {
             controller.axEventHandler.discardCreatePlacementContext(for: token.windowId)

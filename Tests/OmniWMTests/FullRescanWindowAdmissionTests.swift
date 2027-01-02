@@ -513,6 +513,64 @@ final class FullRescanWindowAdmissionTests: XCTestCase {
         XCTAssertTrue(focusOperations.isEmpty)
     }
 
+    func testAnIgnoreRuleReleasesAWindowAndRemovingTheRuleTakesItBack() async throws {
+        let controller = WindowAdmissionTestSupport.controller()
+        defer {
+            controller.layoutRefreshController.fullRescanEnumerationSnapshotForTests = nil
+            controller.layoutRefreshController.resetState()
+            controller.axManager.cleanup()
+        }
+        let manager = controller.workspaceManager
+        let workspaceId = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+        _ = manager.focusWorkspace(id: workspaceId)
+        controller.motionPolicy.animationsEnabled = false
+        controller.niriLayoutHandler.enableNiriLayout()
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        controller.layoutRefreshController.layoutState.hasCompletedInitialRefresh = true
+
+        let token = WindowToken(pid: 467_326, windowId: 467_327)
+        let bundleId = "org.example.player"
+        let frame = CGRect(x: 120, y: 80, width: 720, height: 520)
+        let facts = replacementFacts(token: token, bundleId: bundleId, frame: frame)
+        controller.layoutRefreshController.fullRescanEnumerationSnapshotForTests = enumerationSnapshot(
+            for: candidate(
+                pid: token.pid,
+                windowId: token.windowId,
+                axRef: WindowAdmissionTestSupport.axRef(for: token),
+                decisionEvidence: AXWindowDecisionEvidence(facts: facts.ax, sizeConstraints: .unconstrained),
+                admissionGeometry: WindowAdmissionGeometryEvidence(isSizeSettable: true, frame: frame),
+                fullscreenAttribute: false,
+                windowServerInfo: facts.windowServer
+            )
+        )
+        let putBack = expectation(description: "the parked window comes back once")
+        controller.axManager.releasedWindows.putBack = { target in
+            XCTAssertEqual(target.token, token)
+            putBack.fulfill()
+            return StopWindowOutcome(target: target)
+        }
+        func apply(_ rules: [AppRule]) async {
+            controller.settings.appRules = rules
+            controller.updateAppRules()
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        }
+
+        await apply([])
+        XCTAssertEqual(manager.entry(for: token)?.mode, .tiling)
+        manager.setHiddenState(
+            HiddenState(proportionalPosition: .zero, referenceMonitorId: nil, reason: .workspaceInactive), for: token
+        )
+        let ignore = AppRule(bundleId: bundleId, layout: .ignore)
+        await apply([ignore])
+        XCTAssertNil(manager.entry(for: token))
+        await fulfillment(of: [putBack], timeout: failureBound)
+        await apply([ignore])
+        XCTAssertNil(manager.entry(for: token))
+
+        await apply([])
+        XCTAssertEqual(manager.entry(for: token)?.mode, .tiling)
+    }
+
     func testFullRescanAdmitsInitiallyMinimizedWindowWithoutAdoptingFocus() throws {
         let controller = WindowAdmissionTestSupport.controller()
         defer {

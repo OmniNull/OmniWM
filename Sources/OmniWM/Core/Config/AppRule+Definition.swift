@@ -80,6 +80,7 @@ extension AppRule {
         case .auto: .auto
         case .tile: .tile
         case .float: .float
+        case .ignore: .ignore
         }
     }
 
@@ -116,6 +117,8 @@ extension AppRule {
             .tile
         case .float:
             .float
+        case .ignore:
+            .ignore
         }
     }
 }

@@ -23,35 +23,90 @@ extension ServiceLifecycleManager {
     func stopWindowTargets() -> [StopWindowTarget] {
         guard let controller else { return [] }
         let manager = controller.workspaceManager
-        return manager.allEntries().compactMap { entry in
-            guard let axRef = entry.axRef,
-                  entry.layoutReason != .nativeFullscreen,
-                  manager.nativeFullscreenRecord(for: entry.token) == nil,
-                  !manager.spaceTopology.isWindowOnFullscreenSpace(entry.windowId),
-                  !manager.spaceTopology.isWindowOnKnownInactiveSpace(entry.windowId)
-            else { return nil }
-            let reveal = controller.layoutRefreshController.pendingRevealTransaction(for: entry.windowId)
-            let hidden = entry.hiddenState ?? reveal?.hiddenState
-            let frame = controller.layoutRefreshController.fastFrame(for: entry.token, axRef: axRef)
-            let offscreen = frame.map { !StopWindowGeometry.isOnscreen($0, monitors: manager.monitors) } ?? false
-            let parkedByOmniWM = hidden != nil || reveal != nil
-                || controller.axManager.pendingParkWindowIds.contains(entry.windowId)
-                || controller.axManager.verifiedParkFrame(for: entry.windowId) != nil
-            guard parkedByOmniWM || offscreen && !entry.observedState.isNativeWithdrawn else { return nil }
-            let monitor = manager.monitor(for: entry.workspaceId)
-                ?? (hidden?.referenceMonitorId ?? entry.floatingState?.referenceMonitorId)
-                .flatMap { manager.monitor(byId: $0) }
-                ?? manager.monitors.first(where: \.isMain) ?? manager.monitors.first
-            let placement = StopWindowGeometry.placement(
-                floating: entry.mode == .floating ? entry.floatingState : nil,
-                hidden: hidden, monitor: monitor, fallbackFrame: reveal?.targetFrame
-            )
-            return StopWindowTarget(
-                token: entry.token,
-                window: axRef,
-                visibleFrame: monitor?.visibleFrame,
-                placement: placement
-            )
+        let parked = manager.allEntries().compactMap { parkedWindow($0, includingStrays: true) }
+        return parked.map { target(for: $0, manager: manager) }
+            + controller.axManager.releasedWindows.stopReturning().compactMap(target(for:))
+    }
+
+    func parkedWindow(_ entry: WindowState, includingStrays: Bool = false) -> ParkedWindow? {
+        guard let controller else { return nil }
+        let manager = controller.workspaceManager
+        guard let axRef = entry.axRef,
+              entry.layoutReason != .nativeFullscreen,
+              manager.nativeFullscreenRecord(for: entry.token) == nil,
+              !manager.spaceTopology.isWindowOnFullscreenSpace(entry.windowId),
+              !manager.spaceTopology.isWindowOnKnownInactiveSpace(entry.windowId)
+        else { return nil }
+        let reveal = controller.layoutRefreshController.pendingRevealTransaction(for: entry.windowId)
+        let hidden = entry.hiddenState ?? reveal?.hiddenState
+        let parkedByOmniWM = hidden != nil || reveal != nil
+            || controller.axManager.pendingParkWindowIds.contains(entry.windowId)
+            || controller.axManager.verifiedParkFrame(for: entry.windowId) != nil
+        guard parkedByOmniWM || includingStrays && isStray(entry, axRef: axRef, controller: controller)
+        else { return nil }
+        return ParkedWindow(
+            entry: entry, window: axRef, hidden: hidden, revealFrame: reveal?.targetFrame,
+            parkedFrame: controller.axManager.parkTargetFrame(for: entry.windowId)
+        )
+    }
+
+    private func target(for parked: ParkedWindow, manager: WorkspaceManager) -> StopWindowTarget {
+        let entry = parked.entry
+        let monitor = manager.monitor(for: entry.workspaceId)
+            ?? (parked.hidden?.referenceMonitorId ?? entry.floatingState?.referenceMonitorId)
+            .flatMap { manager.monitor(byId: $0) }
+            ?? manager.monitors.first(where: \.isMain) ?? manager.monitors.first
+        let placement = StopWindowGeometry.placement(
+            floating: entry.mode == .floating ? entry.floatingState : nil,
+            hidden: parked.hidden, monitor: monitor, fallbackFrame: parked.revealFrame
+        )
+        return StopWindowTarget(
+            token: entry.token,
+            window: parked.window,
+            visibleFrame: monitor?.visibleFrame,
+            placement: placement
+        )
+    }
+
+    private func target(for release: ReleasedWindows.Release) -> StopWindowTarget? {
+        guard let manager = controller?.workspaceManager, manager.entry(for: release.token) == nil else { return nil }
+        var target = target(for: release.window, manager: manager)
+        target.release = .init(parkedFrame: release.window.parkedFrame, displays: manager.monitors)
+        return target
+    }
+
+    private func isStray(_ entry: WindowState, axRef: AXWindowRef, controller: WMController) -> Bool {
+        guard !entry.observedState.isNativeWithdrawn,
+              let frame = controller.layoutRefreshController.fastFrame(for: entry.token, axRef: axRef)
+        else { return false }
+        return !StopWindowGeometry.isOnscreen(frame, monitors: controller.workspaceManager.monitors)
+    }
+
+    func releaseWindow(_ token: WindowToken, parked: ParkedWindow?) {
+        controller?.axManager.releasedWindows.forget(token)
+        guard let parked else { return }
+        controller?.axManager.releasedWindows.add(parked)
+        putBackReleasedWindow(token)
+    }
+
+    func putBackReleasedWindow(_ token: WindowToken) {
+        guard let windows = controller?.axManager, let release = windows.releasedWindows.releases[token],
+              release.attempt == nil
+        else { return }
+        let number = release.number
+        windows.releasedWindows.releases[token]?.attempt = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            guard let release = windows.releasedWindows.releases[token], release.number == number,
+                  let target = self?.target(for: release)
+            else {
+                windows.releasedWindows.finish(token, number: number, isBack: true)
+                return
+            }
+            let outcome = await windows.releasedWindows.putBack(target)
+            if let failure = outcome.failure {
+                Log.ax.error("Ignored window is still parked: pid=\(token.pid) window=\(token.windowId) \(failure)")
+            }
+            windows.releasedWindows.finish(token, number: number, isBack: outcome.failure == nil)
         }
     }
 
@@ -80,10 +135,14 @@ extension ServiceLifecycleManager {
     private func recoverStopApplication(
         _ pid: pid_t, windows: [StopWindowTarget], deadline: TimeInterval, operations: StopRecoveryOperations
     ) async -> Int {
-        guard await operations.reveal(pid, deadline) else {
-            return recordStopFailures(windows, reason: "native app unhide refused, unavailable, or deadline exceeded")
+        if windows.contains(where: { $0.release == nil }) {
+            guard await operations.reveal(pid, deadline) else {
+                return recordStopFailures(
+                    windows, reason: "native app unhide refused, unavailable, or deadline exceeded"
+                )
+            }
+            controller?.workspaceManager.setAppHidden(false, pid: pid, source: .service)
         }
-        controller?.workspaceManager.setAppHidden(false, pid: pid, source: .service)
         guard operations.hasContext(pid) else {
             return recordStopFailures(windows, reason: "AX context unavailable")
         }
@@ -97,6 +156,7 @@ extension ServiceLifecycleManager {
     }
 
     func reconcileStopOutcome(_ outcome: StopWindowOutcome) {
+        if outcome.failure == nil { controller?.axManager.releasedWindows.forget(outcome.target.token) }
         guard let controller, let entry = controller.workspaceManager.entry(for: outcome.target.token),
               let axRef = entry.axRef,
               sameAXWindowIdentity(axRef, outcome.target.window)

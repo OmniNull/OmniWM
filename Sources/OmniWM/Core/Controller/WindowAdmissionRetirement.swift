@@ -114,8 +114,11 @@ extension AXEventHandler {
         retireManagedWindow(entry, reason: .authoritativeRescan)
     }
 
-    func retireManagedWindowAfterDecisionRejection(_ entry: WindowState) {
+    func retireManagedWindowAfterDecisionRejection(_ entry: WindowState, ignored: Bool = false) {
+        let recovery = ignored ? controller?.serviceLifecycleManager : nil
+        let parked = recovery?.parkedWindow(entry)
         retireManagedWindow(entry, reason: .decisionRejection)
+        recovery?.releaseWindow(entry.token, parked: parked)
     }
 
     func handleTerminalFrameRefusal(_ refusal: AXFrameTerminalRefusal) {

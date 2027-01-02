@@ -59,6 +59,42 @@ final class StopWindowRestorationTests: XCTestCase {
         XCTAssertFalse(fixture.events.contains("unminimize"))
     }
 
+    private func released(parkedAt frame: CGRect?) -> StopWindowTarget {
+        let display = CGRect(x: 0, y: 0, width: 1200, height: 800)
+        var target = target()
+        target.release = .init(parkedFrame: frame, displays: [Monitor(
+            id: .init(displayId: 696), displayId: 696, frame: display, visibleFrame: usable,
+            hasNotch: false, name: "Released"
+        )])
+        return target
+    }
+
+    func testAReleasedWindowIsPutBackAndStaysMinimized() {
+        let fixture = Operations()
+        fixture.minimized = true
+        let result = restore(fixture, target: released(parkedAt: fixture.current))
+        XCTAssertNil(result.failure)
+        XCTAssertEqual(result.confirmedMinimized, true)
+        XCTAssertEqual(fixture.events, ["read-minimized", "read-frame", "position"])
+    }
+
+    func testAReleasedWindowSomebodyAlreadyMovedBackStaysWhereItIs() {
+        let parked = CGRect(x: 1199, y: 300, width: 300, height: 200)
+        let onScreen = CGRect(x: 500, y: 300, width: 300, height: 200)
+        let elsewhere = CGRect(x: 2000, y: 300, width: 300, height: 200)
+        for (parkedFrame, current, moves) in [
+            (parked, onScreen, false), (parked, parked, true), (parked, elsewhere, true),
+            (onScreen, onScreen, true), (nil, onScreen, true)
+        ] as [(CGRect?, CGRect, Bool)] {
+            let fixture = Operations()
+            fixture.current = current
+            let result = restore(fixture, target: released(parkedAt: parkedFrame))
+            XCTAssertNil(result.failure)
+            XCTAssertEqual(fixture.events.contains("position"), moves)
+            if !moves { XCTAssertEqual(result.frame, current) }
+        }
+    }
+
     func testRefusedUnminimizeDoesNotMoveWindow() {
         let fixture = Operations()
         fixture.minimized = true
@@ -129,9 +165,9 @@ final class StopWindowRestorationTests: XCTestCase {
         XCTAssertEqual(fixture.events, ["read-minimized"])
     }
 
-    private func restore(_ fixture: Operations) -> StopWindowOutcome {
+    private func restore(_ fixture: Operations, target released: StopWindowTarget? = nil) -> StopWindowOutcome {
         AXStopWindowRestoration.perform(
-            target(),
+            released ?? target(),
             deadline: 1,
             operations: fixture.operations,
             checkCancellation: {},

@@ -10,10 +10,10 @@ enum StopWindowGeometry {
         case floatingNormalizedOrigin(CGPoint)
     }
 
-    static func isOnscreen(_ frame: CGRect, monitors: [Monitor]) -> Bool {
+    static func isOnscreen(_ frame: CGRect, monitors: [Monitor], beyond reveal: CGFloat = 1) -> Bool {
         monitors.contains {
             let overlap = $0.frame.intersection(frame)
-            return overlap.width > 1 && overlap.height > 1
+            return overlap.width > reveal && overlap.height > reveal
         }
     }
 

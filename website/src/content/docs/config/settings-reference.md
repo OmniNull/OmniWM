@@ -812,7 +812,7 @@ Array of per-app window rules, editable in **Settings > App Rules**. Matchers se
 | `titleRegex` *(optional)* | string | Regex match on the window title; when both title matchers are set, the regex wins. |
 | `axRole` *(optional)* | string | Matches the accessibility role. |
 | `axSubrole` *(optional)* | string | Matches the accessibility subrole. |
-| `layout` *(optional)* | string | `auto` (default), `tile`, or `float`. |
+| `layout` *(optional)* | string | `auto` (default), `tile`, `float`, or `ignore`. `ignore` is **Unreleased** (available when building from `main`) and keeps OmniWM away from the window. See [Windows OmniWM leaves alone](/features/app-rules/#windows-omniwm-leaves-alone). |
 | `assignToWorkspace` *(optional)* | string | Workspace name the window is routed to. |
 | `assignToWorkspaceForAllWindows` *(optional)* | boolean | Apply the rule's workspace assignment to every new matching window. Defaults to `false` and requires `assignToWorkspace`. |
 | `initialContainerPrimarySpan` *(optional)* | float | Initial Niri span for the window's container (`0.05`–`1.0`). |

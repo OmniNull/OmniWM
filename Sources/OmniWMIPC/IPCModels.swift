@@ -161,6 +161,7 @@ public enum IPCRuleLayout: String, Codable, CaseIterable, Equatable, Sendable {
     case auto
     case tile
     case float
+    case ignore
 }
 
 public enum IPCRuleBorderPlacement: String, Codable, CaseIterable, Equatable, Sendable {

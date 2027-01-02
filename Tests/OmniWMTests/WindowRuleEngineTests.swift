@@ -382,6 +382,28 @@ final class WindowRuleEngineTests: XCTestCase {
         )
     }
 
+    func testAnIgnoreRuleLeavesTheWindowAloneAndCarriesNoOtherSetting() {
+        let engine = WindowRuleEngine(inputMethodBundleIds: [])
+        let bundleId = "com.example.player"
+        let ignore = AppRule(
+            bundleId: bundleId, layout: .ignore, assignToWorkspace: "3", minWidth: 500, borderPlacement: .above
+        )
+        let everyPlayer = AppRule(bundleId: "", appNameSubstring: "Player", assignToWorkspace: "2", minHeight: 400)
+        let library = AppRule(bundleId: bundleId, titleSubstring: "Library", layout: .tile)
+        engine.rebuild(rules: [everyPlayer, ignore, library])
+
+        let decision = evaluate(engine, facts(appName: "Player", bundleId: bundleId, title: "Deck"))
+        XCTAssertEqual(decision, .ignored(by: ignore.id))
+        XCTAssertEqual(decision.admissionOutcome, .ignored)
+        XCTAssertTrue(decision.isIgnored)
+        XCTAssertEqual(WindowRuleEngine.applyingManualOverride(decision, manualOverride: .forceTile), decision)
+
+        let exception = evaluate(engine, facts(appName: "Player", bundleId: bundleId, title: "Library"))
+        XCTAssertEqual(exception.disposition, .managed)
+        XCTAssertEqual(exception.ruleProvenance.layout, library.id)
+        XCTAssertFalse(exception.isIgnored)
+    }
+
     func testAutomaticRuleTakesLayoutFromAnotherMatchingRule() {
         let engine = WindowRuleEngine()
         let automatic = AppRule(bundleId: "com.test.app", titleSubstring: "Doc", minWidth: 400)

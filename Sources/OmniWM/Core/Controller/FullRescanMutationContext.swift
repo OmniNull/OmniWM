@@ -17,5 +17,5 @@ struct FullRescanProgress {
     var affectedWorkspaceIds: Set<WorkspaceDescriptor.ID>
     var observedTopLevelInventoryTokens: Set<WindowToken> = []
     var seenKeys: Set<WindowToken> = []
-    var decisionBasedRemovals: [WindowToken] = []
+    var decisionBasedRemovals: [(token: WindowToken, isIgnored: Bool)] = []
 }

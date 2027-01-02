@@ -517,7 +517,7 @@ export type ConfigAppRow = {
 export type ConfigRuleRow = {
     read id: string, read position: number, read bundleId: string,
     read appNameSubstring: string?, read titleSubstring: string?, read titleRegex: string?,
-    read axRole: string?, read axSubrole: string?, read layout: "auto" | "tile" | "float",
+    read axRole: string?, read axSubrole: string?, read layout: "auto" | "tile" | "float" | "ignore",
     read assignToWorkspace: string?, read assignToWorkspaceForAllWindows: boolean?,
     read initialContainerPrimarySpan: number?, read minWidth: number?, read minHeight: number?, read scratchpad: number?,
     read borderPlacement: ("above" | "below")?, read exemptFromInactiveDimming: boolean?,

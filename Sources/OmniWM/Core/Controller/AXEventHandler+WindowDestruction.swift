@@ -160,6 +160,7 @@ extension AXEventHandler {
         let resolvedToken = destruction.resolvedToken
         let identityResolution = destruction.identityResolution
         discardUnmanagedDestroyedWindowState(windowId: windowId, resolvedToken: resolvedToken)
+        if let resolvedToken { controller?.axManager.releasedWindows.forget(resolvedToken) }
         WindowAdmissionTrace.record(
             .init(
                 action: .admissionDisappeared,

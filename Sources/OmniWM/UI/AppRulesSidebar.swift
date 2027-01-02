@@ -220,6 +220,7 @@ private struct AppRuleSidebarRow: View {
                 case .tile: SettingsTint.mint.color
                 case .float: SettingsTint.orange.color
                 case .auto: SettingsTint.blue.color
+                case .ignore: Color.secondary
                 }
                 Text(badge)
                     .font(.caption.weight(.semibold))

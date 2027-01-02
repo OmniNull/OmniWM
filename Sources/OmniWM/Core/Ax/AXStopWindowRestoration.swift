@@ -5,13 +5,30 @@ import ApplicationServices
 import Foundation
 
 struct StopWindowTarget: Sendable {
+    struct Release {
+        let parkedFrame: CGRect?
+        let displays: [Monitor]
+    }
+
     let token: WindowToken
     let window: AXWindowRef
     let visibleFrame: CGRect?
     let placement: StopWindowGeometry.Placement?
+    var release: Release?
 
     func destination(for currentFrame: CGRect) -> CGRect? {
         StopWindowGeometry.destination(for: currentFrame, in: visibleFrame, placement: placement)
+    }
+
+    func isBackOnScreen(at currentFrame: CGRect) -> Bool {
+        guard let release, let parked = release.parkedFrame,
+              !AXFrameObservationDisposition.matches(
+                  currentFrame, CGRect(origin: parked.origin, size: currentFrame.size)
+              )
+        else { return false }
+        return StopWindowGeometry.isOnscreen(
+            currentFrame, monitors: release.displays, beyond: NiriSlideStrip.parkedReveal
+        )
     }
 }
 
@@ -81,7 +98,7 @@ enum AXStopWindowRestoration {
             guard let minimized = operations.readMinimized()
             else { throw StopRestorationError.minimizedStateUnavailable }
             outcome.confirmedMinimized = minimized
-            if minimized {
+            if minimized, target.release == nil {
                 try prepare()
                 guard operations.unminimize() else { throw StopRestorationError.unminimizeRefused }
                 try prepare()
@@ -92,6 +109,10 @@ enum AXStopWindowRestoration {
             guard let current = operations.readFrame(), current.size.hasFinitePositiveDimensions(),
                   current.origin.x.isFinite, current.origin.y.isFinite
             else { throw StopRestorationError.geometryUnavailable }
+            guard !target.isBackOnScreen(at: current) else {
+                outcome.frame = current
+                return outcome
+            }
             guard let destination = target.destination(for: current)
             else { throw StopRestorationError.monitorUnavailable }
             try prepare(calls: 2)

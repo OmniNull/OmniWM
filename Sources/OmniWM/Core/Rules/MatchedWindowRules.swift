@@ -86,8 +86,9 @@ struct MatchedWindowRules {
     let builtInRule: CompiledWindowRule?
 
     func explicitDecision(for facts: WindowRuleFacts) -> WindowDecision? {
-        if let layoutRule = userRules.layout, let decision = explicitDecision(layoutRule) {
-            return decision
+        if let layoutRule = userRules.layout {
+            if layoutRule.rule.effectiveLayoutAction == .ignore { return .ignored(by: layoutRule.rule.id) }
+            if let decision = explicitDecision(layoutRule) { return decision }
         }
         if let builtInRule,
            builtInRule.canApplyExplicitly(to: facts),
@@ -139,7 +140,8 @@ struct MatchedWindowRules {
             disposition = .floating
         case .tile:
             disposition = .managed
-        case .auto:
+        case .auto,
+             .ignore:
             return nil
         }
         return makeDecision(

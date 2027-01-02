@@ -19,6 +19,7 @@ extension WindowRuleLayoutAction {
         case .auto: "Automatic"
         case .tile: "Tile"
         case .float: "Float"
+        case .ignore: "Ignore"
         }
     }
 }

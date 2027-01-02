@@ -84,6 +84,24 @@ struct WindowDecision: Equatable, Sendable {
     let heuristicReasons: [AXWindowHeuristicReason]
     let deferredReason: WindowDecisionDeferredReason?
 
+    static func ignored(by rule: UUID) -> WindowDecision {
+        WindowDecision(
+            disposition: .unmanaged,
+            source: .userRule(rule),
+            layoutDecisionKind: .explicitLayout,
+            workspaceName: nil,
+            ruleEffects: .none,
+            admissionHints: .none,
+            ruleProvenance: WindowRuleProvenance(layout: rule),
+            heuristicReasons: [],
+            deferredReason: nil
+        )
+    }
+
+    var isIgnored: Bool {
+        disposition == .unmanaged && ruleProvenance.layout != nil
+    }
+
     var managesWindow: Bool {
         disposition == .managed
     }

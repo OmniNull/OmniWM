@@ -193,7 +193,7 @@ extension LayoutRefreshController {
         let placementOrigin = window.decision.placementOrigin
         if existingEntry != nil {
             controller.axEventHandler.cancelTrackedTilingPromotionRetry(windowId: winId)
-            progress.decisionBasedRemovals.append(existingEntry?.token ?? token)
+            progress.decisionBasedRemovals.append((existingEntry?.token ?? token, decision.isIgnored))
         } else {
             if decision.disposition == .undecided,
                let windowId = UInt32(exactly: winId)
@@ -209,6 +209,7 @@ extension LayoutRefreshController {
                 )
             } else {
                 controller.axEventHandler.discardCreatePlacementContext(for: winId)
+                if decision.isIgnored { controller.serviceLifecycleManager.putBackReleasedWindow(token) }
             }
         }
     }

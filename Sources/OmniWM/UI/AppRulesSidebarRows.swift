@@ -87,19 +87,21 @@ struct AppRuleRowSummary {
             subtitle = subtitle ?? value
             count += 1
         }
-        if let slot = rule.validScratchpad { add("Scratchpad", "Scratchpad \(slot)") }
-        if let workspace = rule.assignedWorkspaceName { add("Workspace", "Workspace \(workspace)") }
-        if let width = rule.minWidth { add("Size", "Minimum width \(width.formatted()) px") }
-        if let height = rule.minHeight { add("Size", "Minimum height \(height.formatted()) px") }
-        if let size = rule.validInitialContainerPrimarySpan {
-            add("Size", "New column size \(AppRulePrimarySpanPercent.displayText(for: size))%")
-        }
-        if let border = rule.borderPlacement {
-            add("Border", border == .above ? "Border above window" : "Border below window")
-        }
-        if rule.exemptFromInactiveDimming == true { add("Bright", "Keep bright") }
-        if !rule.passThrough.isEmpty {
-            add("Keys", "Pass keys to app · " + rule.passThrough.chords.joined(separator: ", "))
+        if layout != .ignore {
+            if let slot = rule.validScratchpad { add("Scratchpad", "Scratchpad \(slot)") }
+            if let workspace = rule.assignedWorkspaceName { add("Workspace", "Workspace \(workspace)") }
+            if let width = rule.minWidth { add("Size", "Minimum width \(width.formatted()) px") }
+            if let height = rule.minHeight { add("Size", "Minimum height \(height.formatted()) px") }
+            if let size = rule.validInitialContainerPrimarySpan {
+                add("Size", "New column size \(AppRulePrimarySpanPercent.displayText(for: size))%")
+            }
+            if let border = rule.borderPlacement {
+                add("Border", border == .above ? "Border above window" : "Border below window")
+            }
+            if rule.exemptFromInactiveDimming == true { add("Bright", "Keep bright") }
+            if !rule.passThrough.isEmpty {
+                add("Keys", "Pass keys to app · " + rule.passThrough.chords.joined(separator: ", "))
+            }
         }
         badge = count > 1 ? first.map { "\($0) +\(count - 1)" } : first
         effects = description

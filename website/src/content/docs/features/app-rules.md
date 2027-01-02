@@ -81,11 +81,11 @@ the match.
 
 ## Rule actions
 
-- **Window layout (Automatic / Tile / Float)** — leave classification automatic, or request tiling or floating.
+- **Window layout (Automatic / Tile / Float / Ignore)** — leave classification automatic, request tiling or floating, or keep OmniWM away from the window.
   When admitting a window or promoting it from Float to Tile, OmniWM uses Float
   if the window has a usable frame and its `AXSize` is read-only or unsupported. A tiling request can wait for another
   read when writability is unknown.
-  A manual Tile/Float override wins over the rule's layout. Toggling a window's floating state, for example with
+  A manual Tile/Float override wins over a rule's Tile or Float, not over Ignore. Toggling a window's floating state, for example with
   **Toggle Focused Window Floating** or `omniwmctl window toggle-floating <opaque-id>`, sets one, and
   `omniwmctl query windows` shows it as `manualOverride`. `omniwmctl rule apply` keeps the override, with two
   exceptions around scratchpad membership: a window that joins a scratchpad slot is floated and a `forceTile`
@@ -93,6 +93,7 @@ the match.
   slot can lose its override before the rules are re-evaluated. When an override wins over a conflicting layout,
   `omniwmctl rule apply` identifies the window and override and continues applying the rule's other effects.
   Toggling a window that has an override removes it, and the window takes its layout from the rules again.
+  **Ignore** is **Unreleased** (available when building from `main`). See [Windows OmniWM leaves alone](#windows-omniwm-leaves-alone).
 - **Workspace or scratchpad**, a workspace — use a valid workspace assignment as the initial default whenever the matching app currently has no tracked windows. Additional windows open on the workspace active when creation began. Automatic rule reevaluation leaves managed windows in place, while explicit rule application can move them. Readmission, structural replacements, and unique persisted restore matches preserve their existing placement continuity. With **Reopened apps get their place back** on (Settings > Workspaces, off by default), a window reopened by a relaunched app returns to its saved workspace and Niri column width if its title matches or it is the only saved window of its kind, and no other running process of the app already has a window of that kind. While OmniWM keeps running, it can use the departure for two minutes after the app quits. A departure saved during that period can still restore after OmniWM restarts, including after a reboot. This restore takes precedence over the workspace assignment, and the saved width over **App’s own** and **Windows that are already open**. Enable **Apply to every new matching window** to route later
   matching windows to the same workspace when OmniWM starts managing them. Child windows eligible to inherit
   placement from a tracked parent still open on the parent's workspace.
@@ -106,6 +107,31 @@ the match.
 :::note
 Initial container primary span is a one-time seed. It controls width in horizontal orientation and height in vertical orientation. Niri's **When one window is left** setting still takes visual precedence for a lone window, and physical minimum-size constraints can clamp the resolved pixel size without changing the stored initial proportion.
 :::
+
+## Windows OmniWM leaves alone
+
+**Unreleased** (available when building from `main`).
+
+Set **Window layout** to **Ignore** for an app that arranges its own windows, such as a player made of several
+windows that dock to each other. OmniWM then leaves a matching window to its app. It won't move, resize or hide it when
+you switch workspaces or change displays, draws no focus border around it and doesn't list it in the workspace bar.
+
+**Float** is different: a floating window still belongs to a workspace, so OmniWM hides it when you switch away and
+puts it back when you return or reconnect a display.
+
+- The most specific matching rule decides, as for Tile and Float. To keep tiling an app's main window and ignore the
+  rest, add a second rule with **Tile** and the main window's title.
+- No other setting of a matching rule has an effect while Ignore wins, **Pass keys to app** included.
+- Turning it on for a window on another workspace or in a scratchpad brings that window back on screen.
+- Ignore wins over an earlier manual Tile/Float override. Removing the rule lets OmniWM manage the windows again.
+
+```lua
+return {
+    appRules = {
+        { bundleId = "com.example.player", layout = "ignore" },
+    },
+}
+```
 
 ## Rule destination
 

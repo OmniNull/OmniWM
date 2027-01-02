@@ -139,7 +139,7 @@ extension IPCAutomationManifest {
         .init(
             flag: "--layout",
             summary: "Set the rule layout action.",
-            valuePlaceholder: "<auto|tile|float>"
+            valuePlaceholder: "<auto|tile|float|ignore>"
         ),
         .init(
             flag: "--assign-to-workspace",

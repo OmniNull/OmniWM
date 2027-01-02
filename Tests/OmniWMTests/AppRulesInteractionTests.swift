@@ -27,6 +27,9 @@ final class AppRulesSidebarRowsTests: XCTestCase {
         XCTAssertEqual(AppRuleRowSummary(rule).badge, "Border")
         rule.borderPlacement = nil
         XCTAssertNil(AppRuleRowSummary(rule).badge)
+        rule.layout = .ignore
+        rule.assignToWorkspace = "3"
+        XCTAssertEqual(AppRuleRowSummary(rule).badge, WindowRuleLayoutAction.ignore.displayName)
     }
 
     func testSourceSearchKeepsScriptRowsSeparateFromEditableRules() {

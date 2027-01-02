@@ -402,6 +402,29 @@ final class ScratchpadRuleAdmissionTests: XCTestCase {
         }
     }
 
+    func testAnIgnoreRuleReleasesAParkedMemberAndFreesItsPlace() async throws {
+        let fixture = try makeFixture(rules: [Self.rule(scratchpad: 1)])
+        let manager = fixture.controller.workspaceManager
+        let token = WindowToken(pid: 975_141, windowId: 975_241)
+        try liveCreate(token, in: fixture)
+        XCTAssertEqual(manager.hiddenState(for: token)?.isScratchpad, true)
+        let putBack = expectation(description: "the parked member comes back")
+        fixture.controller.axManager.releasedWindows.putBack = { target in
+            XCTAssertEqual(target.token, token)
+            putBack.fulfill()
+            return StopWindowOutcome(target: target)
+        }
+        fixture.controller.windowRuleEngine.rebuild(
+            rules: [Self.rule(scratchpad: 1), AppRule(bundleId: Self.bundleId, layout: .ignore)]
+        )
+
+        await fixture.controller.reevaluateWindowRules(for: [.window(token)], context: .explicitRuleApply)
+
+        await fulfillment(of: [putBack], timeout: failureBound)
+        XCTAssertNil(manager.entry(for: token))
+        XCTAssertTrue(manager.scratchpadMembers(in: 1).isEmpty)
+    }
+
     func testExplicitRuleApplyReplacesForceTileWithForceFloat() async throws {
         let fixture = try makeFixture(rules: [Self.rule(scratchpad: 1)])
         let manager = fixture.controller.workspaceManager

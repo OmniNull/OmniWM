@@ -6,7 +6,8 @@ import Foundation
 extension AXEventHandler {
     @discardableResult
     func finishAdmissionRetryAfterTracking(windowId: UInt32) -> Bool {
-        finishAdmissionRetry(windowId: windowId)
+        controller?.axManager.releasedWindows.forget(windowId: Int(windowId))
+        return finishAdmissionRetry(windowId: windowId)
     }
 
     func finishRuleReevaluationAfterTracking(

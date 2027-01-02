@@ -324,6 +324,7 @@ extension WindowRuleLayoutAction {
         case .auto: "Decide by itself"
         case .tile: "Always tile"
         case .float: "Always float"
+        case .ignore: "Always ignore"
         }
     }
 }

@@ -19,9 +19,9 @@ extension LayoutRefreshController {
             enumerationSnapshot.identityAliasesByWindowId
         )
 
-        for token in progress.decisionBasedRemovals {
-            guard let entry = controller.workspaceManager.entry(for: token) else { continue }
-            controller.axEventHandler.retireManagedWindowAfterDecisionRejection(entry)
+        for removal in progress.decisionBasedRemovals {
+            guard let entry = controller.workspaceManager.entry(for: removal.token) else { continue }
+            controller.axEventHandler.retireManagedWindowAfterDecisionRejection(entry, ignored: removal.isIgnored)
         }
 
         controller.workspaceManager.promoteLifetimeAuthorityForObservedTopLevelWindows(

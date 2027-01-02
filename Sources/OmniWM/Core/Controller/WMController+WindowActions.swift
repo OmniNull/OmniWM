@@ -69,7 +69,7 @@ extension WMController {
         ) else {
             workspaceManager.quietArrivalTokens.remove(token)
             axEventHandler.cancelTrackedTilingPromotionRetry(windowId: token.windowId)
-            axEventHandler.retireManagedWindowAfterDecisionRejection(entry)
+            axEventHandler.retireManagedWindowAfterDecisionRejection(entry, ignored: evaluation.decision.isIgnored)
             return
         }
         let admission = resolveWindowAdmission(

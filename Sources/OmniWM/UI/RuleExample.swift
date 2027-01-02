@@ -15,7 +15,7 @@ struct RuleExample: View {
     @State private var lastCheck: Check?
 
     var body: some View {
-        if rule.hasIdentifyingMatcher, rule.hasWindowManagementEffect {
+        if rule.hasIdentifyingMatcher, rule.hasWindowManagementEffect, rule.effectiveLayoutAction != .ignore {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Label("Window example", systemImage: "macwindow")

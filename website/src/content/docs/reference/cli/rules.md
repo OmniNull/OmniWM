@@ -38,7 +38,7 @@ omniwmctl rule <action> [arguments...] [options...]
 | `--title-regex` | `<pattern>` | Match window title against this regex |
 | `--ax-role` | `<role>` | Match accessibility role |
 | `--ax-subrole` | `<subrole>` | Match accessibility subrole |
-| `--layout` | `<auto\|tile\|float>` | Layout action (`auto` = default behavior) |
+| `--layout` | `<auto\|tile\|float\|ignore>` | Layout action (`auto` = default behavior). `ignore` is **Unreleased** (available when building from `main`) and keeps OmniWM away from the window |
 | `--assign-to-workspace` | `<raw-name>` | Use this workspace as the initial default whenever the matching app currently has no tracked windows |
 | `--assign-to-workspace-for-all-windows` | — | Apply the workspace assignment to every new matching window. Requires `--assign-to-workspace` |
 | `--initial-container-primary-span` | `<proportion>` | Initial Niri container primary span for a resizable window, from `0.05` through `1.0` inclusive |
@@ -130,7 +130,7 @@ primary-span hint is not reasserted on an existing container. Explicit applicati
 to its valid assigned workspace. When a scratchpad destination wins, a window already in the slot is left unchanged
 and any other window joins the slot. When a workspace destination wins for a scratchpad member, the window leaves
 its slot for that workspace.
-A manual Tile/Float override still wins over the rule's layout. When it suppresses a conflicting layout,
+A manual Tile/Float override still wins over a rule's Tile or Float, not over Ignore. When it suppresses a conflicting layout,
 `rule apply` succeeds and names the window and the winning override in text and table output.
 JSON and NDJSON include these diagnostics in `result.payload.suppressedLayouts`.
 `omniwmctl query windows` shows the override as `manualOverride`; `omniwmctl window toggle-floating <opaque-id>`
