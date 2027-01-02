@@ -18,6 +18,7 @@ struct ShellBarItem: Equatable, Sendable {
     let focused: Bool
     let count: Int
     let hidden: Int
+    var minimized = 0
     var badge = ""
     var floating = false
     let windows: [ShellBarWindow]
@@ -252,7 +253,7 @@ struct ShellBarData: Equatable, Sendable {
             writer.key("hidden")
             writer.number(Double(item.hidden))
             writer.key("minimized")
-            writer.number(Double(item.windows.count(where: \.minimized)))
+            writer.number(Double(item.minimized))
             writer.key("badge")
             writer.string(item.badge)
             writer.key("floating")

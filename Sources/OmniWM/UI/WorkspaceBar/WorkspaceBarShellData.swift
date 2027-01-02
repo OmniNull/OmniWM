@@ -189,8 +189,10 @@ extension ShellBarData {
         sessionToken: String,
         badges: WorkspaceBarBadgeService
     ) -> ShellBarItem {
+        var minimized = 0
         let windows = window.allWindows.map { info in
-            ShellBarWindow(
+            if info.isMinimized { minimized += 1 }
+            return ShellBarWindow(
                 id: id(info.id, sessionToken),
                 title: info.title,
                 focused: info.isFocused,
@@ -205,6 +207,7 @@ extension ShellBarData {
             focused: window.isFocused,
             count: window.windowCount,
             hidden: window.hiddenWindowCount,
+            minimized: minimized,
             badge: badges.label(for: window.bundleId) ?? "",
             windows: windows,
             column: window.column

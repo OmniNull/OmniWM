@@ -57,7 +57,7 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
         }
         return ShellBarItem(
             id: id, bundle: "com.example.app", name: name, focused: focused, count: count, hidden: hidden,
-            floating: floating, windows: windows
+            minimized: minimized.count, floating: floating, windows: windows
         )
     }
 
@@ -297,24 +297,28 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
         let compose = "Compose"
         let inbox = "Inbox"
         let draft = "Draft"
+        let sent = "Sent"
         widget.render(bar([ShellBarWorkspace(id: "1", name: "1", focused: true, windows: [
             item(
                 "mail",
                 name: "Mail",
-                count: 3,
-                hidden: 1,
-                minimized: [2],
+                count: 4,
+                hidden: 2,
+                minimized: [1, 2],
                 focused: true,
-                titles: [compose, inbox, draft]
+                titles: [compose, inbox, draft, sent]
             )
         ])]))
         XCTAssertTrue(symbols(widget).contains("arrow.down"))
-        XCTAssertTrue(widget.tree().contains { widget.text.string($0.content.help) == "Mail, 3 windows, 1 minimized" })
+        XCTAssertTrue(widget.tree().contains { widget.text.string($0.content.help) == "Mail, 4 windows, 2 minimized" })
         let group = try XCTUnwrap(widget.tree().first { widget.text.string($0.content.target) == "window mail" })
         widget.invoke(group.content.action)
         let rows = widget.renderPopout().filter { widget.text.string($0.content.action).hasPrefix("window focus") }
             .map { widget.text.string($0.content.help) }
-        XCTAssertEqual(rows, ["Unhide and focus \(compose)", "Focus \(inbox)", "Restore and focus \(draft)"])
+        XCTAssertEqual(rows, [
+            "Unhide and focus \(compose)", "Unhide, restore and focus \(inbox)", "Restore and focus \(draft)",
+            "Focus \(sent)"
+        ])
     }
 
     func testThePickerWrapsFullTitlesScrollsToItsLastRowAndClosesWithItsGroup() throws {

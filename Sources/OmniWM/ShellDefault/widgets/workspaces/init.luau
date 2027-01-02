@@ -129,14 +129,15 @@ local function windowStateIndicator(item: BarItem, m: Metrics)
     end
     local full = if minimized then item.minimized == item.count else appHidden(item)
     local symbol = if minimized then "arrow.down" elseif full then "eye.slash.fill" else "eye.slash"
+    local tone = if minimized then "secondaryForeground" else "badge"
     local size = math.max(8, m.icon * 0.48)
     local glyph = math.max(6, m.icon * 0.3)
     return ui.stack{ align = "bottomTrailing", dx = math.min(0, m.icon * 0.2 - m.margin),
         dy = math.max(5, m.icon * 0.1) - m.margin, w = size, h = size, radius = size / 2,
-        fill = full and "badge" or nil, material = (not full) and "regular" or nil,
-        border = (not full) and "badge/0.72" or nil, borderWidth = 0.75,
+        fill = full and tone or nil, material = (not full) and "regular" or nil,
+        border = (not full) and tone .. "/0.72" or nil, borderWidth = 0.75,
         look.glyph{ name = symbol, size = glyph, weight = full and "bold" or "semibold",
-            color = full and WHITE or "badge" } }
+            color = if not full then tone elseif minimized then "background" else WHITE } }
 end
 
 local function windowHelp(item: BarItem, bar: Bar): string
@@ -431,7 +432,7 @@ local function findItem(bar: Bar, id: string): BarItem?
 end
 
 local function windowStateBadge(hidden: boolean)
-    local color = if hidden then "error" else "badge"
+    local color = if hidden then "error" else "secondaryForeground"
     return ui.row{ gap = 4, h = 18, radius = look.radius(9), fill = color .. "/0.18", border = color .. "/0.65", borderWidth = 1,
         ui.box{ w = 3, h = 1 },
         look.glyph{ name = if hidden then "eye.slash.fill" else "arrow.down",
@@ -507,8 +508,9 @@ function popout(ctx: Context)
         end
         row.key = window.id
         row.onClick = "window focus " .. window.id
-        row.help = if window.hidden then "Unhide and focus " .. title
-            elseif window.minimized then "Restore and focus " .. title else "Focus " .. title
+        row.help = (if window.hidden and window.minimized then "Unhide, restore and focus "
+            elseif window.hidden then "Unhide and focus "
+            elseif window.minimized then "Restore and focus " else "Focus ") .. title
         rows[#rows + 1] = ui.row(row)
     end
     local header = { w = width, gap = 8,
