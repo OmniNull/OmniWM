@@ -41,6 +41,7 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
         name: String = "App",
         count: Int = 1,
         hidden: Int = 0,
+        minimized: Set<Int> = [],
         focused: Bool = false,
         floating: Bool = false,
         titles: [String]? = nil
@@ -50,7 +51,8 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
                 id: "\(id)_\(index)",
                 title: titles?[index] ?? "Window \(index + 1)",
                 focused: focused && index == 0,
-                hidden: index < hidden
+                hidden: index < hidden,
+                minimized: minimized.contains(index)
             )
         }
         return ShellBarItem(
@@ -294,14 +296,25 @@ final class WorkspaceBarViewLayoutTests: XCTestCase {
         let widget = try ShellRenderedWidget("workspaces")
         let compose = "Compose"
         let inbox = "Inbox"
+        let draft = "Draft"
         widget.render(bar([ShellBarWorkspace(id: "1", name: "1", focused: true, windows: [
-            item("mail", name: "Mail", count: 2, hidden: 1, focused: true, titles: [compose, inbox])
+            item(
+                "mail",
+                name: "Mail",
+                count: 3,
+                hidden: 1,
+                minimized: [2],
+                focused: true,
+                titles: [compose, inbox, draft]
+            )
         ])]))
+        XCTAssertTrue(symbols(widget).contains("arrow.down"))
+        XCTAssertTrue(widget.tree().contains { widget.text.string($0.content.help) == "Mail, 3 windows, 1 minimized" })
         let group = try XCTUnwrap(widget.tree().first { widget.text.string($0.content.target) == "window mail" })
         widget.invoke(group.content.action)
         let rows = widget.renderPopout().filter { widget.text.string($0.content.action).hasPrefix("window focus") }
             .map { widget.text.string($0.content.help) }
-        XCTAssertEqual(rows, ["Unhide and focus \(compose)", "Focus \(inbox)"])
+        XCTAssertEqual(rows, ["Unhide and focus \(compose)", "Focus \(inbox)", "Restore and focus \(draft)"])
     }
 
     func testThePickerWrapsFullTitlesScrollsToItsLastRowAndClosesWithItsGroup() throws {

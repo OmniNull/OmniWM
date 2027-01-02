@@ -116,24 +116,26 @@ local function notificationBadge(item: BarItem, mode: string, m: Metrics)
     return look.notificationBadge(item, mode, m)
 end
 
-local function hiddenIndicator(item: BarItem, m: Metrics)
-    if item.hidden == 0 then
+local function windowStateIndicator(item: BarItem, m: Metrics)
+    local minimized = item.minimized > 0 and not appHidden(item)
+    if not minimized and item.hidden == 0 then
         return nil
     end
-    if look.hiddenIndicator then
+    if not minimized and look.hiddenIndicator then
         local custom = look.hiddenIndicator(item, m)
         if custom then
             return custom
         end
     end
-    local full = appHidden(item)
+    local full = if minimized then item.minimized == item.count else appHidden(item)
+    local symbol = if minimized then "arrow.down" elseif full then "eye.slash.fill" else "eye.slash"
     local size = math.max(8, m.icon * 0.48)
     local glyph = math.max(6, m.icon * 0.3)
     return ui.stack{ align = "bottomTrailing", dx = math.min(0, m.icon * 0.2 - m.margin),
         dy = math.max(5, m.icon * 0.1) - m.margin, w = size, h = size, radius = size / 2,
         fill = full and "badge" or nil, material = (not full) and "regular" or nil,
         border = (not full) and "badge/0.72" or nil, borderWidth = 0.75,
-        look.glyph{ name = full and "eye.slash.fill" or "eye.slash", size = glyph, weight = full and "bold" or "semibold",
+        look.glyph{ name = symbol, size = glyph, weight = full and "bold" or "semibold",
             color = full and WHITE or "badge" } }
 end
 
@@ -144,6 +146,9 @@ local function windowHelp(item: BarItem, bar: Bar): string
             or string.format("%s, %d windows", item.name, item.count)
     else
         text = item.floating and item.name .. " floating window" or item.name .. " window"
+    end
+    if item.minimized > 0 then
+        text ..= string.format(", %d minimized", item.minimized)
     end
     if bar.badges ~= "off" and item.badge ~= "" then
         text ..= ", " .. string.format("%s notification badge: %s", item.name, item.badge)
@@ -191,7 +196,7 @@ local function windowIcon(item: BarItem, workspace: BarWorkspace, bar: Bar, m: M
         slot.onClick = "window focus " .. item.id
     end
     icon[#icon + 1] = notificationBadge(item, bar.badges, m)
-    icon[#icon + 1] = hiddenIndicator(item, m)
+    icon[#icon + 1] = windowStateIndicator(item, m)
     slot[1] = ui.stack(icon)
     return ui.stack(slot)
 end
@@ -425,11 +430,13 @@ local function findItem(bar: Bar, id: string): BarItem?
     return nil
 end
 
-local function hiddenBadge()
-    return ui.row{ gap = 4, h = 18, radius = look.radius(9), fill = "error/0.18", border = "error/0.65", borderWidth = 1,
+local function windowStateBadge(hidden: boolean)
+    local color = if hidden then "error" else "badge"
+    return ui.row{ gap = 4, h = 18, radius = look.radius(9), fill = color .. "/0.18", border = color .. "/0.65", borderWidth = 1,
         ui.box{ w = 3, h = 1 },
-        look.glyph{ name = "eye.slash.fill", size = 11, weight = "semibold", color = "foreground" },
-        look.text{ text = "App hidden", size = 11, weight = "semibold", color = "foreground" },
+        look.glyph{ name = if hidden then "eye.slash.fill" else "arrow.down",
+            size = 11, weight = "semibold", color = "foreground" },
+        look.text{ text = if hidden then "App hidden" else "Minimized", size = 11, weight = "semibold", color = "foreground" },
         ui.box{ w = 3, h = 1 } }
 end
 
@@ -483,7 +490,8 @@ function popout(ctx: Context)
     local rows = { scroll = true, gap = 2 }
     for _, window in ipairs(item.windows) do
         local title = window.title ~= "" and window.title or item.name
-        local reserved = (window.focused and 22 or 0) + (window.hidden and 130 or 0)
+        local hasStateBadge = window.hidden or window.minimized
+        local reserved = (window.focused and 22 or 0) + (hasStateBadge and 130 or 0)
         local row = { w = width, pad = 8, gap = 6, radius = look.radius(7), hover = look.hover,
             look.text{ text = title, color = (window.focused or custom) and "foreground" or "secondaryForeground",
                 size = 13, maxWidth = width - 16 - reserved, lines = 255 },
@@ -494,12 +502,13 @@ function popout(ctx: Context)
         if window.focused then
             row[#row + 1] = look.glyph{ name = "checkmark.circle.fill", color = "accent" }
         end
-        if window.hidden then
-            row[#row + 1] = hiddenBadge()
+        if hasStateBadge then
+            row[#row + 1] = windowStateBadge(window.hidden)
         end
         row.key = window.id
         row.onClick = "window focus " .. window.id
-        row.help = window.hidden and "Unhide and focus " .. title or "Focus " .. title
+        row.help = if window.hidden then "Unhide and focus " .. title
+            elseif window.minimized then "Restore and focus " .. title else "Focus " .. title
         rows[#rows + 1] = ui.row(row)
     end
     local header = { w = width, gap = 8,

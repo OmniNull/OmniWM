@@ -194,7 +194,8 @@ extension ShellBarData {
                 id: id(info.id, sessionToken),
                 title: info.title,
                 focused: info.isFocused,
-                hidden: info.isAppHidden
+                hidden: info.isAppHidden,
+                minimized: info.isMinimized
             )
         }
         return ShellBarItem(
