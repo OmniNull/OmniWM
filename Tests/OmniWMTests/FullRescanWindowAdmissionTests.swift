@@ -544,7 +544,7 @@ final class FullRescanWindowAdmissionTests: XCTestCase {
             )
         )
         let putBack = expectation(description: "the parked window comes back once")
-        controller.axManager.releasedWindows.putBack = { target in
+        controller.axEventHandler.releasedWindows.putBack = { target in
             XCTAssertEqual(target.token, token)
             putBack.fulfill()
             return StopWindowOutcome(target: target)

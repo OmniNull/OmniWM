@@ -33,6 +33,7 @@ final class AXEventHandler {
     var activatingTabAnchor: InitialTabAnchor?
     var terminalFrameFailureStateByWindowId: [Int: TerminalFrameFailureState] = [:]
     var admissionQuarantineByWindowId: [Int: AdmissionQuarantine] = [:]
+    var releasedWindows = ReleasedWindows()
     var externalAdmission: ExternalClaims?
     var unmanagedDisplays = UnmanagedDisplayBounds()
     var identityAliasesByWindowId: [Int: WindowIdentityAliasHistory] = [:]
@@ -412,9 +413,7 @@ extension AXEventHandler {
         return true
     }
 
-    func visitPendingReplacementDestroys(
-        pid: pid_t, visit: (PreparedDestroy) -> Bool
-    ) -> Bool {
+    func visitPendingReplacementDestroys(pid: pid_t, visit: (PreparedDestroy) -> Bool) -> Bool {
         for burst in pendingManagedReplacementBursts.values {
             for destroy in burst.destroys where destroy.candidate.token.pid == pid {
                 if !visit(destroy.candidate) { return false }

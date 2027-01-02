@@ -79,8 +79,6 @@ final class AXManager {
             .isEmpty || nativeTitleBarDrag != nil
     }
 
-    var releasedWindows = ReleasedWindows()
-
     func markAppHidden(_ pid: pid_t) {
         macOSHiddenAppPIDs.insert(pid)
     }

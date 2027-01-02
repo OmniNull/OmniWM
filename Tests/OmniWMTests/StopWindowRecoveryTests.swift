@@ -406,12 +406,12 @@ final class StopWindowRecoveryTests: XCTestCase {
         }
 
         var releases: [WindowToken: ReleasedWindows.Release] {
-            controller.axManager.releasedWindows.releases
+            controller.axEventHandler.releasedWindows.releases
         }
 
         func releasedApp() -> ReleasedApp {
             let app = ReleasedApp()
-            controller.axManager.releasedWindows.putBack = { await app.putBack($0) }
+            controller.axEventHandler.releasedWindows.putBack = { await app.putBack($0) }
             return app
         }
 

@@ -25,7 +25,7 @@ extension ServiceLifecycleManager {
         let manager = controller.workspaceManager
         let parked = manager.allEntries().compactMap { parkedWindow($0, includingStrays: true) }
         return parked.map { target(for: $0, manager: manager) }
-            + controller.axManager.releasedWindows.stopReturning().compactMap(target(for:))
+            + controller.axEventHandler.releasedWindows.stopReturning().compactMap(target(for:))
     }
 
     func parkedWindow(_ entry: WindowState, includingStrays: Bool = false) -> ParkedWindow? {
@@ -83,14 +83,14 @@ extension ServiceLifecycleManager {
     }
 
     func releaseWindow(_ token: WindowToken, parked: ParkedWindow?) {
-        controller?.axManager.releasedWindows.forget(token)
+        controller?.axEventHandler.releasedWindows.forget(token)
         guard let parked else { return }
-        controller?.axManager.releasedWindows.add(parked)
+        controller?.axEventHandler.releasedWindows.add(parked)
         putBackReleasedWindow(token)
     }
 
     func putBackReleasedWindow(_ token: WindowToken) {
-        guard let windows = controller?.axManager, let release = windows.releasedWindows.releases[token],
+        guard let windows = controller?.axEventHandler, let release = windows.releasedWindows.releases[token],
               release.attempt == nil
         else { return }
         let number = release.number
@@ -156,7 +156,7 @@ extension ServiceLifecycleManager {
     }
 
     func reconcileStopOutcome(_ outcome: StopWindowOutcome) {
-        if outcome.failure == nil { controller?.axManager.releasedWindows.forget(outcome.target.token) }
+        if outcome.failure == nil { controller?.axEventHandler.releasedWindows.forget(outcome.target.token) }
         guard let controller, let entry = controller.workspaceManager.entry(for: outcome.target.token),
               let axRef = entry.axRef,
               sameAXWindowIdentity(axRef, outcome.target.window)

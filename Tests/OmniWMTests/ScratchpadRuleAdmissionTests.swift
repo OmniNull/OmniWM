@@ -409,7 +409,7 @@ final class ScratchpadRuleAdmissionTests: XCTestCase {
         try liveCreate(token, in: fixture)
         XCTAssertEqual(manager.hiddenState(for: token)?.isScratchpad, true)
         let putBack = expectation(description: "the parked member comes back")
-        fixture.controller.axManager.releasedWindows.putBack = { target in
+        fixture.controller.axEventHandler.releasedWindows.putBack = { target in
             XCTAssertEqual(target.token, token)
             putBack.fulfill()
             return StopWindowOutcome(target: target)
