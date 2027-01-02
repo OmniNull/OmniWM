@@ -357,6 +357,7 @@ final class ShellWidgetHost {
     var onFlexCommand: (@MainActor (String) -> ConfigScriptWidgetCommandAdmission)?
     let onMenu: @MainActor (ShellMenuRequest) -> Void
     let onPreview: @MainActor (ShellPreviewRequest) -> Void
+    var isPreviewing: (@MainActor () -> Bool)?
     let onDrag: @MainActor (ShellDragRequest) -> Void
     let onPopoutChange: @MainActor () -> Void
     let onTitleDemandChange: @MainActor (Bool) -> Void

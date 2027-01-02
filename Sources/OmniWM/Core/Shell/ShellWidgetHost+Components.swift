@@ -57,7 +57,7 @@ extension ShellWidgetHost {
         dropFoundPictures()
     }
 
-    private var surfaces: [ShellWidgetSurface] {
+    var surfaces: [ShellWidgetSurface] {
         widgets.values.flatMap(surfaces(of:))
     }
 

@@ -1164,6 +1164,142 @@ final class WorkspaceBarActionsTests: XCTestCase {
         await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
     }
 
+    func testAWindowIconShowsItsTooltipOnlyWhenNoPreviewOpens() async throws {
+        let fixture = try makeFixture(followsFocus: false)
+        let controller = fixture.controller
+        let settings = controller.settings
+        settings.hiddenBar.enabled = false
+        settings.workspaceBar.enabled = true
+        settings.workspaceBar.hoverPreviewsEnabled = true
+        let shell = ShellWidgetHost.shellDirectory(in: settings.settingsFileURL.deletingLastPathComponent())
+        let side: CGFloat = 20
+        let item = shell.appendingPathComponent("widgets/item", isDirectory: true)
+        try FileManager.default.createDirectory(at: item, withIntermediateDirectories: true)
+        try Data("""
+        function render()
+            return ui.box{ w = \(Int(side)), h = \(Int(side)), target = "workspace 1", preview = true, help = "Workspace" }
+        end
+        """.utf8).write(to: item.appendingPathComponent("init.luau"))
+        try Data("return { profiles = { default = { leading = { \"workspaces\" }, trailing = { \"item\" } } } }\n".utf8)
+            .write(to: shell.appendingPathComponent("shell.luau"))
+        let bars = controller.workspaceBarManager
+        bars.screenProvider = { _ in nil }
+        bars.frameApplier = { _, _ in }
+        bars.setup(controller: controller, settings: settings)
+        controller.hasStartedServices = true
+        defer {
+            controller.hasStartedServices = false
+            bars.cleanup()
+            controller.layoutRefreshController.resetState()
+        }
+        _ = try addWindow(pid: 700_101, windowId: 101, to: fixture.ws1, fixture: fixture)
+        _ = try addWindow(pid: 700_102, windowId: 102, to: fixture.ws1, fixture: fixture)
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+        controller.surfaceReconciler.reconcileNow()
+        let host = try XCTUnwrap(bars.shellHost)
+        await waitForWidgetReport(of: host, "both widgets render") {
+            host.failures.isEmpty && Set(host.slots(for: fixture.mainMonitor.id).map(\.id))
+                .isSuperset(of: ["workspaces", "item"])
+        }
+        let key = ShellBarKey(monitor: fixture.mainMonitor.id)
+        let view = try XCTUnwrap(host.surfaceView(widget: "workspaces", key: key, scale: 1) as? ShellSurfaceView)
+        let surface = try XCTUnwrap(view.surface)
+        let icons = surface.layout.core.elements { $0.preview && $0.help != 0 }
+        let icon = try XCTUnwrap(icons.first)
+        let other = try XCTUnwrap(icons.dropFirst().first)
+        let point = CGRect(surface.presentedFrame(of: icon)).center
+        let otherPoint = CGRect(surface.presentedFrame(of: other)).center
+
+        surface.hover(at: point)
+        XCTAssertEqual(surface.previewed, icon)
+        XCTAssertNil(surface.tooltipTimer)
+
+        let preview = try XCTUnwrap(bars.hoverPreview)
+        let panel = try XCTUnwrap(bars.barsByMonitor[fixture.mainMonitor.id]?.primary.panel)
+        panel.onPress?()
+        surface.press(at: point)
+        XCTAssertFalse(preview.isActive)
+        XCTAssertNil(surface.tooltipTimer)
+        surface.release(at: CGPoint(x: -1, y: -1))
+        surface.hover(at: point)
+        XCTAssertEqual(surface.tooltipTarget, icon)
+        XCTAssertNotNil(surface.tooltipTimer)
+
+        surface.hover(at: nil)
+        surface.hover(at: point)
+        XCTAssertNil(surface.tooltipTimer)
+
+        surface.hover(at: nil)
+        var open: (@MainActor () -> Void)?
+        let previewPanel = WorkspaceBarPreviewPanel(ownedWindowRegistry: controller.ownedWindowRegistry)
+        let opened = WorkspaceBarHoverPreviewController(
+            capture: OverviewThumbnailCapture(consumer: .workspaceBarHover, maximumRetainedBytes: 0),
+            hasCaptureAccess: { false },
+            scheduleAfter: { _, action in
+                open = action
+                return {}
+            },
+            makePanel: { previewPanel }
+        )
+        bars.hoverPreview = opened
+        surface.hover(at: point)
+        try XCTUnwrap(open)()
+        XCTAssertTrue(previewPanel.isVisible)
+        surface.hover(at: nil)
+        XCTAssertTrue(previewPanel.isVisible)
+        let itemView = try XCTUnwrap(host.surfaceView(widget: "item", key: key, scale: 1) as? ShellSurfaceView)
+        let itemSurface = try XCTUnwrap(itemView.surface)
+        itemSurface.hover(at: CGPoint(x: side / 2, y: side / 2))
+        XCTAssertGreaterThanOrEqual(itemSurface.previewed.slot, 0)
+        XCTAssertNotNil(itemSurface.tooltipTimer)
+        itemSurface.hover(at: nil)
+
+        surface.hover(at: otherPoint)
+        let otherKey = try XCTUnwrap(bars.shellPreview?.key)
+        surface.hover(at: nil)
+        opened.dismiss(suppressing: otherKey)
+        surface.hover(at: point)
+        try XCTUnwrap(open)()
+        surface.hover(at: otherPoint)
+        XCTAssertTrue(previewPanel.isVisible)
+        XCTAssertEqual(surface.tooltipTarget, other)
+        try XCTUnwrap(surface.tooltipTimer).perform()
+        XCTAssertNotNil(host.tooltip.text)
+
+        surface.hover(at: point)
+        XCTAssertTrue(previewPanel.isVisible)
+        XCTAssertNil(surface.tooltipTimer)
+        XCTAssertNil(host.tooltip.text)
+        let shown = bars.lastBars
+        let monitor = fixture.mainMonitor
+        let cramped = Monitor(
+            id: monitor.id,
+            displayId: monitor.displayId,
+            frame: monitor.frame,
+            visibleFrame: CGRect(origin: monitor.visibleFrame.origin, size: .zero),
+            hasNotch: monitor.hasNotch,
+            name: monitor.name
+        )
+        bars.apply(shown.map { bar in
+            var bar = bar
+            if bar.monitor.id == monitor.id { bar.monitor = cramped }
+            return bar
+        })
+        XCTAssertFalse(previewPanel.isVisible)
+        XCTAssertEqual(surface.tooltipTarget, icon)
+        XCTAssertNotNil(surface.tooltipTimer)
+
+        surface.hover(at: nil)
+        bars.apply(shown)
+        surface.hover(at: point)
+        XCTAssertTrue(opened.isActive)
+        XCTAssertNil(surface.tooltipTimer)
+        settings.workspaceBar.hoverPreviewsEnabled = false
+        bars.syncHoverPreview(controller: controller, settings: settings)
+        XCTAssertEqual(surface.tooltipTarget, icon)
+        XCTAssertNotNil(surface.tooltipTimer)
+    }
+
     func testLayoutMutationsRefreshTheShellBarLayout() async throws {
         let fixture = try makeFixture(followsFocus: false)
         let controller = fixture.controller
