@@ -45,6 +45,8 @@ final class ShellBatteryBoltTests: XCTestCase {
     private static let pluggedIn = ShellPower(source: "ac")
     private static let charging = ShellPower(source: "ac", full: 40)
     private static let onBattery = ShellPower(source: "battery", remaining: 254)
+    private static let lowPowerOnBattery = ShellPower(source: "battery", remaining: 254, lowPower: true)
+    private static let lowPowerCharging = ShellPower(source: "ac", full: 40, lowPower: true)
 
     func testBatteryDetailsShowsBoltOnACWhenFullyChargedButNotCharging() throws {
         let widget = try ShellRenderedWidget("battery-details")
@@ -92,7 +94,20 @@ final class ShellBatteryBoltTests: XCTestCase {
             TintCase(
                 level: 15, charging: false, power: Self.pluggedIn, tint: .warning, label: "15% on AC, not charging"
             ),
-            TintCase(level: 76, charging: false, power: Self.onBattery, tint: .foreground, label: "76% on battery")
+            TintCase(level: 76, charging: false, power: Self.onBattery, tint: .foreground, label: "76% on battery"),
+            TintCase(
+                level: 76, charging: false, power: Self.lowPowerOnBattery, tint: .yellow, label: "76% in Low Power Mode"
+            ),
+            TintCase(
+                level: 15, charging: false, power: Self.lowPowerOnBattery, tint: .yellow, label: "15% in Low Power Mode"
+            ),
+            TintCase(
+                level: 8, charging: false, power: Self.lowPowerOnBattery, tint: .error, label: "8% in Low Power Mode"
+            ),
+            TintCase(
+                level: 40, charging: true, power: Self.lowPowerCharging, tint: .success,
+                label: "40% charging in Low Power Mode"
+            )
         ]
         for test in cases {
             let tree = render(widget, level: test.level, charging: test.charging, power: test.power, layout: .beside)
@@ -145,6 +160,15 @@ final class ShellBatteryBoltTests: XCTestCase {
         XCTAssertTrue(name.contains("bolt"), name)
     }
 
+    func testBatteryGlyphTurnsYellowInLowPowerModeAboveTenPercent() throws {
+        let widget = try ShellRenderedWidget("battery")
+        for (level, tint) in [(76.0, ShellRole.yellow), (15, .yellow), (8, .error)] {
+            let tree = render(widget, level: level, charging: false, power: Self.lowPowerOnBattery, layout: .beside)
+            let glyph = try XCTUnwrap(batteryGlyph(in: tree, widget), "\(level)%")
+            XCTAssertEqual(role(glyph.content.color), tint, "\(level)% in Low Power Mode")
+        }
+    }
+
     func testBatterySymbolHasNoBoltOnBatteryPower() throws {
         let widget = try ShellRenderedWidget("battery")
         for level in [100.0, 76] {
@@ -184,14 +208,15 @@ final class ShellBatteryBoltTests: XCTestCase {
     }
 
     private func batterySymbol(in tree: [TreeNode], _ widget: ShellRenderedWidget) -> String? {
-        tree.lazy
-            .filter { $0.kind == .symbol }
-            .map { widget.text.string($0.content.text) }
-            .first { $0.hasPrefix("battery.") }
+        batteryGlyph(in: tree, widget).map { widget.text.string($0.content.text) }
+    }
+
+    private func batteryGlyph(in tree: [TreeNode], _ widget: ShellRenderedWidget) -> TreeNode? {
+        tree.first { $0.kind == .symbol && widget.text.string($0.content.text).hasPrefix("battery.") }
     }
 
     private func opaqueLevelFill(in tree: [TreeNode], _ label: String) throws -> TreeNode {
-        let tints: Set<ShellRole> = [.foreground, .success, .warning, .error]
+        let tints: Set<ShellRole> = [.foreground, .success, .warning, .error, .yellow]
         let fills = tree.filter { node in
             node.kind != .symbol && node.kind != .label
                 && role(node.paint.fill).map(tints.contains) == true
