@@ -99,6 +99,34 @@ final class DwindleWindowCloseFocusRecoveryTests: XCTestCase {
         XCTAssertEqual(manager.invariantViolationCountsDump(), "clean")
     }
 
+    func testClosingAFloatingWindowOverDwindleFocusesTheFloatingWindowBehindIt() async throws {
+        let fixture = try Self.makeFixture(layouts: .dwindleToDwindle)
+        defer { Self.stop(fixture) }
+        let controller = fixture.controller
+        let manager = controller.workspaceManager
+        let workspace = fixture.localWorkspaceId
+        let behind = WindowToken(pid: 952_106, windowId: 952_206)
+        let closing = WindowToken(pid: 952_107, windowId: 952_207)
+        for token in [behind, closing] {
+            manager.addWindow(
+                WindowAdmissionTestSupport.axRef(for: token), pid: token.pid, windowId: token.windowId,
+                to: workspace, mode: .floating
+            )
+            XCTAssertTrue(manager.setManagedFocus(token, in: workspace))
+        }
+        let handler = controller.axEventHandler
+        let order = [behind, fixture.closingToken]
+        handler.visitWindowsFrontToBack = { visit in _ = order.first { !visit($0) } }
+
+        handler.handleCGSEvent(.closed(windowId: UInt32(closing.windowId)))
+        await handler.lifecycleQueries.task?.value
+        await handler.awaitPendingManagedReplacementBursts(for: [closing.pid])
+        await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+        XCTAssertNil(manager.entry(for: closing))
+        XCTAssertEqual(controller.intentLedger.activeManagedRequest?.token, behind)
+    }
+
     func testDwindleCloseHoldsDwindleFocusForBothEventOrders() async throws {
         try await Self.verifyCloseRecovery(layouts: .dwindleToDwindle)
     }

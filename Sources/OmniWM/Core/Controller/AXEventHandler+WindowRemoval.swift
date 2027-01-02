@@ -208,13 +208,16 @@ extension AXEventHandler {
             _ = activeWindowCloseFocusRecoveryWorkspaceId()
             closeRecoveryArmed = false
         }
+        let next = closeRecoveryArmed && entry.mode == .floating ? floatingWindow(behindClosed: entry) : nil
+        if let next { manager.rememberFocus(next, in: entry.workspaceId) }
+        let prefersLayoutFocus = closeRecoveryArmed && next == nil
         let layoutType = manager.descriptor(for: entry.workspaceId)
             .map { controller.settings.workspaces.layoutType(for: $0.name) } ?? .defaultLayout
         guard layoutType != .dwindle,
               let monitor = manager.monitor(for: entry.workspaceId),
               manager.activeWorkspace(on: monitor.id)?.id == entry.workspaceId
         else {
-            return (shouldRecoverFocus, closeRecoveryArmed)
+            return (shouldRecoverFocus, prefersLayoutFocus)
         }
         if let current = entry.axRef,
            destroyedAXWindow.map({ sameAXWindowIdentity(current, $0) }) != true,
@@ -231,6 +234,19 @@ extension AXEventHandler {
             manager.rememberFocus(previous, in: entry.workspaceId)
             return (shouldRecoverFocus, false)
         }
-        return (shouldRecoverFocus, closeRecoveryArmed)
+        return (shouldRecoverFocus, prefersLayoutFocus)
+    }
+
+    private func floatingWindow(behindClosed entry: WindowState) -> WindowToken? {
+        guard let controller else { return nil }
+        let manager = controller.workspaceManager
+        let (workspaceId, closed) = (entry.workspaceId, entry.token)
+        let floats = manager.windowQueries.firstToken(in: workspaceId, mode: .floating) {
+            $0.token != closed && controller.isManagedWindowDisplayable($0)
+        } != nil
+        guard floats, let next = topmostWindow(where: { $0.workspaceId == workspaceId && $0.token != closed }),
+              manager.windowMode(for: next) == .floating
+        else { return nil }
+        return next
     }
 }

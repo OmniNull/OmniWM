@@ -179,6 +179,59 @@ final class WindowCloseFocusRecoveryTests: XCTestCase {
         }
     }
 
+    func testClosingAFloatingWindowFocusesTheFloatingWindowBehindIt() async throws {
+        let tile = WindowToken(pid: 952_021, windowId: 952_121)
+        let floating = WindowToken(pid: 952_022, windowId: 952_122)
+        let closing = WindowToken(pid: 952_023, windowId: 952_123)
+        let cases: [(name: String, history: [WindowToken], order: [WindowToken], minimizes: Bool, next: WindowToken)] =
+            [
+                ("used before the closed one", [tile, floating, closing], [floating, tile], false, floating),
+                ("used before the tile", [floating, tile, closing], [floating, tile], false, floating),
+                ("covered by the tile", [tile, floating, closing], [tile, floating], false, tile),
+                ("minimized", [tile, floating, closing], [tile], true, tile),
+                ("no order from macOS", [tile, floating, closing], [], false, tile)
+            ]
+        for test in cases {
+            var focused: [WindowToken] = []
+            var ordersRead = 0
+            let controller = WindowAdmissionTestSupport.controller(windowFocusOperations: WindowFocusOperations(
+                activateApp: { _ in },
+                focusSpecificWindow: { pid, id, _ in focused.append(WindowToken(pid: pid, windowId: Int(id))) },
+                raiseWindow: { _ in }
+            ))
+            controller.axEventHandler.visitWindowsFrontToBack = { visit in
+                ordersRead += 1
+                _ = test.order.first { !visit($0) }
+            }
+            let manager = controller.workspaceManager
+            let workspace = try XCTUnwrap(manager.workspaceId(for: "1", createIfMissing: true))
+            _ = manager.focusWorkspace(named: "1")
+            controller.niriLayoutHandler.enableNiriLayout()
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+            for token in test.history {
+                manager.addWindow(
+                    WindowAdmissionTestSupport.axRef(for: token), pid: token.pid, windowId: token.windowId,
+                    to: workspace, mode: token == tile ? .tiling : .floating
+                )
+                manager.setManagedFocus(token, in: workspace)
+            }
+            let tileNode = try XCTUnwrap(controller.niriEngine)
+                .addWindow(token: tile, to: workspace, afterSelection: nil)
+            manager.commitWorkspaceSelection(nodeId: tileNode.id, focusedToken: nil, in: workspace)
+            if test.minimizes { manager.setWindowMinimized(true, token: floating) }
+
+            controller.axEventHandler.handleWindowDestroyed(
+                windowId: UInt32(closing.windowId), pidHint: closing.pid, evidence: .windowClosed, windowInfo: nil
+            )
+            await controller.axEventHandler.awaitPendingManagedReplacementBursts(for: [closing.pid])
+            await WindowAdmissionTestSupport.drainLayoutRefreshes(controller)
+
+            XCTAssertNil(manager.entry(for: closing), test.name)
+            XCTAssertEqual(focused, [test.next], test.name)
+            XCTAssertEqual(ordersRead, test.minimizes ? 0 : 1, test.name)
+        }
+    }
+
     func testLastFloatingWindowCloseClearsNativeFocusOwnerAndHidesBorder() throws {
         let controller = WindowAdmissionTestSupport.controller(prefix: "OmniWMLastFloatingWindowCloseTests")
         let workspaceId = try XCTUnwrap(
