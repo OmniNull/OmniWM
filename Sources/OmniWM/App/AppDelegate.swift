@@ -47,6 +47,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     public func applicationDidFinishLaunching(_: Notification) {
         AppPresence.shared.launched()
+        allowQuittingWithOpenSheets()
         KeyboardLegends.followCurrentLayout()
         _ = OmniWMBuildInfo.executableSHA256
         bootstrapApplication()
