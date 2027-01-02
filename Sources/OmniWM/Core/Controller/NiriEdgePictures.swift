@@ -142,6 +142,11 @@ final class NiriEdgePictures {
     let displayFrames: @MainActor () -> [CGRect]
     var spareSurfaces: [any NiriEdgePictureSurface] = []
     var pictures: [WindowToken: Picture] = [:]
+
+    var isEmpty: Bool {
+        pictures.isEmpty
+    }
+
     var capturedPictures: [WindowToken: NiriCapturedPicture] = [:]
     var warmStates: [WorkspaceDescriptor.ID: NiriPictureWarmState] = [:]
     var pendingCaptures: [WindowToken: NiriPendingPictureCapture] = [:]

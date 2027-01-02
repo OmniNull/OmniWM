@@ -10,7 +10,9 @@ extension WMController {
 
     func applySurfaceBorderSettings(bordersEnabled: Bool) {
         let dimmed = dimsInactiveWindows
+        drawsInactiveBorders = bordersEnabled && settings.borders.inactiveEnabled
         surfaceReconciler.applyBorderSettings(settings.borders, bordersEnabled: bordersEnabled)
+        if !drawsInactiveBorders { surfaceReconciler.inactiveBorders.removeAll() }
         if !dimmed, dimsInactiveWindows { axEventHandler.resolveFocusedModalParent() }
     }
 

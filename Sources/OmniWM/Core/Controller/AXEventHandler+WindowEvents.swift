@@ -128,7 +128,9 @@ extension AXEventHandler {
     ) -> Bool {
         guard canApplyNativeOrderOut(to: token, controller: controller) else { return false }
         let retainsNativeFocus = controller.workspaceManager.nativeManagedFocusToken == token
-        if controller.workspaceManager.borderFocusToken == token {
+        if controller.workspaceManager.borderFocusToken == token
+            || controller.drawsInactiveBorders && controller.surfaceReconciler.inactiveBorders.isShown(token)
+        {
             lifecycleQueries.borderSuppressions[token] = .init(admission: admission)
         }
         controller.surfaceReconciler.hideNativeBorder(for: token)

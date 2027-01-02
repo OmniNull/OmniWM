@@ -589,71 +589,172 @@ final class BorderSurfaceTests: XCTestCase {
     }
 
     @MainActor
-    func testUnfocusedWindowsGetInactiveBordersOnlyWhenEnabled() throws {
-        let (controller, focused) = try reconcileFixture()
-        let other = WindowToken(pid: 814_102, windowId: 814_104)
-        _ = WindowAdmissionTestSupport.track(other, in: focused.workspaceId, controller: controller)
-        let world = WorldView(controller: controller, liveBoundsProvider: { _ in self.frame })
-        XCTAssertEqual(inactiveBorders(world), [])
-
-        controller.settings.borders.inactiveEnabled = true
-        controller.settings.borders.gradient = .default
-        controller.settings.borders.gradient?.enabled = true
-
-        let inactive = inactiveBorders(world)
-        XCTAssertEqual(inactive.map(\.token), [other])
-        XCTAssertEqual(inactive.first?.config.color, BorderSettings.defaultInactiveColor)
-        XCTAssertNil(inactive.first?.config.gradient)
-        XCTAssertEqual(SurfaceDerivation.deriveBorder(world: world)?.token, focused.token)
-
-        XCTAssertTrue(controller.workspaceManager.setManagedFocus(other, in: focused.workspaceId))
-        XCTAssertEqual(inactiveBorders(world).map(\.token), [focused.token])
-
-        controller.settings.borders.enabled = false
-        XCTAssertEqual(inactiveBorders(world), [])
-    }
-
-    @MainActor
-    private func inactiveBorders(_ world: WorldView) -> [DesiredBorderSurface] {
-        var bounds: [WindowToken: InactiveBorderBounds] = [:]
-        return SurfaceDerivation.deriveInactiveBorders(world: world, bounds: &bounds)
-    }
-
-    @MainActor
-    func testInactiveBorderSurfacesKeepOneBorderPerWindow() {
+    private struct InactiveFixture {
+        let controller: WMController
+        let focused: WindowState
+        let others: [WindowToken]
+        let focusRecorder = BorderOperationsRecorder()
         let recorder = BorderOperationsRecorder()
-        var surfaceIDs: [String] = []
-        let surfaces = InactiveBorderSurfaces { id in
-            surfaceIDs.append(id)
-            return BorderSurfaceApplier(
-                surfaceID: id,
-                borderWindowOperations: recorder.operations(),
-                cornerSampleProvider: { _ in nil }
+    }
+
+    @MainActor
+    private func inactiveFixture(others: Int) throws -> InactiveFixture {
+        let (controller, focused) = try reconcileFixture()
+        let tokens = (1 ... others).map { WindowToken(pid: focused.pid, windowId: focused.windowId + $0) }
+        for token in tokens {
+            _ = WindowAdmissionTestSupport.track(token, in: focused.workspaceId, controller: controller)
+            controller.axManager.confirmFrameWrite(for: token.windowId, frame: frame)
+        }
+        XCTAssertTrue(controller.workspaceManager.setManagedFocus(focused.token, in: focused.workspaceId))
+        controller.borderLiveBoundsProviderForTesting = { _ in self.frame }
+        let fixture = InactiveFixture(controller: controller, focused: focused, others: tokens)
+        let reconciler = SurfaceReconciler(
+            controller: controller, borderApplier: makeApplier(fixture.focusRecorder)
+        )
+        reconciler.inactiveBorders.makeApplier = { id in
+            BorderSurfaceApplier(
+                surfaceID: id, borderWindowOperations: fixture.recorder.operations(), cornerSampleProvider: { _ in nil }
             )
         }
-        let first = token(windowId: 81)
-        let second = token(windowId: 82)
-        let both = [desired(configRed, token: first), desired(configRed, token: second)]
+        controller.setSurfaceReconcilerForTesting(reconciler)
+        controller.settings.borders.inactiveEnabled = true
+        controller.borderSettingsChanged()
+        reconciler.reconcileNow()
+        return fixture
+    }
 
-        _ = surfaces.apply(both, isTracked: { _ in true }, forceOrdering: false, refreshCornerRadii: { _ in false })
-        XCTAssertEqual(Set(surfaces.applied.keys), [first, second])
+    @MainActor
+    func testUnfocusedWindowsGetInactiveBordersOnlyWhenEnabled() throws {
+        let fixture = try inactiveFixture(others: 1)
+        let (controller, focused, other) = (fixture.controller, fixture.focused, fixture.others[0])
+        let reconciler = controller.surfaceReconciler
+        defer { reconciler.cleanup() }
+        for (isOn, bordersOn) in [(true, true), (false, true), (true, true), (true, false), (true, true)] {
+            controller.settings.borders.enabled = bordersOn
+            controller.settings.borders.inactiveEnabled = isOn
+            controller.borderSettingsChanged()
+            reconciler.reconcileNow()
+            XCTAssertEqual(reconciler.inactiveBorders.isShown(other), isOn && bordersOn)
+            XCTAssertFalse(reconciler.inactiveBorders.isShown(focused.token))
+        }
 
-        _ = surfaces.apply(
-            [both[1]],
-            isTracked: { _ in true },
-            forceOrdering: false,
-            refreshCornerRadii: { _ in false }
+        controller.settings.borders.gradient = .default
+        controller.settings.borders.gradient?.enabled = true
+        let world = WorldView(controller: controller)
+        var bounds: InactiveBorderBounds?
+        let surface = try XCTUnwrap(SurfaceDerivation.deriveInactiveBorder(
+            for: XCTUnwrap(controller.workspaceManager.entry(for: other)), world: world,
+            config: world.borderConfig, bounds: &bounds, place: .complete
+        ))
+        XCTAssertEqual(surface.config.color, BorderSettings.defaultInactiveColor)
+        XCTAssertNil(surface.config.gradient)
+        XCTAssertEqual(reconciler.appliedScene.border?.token, focused.token)
+
+        XCTAssertTrue(controller.workspaceManager.setManagedFocus(other, in: focused.workspaceId))
+        reconciler.reconcileNow()
+        XCTAssertEqual(reconciler.appliedScene.border?.token, other)
+        XCTAssertFalse(reconciler.inactiveBorders.isShown(other))
+        XCTAssertTrue(reconciler.inactiveBorders.isShown(focused.token))
+    }
+
+    @MainActor
+    func testInactiveBordersFollowMovingWindowsAndKeepOneBorderPerWindow() throws {
+        let fixture = try inactiveFixture(others: 3)
+        let (controller, others, recorder) = (fixture.controller, fixture.others, fixture.recorder)
+        let (manager, reconciler) = (controller.workspaceManager, controller.surfaceReconciler)
+        defer { reconciler.cleanup() }
+        XCTAssertEqual(recorder.layerPanels.count, others.count)
+        startViewportMotion(controller, workspaceId: fixture.focused.workspaceId)
+
+        let sequence = manager.worldSeq
+        for step in 1 ... 3 {
+            let shifted = frame.offsetBy(dx: CGFloat(step) * frame.width, dy: 0)
+            for token in others { controller.axManager.confirmFrameWrite(for: token.windowId, frame: shifted) }
+            reconciler.reconcileAnimationTick()
+            for panel in recorder.layerPanels {
+                XCTAssertEqual(panel.placedFrame?.midX ?? 0, shifted.midX, accuracy: FrameTolerance.frameWrite)
+            }
+        }
+        XCTAssertEqual(manager.worldSeq, sequence, "a step that only moves windows leaves the world alone")
+
+        let hidden = others[1]
+        manager.setHiddenState(
+            HiddenState(proportionalPosition: .zero, referenceMonitorId: nil, reason: .workspaceInactive), for: hidden
         )
-        XCTAssertEqual(Set(surfaces.applied.keys), [second])
-        _ = surfaces.apply(both, isTracked: { _ in true }, forceOrdering: false, refreshCornerRadii: { _ in false })
-        XCTAssertEqual(surfaceIDs.count, 2)
+        reconciler.reconcileAnimationTick()
+        XCTAssertEqual(others.map(reconciler.inactiveBorders.isShown), [true, false, true])
+        manager.setHiddenState(nil, for: hidden)
+        reconciler.reconcileAnimationTick()
+        XCTAssertEqual(others.map(reconciler.inactiveBorders.isShown), [true, true, true])
+        XCTAssertEqual(recorder.layerPanels.count, others.count)
 
-        _ = surfaces.apply([both[1]], isTracked: { $0 == second }, forceOrdering: false) { _ in false }
-        _ = surfaces.apply(both, isTracked: { _ in true }, forceOrdering: false) { _ in false }
-        XCTAssertEqual(surfaceIDs.count, 3)
+        _ = manager.removeWindow(pid: hidden.pid, windowId: hidden.windowId)
+        reconciler.reconcileAnimationTick()
+        XCTAssertEqual(others.map(reconciler.inactiveBorders.isShown), [true, false, true])
+    }
 
-        surfaces.removeAll()
-        XCTAssertTrue(surfaces.applied.isEmpty)
+    @MainActor
+    func testBordersOfTheWorkspaceInViewReuseThePanelsOfTheOneThatLeft() throws {
+        let fixture = try inactiveFixture(others: 2)
+        let (controller, recorder) = (fixture.controller, fixture.recorder)
+        let (manager, reconciler) = (controller.workspaceManager, controller.surfaceReconciler)
+        defer { reconciler.cleanup() }
+        let display = try XCTUnwrap(manager.monitors.first?.id)
+        let second = try XCTUnwrap(manager.workspaceId(for: "2", createIfMissing: true))
+        manager.assignWorkspaceToMonitor(second, monitorId: display)
+        let lastWindow = fixture.others[1].windowId
+        let arriving = (1 ... 3).map { WindowToken(pid: fixture.focused.pid, windowId: lastWindow + $0) }
+        for token in arriving {
+            _ = WindowAdmissionTestSupport.track(token, in: second, controller: controller)
+            controller.axManager.confirmFrameWrite(for: token.windowId, frame: frame)
+        }
+        let first = (workspace: fixture.focused.workspaceId, tokens: [fixture.focused.token] + fixture.others)
+        for shown in [(workspace: second, tokens: arriving), first, (workspace: second, tokens: arriving)] {
+            _ = manager.setActiveWorkspace(shown.workspace, on: display)
+            XCTAssertTrue(manager.setManagedFocus(shown.tokens[0], in: shown.workspace))
+            reconciler.reconcileNow()
+            let withBorder = Set((first.tokens + arriving).filter(reconciler.inactiveBorders.isShown))
+            XCTAssertEqual(withBorder, Set(shown.tokens.dropFirst()))
+            XCTAssertEqual(recorder.layerPanels.count, fixture.others.count)
+            XCTAssertTrue(recorder.layerPanels.allSatisfy { $0.closes == 0 })
+        }
+    }
+
+    @MainActor
+    func testAnInactiveBorderStaysAwayWhileMacOSHidesItsWindow() async throws {
+        for returns in [true, false] {
+            let fixture = try inactiveFixture(others: 1)
+            let (controller, other) = (fixture.controller, fixture.others[0])
+            let (reconciler, handler) = (controller.surfaceReconciler, controller.axEventHandler)
+            let gate = LifecycleQueryGate()
+            defer {
+                gate.resume()
+                handler.cleanup()
+                controller.hasStartedServices = false
+                reconciler.cleanup()
+            }
+            XCTAssertTrue(reconciler.inactiveBorders.isShown(other))
+            let asked = expectation(description: "macOS is asked about the window")
+            handler.lifecycleQueries.query = { _ in
+                asked.fulfill()
+                return await gate.wait()
+            }
+            let windowId = UInt32(other.windowId)
+            handler.handleCGSEvent(.visibilityChanged(windowId: windowId, orderedIn: false))
+            XCTAssertFalse(reconciler.inactiveBorders.isShown(other))
+            await fulfillment(of: [asked], timeout: failureBound)
+            reconciler.noteBorderChanged()
+            reconciler.reconcileNow()
+            XCTAssertFalse(reconciler.inactiveBorders.isShown(other))
+
+            let answer = try XCTUnwrap(handler.lifecycleQueries.task)
+            gate.resume(WindowServerInfo(
+                id: windowId, pid: other.pid, level: 0, frame: frame, isOrderedIn: returns
+            ))
+            await answer.value
+            if reconciler.reconcileScheduled { reconciler.reconcileNow() }
+            XCTAssertEqual(reconciler.inactiveBorders.isShown(other), returns)
+        }
     }
 
     @MainActor
@@ -1107,6 +1208,21 @@ final class BorderSurfaceTests: XCTestCase {
         _ = applier.apply(desired(configBlue), forceOrdering: false)
 
         XCTAssertEqual(recorder.layerPanels.first?.borderLayer.rimColor?.components, [0, 0, 1, 1])
+    }
+
+    @MainActor
+    func testAHiddenBorderDrawsNothingUntilItIsShownAgain() throws {
+        let recorder = BorderOperationsRecorder()
+        let applier = makeApplier(recorder)
+        defer { applier.cleanup() }
+        _ = applier.apply(desired(configRed), forceOrdering: false)
+        let panel = try XCTUnwrap(recorder.layerPanels.first)
+        for _ in 1 ... 2 {
+            XCTAssertFalse(panel.isContentHidden)
+            _ = applier.apply(nil, forceOrdering: false)
+            XCTAssertTrue(panel.isContentHidden, "macOS can still order a new panel in after it was hidden")
+            _ = applier.apply(desired(configRed), forceOrdering: false)
+        }
     }
 
     @MainActor

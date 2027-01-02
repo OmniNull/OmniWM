@@ -239,7 +239,7 @@ extension AXEventHandler {
         }
         if controller.workspaceManager.borderFocusToken == entry.token
             || controller.drawsInactiveBorders
-            && controller.surfaceReconciler.inactiveBorders.frameChanged(entry.token),
+            && controller.surfaceReconciler.inactiveBorders.invalidateShownBounds(of: entry.token),
            isWindowDisplayable(token: entry.token)
         {
             controller.surfaceReconciler.noteBorderChanged()

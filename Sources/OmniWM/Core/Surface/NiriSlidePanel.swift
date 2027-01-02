@@ -99,7 +99,7 @@ final class NiriSlidePanel: NSPanel {
 
 @MainActor
 final class NiriSlideWindowLayer {
-    struct Focus: Equatable {
+    struct Outline: Equatable {
         let border: BorderConfig
         let corners: WindowCornerSample?
     }
@@ -117,7 +117,8 @@ final class NiriSlideWindowLayer {
     private let picture = CALayer()
     private let scale: CGFloat
     private var ring: NiriSlideRing?
-    private var focus: Focus?
+    private var focus: Outline?
+    private var unfocused: Outline?
 
     init(size: CGSize, scale: CGFloat) {
         self.scale = scale
@@ -136,10 +137,7 @@ final class NiriSlideWindowLayer {
         root.bounds = CGRect(origin: .zero, size: size)
         picture.frame = root.bounds
         clearPicture()
-        let current = focus
-        focus = nil
-        apply(.other, cornerRadius: WindowCornerRadii.systemDefault.topLeft)
-        setFocus(current)
+        dress()
     }
 
     func setPicture(_ next: OverviewPreviewFrame) {
@@ -151,17 +149,22 @@ final class NiriSlideWindowLayer {
         picture.contents = nil
     }
 
-    func setFocus(_ next: Focus?) {
+    func setFocus(_ next: Outline?) {
         guard focus != next else { return }
         focus = next
-        guard let next else {
-            ring?.root.isHidden = true
-            apply(.other, cornerRadius: WindowCornerRadii.systemDefault.topLeft)
-            return
-        }
-        let radii = next.corners?.radii ?? .systemDefault
-        apply(.focused, cornerRadius: radii.topLeft)
-        guard next.border.enabled else {
+        dress()
+    }
+
+    func setUnfocused(_ next: Outline?) {
+        guard unfocused != next else { return }
+        unfocused = next
+        if focus == nil { dress() }
+    }
+
+    private func dress() {
+        let radii = focus?.corners?.radii ?? .systemDefault
+        apply(focus == nil ? .other : .focused, cornerRadius: radii.topLeft)
+        guard let outline = focus ?? unfocused, outline.border.enabled else {
             ring?.root.isHidden = true
             return
         }
@@ -171,8 +174,8 @@ final class NiriSlideWindowLayer {
             self.ring = ring
         }
         ring.root.isHidden = false
-        ring.root.zPosition = next.border.aboveWindows ? 2 : 0
-        ring.update(around: root.bounds.size, focus: next, radii: radii, scale: scale)
+        ring.root.zPosition = outline.border.aboveWindows ? 2 : 0
+        ring.update(around: root.bounds.size, as: outline, scale: scale)
     }
 
     private func apply(_ shadow: Shadow, cornerRadius: CGFloat) {
@@ -197,8 +200,9 @@ private final class NiriSlideRing {
         root.addSublayer(rim)
     }
 
-    func update(around size: CGSize, focus: NiriSlideWindowLayer.Focus, radii: WindowCornerRadii, scale: CGFloat) {
-        let config = focus.border
+    func update(around size: CGSize, as outline: NiriSlideWindowLayer.Outline, scale: CGFloat) {
+        let config = outline.border
+        let radii = outline.corners?.radii ?? .systemDefault
         let geometry = config.resolvedGeometry(for: CGRect(origin: .zero, size: size), scale: scale)
         let color = BorderEffectLayers.cgColor(config.color)
         rim.frame = geometry.targetFrame
@@ -207,8 +211,8 @@ private final class NiriSlideRing {
         effects.root.frame = geometry.surfaceFrame
         effects.updateEffects(
             geometry: geometry.localized(), cornerRadii: radii, config: config, baseColor: color, scale: scale,
-            cornerContour: focus.corners?.contour
+            cornerContour: outline.corners?.contour
         )
-        rim.rimOpacity = config.gradient?.enabled == true || focus.corners?.contour != nil ? 0 : 1
+        rim.rimOpacity = config.gradient?.enabled == true || outline.corners?.contour != nil ? 0 : 1
     }
 }

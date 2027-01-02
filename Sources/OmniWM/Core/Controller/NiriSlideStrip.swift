@@ -35,6 +35,7 @@ struct NiriSlideStrip {
     let content: CALayer
     private(set) var focused: WindowToken?
     private(set) var isObstructed = true
+    private var outlinesUnfocused = false
     private var hasNewColumn = false
     private var slots: [Slot] = []
     private var pass: UInt32 = 0
@@ -277,7 +278,13 @@ extension NiriSlideStrip {
         slots[index].layer.clearPicture()
     }
 
-    mutating func moveFocus(to token: WindowToken?, focus: NiriSlideWindowLayer.Focus?) {
+    mutating func outlineUnfocused(_ outline: ((WindowToken) -> NiriSlideWindowLayer.Outline?)?) {
+        guard outline != nil || outlinesUnfocused else { return }
+        outlinesUnfocused = outline != nil
+        for slot in slots { slot.layer.setUnfocused(outline?(slot.token)) }
+    }
+
+    mutating func moveFocus(to token: WindowToken?, focus: NiriSlideWindowLayer.Outline?) {
         for index in slots.indices where slots[index].token == focused || slots[index].token == token {
             let isFocused = slots[index].token == token
             slots[index].layer.setFocus(isFocused ? focus : nil)

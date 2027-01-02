@@ -15,6 +15,11 @@ class BorderLayerPanel: NSPanel {
     private let containerLayer = CALayer()
     private static let workspaceFadeKey = "workspaceFocusBorderFade"
     private let effects = BorderEffectLayers()
+    var isContentHidden: Bool {
+        get { containerLayer.isHidden }
+        set { containerLayer.isHidden = newValue }
+    }
+
     var glowColorLayer: CAGradientLayer {
         effects.glowColorLayer
     }

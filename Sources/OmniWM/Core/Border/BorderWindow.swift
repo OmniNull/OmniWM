@@ -212,6 +212,7 @@ final class BorderWindow {
             let levelChanged = level != appliedTargetLevel
             appliedTargetLevel = level
             if let layerPanel, ordersAtUnchangedLevel || levelChanged {
+                if layerPanel.isContentHidden { layerPanel.isContentHidden = false }
                 layerPanel.level = NSWindow.Level(rawValue: Int(level))
                 if isOrderedOutInWindowServer {
                     CATransaction.flush()
@@ -266,6 +267,7 @@ final class BorderWindow {
         guard wid != 0 else { return }
         cancelWorkspaceFade()
         BorderOpMetricsRecorder.shared.noteHide()
+        layerPanel?.isContentHidden = true
         operations.orderWindow(wid, 0, .out)
         orderedAboveWindowId = nil
         isOrderedOutInWindowServer = true

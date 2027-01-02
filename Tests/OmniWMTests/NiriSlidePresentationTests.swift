@@ -240,6 +240,40 @@ final class NiriSlidePresentationTests: XCTestCase {
         }
     }
 
+    private func outlineColors(_ session: NiriSlideSession) -> [CGColor?] {
+        (session.panel.content.sublayers ?? []).filter { !$0.isHidden }.sorted { $0.position.x < $1.position.x }
+            .map { window in
+                window.sublayers?.filter { !$0.isHidden }.compactMap(\.sublayers?.last).last?.rimColor
+            }
+    }
+
+    func testEveryPictureKeepsTheBorderOfItsWindow() async throws {
+        for settings in [[true], [false], [true, false], [false, true]] {
+            let fixture = try fixture()
+            let (manager, borders) = (fixture.controller.workspaceManager, fixture.controller.settings.borders)
+            for token in [Self.left, Self.right, Self.next] {
+                _ = WindowAdmissionTestSupport.track(token, in: fixture.workspace, controller: fixture.controller)
+            }
+            borders.enabled = true
+            XCTAssertTrue(manager.setManagedFocus(Self.left, in: fixture.workspace))
+            let session = try await armed(fixture)
+            for isOn in settings {
+                borders.inactiveEnabled = isOn
+                fixture.controller.borderSettingsChanged()
+                await survey(fixture, session)
+            }
+            let drawsOthers = settings.last == true
+            let focused = BorderEffectLayers.cgColor(borders.color)
+            let other = drawsOthers ? BorderEffectLayers.cgColor(borders.inactiveColor) : nil
+            follow(strip(scrolledBy: Self.column / 3), fixture)
+            XCTAssertEqual(outlineColors(session), [focused, other, other])
+
+            XCTAssertTrue(manager.setManagedFocus(Self.right, in: fixture.workspace))
+            fixture.slides.focusChanged()
+            XCTAssertEqual(outlineColors(session), [other, focused, other])
+        }
+    }
+
     func testASlideWithoutAPictureStaysOnRealWindowsUntilItEnds() async throws {
         let fixture = try fixture()
         fixture.world.uncapturable = [Self.right]

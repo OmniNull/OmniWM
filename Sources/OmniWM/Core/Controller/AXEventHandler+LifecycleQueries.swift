@@ -204,7 +204,7 @@ extension AXEventHandler {
     func clearBorderSuppression(for token: WindowToken, admission: UInt64) {
         guard lifecycleQueries.borderSuppressions.removeValue(forKey: token)?.admission == admission,
               let controller,
-              controller.workspaceManager.borderFocusToken == token
+              controller.drawsInactiveBorders || controller.workspaceManager.borderFocusToken == token
         else { return }
         controller.surfaceReconciler.noteBorderChanged()
     }

@@ -164,8 +164,21 @@ extension NiriSlidePresentation {
             sessions[displayId] = session
             startSurveys(of: session, on: displayId)
         }
-        session.adopt(scene)
+        session.adopt(scene, outlining: unfocusedOutline())
         survey(session)
+    }
+
+    private func unfocusedOutline() -> ((WindowToken) -> NiriSlideWindowLayer.Outline?)? {
+        guard controller.drawsInactiveBorders else { return nil }
+        let border = controller.resolvedBorderConfig()
+        return { [controller] token in
+            let config = controller.workspaceManager.withEntry(token) { entry in
+                entry.ruleEffects.hidesFocusBorder ? nil : border.inactive(entry.mode, entry.ruleEffects)
+            }
+            return (config ?? nil).map {
+                .init(border: $0, corners: controller.surfaceReconciler.inactiveBorders.cornerSample(for: token))
+            }
+        }
     }
 
     private func startSurveys(of session: NiriSlideSession, on displayId: CGDirectDisplayID) {
@@ -259,7 +272,7 @@ extension NiriSlidePresentation {
 
     private func lookAhead(_ session: NiriSlideSession) {
         guard let scene = backend.scene(controller, session.monitor.displayId), session.matches(scene) else { return }
-        session.adopt(scene)
+        session.adopt(scene, outlining: unfocusedOutline())
         startFeeds(session)
     }
 
@@ -317,7 +330,7 @@ extension NiriSlidePresentation {
     private func showFocus(on token: WindowToken?, in session: NiriSlideSession) {
         guard session.strip.focused != token else { return }
         let focus = token.map {
-            NiriSlideWindowLayer.Focus(
+            NiriSlideWindowLayer.Outline(
                 border: controller.resolvedBorderConfig(), corners: controller.surfaceReconciler.cornerSample(for: $0)
             )
         }

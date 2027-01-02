@@ -59,6 +59,17 @@ extension SurfaceReconciler {
         WorldView(controller: controller, frameRegistrationsAvailableForTesting: frameRegistrationsAvailableForTesting)
     }
 
+    func shouldRefreshCornerRadii(
+        for border: DesiredBorderSurface?,
+        controller: WMController
+    ) -> Bool {
+        guard let border,
+              let workspaceId = controller.workspaceManager.workspace(for: border.token)
+        else { return false }
+        return !controller.workspaceManager.animationDriver.hasMotion(in: workspaceId)
+            && !controller.axManager.hasPendingFrameWrite(for: border.windowId)
+    }
+
     func invalidateBorderBounds(for windowId: Int) {
         if settledBorderBounds?.token.windowId == windowId {
             settledBorderBounds = nil
@@ -74,7 +85,8 @@ extension SurfaceReconciler {
     func handleVerifiedFrameApplySuccess(_ result: AXFrameApplyResult) {
         guard let controller else { return }
         let token = WindowToken(pid: result.pid, windowId: result.windowId)
-        guard controller.workspaceManager.borderFocusToken == token || inactiveBorders.applied[token] != nil
+        guard controller.workspaceManager.borderFocusToken == token
+            || controller.drawsInactiveBorders && inactiveBorders.isShown(token)
         else { return }
         noteBorderChanged()
     }

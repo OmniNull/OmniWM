@@ -58,9 +58,12 @@ final class NiriSlideSession {
             && strip.scale == scene.scale
     }
 
-    func adopt(_ scene: NiriSlideScene) {
+    func adopt(_ scene: NiriSlideScene, outlining outline: ((WindowToken) -> NiriSlideWindowLayer.Outline?)?) {
         let isSliding = phase == .sliding || phase == .landing
-        withoutActions { strip.adopt(scene, keepingSlide: isSliding) }
+        withoutActions {
+            strip.adopt(scene, keepingSlide: isSliding)
+            strip.outlineUnfocused(outline)
+        }
     }
 
     func obstacle(to changes: borrowing [LayoutFrameChange]) -> Obstacle? {

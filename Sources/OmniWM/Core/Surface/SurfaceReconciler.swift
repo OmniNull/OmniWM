@@ -29,8 +29,7 @@ final class SurfaceReconciler {
     var settledBorderBounds: SettledBorderBounds?
     var frameRegistrationsAvailableForTesting: Bool?
     fileprivate let borderApplier: BorderSurfaceApplier
-    let inactiveBorders: InactiveBorderSurfaces
-    private var inactiveBorderSetting: (revision: UInt64, isOn: Bool)?
+    let inactiveBorders = InactiveBorderSurfaces()
     private let parkingEdgeMaskManager = ParkingEdgeMaskManager()
     let scratchpadBackdrops = ScratchpadBackdropManager()
     let settings: SettingsStore
@@ -53,9 +52,6 @@ final class SurfaceReconciler {
     init(
         controller: WMController,
         borderApplier: BorderSurfaceApplier = BorderSurfaceApplier(),
-        makeInactiveBorderApplier: @escaping InactiveBorderSurfaces.MakeApplier = {
-            BorderSurfaceApplier(surfaceID: $0)
-        },
         applyTabRails: @escaping TabRailApply = { controller, infos, forceOrdering in
             controller.tabRailManager.updateRails(
                 infos, forceOrdering: forceOrdering, style: controller.tabRailStyle
@@ -75,7 +71,6 @@ final class SurfaceReconciler {
         self.controller = controller
         self.borderApplier = borderApplier
         settings = controller.settings
-        inactiveBorders = InactiveBorderSurfaces(makeApplier: makeInactiveBorderApplier)
         statusBarSettings = controller.settings.statusBar
         self.applyTabRails = applyTabRails
         self.applyNativeFullscreenPlaceholders = applyNativeFullscreenPlaceholders
@@ -166,7 +161,7 @@ final class SurfaceReconciler {
             refreshCornerRadii: false
         )
         appliedScene.border = outcome.didApply ? desiredBorder : nil
-        let inactiveNeedsRetry = reconcileInactiveBordersForAnimation(world, on: controller)
+        let inactiveNeedsRetry = controller.drawsInactiveBorders && inactiveBorders.follow(world)
         if outcome.needsWindowLevelRetry || inactiveNeedsRetry {
             noteBorderChanged()
         }
@@ -267,55 +262,12 @@ extension SurfaceReconciler {
             forceOrdering: forceOrdering,
             refreshCornerRadii: shouldRefreshCornerRadii(for: desired.border, controller: controller)
         )
-        let inactiveNeedsRetry = reconcileInactiveBorders(world, on: controller, forceOrdering: forceOrdering)
+        let inactiveNeedsRetry = controller.drawsInactiveBorders
+            && inactiveBorders.reconcile(world, forceOrdering: forceOrdering)
         if outcome.needsWindowLevelRetry || inactiveNeedsRetry {
             noteBorderChanged()
         }
         onSceneApplied?()
-    }
-
-    private func reconcileInactiveBorders(
-        _ world: WorldView,
-        on controller: WMController,
-        forceOrdering: Bool
-    ) -> Bool {
-        guard drawsInactiveBorders(on: controller) else { return false }
-        guard showsInactiveBorders(world) else {
-            inactiveBorders.removeAll()
-            return false
-        }
-        return inactiveBorders.apply(
-            SurfaceDerivation.deriveInactiveBorders(world: world, bounds: &inactiveBorders.bounds),
-            isTracked: { world.entry(for: $0) != nil },
-            forceOrdering: forceOrdering,
-            refreshCornerRadii: { shouldRefreshCornerRadii(for: $0, controller: controller) }
-        )
-    }
-
-    private func reconcileInactiveBordersForAnimation(_ world: WorldView, on controller: WMController) -> Bool {
-        guard drawsInactiveBorders(on: controller), showsInactiveBorders(world) else { return false }
-        return inactiveBorders.apply(
-            SurfaceDerivation.deriveAnimationInactiveBorders(world: world, previous: inactiveBorders.applied),
-            isTracked: { world.entry(for: $0) != nil },
-            forceOrdering: false,
-            refreshCornerRadii: { _ in false }
-        )
-    }
-
-    private func showsInactiveBorders(_ world: WorldView) -> Bool {
-        world.hasStartedServices && world.borderConfig.enabled
-    }
-
-    private func drawsInactiveBorders(on controller: WMController) -> Bool {
-        let revision = controller.settings.layoutConfigurationRevision
-        if let inactiveBorderSetting, inactiveBorderSetting.revision == revision {
-            return inactiveBorderSetting.isOn
-        }
-        let isOn = controller.settings.borders.inactiveEnabled
-        inactiveBorderSetting = (revision, isOn)
-        controller.drawsInactiveBorders = isOn
-        if !isOn { inactiveBorders.removeAll() }
-        return isOn
     }
 
     private func runBorderReconcile(forceOrdering: Bool, beforePreviewUncover: Bool = false) {
@@ -338,21 +290,11 @@ extension SurfaceReconciler {
             }
         }
         appliedScene.border = outcome.didApply ? desiredBorder : nil
-        let inactiveNeedsRetry = reconcileInactiveBorders(world, on: controller, forceOrdering: forceOrdering)
+        let inactiveNeedsRetry = controller.drawsInactiveBorders
+            && inactiveBorders.reconcile(world, forceOrdering: forceOrdering)
         if outcome.needsWindowLevelRetry || inactiveNeedsRetry {
             noteBorderChanged()
         }
-    }
-
-    private func shouldRefreshCornerRadii(
-        for border: DesiredBorderSurface?,
-        controller: WMController
-    ) -> Bool {
-        guard let border,
-              let workspaceId = controller.workspaceManager.workspace(for: border.token)
-        else { return false }
-        return !controller.workspaceManager.animationDriver.hasMotion(in: workspaceId)
-            && !controller.axManager.hasPendingFrameWrite(for: border.windowId)
     }
 
     private func applyFull(
