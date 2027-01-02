@@ -5,16 +5,22 @@ import AppKit
 
 @MainActor
 enum SystemCommandPrompt {
-    static let confirmTitle = "Empty Home Trash"
-    static let cancelTitle = "Cancel"
-
     static func confirmEmptyTrash() -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "Empty Home Trash?"
-        alert.informativeText = "This permanently deletes everything in your Home Trash (~/.Trash). It does not empty Trash on other volumes. You cannot undo it."
-        alert.addButton(withTitle: cancelTitle)
-        alert.addButton(withTitle: confirmTitle).keyEquivalent = ""
+        alert.messageText = "Empty your Trash?"
+        alert.informativeText = "Everything in it is deleted for good. The Trash of other drives stays as it is."
+        alert.addButton(withTitle: "Cancel")
+        alert.addButton(withTitle: "Empty Trash").keyEquivalent = ""
         return CommandPaletteMarkModal.run(alert) == .alertSecondButtonReturn
+    }
+
+    static func reportTrashProblem(_ problem: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Your Trash isn’t empty yet"
+        alert.informativeText = problem
+        alert.addButton(withTitle: "OK")
+        _ = CommandPaletteMarkModal.run(alert)
     }
 }

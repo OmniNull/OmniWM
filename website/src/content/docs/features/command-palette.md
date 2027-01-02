@@ -67,7 +67,7 @@ You can skip letters or words in a command name. For example, `center row` finds
 
 Select a compatible command and press `Enter` to run it. Commands that require a different layout remain visible with a dimmed row and cannot be run until that layout is active.
 
-The **System** category holds **Empty Home Trash**, **Lock Screen**, **Sleep**, **Log Out**, **Restart** and **Shut Down**. They start without a shortcut, so assign one in Settings or run them from here. **Empty Home Trash** asks you to confirm, then permanently deletes the contents of `~/.Trash`. It does not empty Trash on other volumes. **Log Out**, **Restart** and **Shut Down** open the usual macOS confirmation, and macOS asks once for permission to control loginwindow.
+The **System** commands are **Lock Screen**, **Sleep**, **Log Out…**, **Restart Mac…**, **Shut Down Mac…** and **Empty Trash…**. They have no shortcut until you give them one. macOS asks before it logs out, restarts or shuts down. OmniWM asks before it empties your Trash, which deletes everything in it for good. The Trash of other drives stays as it is.
 
 ## Launcher
 

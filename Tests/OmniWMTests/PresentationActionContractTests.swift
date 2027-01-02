@@ -34,19 +34,11 @@ final class PresentationActionContractTests: XCTestCase {
     }
 
     func testPresentationRegistrationKeepsInterleavedWorkspaceLayoutOrder() {
-        let expectedOrder = [
+        let expectedTail = [
             "toggleWorkspaceBarVisibility", "toggleHiddenBarPanel", "toggleQuakeTerminal",
             "toggleWorkspaceLayout", "toggleOverview", "toggleSystemStats"
         ]
-        let registeredOrder: [String] = ActionCatalog.allSpecs().compactMap { spec in
-            switch spec.command {
-            case .presentation,
-                 .workspace(.toggleLayout):
-                spec.id
-            default: nil
-            }
-        }
-        XCTAssertEqual(registeredOrder, expectedOrder)
+        XCTAssertEqual(Array(ActionCatalog.allSpecs().suffix(expectedTail.count).map(\.id)), expectedTail)
         XCTAssertEqual(
             ActionCatalog.spec(for: "toggleOverview")?.keywords,
             ["overview", "Toggle Overview", "toggleOverview"]

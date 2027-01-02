@@ -325,6 +325,19 @@ These are the default shortcuts inside the [Quake Terminal](/features/quake-term
 | Equalize Splits | `Command + Shift + =` |
 | Navigate Pane | `Command + Option + Arrow Keys` |
 
+## System
+
+| Action | Layout |
+| --- | --- |
+| Empty Trash… | `Shared` |
+| Lock Screen | `Shared` |
+| Sleep | `Shared` |
+| Log Out… | `Shared` |
+| Restart Mac… | `Shared` |
+| Shut Down Mac… | `Shared` |
+
+These start without a key. macOS’s own keys still work, such as `Control + Command + Q` for Lock Screen.
+
 ## Earlier shortcuts
 
 <details>

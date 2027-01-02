@@ -9,16 +9,6 @@ import Synchronization
 struct IPCCommandIntake: Sendable {
     let perform: @MainActor @Sendable (WMController) -> ExternalCommandResult
     let completion: @MainActor @Sendable (ExternalCommandResult) -> Void
-
-    @MainActor
-    func run(on controller: WMController) {
-        let result = perform(controller)
-        if case let .pending(task) = result {
-            Task { await completion(task.value) }
-        } else {
-            completion(result)
-        }
-    }
 }
 
 struct LeftMouseDownIntake: Sendable {

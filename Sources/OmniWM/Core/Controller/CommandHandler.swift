@@ -14,16 +14,9 @@ final class CommandHandler {
     var nativeFullscreenSetter: ((AXWindowRef, Bool) -> Bool)?
     var frontmostAppPidProvider: (() -> pid_t?)?
     var frontmostFocusedWindowTokenProvider: (() -> WindowToken?)?
+    var system = SystemCommandActions()
     var requestWindowMarkName: () -> String? = { CommandPaletteMarkNamePrompt.requestName() }
-    var chooseWindowMarkNameToRemove: ([String]) -> String? = {
-        CommandPaletteMarkRemovalPrompt.requestName(from: $0)
-    }
-
-    var confirmEmptyTrash: () -> Bool = { SystemCommandPrompt.confirmEmptyTrash() }
-    var emptyTrash: @Sendable () -> String? = { TrashEmptying.empty() }
-    var isEmptyingTrash = false
-    var runSessionCommand: (ShellSessionCommand) -> Void = { ShellSession.perform($0) }
-    var reportSystemCommandFailure: ((String) -> Void)?
+    var chooseWindowMarkNameToRemove: ([String]) -> String? = { CommandPaletteMarkRemovalPrompt.requestName(from: $0) }
 
     init(controller: WMController) {
         self.controller = controller

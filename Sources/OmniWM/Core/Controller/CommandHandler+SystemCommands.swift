@@ -1,46 +1,46 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Copyright (C) 2026 OmniNull — https://github.com/OmniNull/OmniWM
 
-import Dispatch
 import OmniWMAutomation
+
+@MainActor
+struct SystemCommandActions {
+    var confirmEmptyTrash: () -> Bool = { SystemCommandPrompt.confirmEmptyTrash() }
+    var emptyTrash: @Sendable () -> String? = { TrashEmptying.empty() }
+    var reportTrashProblem: (String) -> Void = { SystemCommandPrompt.reportTrashProblem($0) }
+    var runSession: (ShellSessionCommand) -> Bool = { ShellSession.perform($0) }
+    fileprivate var isEmptyingTrash = false
+}
 
 extension CommandHandler {
     func performSystemCommand(_ command: IPCSystemCommand) -> ExternalCommandResult {
+        let session: ShellSessionCommand
         switch command {
         case .emptyTrash:
-            guard !isEmptyingTrash else { return .noChange }
-            // The modal confirmation runs a nested event loop.
-            isEmptyingTrash = true
-            guard confirmEmptyTrash() else {
-                isEmptyingTrash = false
-                return .noChange
-            }
-            return .pending(Task { [emptyTrash] in
-                defer { self.isEmptyingTrash = false }
-                let failure: String? = await withCheckedContinuation { continuation in
-                    DispatchQueue.global(qos: .utility).async {
-                        continuation.resume(returning: emptyTrash())
-                    }
-                }
-                guard let failure else { return .executed }
-                if let report = self.reportSystemCommandFailure {
-                    report(failure)
-                } else if let controller = self.controller {
-                    self.scriptNotice.showTransient(failure, at: controller.currentMouseLocation())
-                }
-                return .windowActionFailed
+            guard !system.isEmptyingTrash else { return .noChange }
+            system.isEmptyingTrash = true
+            return .pending(Task {
+                defer { system.isEmptyingTrash = false }
+                return await askToEmptyTrash()
             })
-        case .lockScreen:
-            runSessionCommand(.lock)
-        case .sleep:
-            runSessionCommand(.sleep)
-        case .logOut:
-            runSessionCommand(.logout)
-        case .restart:
-            runSessionCommand(.restart)
-        case .shutDown:
-            runSessionCommand(.shutdown)
+        case .lockScreen: session = .lock
+        case .sleep: session = .sleep
+        case .logOut: session = .logout
+        case .restart: session = .restart
+        case .shutDown: session = .shutdown
         }
-        return .executed
+        return system.runSession(session) ? .executed : .windowActionFailed
+    }
+
+    private func askToEmptyTrash() async -> ExternalCommandResult {
+        let (confirm, report) = (system.confirmEmptyTrash, system.reportTrashProblem)
+        let isConfirmed = await withCheckedContinuation { answer in
+            scheduleOnMainRunLoop { answer.resume(returning: confirm()) }
+        }
+        guard isConfirmed else { return .noChange }
+        let problem = await Task.detached(priority: .utility, operation: system.emptyTrash).value
+        guard let problem else { return .executed }
+        scheduleOnMainRunLoop { report(problem) }
+        return .windowActionFailed
     }
 }

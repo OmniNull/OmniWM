@@ -186,8 +186,8 @@ enum ActionCatalog {
         appendShellAppBindings(&specs)
         appendLayoutHistoryBindings(&specs)
         appendLocalShortcutBindings(&specs)
-        appendPresentationBindings(&specs)
         appendSystemBindings(&specs)
+        appendPresentationBindings(&specs)
 
         return specs
     }

@@ -19,3 +19,19 @@ enum ExternalCommandResult: Equatable, Sendable, Error {
     case windowActionFailed
     case invalidArguments
 }
+
+extension ExternalCommandResult {
+    nonisolated(nonsending) func finished() async -> ExternalCommandResult {
+        guard case let .pending(task) = self else { return self }
+        return await task.value
+    }
+}
+
+extension IPCCommandIntake {
+    @MainActor
+    func run(on controller: WMController) {
+        let result = perform(controller)
+        guard case let .pending(task) = result else { return completion(result) }
+        Task { await completion(task.value) }
+    }
+}

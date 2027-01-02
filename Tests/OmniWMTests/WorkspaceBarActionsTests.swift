@@ -35,12 +35,12 @@ final class WorkspaceBarActionsTests: XCTestCase {
         bar.controller = controller
         let state = ShellOriginState()
         let reported = expectation(description: "asynchronous command failure")
-        controller.commandHandler.confirmEmptyTrash = {
+        controller.commandHandler.system.confirmEmptyTrash = {
             state.current = false
             return true
         }
-        controller.commandHandler.emptyTrash = { TrashEmptying.remainingItems }
-        controller.commandHandler.reportSystemCommandFailure = { _ in }
+        controller.commandHandler.system.emptyTrash = { TrashEmptying.incomplete }
+        controller.commandHandler.system.reportTrashProblem = { _ in }
         let origin = ShellCommandOrigin(
             monitor: fixture.mainMonitor.id,
             command: "empty-trash",
@@ -64,7 +64,7 @@ final class WorkspaceBarActionsTests: XCTestCase {
         bar.controller = controller
         let state = ShellOriginState()
         state.current = false
-        controller.commandHandler.confirmEmptyTrash = {
+        controller.commandHandler.system.confirmEmptyTrash = {
             XCTFail("A stale command must not run")
             return false
         }

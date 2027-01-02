@@ -14,12 +14,12 @@ extension ActionCatalog {
 extension IPCSystemCommand {
     func actionDisplayName() -> String {
         switch self {
-        case .emptyTrash: "Empty Home Trash"
+        case .emptyTrash: "Empty Trash…"
         case .lockScreen: "Lock Screen"
         case .sleep: "Sleep"
-        case .logOut: "Log Out"
-        case .restart: "Restart"
-        case .shutDown: "Shut Down"
+        case .logOut: "Log Out…"
+        case .restart: "Restart Mac…"
+        case .shutDown: "Shut Down Mac…"
         }
     }
 
@@ -46,12 +46,12 @@ extension IPCSystemCommand {
 
     private var keywords: [String] {
         switch self {
-        case .emptyTrash: ["trash", "delete", "finder", "bin", "clear"]
-        case .lockScreen: ["lock", "screen", "secure", "password"]
-        case .sleep: ["sleep", "power", "energy"]
-        case .logOut: ["log", "logout", "session", "user"]
-        case .restart: ["restart", "reboot", "power"]
-        case .shutDown: ["shut", "shutdown", "power", "off"]
+        case .emptyTrash: ["bin"]
+        case .lockScreen,
+             .sleep: []
+        case .logOut: ["logout", "sign out"]
+        case .restart: ["reboot"]
+        case .shutDown: ["shutdown", "power off", "turn off"]
         }
     }
 }

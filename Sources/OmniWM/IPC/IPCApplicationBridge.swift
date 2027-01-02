@@ -253,10 +253,9 @@ actor IPCApplicationBridge {
         kind: IPCResponseKind
     ) -> IPCResponse {
         switch result {
-        case .executed:
+        case .executed,
+             .pending:
             return .success(id: id, kind: kind, status: .executed)
-        case .pending:
-            preconditionFailure("Command intake must finish before encoding the response")
         case .ignoredDisabled:
             return .failure(id: id, kind: kind, status: .ignored, code: .disabled)
         case .ignoredOverview:

@@ -68,12 +68,9 @@ extension ConfigScriptCallbackQueue {
                 try await applyRule(request, dispatch: dispatch, target: target, cause: cause, controller: controller)
                 continue
             } else {
-                let result = performCommand(dispatch.operation, target: target, cause: cause, controller: controller)
-                if case let .pending(task) = result {
-                    outcome = await task.value
-                } else {
-                    outcome = result
-                }
+                outcome = await performCommand(
+                    dispatch.operation, target: target, cause: cause, controller: controller
+                ).finished()
             }
             guard outcome == .executed || outcome == .noChange else {
                 throw ConfigScriptError(

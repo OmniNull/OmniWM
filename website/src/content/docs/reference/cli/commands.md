@@ -275,14 +275,14 @@ These are also available as hotkey actions in Settings.
 
 | Command | Arguments | Layout | Description |
 |---------|-----------|--------|-------------|
-| `command empty-trash` | — | shared | Ask for confirmation, then permanently empty the Home Trash (`~/.Trash`), not Trash on other volumes; returns `no_change` when you cancel and `window_action_failed` when OmniWM cannot read the Home Trash or some items remain |
-| `command lock-screen` | — | shared | Lock the screen immediately |
+| `command empty-trash` | — | shared | Ask, then empty your Trash. Returns once that’s done: `executed`, `no_change` after **Cancel**, or `window_action_failed` if something couldn’t be deleted. The Trash of other drives stays as it is |
+| `command lock-screen` | — | shared | Lock the screen |
 | `command sleep` | — | shared | Put the Mac to sleep |
-| `command log-out` | — | shared | Log out; macOS shows its usual confirmation |
-| `command restart` | — | shared | Restart; macOS shows its usual confirmation |
-| `command shut-down` | — | shared | Shut down; macOS shows its usual confirmation |
+| `command log-out` | — | shared | Log out. macOS asks first |
+| `command restart` | — | shared | Restart the Mac. macOS asks first |
+| `command shut-down` | — | shared | Shut the Mac down. macOS asks first |
 
-All five report success even when the action fails; the reason is in the OmniWM log. `log-out`, `restart` and `shut-down` return before macOS shows its dialog, and they send an Apple Event to loginwindow, so macOS asks once for permission to control it.
+`log-out`, `restart` and `shut-down` return before you answer. `lock-screen` and `sleep` return `window_action_failed` if macOS refuses.
 
 Overview is modal with respect to external commands. While it is open every IPC/external command except `toggle-overview` returns `ignored_overview`; `omniwmctl command toggle-overview` closes it onto the current selection, exactly like Escape, Enter, backdrop dismissal, or the configured physical Overview toggle.
 

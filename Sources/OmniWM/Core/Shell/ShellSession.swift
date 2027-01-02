@@ -75,16 +75,19 @@ enum ShellSession {
     .flatMap { dlsym($0, "SACLockScreenImmediate") }
     .map { unsafeBitCast($0, to: LockScreen.self) }
 
-    static func perform(_ command: ShellSessionCommand) {
+    @discardableResult
+    static func perform(_ command: ShellSessionCommand) -> Bool {
         switch command {
         case .lock:
             guard let lockScreen else {
-                return Log.shell.error("Locking the screen is unavailable: SACLockScreenImmediate was not found")
+                Log.shell.error("Locking the screen is unavailable: SACLockScreenImmediate was not found")
+                return false
             }
             let status = lockScreen()
             if status != 0 {
                 Log.shell.error("Locking the screen failed: \(status)")
             }
+            return status == 0
         case .sleep:
             let power = IOPMFindPowerManagement(mach_port_t(MACH_PORT_NULL))
             defer { IOServiceClose(power) }
@@ -92,13 +95,15 @@ enum ShellSession {
             if status != kIOReturnSuccess {
                 Log.shell.error("Sleeping failed: \(status)")
             }
+            return status == kIOReturnSuccess
         case .logout,
              .restart,
              .shutdown:
-            guard let event = command.loginWindowEvent else { return }
+            guard let event = command.loginWindowEvent else { return false }
             DispatchQueue.global(qos: .userInitiated).async {
                 ask(event, for: command)
             }
+            return true
         }
     }
 

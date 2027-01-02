@@ -79,6 +79,8 @@ OmniShell widgets have their own `omniwm.run` and `omniwm.open`, which mean some
 
 Use the first word of an [`omniwmctl` command](/reference/cli/commands/) as the camelCase member of `omniwm.cmd`. Pass workspace numbers, column and window indices, and slots as positive safe integers (at most 2⁵³ − 1) or their existing strings. Pass the inactive-dimming strength as a number from `0` to `1`. Keep literal words and sizes as strings. For example, `switch-workspace slot 2` becomes `omniwm.cmd.switchWorkspace("slot", 2)`. The generated `omniwm-config.d.luau` definition lists the members and their accepted arguments. [Your first shortcut](#your-first-shortcut) binds one to a key.
 
+**Unreleased** (available when building from `main`): the [System commands](/reference/cli/commands/#system) work the same way, such as `omniwm.cmd.lockScreen()`. `omniwm.cmd.emptyTrash()` asks first, and the actions after it wait until the Trash is empty.
+
 ## Commands from widgets
 
 Set `fromWidgets = true` on a named command in `init.luau` to make it callable by its exact name from an [OmniShell click handler](/omnishell/reference/services/#flex-commands). The command stays available in the palette. It receives the same interaction focus and [declared reads](#reads) as a palette invocation, even when the widget is on a different display.

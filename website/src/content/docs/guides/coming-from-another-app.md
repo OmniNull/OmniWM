@@ -307,6 +307,12 @@ These start as `Unassigned` in both sets. Some depend on your layout. Your file 
 | Begin Prefix | `beginPrefix` |
 | Enter or Leave Window Mode | `toggleWindowMode` |
 | Leave Keyboard Mode | `exitKeyboardMode` |
+| Empty Trash… | `emptyTrash` |
+| Lock Screen | `lockScreen` |
+| Sleep | `sleep` |
+| Log Out… | `logOut` |
+| Restart Mac… | `restart` |
+| Shut Down Mac… | `shutDown` |
 | Open OmniShell Example | `openShellApp.example` |
 | New OmniShell Example Window | `newShellAppWindow.example` |
 | Command Palette: Windows | `openCommandPalette.windows` |

@@ -5,11 +5,6 @@ import AppKit
 import OmniWMAutomation
 import OmniWMIPC
 
-@MainActor
-private final class ShellDispatchState {
-    var sourceUnavailable = false
-}
-
 extension WorkspaceBarManager {
     static func barClick(for request: ShellRequest, sessionToken: String) -> ShellBarClick? {
         switch request {
@@ -86,19 +81,13 @@ extension WorkspaceBarManager {
             route = { $0.handle(command, originatingMonitor: monitor) }
         case let .window(window): route = { $0.handle(window) }
         }
-        if let click = Self.barClick(for: request, sessionToken: shellSessionToken) {
-            if origin.isCurrent?() == false {
-                if let command = origin.command {
-                    origin.report?("\"\(command)\" failed: source_surface_unavailable")
-                }
-                return
+        if let click = Self.barClick(for: request, sessionToken: shellSessionToken), origin.isCurrent?() != false,
+           let result = performBarClick(click, monitor: origin.monitor, controller: controller)
+        {
+            if result != .executed, result != .noChange, let command = origin.command {
+                origin.report?("\"\(command)\" failed: \(result)")
             }
-            if let result = performBarClick(click, monitor: origin.monitor, controller: controller) {
-                if result != .executed, result != .noChange, let command = origin.command {
-                    origin.report?("\"\(command)\" failed: \(result)")
-                }
-                return
-            }
+            return
         }
         submitShellRequest(route, origin: origin, controller: controller)
     }
@@ -108,13 +97,9 @@ extension WorkspaceBarManager {
         origin: ShellCommandOrigin, controller: WMController
     ) {
         let isCurrent = origin.isCurrent
-        let dispatchState = isCurrent == nil ? nil : ShellDispatchState()
         let sessionToken = shellSessionToken
         let perform: @MainActor @Sendable (WMController) -> ExternalCommandResult = { controller in
-            guard isCurrent?() != false else {
-                dispatchState?.sourceUnavailable = true
-                return .notFound
-            }
+            guard isCurrent?() != false else { return .notFound }
             return route(IPCCommandRouter(controller: controller, sessionToken: sessionToken))
         }
         let widget = origin.widget
@@ -122,16 +107,14 @@ extension WorkspaceBarManager {
         let reportFailure = origin.report
         let report: @MainActor @Sendable (ExternalCommandResult) -> Void = { [weak self] result in
             guard let command, result != .executed, result != .noChange else { return }
-            let reason = dispatchState?.sourceUnavailable == true
-                ? "source_surface_unavailable" : String(describing: result)
+            let lostItsSource = result == .notFound && isCurrent?() == false
+            let reason = lostItsSource ? "source_surface_unavailable" : String(describing: result)
             let message = "\"\(command)\" failed: \(reason)"
             if let reportFailure { reportFailure(message) }
             else if let widget { self?.shellHost?.logCommandFailure(message, widget: widget) }
         }
         let intake = IPCCommandIntake(perform: perform, completion: report)
-        if !EventIntake.post(.ipcCommand(intake)) {
-            intake.run(on: controller)
-        }
+        if !EventIntake.post(.ipcCommand(intake)) { intake.run(on: controller) }
     }
 
     private func moveFocusedWindow(to target: String, on monitor: Monitor.ID, controller: WMController) {
