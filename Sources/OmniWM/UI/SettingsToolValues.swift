@@ -48,6 +48,8 @@ extension SettingsControlContext {
                     gestures, \.dwindleGroupDragAcrossDisplays, field: .init(.gesturesDwindleGroupDragAcrossDisplays)
                 ), DwindleGroupDrag.allCases
             ) { $0 == .group ? "The group" : "One window" }
+        case .titleBarClick:
+            .toggle(everywhere(gestures, \.titleBarDoubleClick, field: .init(.gesturesTitleBarDoubleClick)))
         default: .nothing
         }
     }

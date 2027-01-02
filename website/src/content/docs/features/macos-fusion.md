@@ -81,7 +81,8 @@ Dragging an edge or corner resizes a Niri tile in either orientation. The double
 
 - With **The window you’re in** set to **Always**, a left or right edge double-click widens the column by the same amount and keeps it centred, so it doesn't reach the screen edge.
 - A title-bar double-click puts the column back at its earlier width and place. If you resize it while it's at full width, the next double-click goes to full width again.
-- Double-clicks on buttons, including a tab’s close button, and text fields in a title bar still go to the app.
+- Double-clicks on the controls OmniWM recognizes in a title bar, such as buttons, a tab’s close button and text fields, still go to the app.
+- **Unreleased** (available when building from `main`). To leave every title-bar double-click to the app and macOS, turn off **Double-click a title bar to resize a tiled window** in **Settings > Mouse**. Edges keep working.
 - **Next Size** (`Control + Option + S`) and **Previous Size** (`Control + Option + Shift + S`) step through the preset widths around the column's centre. The cycle starts from the window's width: if that is visually a preset, the first step goes to the next one. A full cycle from a preset brings the window back to the width and place it started at.
 
 **Next Column or Row Size** and **Previous Column or Row Size** also cycle through preset widths. All four commands can skip presets that would leave the width unchanged because a window is already at its minimum size. If no preset gives a distinct width, the cycle advances to its usual next stop.

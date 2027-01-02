@@ -20,7 +20,7 @@ enum SettingsControlKey: String, CaseIterable, Codable, Sendable {
     case glowOn, glowRadius, glowStrength, glowColor
     case dimOn, dimDirection, dimStrength
     case mouseFocus, mouseRaise, mouseOnlyVisible, mouseLock, mouseEdge, mouseEdgeTime, edgeMasks
-    case mouseMove, mouseResize, groupDrag
+    case mouseMove, mouseResize, groupDrag, titleBarClick
     case scrollStyle, scrollSpeed, wheelModifier, wheelSpeed, swipeSpeed, swipeEnds
     case moveSpeed, resizeSpeed, naturalDirection
     case overviewOn, overviewZoom, overviewInvert, overviewWheel, overviewButton

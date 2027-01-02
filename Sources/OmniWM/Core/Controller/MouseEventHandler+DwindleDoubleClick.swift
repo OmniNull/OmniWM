@@ -22,6 +22,7 @@ extension MouseEventHandler {
               let zone = NiriLayoutEngine.fusionDoubleClickZone(
                   at: location, in: frame, gap: 0, bounds: monitor.visibleFrame
               ),
+              zone != .titleBar || controller.settings.gestures.titleBarDoubleClickUntracked,
               canHandleManagedMouseInteraction(controller: controller),
               controller.workspaceManager.activeLayoutKind(for: workspaceId) == .dwindle,
               entry.layoutReason == .standard, entry.hiddenState == nil,

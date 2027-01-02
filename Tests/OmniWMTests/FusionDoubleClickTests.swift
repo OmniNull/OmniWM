@@ -741,6 +741,35 @@ final class FusionDoubleClickTests: NiriInteractionTestCase {
         XCTAssertEqual(back.midX, before.midX, accuracy: 1)
     }
 
+    func testWithTheSwitchOffATitleBarDoubleClickIsLeftToTheApp() throws {
+        let fixture = try makeFixture(pid: 941_208)
+        let token = fixture.tokens[1]
+        let column = try fixture.column(token)
+        let width = column.width
+        let gestures = fixture.controller.settings.gestures
+        var asked = 0
+        fixture.handler.titleBarHitProvider = { _, _ in
+            asked += 1
+            return TitleBarHit(role: "AXWindow")
+        }
+
+        fixture.handler.receiveTapMouseDown(at: try fixture.titleBar(token), modifiers: [], clickCount: 1)
+        XCTAssertNotNil(fixture.handler.inputTapThread.filterSnapshot.fusionDoubleClickArmedAt)
+        gestures.titleBarDoubleClick = false
+        XCTAssertFalse(fixture.doubleClick(at: try fixture.titleBar(token)), "turned off between the two clicks")
+        fixture.handler.receiveTapMouseDown(at: try fixture.titleBar(token), modifiers: [], clickCount: 1)
+        XCTAssertNil(fixture.handler.inputTapThread.filterSnapshot.fusionDoubleClickArmedAt)
+        XCTAssertEqual(asked, 0)
+        XCTAssertEqual(column.width, width)
+
+        XCTAssertTrue(fixture.doubleClick(at: try fixture.rightEdge(token)))
+        XCTAssertNotEqual(column.width, width)
+        XCTAssertTrue(fixture.doubleClick(at: try fixture.rightEdge(token)))
+        gestures.titleBarDoubleClick = true
+        XCTAssertTrue(fixture.doubleClick(at: try fixture.titleBar(token)))
+        XCTAssertEqual(column.width, .proportion(1))
+    }
+
     func testEachTitleBarDoubleClickIsOneUndoStep() throws {
         let fixture = try makeFixture(pid: 941_090)
         let token = fixture.tokens[1]

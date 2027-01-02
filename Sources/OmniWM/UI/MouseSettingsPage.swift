@@ -20,7 +20,7 @@ struct MouseSettingsPage: View {
         ),
         SettingsGroup(
             title: "Moving and resizing", icon: "computermouse", tint: .blue,
-            keys: [.mouseMove, .mouseResize, .groupDrag]
+            keys: [.mouseMove, .mouseResize, .groupDrag, .titleBarClick]
         )
     ]
 
@@ -48,7 +48,7 @@ struct MouseSettingsPage: View {
                     if group == Self.groups.first {
                         SettingsCodeCount(settings: settings, paths: [
                             ["focus"], ["gestures", "mouseMoveModifier"], ["gestures", "mouseResizeModifier"],
-                            ["gestures", "dwindleGroupDragAcrossDisplays"]
+                            ["gestures", "dwindleGroupDragAcrossDisplays"], ["gestures", "titleBarDoubleClick"]
                         ])
                     }
                 }

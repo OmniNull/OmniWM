@@ -227,6 +227,7 @@ export type OmniWMSettings = {
         scrollEnabled: boolean?,
         scrollModifierKey: ("optionShift" | "controlShift" | "commandShift" | "controlOptionShift" | "optionCommandShift" | "controlCommandShift" | "controlOptionCommandShift")?,
         scrollSensitivity: number?,
+        titleBarDoubleClick: boolean?,
         trackpadScrollStyle: ("snap" | "momentum")?,
         windowGestureSensitivity: number?,
         windowMoveEnabled: boolean?,

@@ -110,7 +110,7 @@ extension SettingsControlKey {
         .edgePreviews, .overscroll, .edgeSpace, .keepOpenSizes, .keepPulledSizes, .keepMovedSizes, .keepChangedSizes,
         .smartSplit, .stableRoot, .splitSharedSpace, .animations, .slidePictures, .slideWorkspaces, .tabRailIcons,
         .borderOn, .borderAbove, .borderFade, .inactiveBorderOn, .glowOn, .dimOn, .mouseFocus, .mouseRaise,
-        .mouseOnlyVisible, .mouseEdge,
+        .mouseOnlyVisible, .mouseEdge, .titleBarClick,
         .edgeMasks, .naturalDirection, .overviewOn, .overviewInvert, .overviewMatch, .switcherOn, .switcherFooter,
         .paletteExpanded, .paletteUnified, .palettePasteOnEnter,
         .quakeOn, .quakeOwnPlace, .quakeOwnOpacity, .tileSettings, .updateChecks, .weatherService,

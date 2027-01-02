@@ -58,6 +58,13 @@ extension SettingsControlKey {
             undo: "Group Drag", anchors: ["Dwindle Group Across Displays"],
             caption: "For split windows, by the title bar. A tab always moves only itself.", section: .mouseTrackpad,
             tab: "mouse", tint: .blue
+        ),
+        .titleBarClick: Info(
+            title: "Double-click a title bar to resize a tiled window", short: "Title bar double-click",
+            icon: "cursorarrow.click.2", undo: "Title Bar", anchors: ["Title Bar Double-Click"],
+            words: ["titlebar", "full width", "full height", "fullscreen", "zoom"],
+            caption: "In Columns, this toggles full width or height. In Splits, it toggles full screen. When off, OmniWM leaves the double-click to the app and macOS.",
+            section: .mouseTrackpad, tab: "mouse", tint: .blue
         )
     ]
 

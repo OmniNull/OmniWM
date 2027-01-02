@@ -147,6 +147,23 @@ final class WindowGesturePersistenceTests: XCTestCase {
         )))
     }
 
+    func testTitleBarDoubleClickIsOnUntilTurnedOffAndRoundTrips() throws {
+        XCTAssertEqual(SettingsExport.defaults().gestures.titleBarDoubleClick, true)
+        var export = SettingsExport.defaults()
+        export.gestures.titleBarDoubleClick = false
+        let encoded = try SettingsLuauDocument.initialSource(export)
+        XCTAssertTrue(String(decoding: encoded, as: UTF8.self).contains("titleBarDoubleClick = false"))
+        XCTAssertEqual(try SettingsLuauFixture.decode(encoded), export)
+
+        let canonical = String(decoding: try SettingsLuauDocument.initialSource(.defaults()), as: UTF8.self)
+        let omitted = Data(
+            canonical.components(separatedBy: "\n")
+                .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("titleBarDoubleClick") }
+                .joined(separator: "\n").utf8
+        )
+        XCTAssertEqual(try SettingsLuauDocument(omitted).export.gestures.titleBarDoubleClick, true)
+    }
+
     func testMalformedWindowGestureValuesRejectDecode() throws {
         for (key, values) in [
             ("windowMoveEnabled", ["1", "\"true\""]),

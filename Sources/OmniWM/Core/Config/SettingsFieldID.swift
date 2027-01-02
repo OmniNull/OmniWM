@@ -118,6 +118,7 @@ enum SettingsFieldID: String, CaseIterable {
     case gesturesScrollEnabled = "gestures.scrollEnabled"
     case gesturesScrollModifierKey = "gestures.scrollModifierKey"
     case gesturesScrollSensitivity = "gestures.scrollSensitivity"
+    case gesturesTitleBarDoubleClick = "gestures.titleBarDoubleClick"
     case gesturesTrackpadScrollStyle = "gestures.trackpadScrollStyle"
     case gesturesWindowGestureSensitivity = "gestures.windowGestureSensitivity"
     case gesturesWindowMoveEnabled = "gestures.windowMoveEnabled"

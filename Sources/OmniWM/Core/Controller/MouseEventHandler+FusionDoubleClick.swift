@@ -136,6 +136,7 @@ extension MouseEventHandler {
                   gap: controller.innerGap(for: monitor),
                   bounds: monitor.visibleFrame
               ),
+              hit.zone != .titleBar || controller.settings.gestures.titleBarDoubleClickUntracked,
               controller.workspaceManager.entry(for: hit.window.token)?.mode == .tiling
         else { return nil }
         return FusionDoubleClickCandidate(

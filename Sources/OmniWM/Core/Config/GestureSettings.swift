@@ -183,6 +183,17 @@ final class GestureSettings {
         didSet { notifyChange() }
     }
 
+    var titleBarDoubleClick = GestureSettings.defaults.titleBarDoubleClick ?? true {
+        didSet {
+            guard oldValue != titleBarDoubleClick else { return }
+            notifyChange()
+        }
+    }
+
+    var titleBarDoubleClickUntracked: Bool {
+        _titleBarDoubleClick
+    }
+
     var mouseMoveModifier = GestureSettings.defaults.mouseMoveModifier ?? .off {
         didSet {
             guard oldValue != mouseMoveModifier else { return }
@@ -227,6 +238,7 @@ final class GestureSettings {
             windowMoveSensitivity: windowMoveSensitivity,
             windowGestureSensitivity: windowResizeSensitivity,
             dwindleGroupDragAcrossDisplays: dwindleGroupDragAcrossDisplays,
+            titleBarDoubleClick: titleBarDoubleClick,
             mouseMoveModifier: mouseMoveModifier,
             mouseResizeModifier: mouseResizeModifier,
             mouseWheelSensitivity: mouseWheelSensitivity
@@ -263,6 +275,7 @@ final class GestureSettings {
         windowMoveSensitivity = gestures.windowMoveSensitivity ?? SettingsExport.Gestures.defaultMoveSensitivity
         windowResizeSensitivity = gestures.windowGestureSensitivity ?? SettingsExport.Gestures.defaultResizeSensitivity
         dwindleGroupDragAcrossDisplays = gestures.dwindleGroupDragAcrossDisplays ?? .group
+        titleBarDoubleClick = gestures.titleBarDoubleClick ?? true
         mouseMoveModifier = gestures.mouseMoveModifier ?? .off
         mouseResizeModifier = gestures.mouseResizeModifier ?? .off
         isApplying = false

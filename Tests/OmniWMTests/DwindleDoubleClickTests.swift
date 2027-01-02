@@ -52,6 +52,32 @@ extension CrossDisplayDragTests {
         XCTAssertEqual(fixture.controller.userActionCount, userActions + 2)
     }
 
+    func testWithTheSwitchOffADwindleTitleBarDoubleClickIsLeftToTheAppButStillFindsItsWindow() throws {
+        let fixture = try makeNativeFixture([.dwindle])
+        let token = addWindow(1, to: fixture.source, fixture)
+        _ = addWindow(2, to: fixture.source, fixture)
+        let blocker = prepareDwindleDoubleClicks(fixture)
+        defer { finishDwindleDoubleClicks(fixture, blocker: blocker) }
+        fixture.layout()
+        var asked = 0
+        fixture.handler.topmostWindowIdProvider = { _ in
+            asked += 1
+            return token.windowId
+        }
+        let title = try dwindleTitleBar(token, fixture)
+        fixture.controller.settings.gestures.titleBarDoubleClick = false
+
+        fixture.handler.receiveTapMouseDown(at: title, modifiers: [], clickCount: 1)
+
+        XCTAssertNil(fixture.handler.inputTapThread.filterSnapshot.fusionDoubleClickArmedAt)
+        XCTAssertFalse(dwindleDoubleClick(at: title, fixture))
+        XCTAssertEqual(asked, 0)
+        XCTAssertEqual(fixture.dwindle.fullscreenTokens(in: fixture.source), [])
+        let hit = fixture.handler.dwindlePressHit(at: title, in: fixture.source)
+        XCTAssertEqual(hit?.token, token)
+        XCTAssertNil(hit?.zone)
+    }
+
     func testDwindleTitleBarArmsTheFirstClickButBodyCornersAndModifiersPassThrough() throws {
         let fixture = try makeNativeFixture([.dwindle])
         let token = addWindow(1, to: fixture.source, fixture)
