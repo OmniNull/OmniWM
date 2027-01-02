@@ -156,7 +156,7 @@ final class NiriResizeAnimationTakeoverTests: NiriInteractionTestCase {
                     gap: geometry.innerGap, orientation: .horizontal
                 )
             }
-            engine.animationClock = AnimationClock(time: 100)
+            engine.animationClock = AnimationClock()
             engine.resolvePrimaryContainerSpans(
                 in: workspaceId, workingFrame: geometry.workingFrame,
                 gaps: geometry.innerGap, orientation: .horizontal, motion: .enabled

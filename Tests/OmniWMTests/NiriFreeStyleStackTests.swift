@@ -1880,7 +1880,7 @@ final class NiriFreeStyleStackTests: XCTestCase {
         for (orientation, frame) in axisFrames {
             for animated in [false, true] {
                 var fixture = makeFixture(orientation: orientation, frame: frame)
-                fixture.engine.animationClock = AnimationClock(time: 0)
+                fixture.engine.animationClock = AnimationClock()
                 let target = fixture.column(3)
                 let narrow = fixture.stripColumn(target).width
                 let minimum = fixture.context.primarySpan / 2

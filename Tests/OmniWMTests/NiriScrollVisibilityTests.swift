@@ -606,7 +606,7 @@ final class NiriScrollVisibilityTests: XCTestCase {
         for displacement in [-600.0, 600.0] {
             let engine = NiriLayoutEngine()
             let animationTime = CACurrentMediaTime()
-            engine.animationClock = AnimationClock(time: animationTime)
+            engine.animationClock = AnimationClock()
             let workspaceId = WorkspaceDescriptor.ID()
             let token = WindowToken(pid: 1, windowId: displacement < 0 ? 201 : 202)
             _ = engine.addWindow(token: token, to: workspaceId, afterSelection: nil)
@@ -661,7 +661,7 @@ final class NiriScrollVisibilityTests: XCTestCase {
         for scenario in scenarios {
             let fixture = makeVerticalNeighborFixture(neighborY: nil)
             let animationTime = CACurrentMediaTime()
-            fixture.engine.animationClock = AnimationClock(time: animationTime)
+            fixture.engine.animationClock = AnimationClock()
             let window = try XCTUnwrap(
                 fixture.engine.findNode(for: fixture.tokens[0], in: fixture.workspaceId)
             )

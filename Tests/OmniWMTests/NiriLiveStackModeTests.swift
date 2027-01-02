@@ -1211,7 +1211,7 @@ final class NiriLiveStackModeTests: XCTestCase {
         for (orientation, frame) in axisFrames {
             for animated in [false, true] {
                 var fixture = makeFixture(orientation: orientation, frame: frame)
-                fixture.engine.animationClock = AnimationClock(time: 0)
+                fixture.engine.animationClock = AnimationClock()
                 fixture.stack(3, onto: 2)
                 let stack = fixture.column(2)
                 let primarySpan = fixture.stripColumn(stack).width

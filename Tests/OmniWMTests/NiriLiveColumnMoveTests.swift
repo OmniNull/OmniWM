@@ -854,7 +854,7 @@ final class NiriLiveColumnMoveTests: XCTestCase {
 
     func testAChangeMidTransitionStartsFromTheWindowsOnScreen() {
         var fixture = makeFixture(widths: Array(repeating: 0.2, count: 7), activeIndex: 2)
-        let clock = AnimationClock(time: 100)
+        let clock = AnimationClock()
         fixture.engine.animationClock = clock
         let animated = NiriInteractionContext(
             workspaceId: fixture.workspaceId,

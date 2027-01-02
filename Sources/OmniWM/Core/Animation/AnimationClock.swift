@@ -5,21 +5,13 @@ import Foundation
 import QuartzCore
 
 final class AnimationClock {
-    private var currentTime: TimeInterval
-    private var lastSeenTime: TimeInterval
+    private let heldTime: TimeInterval?
 
-    init(time: TimeInterval = CACurrentMediaTime()) {
-        currentTime = time
-        lastSeenTime = time
+    init(heldAt time: TimeInterval? = nil) {
+        heldTime = time
     }
 
     func now() -> TimeInterval {
-        let time = CACurrentMediaTime()
-        guard lastSeenTime != time else { return currentTime }
-
-        let delta = time - lastSeenTime
-        currentTime += delta
-        lastSeenTime = time
-        return currentTime
+        heldTime ?? CACurrentMediaTime()
     }
 }

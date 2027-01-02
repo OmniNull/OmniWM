@@ -279,9 +279,8 @@ final class NiriProjectionCommandTests: XCTestCase {
         configureColumnSpans(baseline.engine, workspaceId: baseline.workspaceId, width: 420)
         installProjection(projected)
         installProjection(baseline)
-        let animationTime = CACurrentMediaTime()
-        projected.engine.animationClock = AnimationClock(time: animationTime)
-        baseline.engine.animationClock = AnimationClock(time: animationTime)
+        projected.engine.animationClock = AnimationClock()
+        baseline.engine.animationClock = AnimationClock()
         var projectedState = ViewportState(activeColumnIndex: 2, selectedNodeId: projected.b.id)
         var baselineState = ViewportState(activeColumnIndex: 1, selectedNodeId: baseline.b.id)
         projectedState.jumpOffset(to: 75)
@@ -354,9 +353,8 @@ final class NiriProjectionCommandTests: XCTestCase {
         let hiddenColumn = try XCTUnwrap(
             projected.hidden.flatMap { projected.engine.findColumn(containing: $0, in: projected.workspaceId) }
         )
-        let animationTime = CACurrentMediaTime()
-        projected.engine.animationClock = AnimationClock(time: animationTime)
-        baseline.engine.animationClock = AnimationClock(time: animationTime)
+        projected.engine.animationClock = AnimationClock()
+        baseline.engine.animationClock = AnimationClock()
         var projectedState = ViewportState(activeColumnIndex: 2, selectedNodeId: projected.b.id)
         var baselineState = ViewportState(activeColumnIndex: 1, selectedNodeId: baseline.b.id)
         projectedState.jumpOffset(to: -40)

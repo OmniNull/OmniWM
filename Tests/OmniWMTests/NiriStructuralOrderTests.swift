@@ -133,7 +133,7 @@ final class NiriStructuralOrderTests: XCTestCase {
         _ = manager.focusWorkspace(named: "1")
         controller.niriLayoutHandler.enableNiriLayout()
         let engine = try XCTUnwrap(controller.niriEngine)
-        engine.animationClock = AnimationClock(time: CACurrentMediaTime())
+        engine.animationClock = AnimationClock()
         let tokens = [order.selected, order.neighbor]
         var selection: NodeId?
         for token in tokens {

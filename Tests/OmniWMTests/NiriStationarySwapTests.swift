@@ -327,6 +327,7 @@ final class NiriStationarySwapTests: XCTestCase {
         let duration = SpringAnimation.UnitDecay(startTime: 0, config: config).duration
         let response = 1 / sqrt(config.stiffness)
         let now = try XCTUnwrap(fixture.engine.animationClock).now()
+        fixture.engine.animationClock = AnimationClock(heldAt: now)
         let previous = SpringAnimation.UnitDecay(startTime: now - duration + response, config: config)
         let distance = target.cachedWidth + Self.innerGap
         target.shift(by: -distance, orientation: .horizontal, timing: previous)
@@ -334,7 +335,7 @@ final class NiriStationarySwapTests: XCTestCase {
 
         XCTAssertEqual(try performTransfer(.move, in: fixture, next: true), .executed)
         let slide = try XCTUnwrap(target.moveAnimation)
-        XCTAssertGreaterThanOrEqual(slide.animation.startTime, now)
+        XCTAssertEqual(slide.animation.startTime, now)
         let offset = distance * (1 - previous.remaining(at: slide.animation.startTime))
         XCTAssertEqual(slide.fromOffset, offset, accuracy: distance.ulp)
         let scale = fixture.engine.displayScale(in: fixture.workspace)
@@ -545,7 +546,7 @@ final class NiriStationarySwapTests: XCTestCase {
         _ = manager.focusWorkspace(named: "1")
         controller.niriLayoutHandler.enableNiriLayout()
         let engine = try XCTUnwrap(controller.niriEngine)
-        engine.animationClock = AnimationClock(time: CACurrentMediaTime())
+        engine.animationClock = AnimationClock()
         let working = controller.niriWorkingFrame(for: monitor)
         let available = orientation == .horizontal ? working.width : working.height
         let pairSize = 2

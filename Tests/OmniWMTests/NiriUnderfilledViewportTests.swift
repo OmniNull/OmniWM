@@ -214,7 +214,7 @@ final class NiriUnderfilledViewportTests: XCTestCase {
         let fixture = fixture(count: 3)
         _ = layout(fixture)
         let sampleTime = CACurrentMediaTime()
-        fixture.engine.animationClock = AnimationClock(time: sampleTime)
+        fixture.engine.animationClock = AnimationClock()
         var state = ViewportState()
         _ = fixture.engine.removeWindows(
             [fixture.windows[2].token],
@@ -257,7 +257,7 @@ final class NiriUnderfilledViewportTests: XCTestCase {
         for column in fixture.columns {
             column.cachedWidth = 400
         }
-        fixture.engine.animationClock = AnimationClock(time: 100)
+        fixture.engine.animationClock = AnimationClock()
         fixture.engine.resolvePrimaryContainerSpans(
             in: fixture.workspaceId, workingFrame: frame, gaps: 0, orientation: .horizontal, motion: .enabled
         )
