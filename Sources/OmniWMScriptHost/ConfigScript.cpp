@@ -346,13 +346,13 @@ constexpr std::string_view inactiveDimmingRead = "inactiveDimming";
 constexpr std::array readNames{
     "workspaceWindows", "windows", "workspaces", "monitors", "placement", "focusTarget", dwindleRead.data(),
     marksRead.data(), appsRead.data(), rulesRead.data(), workspaceBarRead.data(), shellRead.data(),
-    inactiveDimmingRead.data()
+    inactiveDimmingRead.data(), "topmost"
 };
 constexpr std::array readBits{
     OMNI_CONFIG_READ_WORKSPACE_WINDOWS, OMNI_CONFIG_READ_WINDOWS, OMNI_CONFIG_READ_WORKSPACES, OMNI_CONFIG_READ_MONITORS,
     OMNI_CONFIG_READ_PLACEMENT, OMNI_CONFIG_READ_FOCUS_TARGET, OMNI_CONFIG_READ_DWINDLE, OMNI_CONFIG_READ_MARKS,
     OMNI_CONFIG_READ_APPS, OMNI_CONFIG_READ_RULES, OMNI_CONFIG_READ_WORKSPACE_BAR, OMNI_CONFIG_READ_SHELL,
-    OMNI_CONFIG_READ_INACTIVE_DIMMING
+    OMNI_CONFIG_READ_INACTIVE_DIMMING, OMNI_CONFIG_READ_TOPMOST
 };
 static_assert(readNames.size() == readBits.size());
 constexpr std::string_view framesRead = "frames";
@@ -409,7 +409,7 @@ uint32_t readMask(lua_State *L, ConfigVM &vm, omni_config_location site) {
         if (it == readNames.end() && !modifier) {
             reject(L, vm, site,
                 "unknown read; expected workspaceWindows, windows, workspaces, monitors, placement, focusTarget, dwindle, "
-                "marks, apps, rules, frames, columns or details");
+                "marks, apps, rules, frames, columns, details or topmost");
         }
         const uint32_t bit = modifier ? 0 : readBits[it - readNames.begin()];
         if (framesName ? frames : columnsName ? columns : detailsName ? details : (mask & bit) != 0) {
@@ -426,6 +426,9 @@ uint32_t readMask(lua_State *L, ConfigVM &vm, omni_config_location site) {
         reject(L, vm, site, "reads expects consecutive array indices");
     }
     const uint32_t lists = mask;
+    if ((mask & OMNI_CONFIG_READ_TOPMOST) && !(mask & (OMNI_CONFIG_READ_WINDOWS | OMNI_CONFIG_READ_WORKSPACE_WINDOWS))) {
+        reject(L, vm, site, "topmost needs windows or workspaceWindows in the same reads");
+    }
     if (frames) {
         const uint16_t framed = lists & framedLists;
         if (!framed) {
@@ -2250,6 +2253,7 @@ struct RowLayout {
     bool pushesColumns;
     bool detailed;
     bool pushesDetails;
+    bool pushesTopmost;
 };
 
 void pushNumberField(lua_State *L, const char *name, double value) {
@@ -2457,6 +2461,9 @@ void pushLookupRow(lua_State *L, std::string_view &rows, uint8_t kind, RowLayout
         if (flags & OMNI_CONFIG_WINDOW_FULLSCREEN) {
             lua_pushstring(L, flags & OMNI_CONFIG_WINDOW_NATIVE_FULLSCREEN ? "native" : "omniwm");
             lua_rawsetfield(L, -2, "fullscreen");
+        }
+        if (layout.pushesTopmost && (flags & OMNI_CONFIG_WINDOW_TOPMOST)) {
+            pushDetailFlag(L, "topmost", true);
         }
         lua_pushboolean(L, flags & OMNI_CONFIG_WINDOW_MINIMIZED);
         lua_rawsetfield(L, -2, "minimized");
@@ -3000,6 +3007,7 @@ void pushLookups(lua_State *L, omni_config_span snapshot, uint32_t reads) {
             .pushesColumns = (kind & columnedLists) && (reads & (kind << OMNI_CONFIG_READ_COLUMN_SHIFT)),
             .detailed = (flags & OMNI_CONFIG_SECTION_DETAILS) != 0,
             .pushesDetails = (kind & detailedLists) && (requestedDetails & (kind << OMNI_CONFIG_READ_DETAIL_SHIFT)),
+            .pushesTopmost = (reads & OMNI_CONFIG_READ_TOPMOST) != 0,
         };
         if ((layout.pushesFrames && !layout.framed) || (layout.pushesColumns && !layout.columned) ||
             (layout.columned && !(kind & columnedLists)) || (layout.pushesDetails && !layout.detailed) ||

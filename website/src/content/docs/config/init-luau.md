@@ -194,6 +194,7 @@ A callback sees a snapshot of the lists it declares. Shortcuts and palette comma
 | `frames` | Adds frames to the window and monitor lists declared with it |
 | `columns` | Adds Niri column numbers to the window lists declared with it |
 | `details` | Adds details to the window, workspace and monitor lists declared with it |
+| `topmost` | Marks [the window on top](#the-window-on-top) in the window lists declared with it |
 
 The row fields are:
 - **window:** `id`, `bundleId`, `title`, `workspace`, `monitor`, `floating`, `fullscreen` (`"native"` for macOS fullscreen, `"omniwm"` for OmniWM's, absent otherwise) and `minimized`, with `frames`, `frame`, and with `columns`, `column`;
@@ -289,6 +290,21 @@ A window's `column` is the position of its Niri column, counting from 1, numbere
 A window `id` is text such as `"9b2f6c0e4d1a7b3c5e8f0a2d4c6e8b1f.48213.912345"`. It names the same window until OmniWM quits, and actions reach that window while OmniWM manages it. A monitor `id` is the display's number as text, such as `"69734208"`.
 
 Each list holds up to 256 rows and 128 KiB of base fields. `truncated.<list>` is `true` when a list was cut. Frames and column numbers have separate allowances. Each list declared with `details` has a separate 16 KiB allowance for them. When it fills, the remaining rows still have their base fields and any requested frames and column numbers, and `truncated.details.<list>` is `true`.
+
+## The window on top
+
+**Unreleased** (available when building from `main`). Add `"topmost"` beside `"windows"` or `"workspaceWindows"` in `reads`. The front window's row then has `topmost = true`. It's the first window in macOS's own order that OmniWM manages and shows, floating or tiled, on any display. No other row has the field. If that window isn't in the list you read, no row has it.
+
+```luau
+omniwm.on("window.close", function(ctx: ConfigWindowEdge)
+    for _, window in ctx.windows or {} do
+        if window.topmost then
+            omniwm.log(window.id)
+            break
+        end
+    end
+end, { reads = { "windows", "topmost" } })
+```
 
 ## Focus after closing a window
 

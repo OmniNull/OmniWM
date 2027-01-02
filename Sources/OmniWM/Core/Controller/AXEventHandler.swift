@@ -72,6 +72,7 @@ final class AXEventHandler {
     }
 
     var windowIsOnScreenProvider: (Int) -> Bool = { SkyLight.shared.isWindowOnScreen($0) }
+    var visitWindowsFrontToBack: @MainActor ((WindowToken) -> Bool) -> Void = SkyLight.shared.visitWindowsFrontToBack
 
     init(
         controller: WMController,

@@ -374,6 +374,7 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_READ_SHELL (1u << 23)
 #define OMNI_CONFIG_READ_MARKS (1u << 24)
 #define OMNI_CONFIG_READ_INACTIVE_DIMMING (1u << 25)
+#define OMNI_CONFIG_READ_TOPMOST (1u << 26)
 
 #define OMNI_CONFIG_SECTION_TRUNCATED 1u
 #define OMNI_CONFIG_SECTION_FRAMES 2u
@@ -386,6 +387,7 @@ typedef void (*omni_settings_table)(void *context, const uint8_t *json, size_t l
 #define OMNI_CONFIG_WINDOW_FULLSCREEN 2u
 #define OMNI_CONFIG_WINDOW_MINIMIZED 4u
 #define OMNI_CONFIG_WINDOW_NATIVE_FULLSCREEN 8u
+#define OMNI_CONFIG_WINDOW_TOPMOST 16u
 
 #define OMNI_CONFIG_DETAIL_VISIBLE 1u
 #define OMNI_CONFIG_DETAIL_APP_HIDDEN 2u

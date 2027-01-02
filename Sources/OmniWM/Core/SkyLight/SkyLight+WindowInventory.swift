@@ -142,6 +142,12 @@ extension SkyLight {
         return scan(CFArrayGetCount(windows)) { Int(bitPattern: CFArrayGetValueAtIndex(windows, $0)) }
     }
 
+    func visitWindowsFrontToBack(_ visit: (WindowToken) -> Bool) {
+        _ = Self.visitOnScreenWindows(on: immediateQueryConnection()) {
+            visit(WindowToken(pid: $0.pid, windowId: Int($0.id)))
+        }
+    }
+
     func onScreenWindowRanksFrontToBack() -> [UInt32: Int] {
         var ranks = [UInt32: Int](minimumCapacity: 32)
         _ = Self.visitOnScreenWindows(on: immediateQueryConnection()) { window in

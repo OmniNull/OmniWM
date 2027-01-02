@@ -33,6 +33,53 @@ final class ConfigScriptWindowDetailsTests: XCTestCase {
         }
     }
 
+    func testTopmostIsOnlyVisibleToListenersThatRequestIt() async throws {
+        let fixture = try ConfigScriptWindowFixture(monitors: displays)
+        let base = fixture.base
+        base.add([1, 2, 3], to: base.workspace("1"))
+        try await fixture.focus(1, on: "1")
+        let (unmanaged, minimized, topmost) = (WindowToken(pid: 1, windowId: 1), base.token(2), base.token(3))
+        let order = [unmanaged, minimized, topmost, base.token(1)]
+        XCTAssertTrue(base.controller.workspaceManager.setWindowMinimized(true, token: minimized))
+        var visited: [WindowToken] = []
+        base.controller.axEventHandler.visitWindowsFrontToBack = { visit in
+            for token in order {
+                visited.append(token)
+                guard visit(token) else { return }
+            }
+        }
+        let source = """
+        local function count(rows)
+            local found = 0
+            for _, row in rows do found += if row.topmost then 1 else 0 end
+            return found
+        end
+        omniwm.on("workspace.active", function(ctx)
+            assert(ctx.windows[3].topmost == true and ctx.workspaceWindows[3].topmost == true)
+            assert(count(ctx.windows) == 1 and count(ctx.workspaceWindows) == 1)
+        end, { reads = { "windows", "workspaceWindows", "topmost" } })
+        omniwm.on("workspace.active", function(ctx)
+            assert(count(ctx.windows) == 0 and count(ctx.workspaceWindows) == 0)
+        end, { reads = { "windows", "workspaceWindows" } })
+        """
+        let result = try await ConfigScriptLoader().evaluate(Data(source.utf8), hyperMask: 0)
+        let generation = try XCTUnwrap(result.generation)
+        var pool = ConfigScriptSnapshotPool()
+        let target = base.controller.configScriptTarget()
+        _ = base.controller.configScriptSnapshot(reads: [.windows, .workspaceWindows], target: target, pool: &pool)
+        XCTAssertEqual(visited, [], "a plain read never asks macOS for the order")
+        let snapshot = base.controller.configScriptSnapshot(
+            reads: [.windows, .workspaceWindows, .topmost], target: target, pool: &pool
+        )
+        XCTAssertEqual(visited, [unmanaged, minimized, topmost])
+        XCTAssertEqual(result.events.count, 2)
+        for listener in result.events {
+            _ = try await generation.invoke(
+                function: listener.function, event: ConfigScriptEventPayload(name: "observed"), snapshot: snapshot
+            )
+        }
+    }
+
     func testDetailsCannotSpendSharedBaseBytesOrTakeFramesAndColumnsWithThem() async throws {
         let fixture = try ConfigScriptWindowFixture(monitors: displays)
         let base = fixture.base

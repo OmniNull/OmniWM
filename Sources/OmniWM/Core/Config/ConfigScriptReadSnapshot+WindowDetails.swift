@@ -5,6 +5,7 @@ import Foundation
 import OmniWMScriptHost
 
 struct ConfigScriptReadScratch {
+    var topmost: WindowToken?
     var columns = ConfigScriptColumnIndex()
     var focusRanks: [WindowToken: Int] = [:]
     var scratchpadSlots: [WindowToken: Int] = [:]

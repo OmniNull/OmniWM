@@ -30,6 +30,7 @@ struct ConfigScriptReads: OptionSet, Sendable {
     static let workspaceBar = Self(rawValue: UInt32(OMNI_CONFIG_READ_WORKSPACE_BAR))
     static let shell = Self(rawValue: UInt32(OMNI_CONFIG_READ_SHELL))
     static let inactiveDimming = Self(rawValue: UInt32(OMNI_CONFIG_READ_INACTIVE_DIMMING))
+    static let topmost = Self(rawValue: UInt32(OMNI_CONFIG_READ_TOPMOST))
     static let sections = lists.union([dwindle, marks, apps, rules, workspaceBar, shell, inactiveDimming])
 
     var frameByteLimit: Int {

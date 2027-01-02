@@ -288,4 +288,19 @@ extension AXEventHandler {
         }
         return controller.isManagedWindowDisplayable(entry.token)
     }
+
+    func topmostWindow(where isWanted: (borrowing WindowState) -> Bool = { _ in true }) -> WindowToken? {
+        guard let controller else { return nil }
+        let manager = controller.workspaceManager
+        var topmost: WindowToken?
+        visitWindowsFrontToBack { token in
+            let isTopmost = manager.withEntry(token) {
+                isWanted($0) && controller.isManagedWindowDisplayable($0)
+                    && manager.monitorIdShowingWorkspace($0.workspaceId) != nil
+            } == true
+            if isTopmost { topmost = token }
+            return !isTopmost
+        }
+        return topmost
+    }
 }
